@@ -46,9 +46,9 @@ fn parse_export_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, p::BdpError> 
     let text = String::from_utf8_lossy(body);
     let mut out = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let rec: WireExportRecord = serde_json::from_str(line)
+        let rec = WireExportRecord::decode(line)
             .map_err(|e| p::BdpError::Backend(format!("bad export line: {e}")))?;
-        out.push(rec.into_trait());
+        out.push(rec);
     }
     match out.last() {
         Some(p::ExportRecord::End(_)) => Ok(out),
@@ -259,9 +259,19 @@ impl RemoteScope {
         &self.base
     }
 
-    /// The first answer of `enumerate` or `revisions`, decoded: its items, and a [`walk_cursor`]
-    /// when it names a channel. A channel with no wire cursor (`limit: 0`) resumes at its first
-    /// value; neither means every value is in `items` and the walk is done.
+    pub async fn change_log(&self, after: Option<u64>) -> Result<Vec<serde_json::Value>, p::BdpError> {
+        let mut target = "/-/changes".to_string();
+        if let Some(n) = after { target.push_str(&format!("?after={n}")); }
+        let response = self.request("GET", &target, vec![], vec![]).await?;
+        if response.status != 200 {
+            return Err(error_from(response.status, &response.body, &p::ResourceId::head(p::Scope::This, p::Id("".into()))));
+        }
+        if response.header_value("content-length").and_then(|n| n.parse::<usize>().ok()) != Some(response.body.len()) {
+            return Err(p::BdpError::Backend("changes requires explicit completion".into()));
+        }
+        response.body.split(|b| *b == b'\n').filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).map_err(|e| p::BdpError::Backend(e.to_string()))).collect()
+    }
     async fn first_window(
         &self,
         op: &str,
@@ -274,7 +284,7 @@ impl RemoteScope {
                 let page: crate::wire::WirePage<WireRepresentation> = serde_json::from_slice(&resp.body)
                     .map_err(|e| p::BdpError::Backend(format!("bad {op} response: {e}")))?;
                 let reps = page.items.into_iter().map(|w| w.to_trait()).collect();
-                let cursor = page.channel.as_ref().map(|ch| walk_cursor(&ch.id, page.cursor.as_deref()));
+                let cursor = page.cursor.map(|c| p::Cursor(bytes::Bytes::from(c)));
                 let mut res = p::BdpResult::ok(reps);
                 res.protocol = p::ProtocolMeta { head: Some(cursor.is_none()), cursor, ..Default::default() };
                 Ok(res)
@@ -283,39 +293,6 @@ impl RemoteScope {
         }
     }
 
-    /// One later window of a walk: a `pull` of the channel a [`walk_cursor`] names, from its
-    /// position. The window's own `cursor` continues the walk; none means the channel ended.
-    async fn pull_walk(
-        &self,
-        op: &str,
-        c: &p::Cursor,
-        limit: Option<u32>,
-    ) -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
-        let (channel, after) = read_walk_cursor(op, c)?;
-        let mut q: Vec<String> = Vec::new();
-        if let Some(a) = &after {
-            q.push(format!("after={}", pct_encode(a)));
-        }
-        if let Some(l) = limit {
-            q.push(format!("limit={l}"));
-        }
-        let qs = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
-        let resp = self.request("GET", &format!("/{channel}/-/pull{qs}"), vec![], vec![]).await?;
-        let ch = p::ResourceId::head(p::Scope::This, p::Id(Arc::from(channel.as_str())));
-        match resp.status {
-            501 => Ok(p::BdpResult::not_implemented()),
-            200 => {
-                let page: crate::wire::WirePage<WireRepresentation> = serde_json::from_slice(&resp.body)
-                    .map_err(|e| p::BdpError::Backend(format!("bad {op} pull response: {e}")))?;
-                let reps = page.items.into_iter().map(|w| w.to_trait()).collect();
-                let cursor = page.cursor.as_deref().map(|next| walk_cursor(&channel, Some(next)));
-                let mut res = p::BdpResult::ok(reps);
-                res.protocol = p::ProtocolMeta { head: Some(cursor.is_none()), cursor, ..Default::default() };
-                Ok(res)
-            }
-            _ => Err(error_from(resp.status, &resp.body, &ch)),
-        }
-    }
 
     async fn request(
         &self,
@@ -361,45 +338,6 @@ fn target_for(id: &p::Id, rev: Option<&p::Rev>) -> String {
         Some(r) => format!("/{}?revision={}", pct_encode(&id.0), pct_encode(&r.0)),
         None => format!("/{}", pct_encode(&id.0)),
     }
-}
-
-/// Decode a non-2xx response into a `BdpError`, using the Problem `code` when present.
-/// Lift a `Page` envelope's cursor and head back into `ProtocolMeta`.
-///
-/// THE ENVELOPE IS THE WIRE'S FORM OF WHAT `ProtocolMeta` CARRIES IN PROCESS, so a wire client that
-/// read the items and dropped the envelope would present a `BdpScope` whose walks cannot terminate
-/// — the one place a correct scope becomes an incorrect one purely by being remote.
-fn page_protocol(cursor: &Option<String>, head: Option<bool>) -> p::ProtocolMeta {
-    p::ProtocolMeta {
-        cursor: cursor.as_ref().map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes()))),
-        head,
-        ..Default::default()
-    }
-}
-
-/// The position of a walk over a channel `enumerate` or `revisions` opened, as THIS CLIENT'S cursor.
-///
-/// THE WIRE WALK TAKES TWO REQUEST SHAPES and the trait has one. `enumerate`/`revisions` answer a
-/// first `Page` naming a `channel` and a `cursor`; every later window is a `pull` of that channel
-/// with `after` (core.lumen#Page). `BdpScope::list`/`revisions` resume by `page.after` alone, so
-/// the trait cursor this client hands back carries BOTH halves — the channel's id and the wire
-/// cursor (absent: the channel's beginning, which a `limit: 0` answer leaves) — and the next call
-/// unpacks it into the `pull`. It is this client's own token and opaque to its caller, exactly as
-/// the wire cursor is opaque to this client.
-fn walk_cursor(channel: &str, after: Option<&str>) -> p::Cursor {
-    let doc = serde_json::json!({ "channel": channel, "after": after });
-    p::Cursor(bytes::Bytes::from(serde_json::to_vec(&doc).expect("a cursor serializes")))
-}
-
-/// Unpack [`walk_cursor`]: the channel id, and the wire cursor to resume after (if any).
-fn read_walk_cursor(op: &str, c: &p::Cursor) -> Result<(String, Option<String>), p::BdpError> {
-    let doc: serde_json::Value = serde_json::from_slice(&c.0)
-        .map_err(|_| p::BdpError::Backend(format!("`{op}` was handed a cursor this client did not mint")))?;
-    let channel = doc["channel"]
-        .as_str()
-        .ok_or_else(|| p::BdpError::Backend(format!("`{op}` was handed a cursor this client did not mint")))?
-        .to_string();
-    Ok((channel, doc["after"].as_str().map(str::to_string)))
 }
 
 /// A declared input this binding has no wire encoding for — REFUSED, never dropped.
@@ -742,13 +680,7 @@ impl BdpScope for RemoteScope {
     /// only the other non-2xx statuses are Problems. `Outcome` is an OPEN union, and the arm is
     /// read from the body's `kind`, never from the status — so this client does not enumerate
     /// arms at all and an arm added later passes through untouched.
-    /// `enumerate` — the scope's current resources, walked through the channel it opens.
-    ///
-    /// The first call (no `page.after`) is `GET /-/enumerate` with the selection — `sort` — and
-    /// `limit`; every later call is a `pull` of the channel that answer named, carrying only a
-    /// position and a window size (core.lumen#enumerate, "THE SELECTION TRAVELS ONCE"). The
-    /// cursor handed back is [`walk_cursor`]: absent exactly when the walk is done.
-    ///
+    /// Repeat the same sort on each enumeration request.
     /// A NON-EMPTY FILTER IS REFUSED HERE rather than dropped on the way out. This binding carries
     /// no `Filter` encoding, so sending the request without `where` would return everything to a
     /// caller who asked for a subset. `capabilities()` already advertises `conditions: []` for the
@@ -762,22 +694,11 @@ impl BdpScope for RemoteScope {
                     .into(),
             ));
         }
-        // An ordinal start has no meaning on a channel `enumerate` opens (core.lumen#ReadRequest),
-        // and this read never sent one; refused rather than dropped.
         if page.from.is_some() {
             return Err(uncarried("enumerate", "from"));
         }
-        if let Some(c) = &page.after {
-            if !sort.is_empty() {
-                return Err(p::BdpError::Backend(
-                    "a `sort` resuming an enumeration cannot be forwarded: the selection travels \
-                     once, on `enumerate`, and a `pull` of its channel carries only a position"
-                        .into(),
-                ));
-            }
-            return self.pull_walk("enumerate", c, page.limit).await;
-        }
-        let mut q: Vec<String> = Vec::new();
+        let mut q = Vec::new();
+        if let Some(c) = &page.after { q.push(format!("after={}", pct_encode(&String::from_utf8_lossy(&c.0)))); }
         if let Some(limit) = page.limit {
             q.push(format!("limit={limit}"));
         }
@@ -828,7 +749,7 @@ impl BdpScope for RemoteScope {
         -> Result<p::BdpResult<p::ImportReport>, p::BdpError> {
         let mut payload = Vec::new();
         for rec in records {
-            payload.extend_from_slice(&serde_json::to_vec(&WireExportRecord::from_trait(rec)).unwrap());
+            payload.extend_from_slice(&WireExportRecord::encode(rec, &format!("http://{}{}",self.base.authority,self.base.prefix)));
             payload.push(b'\n');
         }
         let headers = vec![("content-type".into(), "application/jsonl".into())];
@@ -845,87 +766,6 @@ impl BdpScope for RemoteScope {
             Ok(p::BdpResult::not_implemented())
         } else {
             Err(error_from(resp.status, &resp.body, &p::ResourceId::head(p::Scope::This, p::Id(Arc::from("")))))
-        }
-    }
-
-    /// pull — read a channel's events, as `application/jsonl`.
-    ///
-    /// NO `format` HEADER IS SENT, deliberately: `jsonl` is the only transport this binding
-    /// implements, and asking for one it would refuse would make the client the reason a case
-    /// fails. When `page` lands, this is where the header goes.
-    async fn pull(&self, channel: &p::ResourceId, page: p::Page, filter: Option<&p::ListFilter>, selector: Option<&p::Selector>)
-        -> Result<p::BdpResult<Vec<p::RawJson>>, p::BdpError> {
-        if selector.is_some() {
-            return Err(uncarried("pull", "select"));
-        }
-        if filter.is_some_and(|f| !f.0.is_empty()) {
-            return Err(uncarried("pull", "where"));
-        }
-        // `page.from` IS A THIRD SILENT DROP and easy to miss beside the other two: `after` and
-        // `limit` are both encoded below, so the page LOOKS carried. An ordinal start is not.
-        if page.from.is_some() {
-            return Err(uncarried("pull", "from"));
-        }
-        let mut q = Vec::new();
-        if let Some(c) = &page.after {
-            q.push(format!("after={}", String::from_utf8_lossy(&c.0)));
-        }
-        if let Some(l) = page.limit {
-            q.push(format!("limit={l}"));
-        }
-        let qs = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
-        let target = format!("/{}/-/pull{qs}", channel.id.0);
-        let resp = self.request("GET", &target, Vec::new(), Vec::new()).await?;
-        if resp.status == 200 {
-            let page: crate::wire::WirePage<serde_json::Value> = serde_json::from_slice(&resp.body)
-                .map_err(|e| p::BdpError::Backend(format!("bad pull response: {e}")))?;
-            let events: Vec<p::RawJson> = page
-                .items
-                .iter()
-                .map(|v| p::RawJson(bytes::Bytes::from(serde_json::to_vec(v).unwrap())))
-                .collect();
-            let mut res = p::BdpResult::ok(events);
-            res.protocol = page_protocol(&page.cursor, page.head);
-            Ok(res)
-        } else if resp.status == 501 {
-            Ok(p::BdpResult::not_implemented())
-        } else {
-            Err(error_from(resp.status, &resp.body, channel))
-        }
-    }
-
-    /// push — append events to a channel, as `application/jsonl`.
-    async fn push(&self, channel: &p::ResourceId, events: &[p::PushEvent])
-        -> Result<p::BdpResult<p::PushAck>, p::BdpError> {
-        let mut payload = Vec::new();
-        for ev in events {
-            let line = serde_json::json!({
-                "ordinal": ev.ordinal,
-                "body": serde_json::from_slice::<serde_json::Value>(ev.body.0.as_ref())
-                    .unwrap_or(serde_json::Value::Null),
-            });
-            // `ordinal: null` would be sent for an unkeyed event; drop the key instead, because
-            // the wire type distinguishes ABSENT (the channel assigns) from a value.
-            let line = match ev.ordinal {
-                Some(_) => line,
-                None => serde_json::json!({ "body": line.get("body").cloned().unwrap_or(serde_json::Value::Null) }),
-            };
-            payload.extend_from_slice(&serde_json::to_vec(&line).unwrap());
-            payload.push(b'\n');
-        }
-        let headers = vec![("content-type".into(), "application/jsonl".into())];
-        let target = format!("/{}/-/push", channel.id.0);
-        let resp = self.request("POST", &target, headers, payload).await?;
-        if resp.status == 200 {
-            let wire: crate::wire::WirePushAck = serde_json::from_slice(&resp.body)
-                .map_err(|e| p::BdpError::Backend(format!("bad push ack: {e}")))?;
-            let mut res = p::BdpResult::ok(wire.to_trait());
-            res.protocol = crate::wire::protocol_from_headers(&resp);
-            Ok(res)
-        } else if resp.status == 501 {
-            Ok(p::BdpResult::not_implemented())
-        } else {
-            Err(error_from(resp.status, &resp.body, channel))
         }
     }
 
@@ -955,13 +795,7 @@ impl BdpScope for RemoteScope {
         }
     }
 
-    /// `GET /{id}/-/revisions`, then `pull`s of the channel it opens — the same walk as
-    /// `enumerate` (core.lumen#revisions), resumed by [`walk_cursor`].
-    ///
-    /// A 404 here means the id never existed in this scope. It does NOT mean "retired" — that is
-    /// `get`'s `410`, which `revisions` does not declare, so this client never synthesises an
-    /// `Erased` from a `revisions` response. Mapping a 404 to anything other than `NotFound` would
-    /// invent a distinction the wire does not carry.
+    /// Resume at the resource history URL with the returned cursor.
     async fn revisions(&self, resource: &p::ResourceId, selector: Option<&p::Selector>, page: p::Page)
         -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
         if selector.is_some() {
@@ -970,13 +804,11 @@ impl BdpScope for RemoteScope {
         if page.from.is_some() {
             return Err(uncarried("revisions", "from"));
         }
-        if let Some(c) = &page.after {
-            return self.pull_walk("revisions", c, page.limit).await;
-        }
         let mut target = format!("/{}/-/revisions", pct_encode(&resource.id.0));
-        if let Some(limit) = page.limit {
-            target.push_str(&format!("?limit={limit}"));
-        }
+        let mut q = Vec::new();
+        if let Some(c) = &page.after { q.push(format!("after={}", pct_encode(&String::from_utf8_lossy(&c.0)))); }
+        if let Some(limit) = page.limit { q.push(format!("limit={limit}")); }
+        if !q.is_empty() { target.push_str(&format!("?{}", q.join("&"))); }
         let resp = self.request("GET", &target, vec![], vec![]).await?;
         self.first_window("revisions", resp, resource).await
     }
@@ -1030,8 +862,8 @@ impl BdpScope for RemoteScope {
 mod export_truncation_tests {
     use super::parse_export_jsonl;
 
-    const BEGIN: &str = r#"{"Begin":{"cursor":"c0"}}"#;
-    const END: &str = r#"{"End":{"count":0}}"#;
+    const BEGIN: &str = r#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}"#;
+    const END: &str = r#"{"kind":"export-end","count":0}"#;
 
     #[test]
     fn a_whole_export_is_accepted() {
@@ -1314,34 +1146,10 @@ mod uncarried_input_tests {
     async fn an_uncarryable_input_is_refused_rather_than_dropped() {
         let s = dead_scope();
         let rid = p::ResourceId::head(p::Scope::This, p::Id(std::sync::Arc::from("r")));
-        let ch = p::ResourceId::head(p::Scope::This, p::Id(std::sync::Arc::from("c")));
         let sel = sel();
 
         let cases: Vec<(&str, p::BdpError)> = vec![
             ("get/select", s.get(&rid, Some(&sel)).await.expect_err("get must refuse")),
-            (
-                "pull/select",
-                s.pull(&ch, p::Page::default(), None, Some(&sel)).await.expect_err("pull must refuse"),
-            ),
-            (
-                "pull/where",
-                s.pull(
-                    &ch,
-                    p::Page::default(),
-                    Some(&p::ListFilter(vec![p::ListCondition::Has {
-                        field: p::FieldPath(vec!["body".into()]),
-                    }])),
-                    None,
-                )
-                .await
-                .expect_err("pull must refuse a filter"),
-            ),
-            (
-                "pull/from",
-                s.pull(&ch, p::Page { from: Some(p::Ordinal(1)), ..Default::default() }, None, None)
-                    .await
-                    .expect_err("pull must refuse an ordinal start"),
-            ),
             (
                 "export/select",
                 s.export(&p::ListFilter(vec![]), Some(&sel), false, p::Page::default())

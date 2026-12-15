@@ -18,9 +18,30 @@ Draft changes toward the next release (pre-1.0, status: draft).
   `request-too-large`; D.5's "advertised" request-context max now has a field. `EnumerateCaps`
   gains `filterFields` and `sortFields`, lists of `FieldPath` a scope filters and orders on
   cheaply. A scope that lists them MAY refuse an `enumerate` naming an unlisted field with
-  `limit-exceeded` (`400`); a scope that lists nothing honours every field, as before. All three
+  `limit-exceeded` (`400`); a scope that omits both lists honours every field, as before. All three
   members are optional, so an existing capability document stays valid. Two new Core
   requirements.
+
+**Core types.** Retire `Page<T>` and `ReadRequest`. Use `ResourcePage` directly for
+`enumerate` and `revisions` and pass `after` and `limit` directly to `export`.
+The HTTP parameters and response shapes stay the same.
+
+**Breaking.** Replace Channel, pull and push with direct reads and
+streaming delivery of array results. Resume enumerate and revisions at the
+original URL. Use `GET /-/changes` for JSON Lines or SSE. Calls retain
+JSON requests. Operations advertise response formats in `produces`.
+
+- **OpenAPI discovery (#958).** Core drops the OpenAPI capability and the
+  fixed `/bdp/openapi` route. A service may advertise its OpenAPI document
+  at a URL of its choice using a `Link` header with `rel="service-desc"` on
+  the response to `GET /`. The conformance suite checks that an advertised
+  document agrees with the scope's reflected declarations and HTTP bindings.
+
+- **Proposed Beads operations (#871).** The temporary [`proposed` package](packages/proposed/proposed.lumen.md)
+  defines 90 typed operations for `stdlib`, `issue`, `memory` and `ops`.
+  The generated catalog preserves those package paths. Ten list operations
+  return `[ProjectedResource]`. `stdlib/events/tail` and `stdlib/events/export`
+  return `[ChangeEvent]` and offer both JSON and JSON Lines.
 
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages

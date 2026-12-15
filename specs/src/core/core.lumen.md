@@ -33,13 +33,12 @@ the forms here add, as OPTIONAL convention over REST:
 
 - **provenance** — who changed a resource, how, and when.
 - **revision history** — every resource is versioned; prior revisions are addressable.
-- **streaming** — one convention for reading a sequence: the three pull forms (windowed · bulk ·
-  live) over a single cursor.
+- **streaming** — JSON Lines for bulk transfer and server-sent events for live delivery.
 - **export & change notification** — one representation serves both the bulk backup (export) and
   the live changefeed.
-- **an overlay system** — types, operations, and channels described as resources, so any BDP
+- **an overlay system** — types and operations described as resources, so any BDP
   implementation can distribute them.
-- **a collection** — a standard library of useful types, operations, and channels (a separate
+- **a collection** — a standard library of useful types and operations (a separate
   spec, layered on core).
 
 #### Primitives and operations
@@ -77,7 +76,7 @@ model closed 2026-11-16; where an older dated ruling conflicts, this list wins
  6. `union` is for closed value-level sum types only; type hierarchies are open
     single-`is` refinement.
  7. Dispatch is implicit — a request routes to its target resource (a bead takes
-    CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
+    CRUD, and an Operation takes `call`). No dispatch table.
  8. error model. A data primitive returns its success value directly and faults
     with a Problem (an HTTP status). `Result<T,E>` / `Outcome<T,E>` are `call`'s
     alone — the declared success/failure of a user Operation. Writes return a
@@ -89,7 +88,7 @@ model closed 2026-11-16; where an older dated ruling conflicts, this list wins
     input; a Request's `provenance` is the caller's part only.
 
 open / parked (not in this file): the scheduler (deadline, timeout, graceful
-cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability
+cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond the defined system resources; capability
 discovery; full filter / query / search / count / graph (corelib capabilities,
 advertised, not base); Transfer; the `canceled` HTTP status;
 the deferred types pass (BeadSchema ⇄ TypeRef); scope relocation — identity across a scope's
@@ -335,7 +334,7 @@ representation, cacheable under its own query-string identity.
 ###### [show-hidden-reads-as-missing] A hidden resource is reported exactly as a missing one
 
 A resource outside the caller's authorization view is reported exactly as a missing one by every
-operation that RESOLVES an existing resource — the reads (`show`/`enumerate`/`revisions`/`pull`) and
+operation that RESOLVES an existing resource — the reads (`show`/`enumerate`/`revisions`) and
 the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream;
 a service never reveals that a hidden resource exists, including through an error only a hidden
 resource could cause. An identity-ASSERTING write follows its own identity rules instead:
@@ -402,9 +401,9 @@ string-valued `Rev`, and no value satisfies both, so `rev` can only be absent. `
 refused too, never read as absent. A `rev` where an unpinned reference is expected faults `400`
 (`invalid-parameter`): it is declined, never ignored.
 
-###### [unpinned-positions] The listed channel and resource positions take unpinned references
+###### [unpinned-positions] The listed resource positions take unpinned references
 
-The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `put`, `patch`,
+The unpinned positions are the `resource` of `put`, `patch`,
 `delete` and `revisions`, and the stdlib `deleteMany`'s `refs`. Over HTTP the core primitives
 take the resource from the path, which cannot carry a `rev`, so the refusal reaches only a
 reference sent in a body: through `call`, the CLI, or `deleteMany`'s `refs`.
@@ -413,7 +412,7 @@ reference sent in a body: through `call`, the CLI, or `deleteMany`'s `refs`.
 
 A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
 `rep<T>` is the on-wire REPRESENTATION — the envelope around a `body: T`. A
-domain type (`Issue`, `Channel`, `rel<…>`) is written as a plain record — the
+domain type (`Issue`, `rel<…>`) is written as a plain record — the
 body ALONE — and the envelope is applied by `rep<T>` at the point of use:
     type Issue is Bead { title: string, status: string }   // Issue IS the body
     show(ref<Issue>) -> rep<Issue>                           // { id, …, body: Issue }
@@ -604,8 +603,8 @@ type PathString is string
 
 ###### [path-string-reserved-roots] The `bdp` and `sys` first segments are reserved
 
-Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts,
-e.g. `/bdp/openapi`) and `sys` (in-band system resources, e.g. `/sys/changes`). Under `sys`, the
+Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts)
+and `sys` (in-band system resources, e.g. `/sys/capabilities`). Under `sys`, the
 `/sys/packages/<binding>/<name…>` subtree is where INSTALLED packages are mounted: each
 installed package binds under a locally-unique, rebindable binding segment, so an installed
 member's path-from-root address is `/sys/packages/<binding>/<memberName>`
@@ -624,8 +623,7 @@ any other. Nothing under `/sys/packages/` is sanctioned — Core defines no writ
 package. `import` applies records as writes, so the rule holds PER RECORD: a record whose id
 lies under a reserved root that nothing sanctions — an alias record offered to a scope that does
 not advertise `aliases` — is rejected as `Conflicted` and the load continues
-([[core.lumen#import]]); the names are not restored there. Reads are unaffected, and `call`,
-`pull` and `push` are not resource writes — each follows its own declaration.
+([[core.lumen#import]]). These restrictions govern writes. Reads and invocation follow their own declarations.
 
 ###### [path-string-action-fence] A bare `-` segment is the action fence, never part of an id
 
@@ -695,10 +693,10 @@ these bead types at these LITERAL type paths (each the single-`is` chain under t
 authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the
 authority is the `authority` field, never a path segment): `rel`, `beadtype`,
 `beadtype/relationship-type` (the concrete [[core.lumen#RelationshipType]] refinement),
-`operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are
+`operation`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are
 abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are
 `intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type
-`capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority,
+`capabilities`) and the installed member descriptors. These `(core-authority,
 type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose
 resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter`
 (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) whose `type`
@@ -706,7 +704,7 @@ carries the core authority never mixes in client data. ONE reserved type is clie
 bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases`
 ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a
 real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and
-is allowed; a client DEFINING its own bead types, operations, or channels is likewise unaffected
+is allowed; a client DEFINING its own bead types or operations is likewise unaffected
 — those carry the client's own `authority`, so ONLY the core authority's own `(authority, type)`
 identities (and their `/sys/` system-resource instances) are reserved, never the act of
 authoring a meta-resource. The reservation is on the core authority's paths, which is why the
@@ -716,7 +714,7 @@ literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabil
 ###### [authority-ad-hoc-never-core-subtype] An ad-hoc type never refines a Core type by path
 
 A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever its path: a
-bare `channel/custom` does not refine `channel`. A type is a Core type's subtype only through a
+bare `operation/custom` does not refine `operation`. A type is a Core type's subtype only through a
 declared `refines`, never by path prefix alone; the path-prefix reading holds only within one
 authority ([[core.lumen#BeadType]]).
 
@@ -909,13 +907,12 @@ stored.
 
 ###### [storage-class-intrinsic-validator-rev] An `intrinsic` resource carries a validator `rev`, not a revision
 
-An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed
-`/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]])
+An `intrinsic` resource (computed, for example `/sys/capabilities`)
 carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is
 meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev`
 is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a
 pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated
-exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the
+exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/-/changes` is the
 stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface
 Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their
 presence or absence there.
@@ -1215,10 +1212,8 @@ record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marke
 path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
 is the complement; the marker also carries the authority intention (a defining-document
 ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-a bead MAY be duck-typed. The definitional bead types (`Channel`, `Operation`)
-are how BDP describes channels and operations — each is a `Bead` body type whose
-resource is a `rep<…>`, with no separate `…Bead` wrapper type. The type-definition
-bead moves to a stdlib profile in a later RC — it is not a Core concern.
+a bead MAY be duck-typed. Core describes types and operations with the
+bead bodies `BeadType` and `Operation`, each wrapped once in `rep<…>`.
 
 Content is a bare Resource — no narrowing: `type` is a media type named by a
 registry, `body` is raw bytes/text. (See the worked examples at the end.)
@@ -1417,7 +1412,7 @@ resource's own type is this same pair unbundled into its `authority` + `type` en
 ###### [type-ref-served-absolute] Every served `TypeRef` and `authority` is absolute
 
 A TypeRef that is DISCOVERED or SERVED — carried in any type descriptor a scope returns through
-discovery or `reflect` (a [[core.lumen#BeadType]], a `Ref { to }`, a `refines` edge, a
+discovery or reflection (a [[core.lumen#BeadType]], a `Ref { to }`, a `refines` edge, a
 denormalized [[core.lumen#ChangeEnvelope]] `type`) — MUST carry its `authority` in that absolute
 form; a scope NORMALISES every served TypeRef to absolute at the discovery boundary. A relative
 or bare-scope authority is portable only within its own document: moving such a descriptor to
@@ -1440,25 +1435,17 @@ already absolute — `scope: "uri"` with a URN, a `tag:` URI, an `https:` URL or
 scheme, or an absolute BDP scope URL — is compared EXACTLY AS WRITTEN. It is never resolved as
 if it were a relative URL, and never rewritten.
 
-### Packages — a package's three member kinds, and their shared identity base
+### Packages and reflection
 
-A PACKAGE is a unit of extension: a named body of declarations layered on the
-Core primitives under one authority. A package consists of exactly three kinds of
-MEMBER — the bead TYPES it defines ([[core.lumen#BeadType]]), the OPERATIONS it
-offers ([[core.lumen#Operation]]), and the event CHANNELS it publishes
-([[core.lumen#Channel]]). Core defines the SHAPE of each member here; a package
-specification supplies the contents. All three are declaration beads — read,
-enumerated and reflected with the ordinary primitives (the stdlib `reflect` op rides
-`call`) — so they share one identity base, [[core.lumen#PackageMember]].
+A package declares types and operations under one authority. Each installed member has its own resource address.
+See [[core.lumen#PackageMember]] for their identity.
 
 #### `PackageMember`
 
-The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. An `enumerate` over PackageMember with an `isType` filter is how `reflect` enumerates members by kind.
+The common base of type and operation descriptors.
 
 ```lumen!
----: |
-  The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or
-  a Channel.
+---: The portable identity and description of a type or operation.
 type PackageMember is Bead {
   ---: |
     The member's authoritative body — a URL; the member's identity-authority (NOT the bead's
@@ -1473,7 +1460,7 @@ type PackageMember is Bead {
 
 - `packageAuthority` — The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). Absent ⇒ relative / in-document.
 - `memberName` — The member's own hierarchical name within its authority — its IDENTITY, not a reference. For a BeadType this is the `type` a TypeRef cites.
-- `about` — What the member is and does, for a reader: an operation's, a type's or a channel's description.
+- `about` — What the member is and does, for a reader: an operation's or type's description.
 
 ##### Requirements
 
@@ -1486,16 +1473,11 @@ the return clause's ([[core.lumen#Signature]] `returns`). It is never copied int
 A scope serves a package member's `about` and every one of those bags VERBATIM, as the package
 declared them; BDP never interprets `extern`.
 
-###### [package-member-abstract] `PackageMember` is abstract, with three member types and no path segment
+###### [package-member-abstract] Package members are types or operations
 
-PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]],
-[[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s
-`--member-type` filter and an `isType` query key on); every member is one of the three, and
-types refine further BENEATH each (a relationship type, for one, is a
-[[core.lumen#RelationshipType]] `is BeadType`). Like [[core.lumen#Bead]] it is a VACUOUS marker
-that contributes NO type-path segment: a type `is PackageMember` roots its own path exactly as
-`is Bead` does, so `BeadType` / `Operation` / `Channel` keep the bare type-paths `"beadtype"` /
-`"operation"` / `"channel"` (the base adds no `"package-member/"` prefix).
+`PackageMember` is abstract. Its refinements [[core.lumen#BeadType]] and
+[[core.lumen#Operation]] have paths `beadtype` and `operation`. The base adds
+no path segment. A relationship type refines `BeadType` and counts as a type.
 
 ###### [package-member-identity-not-ref] `packageAuthority` and `memberName` are identity, not a type reference
 
@@ -1505,7 +1487,7 @@ its `(authority, type)`, but a TypeRef is a REFERENCE (a citation) while these a
 DISTINGUISHED names mark that difference so the two roles never collapse — identity is what the
 member IS, a TypeRef is a pointer to it. `packageAuthority` (the member's authoritative body — a
 URL; absent ⇒ relative / in-document) is likewise DISTINCT from the bead's ENVELOPE `authority`,
-which classifies the bead itself (type `"beadtype"` / `"operation"` / `"channel"` under the
+which classifies the bead itself (type `"beadtype"` / `"operation"` under the
 defining authority): the two are the one authority CONCEPT ([[core.lumen#Authority]]) borne by
 two different SUBJECTS — the member vs. the bead's own classification — not two kinds of
 authority. A member's local BeadID is its ADDRESS (rebindable); this identity is PORTABLE, and
@@ -1513,10 +1495,10 @@ cross-scope references name it, never the local id.
 
 ###### [package-member-one-namespace] All members share one name namespace per authority
 
-All three members share ONE name namespace per authoritative body — the member-type (BeadType /
-Operation / Channel) is a FACET, not a path segment — so `packageAuthority` + `memberName`
+Both kinds of member share ONE name namespace per authoritative body — the member-type (BeadType /
+Operation) is a FACET, not a path segment — so `packageAuthority` + `memberName`
 identify ANY member uniformly: for a BeadType `memberName` is the type-path a `ref<T>` resolves
-through; for an Operation / Channel it is the op / channel path in the same namespace.
+through; for an Operation it is the operation path in the same namespace.
 
 #### `BeadType`
 
@@ -1621,303 +1603,39 @@ modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel
 `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` is the type itself or is in its `supertypes`
 correspondence is service-maintained.
 
-### 2.2 Sequences, Channels, and pull/push
+### 2.2 Sequences
 
-A channel is a sequence of values. The values may be the members of a collection, results
-an operation computes one after another, or events as they happen. `pull` takes values out
-of a channel, and `push` puts values into one. Most channels can be pulled; few can be
-pushed. §2.2.1 lays out the channels `enumerate` and `revisions` open, the `Page` they answer
-with, and `pull`; §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the
-channel's own descriptor; and §2.2.5 how an operation hands back a sequence.
+A sequence is an ordered stream of zero or more values. The values can be
+stored representations, computed results or events. Core supports three
+encodings for sequences — JSON arrays, JSON Lines (JSONL) and Server-Sent
+Events (SSE). The client expresses its preference in the HTTP `Accept` header.
 
-**Finite and infinite.** A channel holds either a FINITE or an INFINITE sequence. A finite
-sequence ends: after its last value nothing follows. An infinite sequence never ends: another
-value may always follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]).
-The channels `enumerate` and `revisions` open are always finite, and so is what `export`
-returns (§2.2.2).
-
-### 2.2.1 Opening and pulling a channel
-
-**Opening a channel.** Two primitives open a channel over a finite sequence:
-
-- `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
-- `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
-
-Each answers in JSON with a `Page`: the first values in `items` and, when more remain, a
-`channel` that holds the whole sequence, from its first value, with a `cursor` that marks where
-`items` stops. The first values come back in the first response, so the caller can begin
-processing after one round trip, and a short result needs no more. Asked for `limit: 0`, a
-primitive sends no values and always opens the channel, for a caller that will hand the channel
-to other code.
-
-#### `Page`
-
-One window of a sequence: some values, and how to get the rest. It is the one answer shape for
-values handed back a window at a time, by a primitive or by an operation (§2.2.5):
-
-- **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values
-  remain, or when the caller asked for `limit: 0`. The channel holds the whole sequence, from its
-  first value, and `cursor` marks where `items` stops. The caller continues with `pull` and
-  `after` set to that cursor, exactly as for every later window. Code handed only the `channel`
-  `pull`s it with no `after` and starts at the beginning.
-- **From `pull`,** a `Page` carries `cursor` while the channel continues: the next `pull` sends
-  it as `after`. On an infinite channel it also carries `head: true` once caught up.
-
-`cursor` means one thing everywhere: where the next `pull` of this sequence resumes. `channel`
-appears only on a first answer. With neither, nothing more follows. A `Page`'s items may be
-values of any type; in 0.2.3 the primitives that open a channel answer with resources
-(`ResourcePage`).
-
-```lumen!
----: One window of a sequence — some values, and how to get the rest.
----extern.jsonschema.name: "{T}Page"
-type Page<T> {
-  ---: The values in this window, in order (`ChangeEvent` for the changefeed).
-  items:    [T],
-  ---: Where the next `pull` of this sequence resumes (its `after`); opaque.
-  cursor?:  Cursor,
-  ---: The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.
-  channel?: ref<Channel>,
-  ---: Caught up with an infinite sequence?
-  head?:    bool
-}
-```
-
-- `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
-- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
+An operation returning an array advertises its supported success formats in
+`produces` (default `["json"]`). A JSON reply carries the array as the
+result. JSONL and SSE deliver individual items followed by a terminal
+reply (§2.3). Call requests use JSON. The `changes` read offers JSONL
+and SSE, and `export` uses JSONL.
 
 #### `ResourcePage`
 
-A `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]),
-each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`;
-absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each
-window of the channels they open.
-
-It is a named use of `Page`, so its schema is `Page`'s with `items` typed as
-`[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
+`enumerate` and `revisions` return one window of representations in JSON.
+Each item follows the requested projection ([[core.lumen#ProjectedResource]]).
+Without a projection the client gets the full representation. While more
+items remain, pass `cursor` as `after` to the same read.
 
 ```lumen!
----: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage is Page<ProjectedResource>
-```
-
-**Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly
-one wire shape:
-
-| type | pattern | media type | requests | where the position rides | the end of a finite sequence |
-|---|---|---|---|---|---|
-| `page<T>` | windowed | `application/json` | one per window | the `cursor` of each `Page` ([[core.lumen#Page]]) | the last `Page` has no `cursor` |
-| `jsonl<T>` | bulk | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) | the last response has no `BDP-Cursor` |
-| `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) | a final `end` event, then the stream closes |
-
-On an infinite sequence every `Page` carries a `cursor` (and `head: true` once caught up),
-every `jsonl` response carries `BDP-Cursor`, and an `sse` stream stays open. That is the only
-thing on the wire that finite or infinite changes.
-
-`feed<T>` is the caller's pick of the three, made with `transport` ([[core.lumen#Transport]]); it
-is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
-own, and the table is the whole of each.
-
-**Taking values out of a channel.** Exactly one primitive does it:
-
-- `pull` — the values of a channel, from where the caller resumes, in the pattern the caller
-  picks.
-
-A primitive's declared type is the whole statement of which patterns it answers in. `pull` takes
-all three, chosen with `transport`, and is the only primitive that offers `sse` or takes `from`, a
-starting ordinal. Every other sequence read has exactly one pattern and takes no `transport`.
-One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand
-the same cursor to SSE to follow.
-
-#### `pull`
-
-Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `transport` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
-
-```lumen!
----
-bdp:
-  kind: primitive
-  primitive: pull
-about: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
-openapi:
-  operationId: pull
-  method: GET
-  pathItem: channel
-  tags: [Core]
-  params:
-    after:
-      in: query
-      schema: Cursor
-      required: false
-    from:
-      in: query
-      schema: Ordinal
-      required: false
-    limit:
-      in: query
-      schema: number
-      required: false
-    transport:
-      in: header
-      name: transport
-      schema: Transport
-      required: false
-  success:
-    status: 200
-  problem:
-    status: [400, 404, 405, 410]
----
-fn pull(
-    ---: The channel to read — the changefeed or a declared stream.
-    channel: unpinned<Channel>,
-    ---: Where to resume, how much, and the transport (see [[core.lumen#ReadRequest]]).
-    request: ReadRequest
-  ) -> feed<any>
-```
-
-How many requests a pull takes follows the pattern:
-
-- On `page`, each request returns one window. While the `Page` carries a `cursor`, the caller
-  sends another request with `after` set to it.
-- On `jsonl`, one request returns a run of values, as many as `limit` allows. While the response
-  carries `BDP-Cursor`, the caller sends another request with `after` set to it.
-- On `sse`, one request returns a stream that stays open and delivers values as they come. A
-  dropped connection reconnects with `Last-Event-ID`, which resumes as `after` does.
-
-The end of a finite channel is marked in each pattern's own terms (the table in §2.2).
-
-##### Requirements
-
-###### [pull-direction-and-retention] A sink-only channel or an expired cursor faults `pull`
-
-Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`.
-Faults `cursor-expired` below the retention floor.
-
-###### [pull-absent-or-retired-channel] Pulling an absent channel faults `404`, a retired one `410`
-
-A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement
-resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and
-`pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`,
-the other `410` (below the retention floor). Offering `pull` advertises the operation, not a
-channel inventory; which channels exist is discovered per-channel.
-
-###### [pull-action-fence] `pull` reads events at the action fence, not the descriptor
-
-`pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent
-with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that
-reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the
-channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the
-descriptor read and the event read would otherwise be the same HTTP request; the fence separates
-them.
-
-###### [pull-default-start] A pull with no position starts at the oldest held value
-
-WHERE A PULL STARTS. With neither `after` nor `from`, `pull` starts at the first value the
-channel still holds: the beginning of a channel `enumerate`, `revisions` or an operation opened,
-and the oldest value still retained on the changefeed or a declared stream.
-
-###### [pull-finite-end-signal] Each pattern signals the end of a finite channel
-
-THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel
-([[core.lumen#Channel]]) says so in its pattern's own terms, and nothing follows it. On `page`
-the `Page` carries NO `cursor`, as any finite sequence's last page does ([[core.lumen#Page]]). On
-`jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event
-named `end`, with no data, and closes the stream; a client that receives it does not reconnect.
-Until the channel has ended, and always on an infinite channel, a read carries its resume position:
-the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
-
-#### `Transport`
-
-Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Only `pull` takes a `transport` (§2.2.1); every other sequence read has one pattern: `export` answers in `jsonl` (§2.2.2), and `enumerate` and `revisions` answer with a `Page`, opening channels that are `pull`ed like any other.
-
-```lumen!
----: The transport encoding a caller selects (the `--transport` arm).
-type Transport is "page" | "jsonl" | "sse"
-```
-
-##### Requirements
-
-###### [transport-pull-only] `transport` is a parameter of `pull` only
-
-`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each
-has one pattern, and a `transport` sent to one of them is not read.
-
-###### [transport-first-answer-forms] `enumerate` and `revisions` answer a `Page`; `export` answers `jsonl`
-
-The first answer of `enumerate` and `revisions` is a `Page` ([[core.lumen#Page]]), and the `pull`
-of the channel they open takes any pattern `pull` offers. `export` answers in `jsonl`.
-
-###### [transport-vary-header] A header-dependent representation names that header in `Vary`
-
-A response whose representation depends on a request header MUST name that header in `Vary` — at
-least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a
-scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one
-request's representation (a page) in answer to another (a `jsonl` stream). Omitting
-`Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110
-§12.5.5.
-
-###### [transport-header-and-query] Conflicting header and query `transport` values fault `400`
-
-`transport` is carried as the request header `transport`. A scope MAY ALSO honour it as a
-`?transport=` query parameter; where it does, the header and the query form are ONE parameter — a
-request supplying both with CONFLICTING values is malformed and faults `400`
-(`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form
-is accepted unless it is the one it sent.
-
-###### [transport-omitted-is-page] An omitted `transport` on `pull` resolves to `page`
-
-On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any capability
-check, so a pull that names no transport MUST NOT fault on transport. `page` is the floor no scope
-advertises, so a scope that offers neither `jsonl` nor `sse` still answers.
-#### `ReadRequest`
-
-The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([[core.lumen#pull]], [[core.lumen#export]]), and so for the `pull` of a channel `enumerate` or `revisions` opened; only `pull` reads `transport` (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
-
-```lumen!
----: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
-type ReadRequest {
-  ---: Resume at an opaque cursor (exact).
-  after?:     Cursor,
-  ---: Start at a known ordinal (xor `after`).
-  from?:      Ordinal,
-  ---: Cap the window size.
-  limit?:     integer,
-  ---: The pattern `pull` answers in (`page`/`jsonl`/`sse`); no other read takes one.
-  transport?: Transport,
-  ---: Filter the stream.
-  filter?:    Filter,
-  ---: Project each event.
-  select?:    selector
+---: One window of representations returned by enumerate or revisions.
+type ResourcePage {
+  ---: Values in delivery order.
+  items:    [ProjectedResource],
+  ---: Resume the same read after the last item. Absent at completion.
+  cursor?: Cursor
 }
 ```
 
-##### Requirements
-
-###### [read-request-after-xor-from] Supplying both `after` and `from` faults `400`
-
-Supplying both `after` and `from` is malformed and faults `400`.
-
-###### [read-request-from-pull-only] `from` applies only to monotonic `pull` and faults `400` elsewhere
-
-`from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `export`, and a
-`pull` of a channel `enumerate` or `revisions` opened, have no stable ordinals, so each
-REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code
-is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY
-— a `ReadRequest` member the read's signature carries — so it is a declared input the
-op declines, even where the op's own param table omits it.
-
-###### [read-request-floor-controls-honored] A read honors `after`, `limit` and `transport`, never ignoring them
-
-A service offering a read MUST HONOR the floor controls it accepts — not merely declare them:
-`after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the
-selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume
-cursor or a transport selector — returning the whole set from the start, or the default
-encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a
-dropped `where`). A declared floor param is a promise to act on it.
-
 #### `Cursor`
 
-Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at. On `export` the cursor alone is enough to ask for the next chunk: the request need not repeat the filter, projection or `revisions`. (`enumerate` and `revisions` need no such rule: their selection travels once, and later pages are `pull`ed from the channel they open.)
+Opaque continuation bound to the read, its target and selection. Export also uses it to mark a cut.
 
 ```lumen!
 ---: |
@@ -1939,303 +1657,103 @@ carry the selection the cursor came from; one that differs faults `400` (`invali
 Two selections are the same when each parameter is equal as a JSON value once decoded: spacing
 and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`),
 the order of conditions does count, and a projection's two encodings
-([[core.lumen#selector]]) are one selector. `limit` and
-`transport` MAY change from one page to the next. How the cursor carries the selection (a key to a
+([[core.lumen#selector]]) are one selector. The caller can change `limit`
+between requests. How the cursor carries the selection (a key to a
 result the service holds, or the selection itself, encoded) is the service's choice; the cursor
 stays opaque.
 
 #### `Ordinal`
 
 ```lumen!
----: An event's position in its stream; monotone within one Channel.
+---: Position in a sequence, strictly increasing within the scope change log.
 type Ordinal is integer
 ```
 
-**Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor?, channel?, head? }`:
-the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
-Page, never a bare array. `enumerate` and `revisions` answer with a
-[[core.lumen#Page]] too, whose `channel` names the sequence and whose `cursor` marks where
-`items` stops; the later windows of that channel are `pull`ed as Pages, so every window has one
-shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
-framed by `ExportBegin` and `ExportEnd`. A `cursor` resumes AFTER the window's last item
-(exclusive and opaque); it is ABSENT at the end of a finite sequence, never a `null` sentinel,
-and an infinite one always carries it. With `limit` absent a request returns the whole current
-set in one Page, BOUNDED by the service's advertised `maxLimit`: a larger set returns `maxLimit`
-items and a resume `cursor`, never an unbounded page. A `limit` ABOVE `maxLimit` CLAMPS the same
-way and is NOT a fault, because `maxLimit` is a page ceiling the caller pages past. (Contrast
-`limit-exceeded` (`400`), kept for a static bound a request CANNOT page past, such as `maxBatch`
-on a write.)
+#### `changes`
 
-### 2.2.2 An aside — `export`, a sequence without a channel
-
-`export` is the one primitive that returns a sequence itself rather than opening a channel. It
-declares `jsonl<ExportRecord>`: a backup of the scope, framed by `ExportBegin` and `ExportEnd`
-([[core.lumen#export]]). It is finite, and it takes only `jsonl`. A caller may take it in one
-response, or in several cut by `limit`: each response but the last carries `BDP-Cursor`, and
-the next request resumes with `after`. It takes the same request as `pull`
-([[core.lumen#ReadRequest]]), and its cursor carries the export's selection
-([[core.lumen#Cursor]]), so a resuming request need not repeat it.
-
-### 2.2.3 Writing a channel — push
-
-**Sending a sequence.** Only `jsonl<T>` can be sent. The other patterns describe a sequence
-the receiver walks, and a service never calls back to its caller, so it cannot walk a
-sequence the caller holds. A primitive takes at most one `jsonl<T>` parameter, and it is
-the whole request body: `application/jsonl`, one `T` per line, with no enclosing array or
-object. The target rides in the path, every other parameter in the query string, and the
-request context (cause, provenance, metadata) in the request headers of D.5.
-
-`push` and `import` are the two sends, and they follow one pattern:
-
-- The caller drives. It sends a batch; the service accepts a prefix, defers the rest under
-  backpressure, and initiates nothing.
-- The reply is an acknowledgement: `acceptedThrough`, `credit`, an optional `retryAfter`, and
-  one result per item ([[core.lumen#PushAck]], [[core.lumen#ImportAck]]).
-- The caller re-offers from `acceptedThrough + 1`. A re-offered item that has a position is
-  recognised and reported `Deduped`, so re-offering is harmless.
-
-Where the two differ:
-
-| | `push` | `import` |
-|---|---|---|
-| what is sent | `jsonl<PushEvent<T>>` | `jsonl<ExportRecord>` |
-| an item's position | the event's own `ordinal`, when the pusher assigns one | `fromOrdinal` plus the record's index in the batch |
-| what names the upload | the channel (one logical writer) | a caller-minted `importId` |
-| the end | none — a pushed channel is written, not ended, by `push` | the batch that carries `ExportEnd`; its acknowledgement is `complete` |
-| acknowledgement | `PushAck` | `ImportAck`, which adds `complete`, `tallies` and the `Conflicted` result |
-
-An event pushed WITHOUT an `ordinal` has no position, so a re-offer of it cannot be
-recognised and it is appended again. A pusher that may re-send (after a lost reply, say)
-assigns ordinals.
-
-#### `push`
-
-Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
+Read the scope's change log directly. A finite catch-up and a live
+subscription use the same position, so a consumer can switch between them.
 
 ```lumen!
 ---
 bdp:
   kind: primitive
-  primitive: push
-about: Append one or more events to a Channel.
+  primitive: changes
+about: Read changes in increasing ordinal order, optionally following new commits.
 openapi:
-  operationId: push
-  method: POST
-  pathItem: channel
+  operationId: changes
+  method: GET
+  pathItem: scope
   tags: [Core]
-  request:
-    contentType: application/jsonl
-  success:
-    status: 200
-    schema: PushAck
+  params:
+    after: { in: query, schema: Ordinal, required: false }
+    limit: { in: query, schema: integer, required: false }
+  responses:
+    - { status: 200, description: Ordered change events, streams: [jsonl, sse] }
   problem:
-    status: [400, 405, 409]
+    status: [400, 406, 410]
 ---
-command push(
-    ---: The channel to append to — must accept writes (`sink`/`duplex`).
-    channel: unpinned<Channel>,
-    ---: One or more events to append, in order; each the channel's `pushSchema` type.
-    events:  jsonl<PushEvent<any>>
-  ) -> PushAck
-```
-
-- `events` — One or more events to append, in order; each the channel's `pushSchema` type. A keyed event carries a pusher-assigned `ordinal`.
-
-Single-writer assumption (v0.2): a channel has one logical writer, so
-pusher-assigned ordinals are collision-free and `(channel, ordinal)` idempotency
-needs no strategy. A multi-writer channel (ordinals not collision-free) would
-reintroduce a fault-vs-skip push strategy — an additive, non-breaking extension,
-out of scope for v0.2.
-
-##### Requirements
-
-###### [push-direction-and-state] A source-only or terminal channel faults `push`
-
-Valid on a `sink`/`duplex` channel; a `source`-only channel faults `channel-not-pushable`. A
-terminal (closed/failed) channel faults; a `single`-cardinality channel caps the batch at one.
-
-###### [push-idempotent-ordinal] A re-pushed ordinal is a benign `Deduped` no-op
-
-Append is idempotent on `(channel, ordinal)`. A keyed event — one carrying a pusher-assigned
-`ordinal` — is first-write-wins and immutable: a re-push of that ordinal is a benign no-op
-success, reported `Deduped`, never a fault. A single logical writer per channel makes
-pusher-assigned ordinals collision-free. An event with no `ordinal` is appended and the channel
-assigns one, reported `Accepted`.
-
-###### [push-backpressure-ack] Backpressure rides the acknowledgement as credit and a deferred tail
-
-Backpressure rides the acknowledgement, not a reverse stream. The channel accepts a prefix of
-the batch up to its current admission `credit` (advertised as `window` in discovery), marks the
-remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal) with `credit` (how
-many more it will take now) and an optional `retryAfter`. The pusher holds the deferred tail and
-re-offers from `acceptedThrough + 1` after `retryAfter`; because re-offer is idempotent, the
-pusher tracks no per-event acknowledgement. The channel initiates nothing — it only annotates
-each pusher-initiated call.
-
-###### [push-backpressure-not-error] Backpressure is soft and distinct from `limit-exceeded`
-
-Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not
-an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that
-exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
-
-###### [push-action-fence] `push` appends at the action fence, not by writing the channel
-
-`push` rides the ACTION FENCE at `POST /{channel}/-/push` ([[core.lumen#PathString]]),
-consistent with `pull`'s `GET /{channel}/-/pull` and with `call`. A Channel is a
-`show`-addressable resource, so appending events is an ACTION on that resource, not a write OF
-it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation,
-while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps
-the bare path for the resource's representation.
-
-#### `PushEvent`
-
->DB? Renaming waits on your word: `PushEvent` → `PushElement` changes a schema name only, but
-`body` → `value` changes every pushed line on the wire, and bdp-rs, the vendored conformance
-subject and the gate move with it.
-
-One event offered to [[core.lumen#push]]. `body` is the payload (the channel's `pushSchema` type — which MAY be any value, not only a record, so `body: T` is deliberately unconstrained); `ordinal`, when present, is the pusher-assigned position that makes the append idempotent (keyed). Absent, the channel assigns the ordinal.
-
-```lumen!
----: One event offered to [[core.lumen#push]].
-type PushEvent<T> {
-  ---: |
-    The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.
-  ordinal?: Ordinal,
-  ---: The event payload — the channel's `pushSchema` type.
-  body:     T
-}
-```
-
-#### `PushAck`
-
-What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-event result, and the backpressure signal (`credit` + optional `retryAfter`). A short `results` with `credit: 0` and a deferred tail is normal flow, not an error.
-
-```lumen!
----: What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-event result.
-type PushAck {
-  ---: |
-    The high-water ordinal durably appended by this call; the pusher re-offers from `acceptedThrough
-    + 1`.
-  acceptedThrough: Ordinal,
-  ---: |
-    Per offered event, in order — appended, deduped (idempotent re-push), or deferred under
-    backpressure.
-  results:         [PushResult],
-  ---: |
-    How many more events the channel will accept right now (admission credit); `0` means hold and
-    retry.
-  credit:          integer,
-  ---: How long to wait before re-offering the deferred tail (seconds; maps to HTTP `Retry-After`).
-  retryAfter?:     integer
-}
-```
-
-#### `PushResult`
-
-```lumen!
----: The fate of one offered event.
-type PushResult is union {
-  ---: Appended at this ordinal.
-  Accepted { ordinal: Ordinal }
-  ---: Already present at this ordinal (idempotent re-push) — a benign no-op.
-  Deduped  { ordinal: Ordinal }
-  ---: Not accepted on this call (backpressure); re-offer after `retryAfter`.
-  Deferred
-}
-```
-
-### 2.2.4 The channel descriptor
-
-A channel is itself a resource. `show` on it reads its descriptor (`rep<Channel>`): what
-`pull` delivers and `push` accepts, which of the two it allows, how far back a reader can
-resume, and whether it is finite. Reading or writing its values never changes the
-descriptor.
-
-#### `Channel`
-
-A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.
-
-```lumen!
----: |
-  A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.
-type Channel is PackageMember {
-  ---: What `push` accepts; null on a source (pull-only).
-  pushSchema?: BeadSchema
-  ---: What `pull` delivers; null on a sink (push-only).
-  pullSchema?: BeadSchema
-  ---: The advertised facet — source · sink · duplex.
-  direction:   "source" | "sink" | "duplex"
-  ---: How far back a cursor can resume.
-  retention:   Retention
-  ---: Delivery cardinality — single or broadcast.
-  cardinality: "single" | "broadcast"
-  ---: True when the channel ends after a last value; absent or false, it is infinite.
-  finite?:     bool
-}
+fn changes(
+    ---: Scope whose log to read.
+    scope: Scope,
+    ---: Exclusive log position.
+    after?: Ordinal,
+    ---: Stop after this many events.
+    limit?: integer
+  ) -> [ChangeEvent]
 ```
 
 ##### Requirements
 
-###### [channel-direction-schemas] `direction` and the two schemas constrain each other
+###### [changes-position] Resume after a change ordinal
 
-`direction` and the two schemas are mutually constraining — `source` ⟺ pullSchema set &
-pushSchema null; `sink` ⟺ pushSchema set & pullSchema null; `duplex` ⟺ both set.
+`GET /-/changes` returns visible [[core.lumen#ChangeEvent]] values in strictly
+increasing ordinal order. Event ordinals are positive. Zero denotes the
+position before the first event. Gaps are legal. Start at the earliest retained
+event when `after` is absent. Otherwise return only positions greater than
+`after`. If retention prevents a complete continuation, refuse before
+delivery with `410` (`cursor-expired`). A supplied `limit` must be positive
+or the read faults `400` (`invalid-parameter`). Stop after that many events.
 
-###### [channel-rev-unchanged-by-events] Arriving events do not change a channel's revision
+###### [changes-delivery] Change readers select catch-up or live delivery
 
-A Channel bead's revision does NOT change when events arrive — the bead is not the stream.
-Appended events ride the channel's own stream, never the changefeed.
+Offer `application/jsonl` by default, including for an absent `Accept` or
+`Accept: */*`. Send one event per line through the
+head observed at the start of the read, then finish. Where advertised,
+`Accept: text/event-stream` delivers the same catch-up from the same
+starting position, then follows commits beyond that head. Put each
+event's JSON in SSE data and its decimal ordinal in the event ID. On
+reconnection a valid `Last-Event-ID` replaces the original `after`.
+Reject a malformed position with `400` and an unacceptable format with
+`406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption
+resume from the last complete event. JSON Lines catch-up requires explicit HTTP
+completion framing. Neither a timeout nor a connection close proves completion.
 
-###### [channel-finite-or-infinite] A channel is finite or infinite, fixed at creation
+###### [transport-vary-header] A header-dependent representation names that header in `Vary`
 
-A channel is FINITE or INFINITE, fixed when it is created. An INFINITE channel has no end:
-another value may always follow. A FINITE channel (`finite: true`) ENDS: after its last value
-nothing follows, and a reader that has read through it has read the whole sequence. A finite
-channel that has not yet ended reads as an infinite one does until it ends
-([[core.lumen#pull]]).
+A response whose representation depends on a request header MUST name
+that header in `Vary`. Include `Accept` on negotiated reads, `Origin` when
+the allowed origin varies, and any reflected `BDP-*` request header.
 
-#### `Retention`
+###### [read-request-floor-controls-honored] A read honors its continuation controls
 
-How far back a cursor can resume; below the floor a cursor faults `cursor-expired` and the reader resyncs (list-bootstrap + follow from head).
-
-```lumen!
----: How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
-type Retention is union {
-  ---: Every event is resumable; the stream is never trimmed.
-  Forever
-  ---: Resumable within a trailing window, bounded by time, count, or size.
-  Window    { by: "time" | "count" | "size", amount: integer }
-  ---: Compacted to latest-per-key; an optional window bounds the compacted tail.
-  Compacted { window?: Retention }
-}
-```
-
-### 2.2.5 Sequences from operations
-
-An operation (§2.3) answers through `call`, and `call` carries one JSON value each way: the
-arguments in, the outcome out. A sequence type is a wire pattern, not a JSON value, so an
-operation does not declare `page<T>`, `jsonl<T>`, `sse<T>` or `feed<T>`, as its result or as a
-parameter: it never returns or receives JSONL, or any other sequence, directly. Those are for
-primitives.
-
-An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel
-that holds the sequence, and answers with a [[core.lumen#Page]]: the first values and, when
-more remain, the channel and the `cursor` where those values stop (§2.2.1). The caller pulls on
-from the cursor, or hands the channel to other code, which pulls it from the beginning. An operation that takes a
-sequence in takes a `ref<Channel>` and pulls from it.
-
-So an operation can:
-
-- answer with a `ref<Channel>`, alone or beside the first values;
-- make the channel it answers with, one per call; a channel that is never pulled is the
-  service's to retire;
-- take a `ref<Channel>` as an argument, and pull from it or push to it.
+A read accepting `after` or `limit` MUST honor each supplied control
+according to that read's ordering and bounds. Reject malformed values
+with `400` (`invalid-parameter`). Never silently restart a read or ignore
+a requested limit.
 
 ### 2.3 Operations — call
 
 An operation is a declared callable. `call` invokes it; it is the
 only primitive with the rich Outcome (a user Operation has a declared
 success/failure in its signature; the data primitives do not).
+
+#### Operation formats
+
+```lumen!
+---: Successful response encodings for a call.
+type OutputFormat is "json" | "jsonl" | "sse"
+```
 
 #### `Operation`
 
@@ -2246,6 +1764,9 @@ success/failure in its signature; the data primitives do not).
 type Operation is PackageMember {
   ---: The call contract.
   signature:       Signature
+  ---: Success formats, defaulting to JSON.
+  ---jsonschema: { minItems: 1, uniqueItems: true }
+  produces?:       [OutputFormat]
   ---: Known to neither read nor write external state.
   pure?:           bool
   ---: Known not to write (reads allowed); pure ⟹ safe.
@@ -2375,6 +1896,9 @@ type Reply {
 
 The `outcome`'s `T` and `E` are those declared by the target Operation's signature (`success` /
 `failure`); the envelope itself carries `Outcome<any, any>` and is narrowed only at the call site.
+For an array success, validate the array in a JSON reply. For streamed delivery
+validate each item against the element schema and require `null` in the terminal
+success value. The declaration remains an array. Failure still carries E.
 
 #### `Result`
 
@@ -2428,7 +1952,7 @@ does not know. Only `success` means the operation went as intended.
 
 Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind`
 discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{
-"kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP
+"kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. Before streaming begins, the HTTP
 status aligns (200 success · 409 the domain failure · the Problem's own status for a fault),
 but `kind` is explicit in the body so a reader never infers the arm
 from the status alone.
@@ -2439,7 +1963,7 @@ The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so i
 
 ```lumen!
 ---: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE.
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable"
 ```
 
 #### `Problem`
@@ -2468,7 +1992,7 @@ type Problem {
 }
 ```
 
-- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the twenty Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
+- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
 ##### Requirements
@@ -2498,7 +2022,7 @@ fault's status reads the HTTP status line, not the body member.
 
 #### `call`
 
-Invoke an Operation. Returns the Outcome directly (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
+Invoke an Operation. Returns a Reply containing the Outcome (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
 
 ```lumen!
 ---bdp: { kind: "primitive", primitive: "call" }
@@ -2520,9 +2044,9 @@ openapi:
   request:
     contentType: application/json
     schema: Request
-  responses: [{ status: 200, schema: Reply, description: ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
+  responses: [{ status: 200, streams: [jsonl, sse], schema: Reply, description: ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
   problem:
-    status: [400, 404, 410]
+    status: [400, 404, 406, 410, 415]
 ---
 fn call(
     ---: The operation to invoke (see [[core.lumen#Operation]]).
@@ -2532,6 +2056,11 @@ fn call(
   ) -> Reply
 ```
 
+**Delivery of array results.**
+
+A search returning `[Hit]` can offer one JSON reply or deliver each hit
+incrementally. For `[[Hit]]` each streamed item is itself an array.
+
 ##### Requirements
 
 ###### [call-dispatch-rule] A pre-dispatch failure is a bare Problem with no `Outcome`
@@ -2540,7 +2069,7 @@ Dispatch rule — `call` is a primitive and may fault with a `Problem` like any 
 PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized,
 idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and
 nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault
-{ problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not
+{ problem }` → the Problem's status; `canceled`). After streaming starts only the terminal Reply communicates the outcome. A bare `Problem` means the call could not
 run; a `Problem` inside `Outcome.fault` means the operation ran and faulted.
 
 ###### [call-addressed-by-path] An operation is called at its own path-from-root
@@ -2558,7 +2087,7 @@ non-breaking once the stored-operation story is specced.)
 
 ###### [call-success-always-200] A successful `call` returns `200`, never `201` or `Location`
 
-SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success`
+SUCCESS STATUS. A successful JSON `call` returns `200` carrying the `success`
 `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose
 [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` /
 representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is
@@ -2574,39 +2103,95 @@ identity. The caller's identity propagates only as attested [[core.lumen#CallerP
 delegation — passing the caller's own credential through to an upstream — is a future
 capability, deferred to 0.2.4.
 
-###### [call-may-return-channel] An operation may return a finite, ephemeral source channel
+###### [call-sequence-signature] Reflect the element type and offered formats
 
-AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or
-part of it through a channel the service creates for that call, naming the channel in its
-result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a
-channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `ephemeral`
-([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed:
-a later read of that position delivers the same item, at the same place in the sequence.
+An operation returning `[T]` or `Result<[T], E>` reflects its success as
+`Array` with the element schema of T. Lower the operation annotation
+`---extern.bdp.produces` to `produces` on [[core.lumen#Operation]].
+Absence means `[json]`. A supplied list MUST be nonempty and contain no
+duplicates. Only a top-level array success permits `jsonl` or `sse`.
+A failure type or an array inside a record does not qualify. An operation
+may omit JSON. Offer JSON only for results that finish.
 
-###### [call-ended-not-retired] An ended channel stays readable until the service retires it
+###### [call-format-selection] Negotiate the successful response
 
-ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires
-it: a read after the end delivers nothing and carries no resume position (on `page`, an empty
-`Page` with no `cursor`). The service MAY retire a channel an operation returned once it has
-ended, or when it has gone unread for a time the service chooses; a `pull` of a retired channel
-faults `resource-erased` (`410`), and the caller invokes the operation again.
+The caller sends one `application/json` [[core.lumen#Request]] containing
+all arguments. Refuse other request media before dispatch with `415`.
+The response formats `json`, `jsonl` and `sse` denote `application/json`,
+`application/jsonl` and `text/event-stream`. Select the most preferred
+acceptable success format from `produces` using `Accept`. Break ties in
+declaration order. Missing `Accept` permits every offered format. Before
+dispatch refuse unacceptable success media with `406`. Set response
+`Content-Type` to the actual encoding. JSON delivers one [[core.lumen#Reply]]
+with the entire success value. No package defines another HTTP binding.
+
+###### [call-stream-settlement] Only the final reply settles a streamed invocation
+
+Before starting delivery, report a refusal or unsuccessful outcome in the
+ordinary JSON form with its usual status. Once streaming begins, HTTP
+`200` means delivery started. Deliver each element exactly as a value of
+the declared element type T. A client MUST NOT inspect the shape of an
+element to decide whether it is a control record. T itself can be a Reply.
+
+For JSON Lines terminate each item with LF. After zero or more items,
+write one [[core.lumen#Reply]] with **no trailing LF** and finish the HTTP
+body normally. Use an HTTP body with explicit completion framing. A connection
+close alone cannot establish success. This lets a reader deliver each complete line immediately.
+Only the final unterminated record at a clean HTTP end is the Reply.
+
+
+For SSE use an ordinary message event for each T, and a final event
+named `reply` for the Reply. The data of each event is one JSON value.
+Stop on the reply. A client MUST NOT automatically reinvoke a call on
+disconnect. Change log resume rules apply only to [[core.lumen#changes]].
+
+The Reply carries correlation, transaction when applicable, and metadata.
+Only for streamed success does `success.value: null` stand for the sequence
+already delivered. A late failure, fault or cancellation carries its
+ordinary outcome and cannot change the status. No data follows settlement.
+A missing or invalid terminal reply leaves the outcome unknown, even when
+the client received every item it expected.
+
+###### [call-stream-retry] Idempotency protects effects
+
+Retrying the same invocation with its `idempotencyKey` MUST NOT duplicate
+its effects. Core does not require the service to retain or replay streamed
+items. The operation defines whether and how a caller can recover a result
+after interruption. A caller cannot infer that a retry resumes delivery.
+
+##### Streaming examples
+
+For an operation returning `[integer]` and offering `[json, jsonl]`, a
+caller can send `Accept: application/jsonl` with this JSON request.
+
+```json
+{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"read-7"}
+```
+
+For example, the following sequence contains two integers. The last byte
+of the body is the closing brace of the reply.
+
+```jsonl
+17
+23
+{"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
+```
 
 ## 3. Primitives — the uniform set
 
 Dispatch is implicit: a request routes to the target resource. Beads take client
-CRUD (create/put/patch/delete/enumerate/revisions); the three model-specific
-primitives live with their models (§1.2 `show`, §2.2 `pull`/`push`, §2.3
-`call`). This section is the uniform write/read surface over any
+CRUD (create/put/patch/delete/enumerate/revisions). See §1.2 for `show`,
+§2.2 for `changes` and §2.3 for `call`. This section covers the uniform
+write/read surface over any
 resource, then the export & change-notification cluster.
 
 **The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem`
-(resource / scope / channel / operation) resolves to a concrete route below. The URL
+(resource / scope / operation) resolves to a concrete route below. The URL
 space has three parts:
 
 - **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
 - **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `show`, e.g.
-  `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts
-  (`/bdp/openapi` — static artifacts only);
+  `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & static artifacts;
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
   action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because
   an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear
@@ -2620,30 +2205,28 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 
 | primitive | method | route | notes |
 |---|---|---|---|
-| discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost; links mirrored in a `Link` header) |
+| discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost with optional HTTP links) |
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
-| discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources, the channel holding them all, and where they stop) |
+| enumerate | `GET` | `/-/enumerate` | a page of current resources, resumed with `after` |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
-| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
+| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `ResourcePage` |
 | call | `POST` | `/{opPath}/-/call` | invoke an operation → its `Reply` |
-| pull | `GET` | `/{channel}/-/pull` | read a Channel's events, e.g. `/sys/changes/-/pull` (changefeed) |
-| push | `POST` | `/{channel}/-/push` | append jsonl to a sink/duplex Channel's feed |
+| changes | `GET` | `/-/changes` | change log as JSON Lines or SSE |
 | export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
 | import | `POST` | `/-/import` | bulk load ← JSONL → `ImportAck` (resumable; scope action) |
 
-`push` is NOT the stdlib `batch`: it appends to a Channel. A read whose query string
+A read whose query string
 overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enumerate`,
-`/{id}/-/show`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
+`/{id}/-/show`) carrying the read parameters, and an over-budget write guard MAY spill to
 `POST /{id}/-/{put|patch|delete}` carrying an `Envelope` — body-form spill is OPTIONAL
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
 
 Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la
-carte. The mandatory floor is `show`, the `GET /` ServiceDescriptor, and a readable
+carte. The mandatory floor is `show`, the `GET /` ServiceDescriptor, and readable
 `/sys/capabilities`; every other primitive is present iff advertised. A request for
 an un-offered primitive is refused `capability-not-supported`.
 
@@ -2656,13 +2239,6 @@ flat "capabilities document":
   envelope, whose `body` is the scope's `Capabilities` ([[core.lumen#Capabilities]]) — `{ core,
   scope }`, the base (`core`) primitive advertisements and the scope-wide traits (`scope`). THIS
   is the live capability document, and it advertises the CORE surface only.
-- `GET /bdp/openapi` → the static OpenAPI contract.
-
-The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core. Core
-defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog of the types,
-operations and channels a scope installs — and how they come to be installed — is a stdlib
-profile's concern, published in a later RC, not Core's. A primitive is supported iff its capability
-is present in `Capabilities`.
 
 Error model: a data primitive returns its success value and faults with a Problem.
 Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
@@ -2903,7 +2479,7 @@ representation }` for put (the FULL representation, never a bare body), `{ preco
 }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the
 `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise
 spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no
-revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a
+revision-keyed read cursor. Use `after` with an Ordinal for changes or a Cursor for paged reads and export. A
 specific revision is read by `show` under `?revision=`.
 
 ###### [put-revive] `put` with `revive` restores a deleted resource, continuing its history
@@ -3196,14 +2772,14 @@ faulting `referential-integrity`, so the preview stays usable to decide whether 
 
 #### `enumerate`
 
-Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel holding them all. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
+Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: enumerate
-about: Enumerate the scope — its first matching resources, and a channel holding them all.
+about: Enumerate the scope — its first matching resources.
 openapi:
   operationId: enumerate
   method: GET
@@ -3234,6 +2810,7 @@ openapi:
       in: query
       schema: "[SortKey]"
       required: false
+    after: { in: query, schema: Cursor, required: false }
     limit:
       in: query
       schema: number
@@ -3242,7 +2819,7 @@ openapi:
     status: 200
     schema: ResourcePage
   problem:
-    status: [400]
+    status: [400, 410]
 ---
 fn enumerate(
     ---: The scope to enumerate.
@@ -3259,50 +2836,29 @@ fn enumerate(
     select?: selector,
     ---: Server-side ordering — an ordered list of sort keys, primary first.
     sort?:   [ SortKey ],
-    ---: The most members `items` carries; `0` sends none and always opens the channel.
+    ---: Resume the same read.
+    after?: Cursor,
+    ---: Maximum number of results, at least one.
     limit?:  integer
-  ) -> Page<ProjectedResource>
+  ) -> ResourcePage
 ```
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
-- `limit` — The most members `items` carries, bounded by the advertised `maxLimit`; absent, the service chooses. `0` sends none and always opens the channel; below `0` faults `400` (`invalid-parameter`). The channel's own pages are sized by each `pull`'s `limit`.
+- `limit` — Positive page size, clamped to the advertised maximum.
 
 ##### Requirements
 
-###### [enumerate-channel-factory] `enumerate` answers a page and a channel holding every match
+###### [enumerate-continuation] Continue at the same URL
 
-A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching
-members in `items` and, when more remain, a `channel` holding EVERY match from the first,
-read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just
-after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with
-no `after` starts at the channel's first member. The channel is a `source`, is `finite` and
-is `ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has
-delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and
-a `pull` from the beginning or from a cursor it issued reads as before, until the service
-retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every
-match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no
-members: `items` is empty, the answer always names a channel, and it carries no cursor. The
-service SHOULD do no work for the channel until it is first read.
-The `channel` reference's `id` is the channel's resource id: the caller reads it at
-`/{id}/-/pull`.
-
-###### [enumerate-selection-travels-once] The selection is checked on `enumerate`, never on a later `pull`
-
-THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate`
-request and checked there; a fault in any of them is raised by `enumerate`, never by a later
-`pull`. Every member the channel delivers matches that `where`, follows that order and carries
-that projection. A `pull` carries only a position and a window size.
-
-###### [enumerate-no-store] An `enumerate` answer carries `Cache-Control: no-store`
-
-An `enumerate` answer MUST carry `Cache-Control: no-store`: each request opens its own channel,
-so a cached answer would name a channel opened for another caller. `enumerate` changes no
-resource, so it is safe and is served by `GET`.
-
-###### [enumerate-offers-pull] A scope offering `enumerate` offers `pull` on its channels
-
-A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where
-it offers no other channel.
+Return a [[core.lumen#ResourcePage]]. Supply `cursor` exactly when more
+matches remain. Repeat the read with `after` set to that cursor. Bind it to
+the caller, route, target, ordered selection and projection. A continuation
+MUST preserve the cut and return each match once across consecutive pages.
+Apply the selection comparison of [[core.lumen#Cursor]] to all arguments
+except `limit` and `after`, including `sort`. A mismatched target or selection
+faults `400`, an expired cursor `410` (`cursor-expired`). Reject nonpositive
+limits with `400`. Absent a limit, the service chooses a positive page size.
+Send `Cache-Control: no-store`.
 
 ###### [enumerate-current-members] Members are current resources, in a kept order absent `sort`
 
@@ -3326,14 +2882,14 @@ A `select` on a scope advertising [[core.lumen#EnumerateCaps]] `selector: false`
 
 #### `revisions`
 
-The history of one resource, oldest first: its first revisions, and a channel holding them all. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
+The history of one resource, oldest first: its first revisions. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: revisions
-about: The history of one resource — its first revisions, and a channel holding them all.
+about: The history of one resource — its first revisions.
 openapi:
   operationId: revisions
   method: GET
@@ -3356,6 +2912,7 @@ openapi:
       in: query
       schema: selector
       required: false
+    after: { in: query, schema: Cursor, required: false }
     limit:
       in: query
       schema: number
@@ -3364,32 +2921,31 @@ openapi:
     status: 200
     schema: ResourcePage
   problem:
-    status: [400, 404]
+    status: [400, 404, 410]
 ---
 fn revisions(
     ---: The resource whose history to read.
     resource: unpinned<any>,
     ---: Projection per revision — ids-only vs full representations.
     select?:  selector,
-    ---: The most revisions `items` carries; `0` sends none and always opens the channel.
+    ---: Resume the same read.
+    after?: Cursor,
+    ---: Maximum number of results, at least one.
     limit?:   integer
-  ) -> Page<ProjectedResource>
+  ) -> ResourcePage
 ```
 
 **Read-shaping & patch bodies (shared by the reads above).**
 
 ##### Requirements
 
-###### [revisions-channel-factory] `revisions` is a channel factory following `enumerate`'s rules
+###### [revisions-continuation] Continue history at the same URL
 
-`revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), and follows
-its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0`
-faults `400` `invalid-parameter`): it answers with a [[core.lumen#ResourcePage]], the first
-revisions in `items` and, when more remain or `limit` is `0`, a finite, `ephemeral` channel
-holding every revision from the first, read with `pull`, with a `cursor` where `items` stops.
-The projection travels once, on the `revisions` request; a `pull` carries only a position and
-a window size. The answer MUST
-carry `Cache-Control: no-store`.
+Apply [[core.lumen#enumerate]]'s continuation, limit and caching rules to
+the selected resource's retained revisions in oldest-first order. Preserve
+the projection and the history as of the first page across continuations,
+including when resuming with just `after`. Later revisions cannot enter
+that traversal.
 
 #### `selector`
 
@@ -3440,7 +2996,7 @@ its `bodySchema`, or when it names the envelope's `authority`, a relationship's 
 `target`, or an alias's `target`. An unknown name faults `400` (`invalid-parameter`) on `show`,
 `enumerate` and `revisions`, whatever resources the read returns. A known name that a resource
 lacks contributes nothing, as an unresolved pointer does. Until `ShowCaps` advertises the set
-(0.2.4), a client derives it from `reflect`: the reference-typed members of the hosted
+(0.2.4), a client derives it from the installed type declarations: the reference-typed members of the hosted
 `bodySchema`s.
 
 #### `JsonPointer`
@@ -3621,7 +3177,7 @@ JSON-only — it is machine-generated, never the compact dialect.
 ([[core.lumen#SortKey]]), exactly as `?where=` carries its `Filter`:
 `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of
 `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form
-read carries `sort` as JSON in its `ReadRequest`.
+enumeration carries the same array in its `sort` field.
 
 ###### [list-condition-json-type-comparison] Comparison follows the value's JSON type and one total order
 
@@ -3687,14 +3243,12 @@ type RelativeId is string
 ### 3.2 Export & change notification — the changefeed, then export/import
 
 The live and bulk faces of the same thing: the changefeed streams every commit
-as a ChangeEvent; export serializes the same representations as a backup. Both
-carry a cut Cursor so a consumer resumes the feed from where a backup ends.
+as a ChangeEvent; export serializes the same representations as a backup. When both are offered,
+the export includes a change ordinal for resuming the feed at the backup cut.
 
-**The changefeed: /sys/changes + ChangeEvent.**
+**The changefeed: /-/changes + ChangeEvent.**
 
-Each Scope has one built-in changefeed Channel (source; pullSchema = ChangeEvent)
-at the well-known id `/sys/changes`. Its events are what create/put/patch/delete
-commit; read it with `pull`.
+Read the committed change log at `GET /-/changes` where advertised.
 
 #### `ChangeEvent`
 
@@ -3725,12 +3279,11 @@ One commit produces exactly one event per resource changed, however many times t
 touched it; a failed request and a no-change request produce no resource event. An event is
 durable with its change — never committed without its event, never published for a change that
 did not commit — and recording the commit is a FLOOR obligation, read back through the
-resource's own provenance and through `export` where offered. The CHANGEFEED STREAM at
-`/sys/changes` that carries these events, by contrast, is offered only with `pull`
-([[core.lumen#CoreCapabilities]]): WHERE `pull` is offered, every commit — replicated changes
+resource's own provenance and through `export` where offered. Where the scope
+offers [[core.lumen#changes]], every commit — replicated changes
 included — MUST appear on the feed, with the full (post-image) encoding required there and the
 patch encoding optional (a reader that meets a patch it cannot apply re-reads the resource). A
-scope that does not offer `pull` still records each commit durably but exposes no changefeed to
+scope that does not offer `changes` still records each commit durably but exposes no changefeed to
 stream it from.
 
 ###### [change-event-call-frames-unsafe-only] Call frames appear on the feed for unsafe operations only
@@ -3872,19 +3425,20 @@ type ExportRecord is ExportBegin | Resource | ExportEnd
 
 #### `ExportBegin`
 
-The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed). Told apart from a Resource line by `kind`.
+The opening line identifies the export snapshot. A scope that offers
+changes also supplies the corresponding position in its log.
 
 ```lumen!
----: |
-  The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the
-  changefeed).
+---: Scope, snapshot cursor and optional change log position of an export.
 type ExportBegin {
   ---: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
   ---: The scope this export covers.
   scope:  AbsoluteHttpUrl,
-  ---: The cut the export was taken at — where a consumer resumes the changefeed.
+  ---: Opaque snapshot cursor for this export.
   cursor: Cursor,
+  ---: Exclusive position for GET /-/changes at the same snapshot.
+  changeOrdinal?: Ordinal,
   ---: Present and `true` only when `where` was applied: whole resources, a subset.
   filtered?:  bool,
   ---: Present and `true` only when `select` was applied: cut-down resources.
@@ -3896,6 +3450,21 @@ type ExportBegin {
 - `projected` — Present and `true` only when the op's `select` was applied to a current-state read: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
 
 ##### Requirements
+
+###### [export-change-position] Resume the change log after a backup
+
+A scope offering `changes` MUST include `changeOrdinal` in `ExportBegin`.
+Otherwise omit it. Capture the snapshot and the log position at the same
+commit boundary, before emitting the first chunk. Use the last ordinal
+assigned through that boundary, even if events have since expired. Use
+zero only if the log has never had an event. The position is scope-wide
+even for a filtered export. It stays fixed across chunks.
+
+For example, after a complete backup with `changeOrdinal: 42`, request
+`GET /-/changes?after=42` to receive subsequent commits, including those
+made while the backup was in progress. The usual retention rules apply.
+Only `BDP-Cursor` continues a chunked export. Neither opaque cursor is
+a change ordinal. Import record ordinals count lines within the file.
 
 ###### [export-begin-filtered-projected-flags] `ExportBegin` flags a filtered or projected export
 
@@ -3972,8 +3541,8 @@ openapi:
       in: query
       schema: number
       required: false
-  success:
-    status: 200
+  responses:
+    - { status: 200, description: Backup stream, streams: [jsonl] }
   problem:
     status: [400]
 ---
@@ -3986,26 +3555,28 @@ fn export(
     select?:    selector,
     ---: Emit every revision in order (a true backup) instead of current state.
     revisions?: bool,
-    ---: Streaming controls — resume cursor, limit.
-    request?:   ReadRequest
+    ---: Resume at the previous cut.
+    after?:     Cursor,
+    ---: Limit the size of this chunk.
+    limit?:     integer
   ) -> jsonl<ExportRecord>
 ```
 
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [[core.lumen#Filter]], [[core.lumen#ExportBegin]]).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([[core.lumen#ExportBegin]]). Honored iff the scope advertises [[core.lumen#ExportCaps]] `selector`; a scope advertising `selector: false` faults `400`.
 - `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
-- `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [[core.lumen#ReadRequest]].
+- `after` — Resume at a cut from an earlier export ([[core.lumen#Cursor]]).
+- `limit` — Cap the size of this chunk.
 
 ##### Requirements
 
-###### [export-honors-after-and-limit] `export` honors only `after` and `limit` and answers `jsonl`
+###### [export-honors-after-and-limit] `export` honors `after` and `limit` and answers JSONL
 
-`export` honors only `after` and `limit` of `request` ([[core.lumen#ReadRequest]]);
-`request.filter`, `request.select` and `request.from` are rejected `400` — filtering and
-projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a
-fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export`
-is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a
-windowed `Page`.
+`export` honors `after` and `limit` as its streaming controls. Resume at a cut
+`Cursor`. Use `where` and `select` for filtering and projection. Reject `filter`,
+`sort` and nested `request` controls with `400`. There is no `transport` parameter.
+The success media type is `application/jsonl`. `ExportBegin` opens the first chunk
+and `ExportEnd` closes the last.
 
 ###### [export-history-unfiltered] A `--revisions` export refuses `where` and `select`
 
@@ -4019,7 +3590,7 @@ neither, and every `--revisions` export, omits both.
 ###### [export-select-advertised] `export` honors `select` only where advertised, else faults `400`
 
 `select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `selector`), exactly
-as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across
+as `show` and `enumerate` advertise their own selector per-op — selector support MAY differ across
 reads. A scope advertising `selector: false` faults a `select` request `400`
 (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select`
 rather than being refused.
@@ -4027,10 +3598,10 @@ rather than being refused.
 ###### [export-chunk-framing] A chunked export opens with `ExportBegin` and closes with `ExportEnd`
 
 An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed
-`Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import`
+`ResourcePage`, since `export` is jsonl and never paged) frames its chunks as a resumable `import`
 reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a
 non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix
-D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl
+D.6) — the jsonl analogue of the `ResourcePage` body's cursor and the SSE event id (D.7), since a jsonl
 stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd`
 and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which
 is the figure a reassembling reader validates `count` against. An intermediate chunk is a
@@ -4100,7 +3671,7 @@ type ImportReport {
 
 #### `ImportResult`
 
-The fate of one offered export record, in stream order — mirrors [[core.lumen#PushResult]] with an added hard-reject arm. The record is identified by its stream ordinal (its position in the export).
+The fate of one offered export record, identified by its ordinal.
 
 ```lumen!
 ---: The fate of one offered export record, in stream order.
@@ -4125,11 +3696,11 @@ type ImportResult is union {
 
 #### `ImportAck`
 
-What [[core.lumen#import]] returns — the push-style acknowledgement for a resumable, backpressured bulk load, mirroring [[core.lumen#PushAck]]. `acceptedThrough` is the high-water record ordinal PROCESSED by this call; the importer re-offers the deferred tail from `acceptedThrough + 1`. The call that consumes `ExportEnd` sets `complete: true` and carries the final `tallies`; a one-shot (non-resumable) import returns a single ack already `complete`.
+What [[core.lumen#import]] returns — the acknowledgement for a resumable, backpressured bulk load. `acceptedThrough` is the high-water record ordinal PROCESSED by this call; the importer re-offers the deferred tail from `acceptedThrough + 1`. The call that consumes `ExportEnd` sets `complete: true` and carries the final `tallies`; a one-shot (non-resumable) import returns a single ack already `complete`.
 
 ```lumen!
 ---: |
-  What [[core.lumen#import]] returns — the push-style acknowledgement for a resumable, backpressured
+  What [[core.lumen#import]] returns — the acknowledgement for a resumable, backpressured
   bulk load.
 type ImportAck {
   ---: The high-water record ordinal PROCESSED (applied-or-rejected) by this call.
@@ -4162,7 +3733,7 @@ type ImportId is string
 
 #### `import`
 
-The bulk write path — put/create under If-Match with id remap; a history file is replayed in commit order to rebuild the chain (history-restore), else it sets current state. Not a filter op. Push-style and resumable: the importer sends the records, the scope accepts a prefix and defers the rest under backpressure, acks `acceptedThrough`, and the importer re-offers the deferred tail from `acceptedThrough + 1`. Resume is an advertised capability ([[core.lumen#ImportCaps]] `window`); a minimal scope keeps one-shot import (one ack, already `complete`).
+The bulk write path. Import accepts JSON Lines and reports the fate of each record.
 
 ```lumen!
 ---
@@ -4226,7 +3797,7 @@ command import(
   ) -> ImportAck
 ```
 
-- `records` — The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see [[core.lumen#ExportRecord]]) — in stream order. The caller SENDS this batch in the request, as [[core.lumen#push]] sends its `events`; a resumed call re-offers the deferred tail from `acceptedThrough + 1`.
+- `records` — Deliver the opening record, resources and closing record in order. Resume at `acceptedThrough + 1`.
 - `importId` — The resumable-import session this batch belongs to — minted by the caller, constant across every request of one import. Omit for a one-shot (single-request) import. The scope keys `acceptedThrough` on it, so concurrent imports and re-offers never cross.
 - `fromOrdinal` — The absolute stream ordinal of `records[0]`; `records[i]` is ordinal `fromOrdinal + i`. Omit ⇒ `1` (a fresh import). A resumed batch sets it to `acceptedThrough + 1`; a value `≤ acceptedThrough` re-offers already-processed records (reported `Deduped`).
 
@@ -4287,18 +3858,15 @@ second on resource presence — they coincide only by accident.
 ###### [import-backpressure-not-error] Import backpressure is soft, and `dryRun` is one-shot
 
 Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal,
-not an error, exactly as [[core.lumen#push]]. It is distinct from `limit-exceeded` (`400`), the
+not an error. It is distinct from `limit-exceeded` (`400`), the
 hard rejection of a request that exceeds a static capability bound, fixed by shrinking the
 request. `dryRun` ([[core.lumen#ImportStrategy]]) is inherently one-shot — nothing durable is
 written, so nothing can be resumed — and returns a single `complete` ack.
 
 ###### [import-caller-driven] `import` is caller-driven, and the scope reads from no source
 
-`import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the caller DELIVERS
-the records in the request body; the scope reads nothing from a caller-supplied source and
-issues no call back to the caller. Backpressure rides the `ImportAck`
-(`credit`/`acceptedThrough`), and the caller re-offers the deferred tail as the next request:
-there is no service-initiated pull, and no stream, cursor or channel reference is handed to the
+The caller delivers records in the request body.
+The scope never fetches input from a caller-supplied address. Admission credit controls the next request.
 scope to drain.
 
 ###### [import-tombstone-record-minted] Chunked framing holds across batches, and a tombstone record is minted
@@ -4319,28 +3887,23 @@ lets a caller NEVER GUESS what a scope offers.
 |---|---|---|
 | `show` | resource | §1.2 |
 | `enumerate` | scope | §3.1 |
-| `pull` | channel | §2.2 |
+| `changes` | scope | §2.2 |
 | `create` | scope | §3.1 |
 | `put` | resource | §3.1 |
 | `patch` | resource | §3.1 |
 | `delete` | resource | §3.1 |
 | `revisions` | resource | §3.1 |
 | `call` | operation | §2.3 |
-| `push` | channel | §2.2 |
 | `export` | scope | §3.2 |
 | `import` | scope | §3.2 |
 
 NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery
 resource. `show` and discovery are the mandatory floor; every other primitive is present iff
 advertised. A request for an un-offered primitive is refused `capability-not-supported`; an
-optional feature is never half-present. The stdlib operations (apply = batch, eval = query) are not
-advertised in core; discovering installed operations is a stdlib-profile concern. `call`
-advertises in core — the invoke mechanism is Core, only the callable catalog an operation
-names is per-extension.
+optional feature is never half-present. The `call` capability advertises invocation separately.
 
 Well-known resources (addressed by convention):
 
-- `/sys/changes` — the scope's changefeed Channel (source; `pullSchema` = `ChangeEvent`).
 - `/sys/capabilities` — the scope's discovery resource: `show` it for the scope's `Capabilities`
   (below). With `show` and the `GET /` ServiceDescriptor, it is the floor.
 
@@ -4377,15 +3940,9 @@ type ServiceDescriptor {
 
 ###### [service-descriptor-floor-routes] `GET /` and `GET /sys/capabilities` always answer
 
-`GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at
-`/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET
-/sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised
-by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are
-nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY
-(these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes
-are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their
-`Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths —
-the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+Every scope MUST serve `GET /` (the ServiceDescriptor) and `GET /sys/capabilities`
+(the live capabilities) anonymously. Clients MAY use both paths directly. The resource collection
+is available through `/-/enumerate` where supported.
 
 #### `SupportedVersion`
 
@@ -4403,20 +3960,16 @@ type SupportedVersion {
 
 #### `ServiceLinks`
 
-The discovery link set — RFC 8631 web-service link relations to the service's other resources. A relation's absence means the service does not offer it. Mirrored in the `Link` header.
+The discovery link set names related resources.
 
 ```lumen!
 ---: The discovery link set — RFC 8631 web-service link relations to the service's other resources.
 type ServiceLinks {
-  ---: RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`).
-  serviceDesc?: AbsoluteHttpUrl,
   ---: RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`).
   serviceMeta?: AbsoluteHttpUrl,
   ---: RFC 8631 `service-doc` — human-readable documentation.
   serviceDoc?:  AbsoluteHttpUrl,
-  ---: |
-    `changes` (BDP extension relation `tag:bdp.dev,2026:rel/changes`) — the scope's changefeed
-    Channel (`/sys/changes`).
+  ---: Scope change log at `/-/changes` when offered.
   changes?:     AbsoluteHttpUrl
 }
 ```
@@ -4425,17 +3978,22 @@ type ServiceLinks {
 
 ###### [service-links-relations] Service links use RFC 8631 relations and a BDP changes relation
 
-Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `service-meta` →
-`/sys/capabilities` (live, per-deployment capabilities) are the RFC 8631 registered relations (the
-OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`);
-`service-doc` → human documentation. The changefeed is NOT an IANA relation, so it uses the BDP
-extension relation URI `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (a bare `changes` token is
-never emitted in the `Link` header). The split is deliberate: `/bdp/openapi` is the STATIC
-contract, `/sys/capabilities` is LIVE per-deployment state.
+The `service-meta` relation points to `/sys/capabilities` and `service-doc` to human
+documentation (RFC 8631). The changefeed uses the extension relation
+`tag:bdp.dev,2026:rel/changes` for `/-/changes`. Never emit a bare `changes` token.
+A service MAY mirror these relations in the HTTP `Link` header. The body is
+authoritative for relations it declares.
+
+A service MAY advertise an OpenAPI description on `GET /` using an HTTP `Link`
+header (RFC 8288) with the RFC 8631
+`service-desc` relation, for example
+`Link: <api.json>; rel="service-desc"; type="application/openapi+json"`.
+The service chooses the URL. When offered, the description MUST agree with the
+scope’s reflected declarations and their HTTP bindings.
 
 #### `Capabilities`
 
-What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.
+What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`).
 
 ```lumen!
 ---: |
@@ -4453,7 +4011,7 @@ type Capabilities is Bead {
 
 ###### [capabilities-presence-means-support] A primitive is supported exactly when its capability is present
 
-Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it once and relies on
+Every scope offers `show` and readable `/sys/capabilities`. A caller reads it once and relies on
 it: a primitive is supported iff its capability is present; a request that needs an un-offered
 primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an
 optional feature is never half-present.
@@ -4466,7 +4024,7 @@ optional feature is never half-present.
 
 #### `CoreCapabilities`
 
-The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `show` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
+The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `show` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation.
 
 ```lumen!
 ---: The `core` primitive capabilities, à la carte.
@@ -4475,10 +4033,8 @@ type CoreCapabilities {
   show:       ShowCaps,
   ---: Present iff `enumerate` is offered. See [[core.lumen#EnumerateCaps]].
   enumerate?: EnumerateCaps,
-  ---: |
-    Present iff the `pull` OPERATION is offered — this advertises the operation, not a channel
-    inventory.
-  pull?:      PullCaps,
+  ---: Present when the scope exposes its change log.
+  changes?:   ChangesCaps,
   ---: Present iff `create` is offered. See [[core.lumen#CreateCaps]].
   create?:    CreateCaps,
   ---: Present iff `put` is offered. See [[core.lumen#PutCaps]].
@@ -4494,14 +4050,12 @@ type CoreCapabilities {
   export?:    ExportCaps,
   ---: Present iff `import` is offered. See [[core.lumen#ImportCaps]].
   import?:    ImportCaps,
-  ---: Present iff `push` is offered. See [[core.lumen#PushCaps]].
-  push?:      PushCaps,
   ---: Present iff `call` is offered — the invoke primitive. See [[core.lumen#CallCaps]].
   call?:      CallCaps
 }
 ```
 
-- `pull` — Present iff the `pull` OPERATION is offered — this advertises the operation, not a channel inventory. Which channels exist (the changefeed, and any declared streams) is discovered per-channel; a changefeed-only scope offering `pull` is complete. See [[core.lumen#PullCaps]].
+- `changes` — When present, the scope offers JSON Lines and advertises whether it also supports SSE.
 - `revisions` — Present iff prior revisions are addressable (`revisions`); offered only by a `versioned` scope. See [[core.lumen#RevisionsCaps]].
 
 ##### Requirements
@@ -4542,15 +4096,15 @@ type ScopeCapabilities {
 - `storageClasses` — Which persistence classes the scope can honor — a set over `durable` / `ephemeral`. A resource whose class is not honored cannot be hosted. `intrinsic` is universal and never appears here.
 - `aliases` — Present iff the scope supports alias resources and the scope-root overlay. See [[core.lumen#Alias]], [[core.lumen#AliasCaps]].
 - `bodyFormSpill` — Present and `true` iff the scope accepts the OPTIONAL body-form spill ([[core.lumen#Envelope]]) for an over-budget read or write guard; absent/false ⇒ an over-budget request is refused `request-too-large`. There is no advertised URL-byte budget — intermediaries, not the origin, impose the limit, so a client is reactive to `414`/`431`/`400`-by-length regardless.
-- `maxRequestContext` — optional. The request-context budget of D.5: the most bytes the values of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata` may take together. It sits here, beside `bodyFormSpill`, because it bounds every request the scope serves rather than one primitive.
+- `maxRequestContext` — optional. The request-context budget of D.5: the most bytes the values of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata` may take together. It applies to data primitive headers only. The context in a `call` request body is outside this limit.
 
 ##### Requirements
 
 ###### [scope-capabilities-max-request-context] An advertised `maxRequestContext` is the request-context bound
 
 `maxRequestContext`, where advertised, is at least 4096, the floor every scope accepts (D.5).
-The scope MUST accept any request whose context (the values of `BDP-Cause`, `BDP-Provenance`
-and `BDP-Metadata` together) is within it, and refuses a request whose context exceeds it with
+For data primitives, the scope MUST accept context headers up to that limit (the combined
+value bytes of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata`). Refuse larger contexts with
 `request-too-large` (`413`), never truncating it. Absent, a client knows only the 4096-byte
 floor: a context above it may be accepted or refused `request-too-large`.
 
@@ -4687,8 +4241,8 @@ type EnumerateCaps {
 ```
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [[core.lumen#CoreCapabilities]]).
-- `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`. It is the one sub-option a scope may advertise (D.8's `400` row).
-- `filterFields`, `sortFields` — optional. The fields a scope filters or orders on cheaply, typically the ones it indexes, so a client learns a scope's cheap fields from discovery rather than by failing. Each entry is a root-addressed [[core.lumen#FieldPath]], such as `["body","status"]`.
+- `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`.
+- `filterFields`, `sortFields` — optional. The fields a scope can filter or order on cheaply, typically those it indexes. These lists apply only to supported operators and ordering modes. Each entry is a root-addressed [[core.lumen#FieldPath]], such as `["body","status"]`.
 
 ##### Requirements
 
@@ -4723,19 +4277,13 @@ name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isTy
 per the internally-tagged DU encoding ([[core.lumen#Filter]]). A scope advertises and accepts the
 same spelling.
 
-#### `PullCaps`
+#### `ChangesCaps`
 
 ```lumen!
----: Limits advertised for `pull` (the changefeed and declared streams).
-type PullCaps {
-  ---: Whether live `sse` transport is offered.
-  sse:      bool,
-  ---: Whether bulk `jsonl` transport is offered.
-  jsonl:    bool,
-  ---: Whether a `where` filter is honored on the stream.
-  filter:   bool,
-  ---: Whether a `select` projection is honored on each item.
-  selector: bool
+---: Delivery options for the change log.
+type ChangesCaps {
+  ---: Whether the scope supports live delivery.
+  sse: bool
 }
 ```
 
@@ -4857,20 +4405,7 @@ type ImportCaps {
 }
 ```
 
-- `window` — The admission window — how many export records the scope will accept before backpressure, when bounded. Its PRESENCE advertises resumable/backpressured import ([[core.lumen#ImportAck]]); absent ⇒ one-shot import only (a single `complete` ack, no resume). Mirrors [[core.lumen#PushCaps]] `window`.
-
-#### `PushCaps`
-
-```lumen!
----: Limits advertised for `push`.
-type PushCaps {
-  ---: The maximum number of events accepted in one batch, when capped.
-  maxBatch?: integer,
-  ---: |
-    The admission window — how many events the channel will take before backpressure, when bounded.
-  window?:   integer
-}
-```
+- `window` — The admission window — how many export records the scope will accept before backpressure, when bounded. Its PRESENCE advertises resumable/backpressured import ([[core.lumen#ImportAck]]); absent ⇒ one-shot import only (a single `complete` ack, no resume).
 
 #### `CallCaps`
 
@@ -4896,7 +4431,7 @@ conformant store on a guarantee its declared models never promised.
 
 So the count of this list is not its shape. Fourteen entries, and SIX of them are
 conditional: 1, 5 and 14 bind only under a model the scope declares, while 6, 11, 12 and 14
-bind only where the primitive is offered (14 carries both gates; 11 binds only where `pull`
+bind only where the primitive is offered (14 carries both gates; 11 binds only where `changes`
 offers a changefeed). The remaining eight bind every store. Do not partition this list as
 "eleven unconditional and three gated" — that count is only reachable by reading
 "unconditional" as "not model-conditioned", which silently drops the offering gate on 6, 11
@@ -4915,7 +4450,7 @@ suite probing only the offered HTTP surface can establish an assertion AT ALL. A
   is offered;
 - WIRE-BEHAVIORAL — establishable across a sequence of offered calls;
 - CAPABILITY-GATED — observable only where the gating primitive/model is offered (e.g. the
-  changefeed guarantee 11 only under `pull`), unobservable rather than false otherwise;
+  changefeed guarantee 11 only under `changes`), unobservable rather than false otherwise;
 - CRASH-TEST / UNOBSERVABLE-BY-CONSTRUCTION — not establishable from the offered wire surface
   at all: `Rev` "never parsed or inspected" (internal opacity), "provenance is never invented"
   (a negative no probe can close), and a durable change record kept by a scope that offers no
@@ -4928,7 +4463,7 @@ gap, not a pass. (Splitting a compound `---requirement:` into its per-clause tes
 is tracked separately, #700.)
 
 Discovery advertises, per scope: the primitives offered; whether history / patch /
-push are offered; which storage classes `create` accepts; which invocation modes are
+changes are offered; which storage classes `create` accepts; which invocation modes are
 refused; the max request-context size, when the scope states one; and where the changefeed is. A request that
 needs an un-offered primitive is refused `capability-not-supported`; an optional
 feature is never half-present (an advertised-false option is declined at 400, not here).
@@ -4958,8 +4493,8 @@ each declaration's own points sit in its `Requirements` section.
 8. A cause minted once per incoming request, stamped on every effect it sets off.
 9. A durable change record per resource per commit — none for a failed or no-change request.
 10. Provenance saved with the change, immutable, never invented.
-11. Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication
-    included); where `pull` is not offered there is no changefeed, though the commit record (9) and
+11. Where `changes` is offered, a changefeed at /-/changes carrying every commit (replication
+    included); where `changes` is not offered there is no changefeed, though the commit record (9) and
     its provenance (10) are still kept.
 12. Where `export` is offered, an export consistent with itself, with the cursor that matches it.
 13. An authorization view — a hidden resource reads exactly as a missing one.
@@ -5033,7 +4568,7 @@ Go, the reference, and the CLI.
   governs conformance, not a wire field; a `ref<T>` body property is always `dangle` in 0.2.3 (a
   per-property opt-in is a later profile).
 
-Request and reply context lower to headers: `requestContext` → `BDP-Cause` / `BDP-Provenance` /
+For direct data requests, context lowers to headers: `requestContext` → `BDP-Cause` / `BDP-Provenance` /
 `BDP-Metadata` request headers; `replyContext` → `BDP-Cause` / `BDP-Transaction` / `BDP-Metadata`
 reply headers.
 
@@ -5080,7 +4615,7 @@ carries only `type` (a path), never its Lumen type name.
 | `openapi` key | OpenAPI |
 |---|---|
 | `method` | the HTTP method |
-| `pathItem` | the path (resource / scope / channel / operation) |
+| `pathItem` | the path (resource / scope / operation) |
 | `operationId`, `tags` | `operationId`, `tags` |
 | `params { in: query }` | a query parameter (e.g. `?revision=`, `?limit=`) |
 | `params { in: header }` | a header parameter (`If-Match`, `Accept`) |
@@ -5109,15 +4644,14 @@ rather than an exception, and should be ruled on rather than assumed Problem-sha
 
 - `---requirement: …` — one numbered MUST / SHOULD / MAY line in the generated reference, plus an
   `x-normative` note on the lowered schema/op.
-- BDP-* context — lowers to request/reply headers (Appendix B), never to the URL or body: the body
-  carries the value, the headers the context.
+- BDP-* context — data primitives use headers (Appendix B). Calls carry context in the body.
 
 ## Appendix D. The HTTP/BDP binding
 
 BDP is an HTTP protocol; this binding is normative. core.lumen is the home of
 all normative material, HTTP included (bdp.md is the overview / transclusion
 shell). The route table in §3 and the per-primitive `openapi` annotations
-lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states
+lower to a generated OpenAPI document; this appendix states
 the parts that span operations — the URL space, discovery, write guards,
 read projection, headers, status codes, Problem codes and cross-origin access.
 
@@ -5126,12 +4660,11 @@ read projection, headers, status codes, Problem codes and cross-origin access.
 Three parts (see [[core.lumen#PathString]] and the §3 route table):
 
 - **an ID space** — a resource is `/{id}`, `{id}` a free, slash-bearing string.
-- **noun roots** — `/sys/*` in-band system RESOURCES (show-addressable beads: `/sys/changes`,
-  `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts
-  (`/bdp/openapi` — static only).
+- **noun roots** — `/sys/*` in-band system RESOURCES (show-addressable beads:
+  `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & static artifacts.
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
   action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`,
-  `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left
+  `/-/changes`; at the scope root the left
   side is empty, so `/-/enumerate`, `/-/create`, `/-/export`.
 
 The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference
@@ -5145,17 +4678,11 @@ static artifacts only.
 ### D.2 Discovery (the floor)
 
 - `GET /` → `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]) — a thin signpost:
-  `{ version, scope?, base?, links }`. The `links` repeat in a `Link` header (RFC 8288).
+  `{ version, scope?, base?, links }`. The `links` may repeat in a `Link` header (RFC 8288).
 - `GET /sys/capabilities` → the scope's live `Capabilities` (a `show` on a bead).
-- `GET /bdp/openapi` → the static OpenAPI contract.
 
-The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`,
-`GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link`
-response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` →
-`/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the
-traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed
-uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare
-`changes` token). The mandatory floor is `show`, `GET /`, and a readable `/sys/capabilities`.
+Clients MAY use these paths directly. See [[core.lumen#ServiceLinks]] for optional
+discovery links. The mandatory floor is `show`, `GET /`, and a readable `/sys/capabilities`.
 
 `GET /` and `GET /sys/capabilities` MUST answer without credentials: a client learns what a scope
 is and what it offers before it authenticates. Any other read MAY require authentication. A scope
@@ -5197,20 +4724,26 @@ params, project onto the query string (the selector lowers to the CLI-matching p
 Filter lowers to URL-encoded JSON, or an advertised compact dialect; the `[SortKey]` lowers to
 URL-encoded JSON only), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
-fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
-answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
+fence with a JSON object as its body. Where `bodyFormSpill` is advertised a service
+answers `POST` and MAY answer the draft HTTP `QUERY` method. The target stays in the URL.
+For `/-/enumerate` the optional fields are `after` (`Cursor`), `limit` (integer),
+`sort` (`[SortKey]`), `filter` (`Filter`, corresponding to `where`) and `select` (`selector`).
+For `/{id}/-/show` the body carries the optional `select` (`selector`). A body-form
 read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
 prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
 imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to
 `414`/`431`/`400`-by-length (and MAY spill proactively above a conservative built-in threshold)
 regardless of what the origin would accept.
 
-### D.5 Request context (headers — never the URL or body)
+### D.5 Request context for data primitives
+
+For `call`, carry request and reply context once in the body (§2.3). The
+context header rules in D.5 and D.6 apply to data primitives.
 
 | header | carries |
 |---|---|
 | `BDP-Cause` | a bare cause token |
-| `BDP-Provenance` | the caller's provenance part, a closed `CallerProvenance`, as JSON (ASCII, escaped), on `call` and every write |
+| `BDP-Provenance` | the caller's provenance part, a closed `CallerProvenance`, as JSON (ASCII, escaped), on every direct write |
 | `BDP-Metadata` | per-request metadata, as JSON |
 | `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
 
@@ -5227,29 +4760,29 @@ allowed, since every member is optional.
 | `BDP-Cause` | always present |
 | `BDP-Transaction` | present only where the request made exactly one commit |
 | `BDP-Metadata` | per-reply metadata |
-| `BDP-Cursor` | the resume cursor of a jsonl read — an `export` cut across requests ([[core.lumen#export]]) or a jsonl `pull` ([[core.lumen#pull]]): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7). On `export` it is present on a chunk that is NOT the last (resume the next by `after`) and ABSENT on the final chunk, which carries `ExportEnd` instead. On `pull` it is present while the channel continues and ABSENT on the read that delivers the last event of a finite channel ([[core.lumen#Cursor]]) |
-| `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
+| `BDP-Cursor` | Resume a cut export. Absent on the final chunk carrying `ExportEnd`. |
+| `Link` | optional discovery relations on `GET /` (RFC 8288) |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
 | `Location` | the new URL on `create` |
-| `Vary` | the request headers the representation depends on — at least `transport` and `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
+| `Vary` | the request headers the representation depends on — at least `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
 
-The body is the value alone; the context rides in the headers.
+A call carries context in its Request and Reply, including the terminal reply.
 
 ### D.7 Content types
 
 | media type | used for |
 |---|---|
 | `application/json` | a value / one windowed page; a ServiceDescriptor |
-| `application/jsonl` | bulk stream (pull / export; push / import body). For the `import` body it is REQUIRED, PRESENT-OR-FAULT as for a direct `patch`: an `import` whose `Content-Type` names another media type, or omits the header, faults `415` |
-| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after`. A finite channel ends with an event named `end` ([[core.lumen#pull]]) |
+| `application/jsonl` | bulk stream (changes, export, import and call). For the `import` body it is REQUIRED, PRESENT-OR-FAULT as for a direct `patch`: an `import` whose `Content-Type` names another media type, or omits the header, faults `415` |
+| `text/event-stream` | Live changes (§2.2) or a streaming call (§2.3) |
 | `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
 | `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([[core.lumen#Envelope]]): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
-| `application/problem+json` | every failing body (RFC 9457 Problem) |
+| `application/problem+json` | A bare Problem before dispatch or on a failing data primitive |
 
 ### D.8 Status codes
 
-- **200** — show / put / patch / enumerate / revisions / pull success; call → outcome success.
+- **200** — show / put / patch / enumerate / revisions / changes delivery; call → success or streaming delivery.
 - **201** — create success — `Location`: the new URL.
 
 ```lumen!
@@ -5325,16 +4858,16 @@ The body is the value alone; the context rides in the headers.
   `application/json-patch+json`, or that omits `Content-Type` (a body-form patch under
   `application/vnd.bdp.envelope+json` is exempt); an `import` body whose media type is not
   `application/jsonl`, or that omits `Content-Type`
-- **404** — `resource-not-found` — `show` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
+- **404** — `resource-not-found` — `show` of an absent resource; an unknown action to the right of the `/-/` fence
+- **406** — `not-acceptable` when no offered representation satisfies `Accept`.
 
 ```lumen!
 ---id: d8-405
 ```
 
-- **405** — `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
-  direction; `capability-not-supported` — patch where a Scope offers no patch, or any
+- **405** — `capability-not-supported` — patch where a Scope offers no patch, or any
   un-offered primitive (an un-offered primitive is declined here, never 501)
-- **410** — `resource-erased` — `show` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
+- **410** — `resource-erased` for an erased resource or `cursor-expired` for an expired continuation.
 - **401** — `unauthenticated` — a request without valid authentication where the scope requires it.
   CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
   operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
@@ -5368,7 +4901,7 @@ The body is the value alone; the context rides in the headers.
 
 `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-The Core register is the twenty codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+The Core register is the codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
 TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
 from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 (Three more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
@@ -5424,10 +4957,10 @@ the scheme (D.8).
 
 **Caching.** A response whose `Access-Control-Allow-Origin` echoes the request's `Origin` depends on
 that request header, so it names `Origin` in `Vary`. That is the existing `Vary` obligation
-([[core.lumen#Transport]]) applied, not a new one; a scope that answers
+((Appendix D.6)) applied, not a new one; a scope that answers
 `Access-Control-Allow-Origin: *` to every request does not vary by `Origin`.
 
-**Before credentials.** The discovery floor (D.2) answers without credentials, so a browser client
+**Before credentials.** The root and capabilities reads (D.2) answer without credentials, so a browser client
 on another origin can learn the scope's version, capabilities and contract before it authenticates.
-How a browser `EventSource` authenticates a live `pull` across origins (it can set no request header)
+How a browser `EventSource` authenticates a live `changes` across origins (it can set no request header)
 is not Core's: the authentication guidance covers it (`specs/guidance/authentication.md`).

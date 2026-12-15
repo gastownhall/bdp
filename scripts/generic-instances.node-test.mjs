@@ -230,5 +230,9 @@ test("the shipped core schema types ResourcePage's items", () => {
     type: "array",
     items: { $ref: "#/$defs/ProjectedResource" },
   });
-  assert.ok(core.$defs.Page, "the generic's own def is still published");
+  assert.equal(core.$defs.Page, undefined);
+  assert.equal(core.$defs.ReadRequest, undefined);
+  assert.deepEqual(core.$defs.ResourcePage.required, ["items"]);
+  assert.equal(core.$defs.ResourcePage.additionalProperties, false);
+  assert.equal(core.$defs.ResourcePage.properties.cursor.$ref, "#/$defs/Cursor");
 });

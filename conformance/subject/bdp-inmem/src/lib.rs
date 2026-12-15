@@ -64,34 +64,6 @@ struct Row {
 struct Store {
     log: Vec<Row>,
     by_id: HashMap<(String, String), Vec<usize>>,
-    /// Per-channel event streams, keyed `(scope, channel id)`.
-    ///
-    /// A SEPARATE LOG FROM `log`, and core.lumen says why in as many words: "A Channel bead's
-    /// revision does NOT change when events arrive — the bead is not the stream. Appended events
-    /// ride the channel's own stream, never the changefeed." Putting events in `log` would mint a
-    /// revision per event on the channel resource and leak them into `/sys/changes`, which is the
-    /// one thing that sentence forbids.
-    channels: HashMap<(String, String), ChannelLog>,
-}
-
-/// A channel's declared facts, read from its bead.
-struct ChannelDescriptor {
-    direction: String,
-    /// The lowest ordinal still resumable; a cursor below it faults `cursor-expired`.
-    floor: u64,
-    /// Terminal (closed/failed).
-    closed: bool,
-}
-
-/// One channel's stream: its events by ordinal.
-#[derive(Clone, Default)]
-struct ChannelLog {
-    /// `(ordinal, body)`, append-only and ordinal-ascending.
-    ///
-    /// EVENTS ARE NOT DROPPED when the retention floor rises. Retention governs what a READER may
-    /// resume from, and discarding the events behind it would make the floor unobservable: a case
-    /// could not then tell "expired cursor" from "nothing was ever there".
-    events: Vec<(u64, String)>,
 }
 
 impl Store {
@@ -158,6 +130,7 @@ pub struct InMemScope {
     /// the binding refuses one is proving the binding read the capability record, not that the
     /// store lost a feature.
     restricted_guards: bool,
+    retained_events: usize,
 }
 
 impl Default for InMemScope {
@@ -179,11 +152,17 @@ impl InMemScope {
             store: RwLock::new(Store::default()),
             scope_name: scope_name.into(),
             restricted_guards: false,
+            retained_events: usize::MAX,
         }
     }
 
     /// The same store, advertising `ifMatch: false`, `ifAbsent: false` and
     /// `clientProposedId: false`. See [`InMemScope::restricted_guards`].
+    pub fn retaining(mut self, events: usize) -> Self {
+        self.retained_events = events;
+        self
+    }
+
     pub fn restricted(scope_name: impl Into<String>) -> Self {
         Self { restricted_guards: true, ..Self::new(scope_name) }
     }
@@ -192,54 +171,6 @@ impl InMemScope {
     /// inherent accessor that feeds discovery (Lydia §78); nothing about the versioned core changes.
     pub fn storage_class(&self) -> StorageClass {
         StorageClass::Ephemeral
-    }
-
-    /// A channel's declared descriptor — `direction` and its retention floor — read from the
-    /// channel RESOURCE's body.
-    ///
-    /// THE DESCRIPTOR IS THE BEAD, not scope configuration, which is what core.lumen#Channel means
-    /// by `Channel is Bead`: "A channel-descriptor bead body — its two event schemas, direction,
-    /// and delivery characteristics. Its resource is `rep<Channel>`." So a test declares a channel
-    /// by CREATING one, and `pull`/`push` read what it declared. Holding direction in scope state
-    /// instead would let the two disagree with the resource a client can read.
-    ///
-    /// SIMPLIFIED IN ONE PLACE, and said so rather than implied: the spec's `retention: Retention`
-    /// is modelled here as an optional `retentionFloor` ordinal, which is the only part of
-    /// retention `pull` has an observable obligation about (a cursor below it faults). The schemas
-    /// (`pushSchema`/`pullSchema`) are not modelled: this store validates no event payloads, so
-    /// carrying them would be declaring a check that does not exist.
-    fn channel_descriptor(&self, channel: &ResourceId) -> Result<ChannelDescriptor, BdpError> {
-        let store = self.store.read().unwrap();
-        let scope = self.scope_str(&channel.scope);
-        let row = store
-            .head(&scope, channel.id.0.as_ref())
-            .ok_or_else(|| BdpError::NotFound(channel.clone()))?;
-        if row.op == "delete" {
-            return Err(BdpError::Erased {
-                id: channel.clone(),
-                at: Rev(row.rev.clone().into()),
-            });
-        }
-        let body: serde_json::Value = row
-            .properties
-            .as_deref()
-            .and_then(|p| serde_json::from_str(p).ok())
-            .unwrap_or(serde_json::Value::Null);
-        // A resource that declares no direction is not a channel. `405` would claim it is a channel
-        // facing the wrong way; `404` says there is no channel here, which is what is true.
-        let direction = body
-            .get("direction")
-            .and_then(|d| d.as_str())
-            .ok_or_else(|| BdpError::NotFound(channel.clone()))?
-            .to_string();
-        let floor = body.get("retentionFloor").and_then(|f| f.as_u64()).unwrap_or(0);
-        // TERMINAL STATE IS DECLARED ON THE BEAD TOO, for the same reason as direction and for one
-        // more: a `closed` flag on the in-memory event log would be set by NOTHING, since this
-        // store has no close operation — a branch no request can reach, which reads as implemented
-        // while being dead. Reading it from the descriptor makes the state something a client can
-        // both set (by writing the channel) and observe (by reading it).
-        let closed = body.get("closed").and_then(|c| c.as_bool()).unwrap_or(false);
-        Ok(ChannelDescriptor { direction, floor, closed })
     }
 
     fn scope_str(&self, s: &Scope) -> String {
@@ -1180,8 +1111,6 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         // caller would have inherited a wrong answer.
         ("enumerate", "selector", PrimitiveCapabilities::Enumerate(x)) => Some(x.selector),
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
-        ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
-        ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
         // `revisions` advertises its own selector per-op (core.lumen#RevisionsCaps, added in #487):
         // a scope advertising `selector: false` faults a `select` request `400`, exactly as
         // get/list/export do. Before #487 `RevisionsCaps` was `{}`, so this had no arm and the
@@ -1480,21 +1409,7 @@ impl BdpScope for InMemScope {
             // backs up every one), so prior revisions are addressable at `/{id}/-/revisions`.
             // `selector: false` — no projection helper exists in this subject, as for get/list/export.
             PrimitiveCapabilities::Revisions(RevisionsCaps { selector: false }),
-            // THE TWO CHANNEL SIDES ARE ADVERTISED SEPARATELY, because a channel's direction makes
-            // them independent — this scope offers both and each individual channel declares which
-            // of them IT admits.
-            PrimitiveCapabilities::Pull(PullCaps {
-                sse: false,
-                jsonl: false,
-                filter: false,
-                selector: false,
-            }),
-            // SMALL BOUNDS ON PURPOSE. `max_batch: 4` is the hard bound whose breach is
-            // `limit-exceeded` (422); `window: 2` is the soft admission credit, whose breach is
-            // backpressure and NOT an error. Keeping them different numbers is what lets a case
-            // prove the binding does not conflate them: a batch of 3 is deferred-in-part and
-            // SUCCEEDS, a batch of 5 is refused.
-            PrimitiveCapabilities::Push(PushCaps { max_batch: Some(4), window: Some(2) }),
+            PrimitiveCapabilities::Changes(ChangesCaps { sse: false }),
             // `selector: false`, AND THE `true` I PUT HERE AN HOUR AGO WAS FALSE. I justified it
             // as "measured, not aspirational — `export` forwards the selector to `get`". The
             // forwarding is real and it is not the claim; the claim was that a projection is
@@ -1879,74 +1794,10 @@ impl BdpScope for InMemScope {
         }))
     }
 
-    /// changes — the scope's changefeed: the append-log tailed by a cursor. Resume `after` a cursor
-    /// (exclusive) XOR `from` an ordinal (inclusive); `head` = caught up to the live edge. Each log
-    /// row is one committed change; create/update carry the full post-image, delete carries
-    /// top-level provenance (no body). Mirrors pg.
-    /// DEFECT, MEASURED AND UNFIXED: this silently DROPS a requested `filter` and `selector`.
-    ///
-    /// AND IT IS ONE INSTANCE OF A BIGGER ONE. I first reported this as `changes` being wrong
-    /// where `pull` was right. That contrast is FALSE, and I had stated it to two peers before
-    /// measuring it. The capability record is DECORATIVE in this subject: across the three
-    /// selector-governed reads, NONE reads the flag it advertises. Every mention of `PullCaps`,
-    /// `ExportCaps` and `ChangesCaps` in this file is a construction inside `capabilities()`
-    /// — there is no third kind of mention.
-    ///
-    ///   `pull`     advertises `selector: false`, refuses UNCONDITIONALLY. Right answer,
-    ///              and right only because the flag happens to be `false`. Honest by accident:
-    ///              set it `true` and `pull` still refuses.
-    ///   `export`   advertises `selector: true`, honours UNCONDITIONALLY (forwards to
-    ///              `get`). Also right only by coincidence, and the INVERSE failure — set it
-    ///              `false` and `export` keeps projecting, silently, exactly as `changes` does.
-    ///   `changes`  advertises `selector: false`, drops it silently. The one case where the
-    ///              coincidence does not save the answer.
-    ///
-    /// SO THE FLAG AND THE BEHAVIOUR AGREE BY COINCIDENCE IN ALL THREE, and two of the three
-    /// coincidences are currently favourable. That is a worse defect than a wrong status on one
-    /// path, because it means the advertisement cannot be trusted anywhere in this subject — and
-    /// it is invisible to any test that only drives the advertised value, which is every test
-    /// here. It is the shape I have recorded as honest-by-accident, in the one place I would have
-    /// sworn I had checked.
-    ///
-    /// IT ALSO WEAKENS MY OWN 8fdc9651. I advertised `ExportCaps.selector: true` and justified it
-    /// as "measured, not aspirational — export forwards the selector to `get`". The forwarding is
-    /// real, so the VALUE is right; but nothing derives it, so the justification was a statement
-    /// about today's coincidence dressed as a statement about the code. The fix for all three is
-    /// the same and it is the one #461 chose for `ExportCaps.selector`: READ THE FIELD.
-    ///
-    /// Not fixed here for the reason below — stopping the silence requires choosing a fault — but
-    /// `export` and `pull` are fixable WITHOUT that ruling, because both already have their
-    /// answer and only need to derive it from the flag instead of hardcoding it.
-    ///
-    /// This scope advertises `ChangesCaps { filter: false, selector: false }` (see
-    /// `capabilities()`), and both parameters are `_`-prefixed and never read below. So a client
-    /// that asks for a projection gets `200` with FULL representations and no error — the request
-    /// was neither honoured nor refused. That is strictly worse than answering the wrong status:
-    /// a wrong status is visible, and this is not.
-    ///
-    /// AND IT CONTRADICTS `pull` IN THIS SAME FILE. `pull` advertises `selector: false` too and
-    /// faults `400 invalid-parameter` for a selector. Same advertisement, opposite behaviour, one
-    /// subject — and `pull` is the one with a spec precedent behind it (core.lumen#export).
-    ///
-    /// WHY IT IS RECORDED RATHER THAN FIXED, and the two halves are not equally blocked:
-    ///   * THE SILENCE IS WRONG UNDER EVERY READING. Dropping a requested projection while
-    ///     advertising the flag is indefensible whichever fault is correct, so this is not a
-    ///     "plausible ruling makes it right" case.
-    ///   * WHICH FAULT IS UNRULED. `changes` is not among the 13 declared operationIds and has no
-    ///     declared fault surface, so there is no row to answer and no status the spec assigns.
-    ///     Picking one is the same unruled third class as the `list` sub-options.
-    /// Stopping the silence REQUIRES picking, so the fix is blocked on which fault, never on
-    /// whether. CLOSES WHEN: the spec owner rules the class, or grounds `changes` as an operation.
-    ///
-    /// FOUND BY AUDITING A PEER'S RETRACTION rather than accepting it. She withdrew a claim about
-    /// her own changefeed selector; checking whether the withdrawal held sent me to my own caps
-    /// record, which I had never enumerated either. Her point generalises and this is the
-    /// instance: a self-correction arrives with the credibility of having caught itself, so it
-    /// gets less scrutiny than the assertion it replaces.
+    /// Read retained events after an exclusive position. Without a position
+    /// replay begins at the oldest retained event.
     async fn changes(&self, page: Page, filter: Option<&ListFilter>, selector: Option<&Selector>)
         -> Result<BdpResult<Vec<ChangeEvent>>, BdpError> {
-        // NO LONGER SILENT. The changefeed is `pull`'s (settled by the spec owner), so `pull`'s
-        // signature governs and both options are in vocabulary via `ReadRequest`.
         let caps = BdpScope::capabilities(self);
         if selector.is_some() {
             return Err(option_refusal(advertised_option(&caps, "changes", "selector"), "changes", "selector"));
@@ -1968,6 +1819,11 @@ impl BdpScope for InMemScope {
         let scope_du = Scope::This;
 
         let mut events = Vec::new();
+        let floor = store.log.len().saturating_sub(self.retained_events) as u64;
+        if after < floor && page.after.is_some() {
+            return Err(BdpError::CursorExpired(page.after.unwrap()));
+        }
+        let after = after.max(floor);
         let mut last_ordinal = after;
         for row in store.log.iter().filter(|r| r.scope == self.scope_name && r.ordinal > after) {
             if events.len() >= limit {
@@ -2021,12 +1877,17 @@ impl BdpScope for InMemScope {
         if selector.is_some() {
             return Err(selector_refusal(advertised_selector(&BdpScope::capabilities(self), "export"), "export"));
         }
-        let cur_ord = {
-            let store = self.store.read().unwrap();
-            store.log.iter().filter(|r| r.scope == self.scope_name).map(|r| r.ordinal).max().unwrap_or(0)
+        // Freeze the log and the index under one lock. Neither a later append nor
+        // changefeed retention can move the boundary while we build the records.
+        let snapshot = Self {
+            store: RwLock::new(self.store.read().unwrap().clone()),
+            ..Self::new(self.scope_name.clone())
         };
+        let cur_ord = snapshot.store.read().unwrap().log.last().map_or(0, |r| r.ordinal);
         let mut out = vec![ExportRecord::Begin(ExportBegin {
-            cursor: Cursor(Bytes::from(cur_ord.to_string().into_bytes())),
+            cursor: Cursor(Bytes::from(format!("snapshot-{cur_ord}"))),
+            change_ordinal: Some(cur_ord),
+            scope: None,
         })];
         // MAP the page back to ids, do NOT consume `list`'s representations. `list` now pages
         // `Resource` representations (#487), but export must keep reading its own rows: the
@@ -2034,7 +1895,7 @@ impl BdpScope for InMemScope {
         // `get` under export's OWN refuse-selector contract (checked above). Building records from
         // `list`'s reps would couple export's payload to `list`'s projection path, so a future
         // honored `EnumerateCaps.selector` could leak a projection into a backup export never asked for.
-        let ids: Vec<ResourceId> = self
+        let ids: Vec<ResourceId> = snapshot
             .list(filter, &[], page)
             .await?
             .value
@@ -2046,7 +1907,7 @@ impl BdpScope for InMemScope {
         let mut count = 0u64;
         for rid in &ids {
             if revisions {
-                let store = self.store.read().unwrap();
+                let store = snapshot.store.read().unwrap();
                 if let Some(positions) = store.by_id.get(&(self.scope_name.clone(), rid.id.0.to_string())) {
                     for &pos in positions {
                         let row = &store.log[pos];
@@ -2058,7 +1919,7 @@ impl BdpScope for InMemScope {
                     }
                 }
             } else {
-                let rep = self.get(rid, selector).await?.value.expect("get yields a representation");
+                let rep = snapshot.get(rid, selector).await?.value.expect("get yields a representation");
                 out.push(ExportRecord::Record(rep));
                 count += 1;
             }
@@ -2153,7 +2014,7 @@ impl BdpScope for InMemScope {
             //
             //   - core.lumen#import (`import`'s own normative line) scopes `limit-exceeded` to "a
             //     request that exceeds a static capability bound, fixed by shrinking the request";
-            //   - core.lumen#push says the same for `push`;
+            //   - legacy push says the same for `push`;
             //   - D.8 states the membership test outright — 422 "IFF shrinking the
             //     request fixes it";
             //   - core.lumen#export works this exact shape the other way: a capability advertised
@@ -2174,229 +2035,6 @@ impl BdpScope for InMemScope {
                     .into(),
             }),
         }
-    }
-
-    /// call — invoke an Operation bead.
-    ///
-    /// This store has no execution engine of its own, so it offers a CLOSED, declared set of
-    /// built-in implementations and an Operation bead selects one by name. That set is the
-    /// SUBJECT's own business: no spec row depends on what an operation computes, only on the
-    /// dispatch rule and on the `Outcome` the call settles into. Two built-ins are enough to
-    /// reach both arms the binding projects to a status.
-    ///
-    /// The dispatch rule (core.lumen, `## call`) decides what may be returned here:
-    ///
-    ///   PRE-dispatch failure  -> a bare `Problem`, NO `Outcome`. The operation never ran.
-    ///   POST-dispatch failure -> rides the `Outcome` (`Result.failure`, `fault`, `canceled`).
-    ///
-    /// So an unresolvable `operation` is an `Err` (a Problem) and a *declared* failure is an
-    /// `Ok` carrying a settled `Outcome`. Collapsing the two would erase the only distinction
-    /// that says whether the operation ran.
-    /// pull — read a channel's events (core.lumen#pull).
-    /// `_filter` IS THE FIELD I DID NOT LOOK AT, and it has the defect I had just finished
-    /// removing from `selector` two arguments to its left.
-    ///
-    /// MEASURED: this scope advertises `PullCaps { filter: false, .. }`, and `_filter` is
-    /// underscore-bound and never read below. So a filter supplied to `pull` is DROPPED SILENTLY —
-    /// 200, the unfiltered feed, no error — which is the same shape as the selector drop I fixed
-    /// in this file an hour ago, on the same operation.
-    ///
-    /// I ENUMERATED THE SELECTOR POPULATION AND CALLED IT THE POPULATION. Six selector-bearing
-    /// reads, carefully listed, every one checked — and `filter` is a second advertised capability
-    /// riding the same methods, which my census never asked about. A peer hit the identical trap
-    /// on the identical pair in her own tree the same afternoon ("the field I never looked at —
-    /// I'd spent the whole exchange on the selector"), which is what sent me back here. Two of us
-    /// independently scoped a census to the flag under discussion.
-    ///
-    /// THE OTHER DROP IS `changes` (`ChangesCaps { filter: false }`). `list` and `export`
-    /// both bind their filter and use it, so the silent-drop population is exactly these two.
-    ///
-    /// NOT FIXED, and the grounding is genuinely thinner here than it was for the selector.
-    /// core.lumen#export gives the selector a general sentence — "a scope advertising
-    /// `selector: false` faults a `select` request `400` (`invalid-parameter`)" — and there is no
-    /// per-op equivalent for `filter`. THAT REST ON A READING, NOT ON AN ABSENCE, and the first
-    /// version of this note got the evidence wrong while getting the conclusion right.
-    ///
-    /// I wrote "(checked, empty)". My pattern was `filter: false\|`filter`` and it returns 0 —
-    /// which is a fact about the pattern. `filter.*advertis` and `advertises .*filter` return SIX
-    /// lines — aliases overlay, write-guards-are-preconditions, delete's
-    /// `?precondition=`, DU wire encoding, import's bulk-write description, the
-    /// CLI-matching params note. I read all six: none is a per-op filter capability sentence. So
-    /// the conclusion survives, and it survives because the lines were READ — "empty" and "nothing
-    /// on point" are different claims and only the second supports this. A peer caught it by
-    /// re-running my search with a wider pattern, which is the fourth time today a search term of
-    /// mine was simply my hypothesis.
-    ///
-    /// fe690ac8's message says
-    /// the Filter vocabulary is scope-wide, advertised once via `EnumerateCaps.conditions`, which makes
-    /// a per-op `filter` flag's meaning less settled rather than more. A ruling has been relayed
-    /// that would cover it (an unsupported option answers a plain 400) but its text is not in, so
-    /// picking a status here would be answering an unruled cell by editing. Recorded, held with
-    /// `changes`, `revisions` and `resolve`.
-    async fn pull(&self, channel: &ResourceId, page: Page, filter: Option<&ListFilter>, selector: Option<&Selector>)
-        -> Result<BdpResult<Vec<RawJson>>, BdpError> {
-        let d = self.channel_descriptor(channel)?;
-        let (direction, floor) = (d.direction, d.floor);
-        // DIRECTION FIRST, before the cursor is even parsed. A `sink` has no readable stream at
-        // all, so a malformed cursor on one is not the interesting fault.
-        if direction == "sink" {
-            return Err(BdpError::ChannelNotPullable { channel: channel.clone(), direction });
-        }
-        // 400, and this is the case the spec itself works: core.lumen#export rules `select` under
-        // `ExportCaps.selector: false` a `400` (`invalid-parameter`) — "the capability is
-        // advertised, so a client reads it and omits `select` rather than being refused" — and
-        // says selector support is advertised per-op, `pull` among them. The exact parallel.
-        //
-        // `pull` DECLARES [400, 404, 405, 410] and no 422 at all (core.openapi.json), so the old
-        // mapping was an undeclared fault independently of the membership test.
-        // DERIVED, NOT HARDCODED. The refusal below is unchanged in effect — this scope
-        // advertises `selector: false` — but it was previously unconditional, so it was right only
-        // because the flag happened to say `false`. Honest by accident, in the path I held up to
-        // two peers as the correct one.
-        if selector.is_some() {
-            return Err(selector_refusal(advertised_selector(&BdpScope::capabilities(self), "pull"), "pull"));
-        }
-        // THE FILTER IS IN `pull`'s VOCABULARY, which is the fact that decides this. `fn pull` takes
-        // `(channel, request: ReadRequest)` and `ReadRequest` carries `filter?: Filter` and
-        // `select?: selector` (core.lumen, merged), so both ride the signature transitively. D.8
-        // draws the line by VOCABULARY, not by advertisement — so a filter here is
-        // `invalid-parameter`, never `malformed-request`.
-        if filter.is_some_and(|f| !f.0.is_empty()) {
-            let caps = BdpScope::capabilities(self);
-            return Err(option_refusal(advertised_option(&caps, "pull", "filter"), "pull", "filter"));
-        }
-
-        let after: u64 = match (&page.after, &page.from) {
-            (Some(c), _) => String::from_utf8_lossy(&c.0)
-                .parse()
-                .map_err(|_| BdpError::CursorExpired(c.clone()))?,
-            (None, Some(Ordinal(o))) => o.saturating_sub(1),
-            _ => 0,
-        };
-
-        // BELOW THE RETENTION FLOOR. Resuming "after N" delivers N+1 onwards, so the cursor is
-        // valid exactly when `N + 1 >= floor` — off-by-one in the other direction would expire a
-        // cursor that names the last event BEFORE the floor, which is the oldest legal resume
-        // point rather than an illegal one.
-        if after + 1 < floor {
-            return Err(BdpError::CursorExpired(
-                page.after.clone().unwrap_or_else(|| Cursor(Bytes::from(after.to_string()))),
-            ));
-        }
-
-        let store = self.store.read().unwrap();
-        let key = (self.scope_str(&channel.scope), channel.id.0.to_string());
-        let limit = page.limit.unwrap_or(u32::MAX) as usize;
-        let out = store
-            .channels
-            .get(&key)
-            .map(|log| {
-                log.events
-                    .iter()
-                    .filter(|(o, _)| *o > after)
-                    .take(limit)
-                    .map(|(_, body)| RawJson(Bytes::from(body.clone().into_bytes())))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        // THE WINDOW'S OWN POSITION, so a reader can resume without tracking ordinals itself. The
-        // cursor is the last ordinal delivered, in the same decimal encoding `after` parses, and
-        // `head` is whether anything remains beyond it — computed from the log, never from whether
-        // the window filled.
-        let last_delivered = after + out.len() as u64;
-        let remaining = store
-            .channels
-            .get(&key)
-            .map(|log| log.events.iter().any(|(o, _)| *o > last_delivered))
-            .unwrap_or(false);
-        Ok(BdpResult::ok(out).with_protocol(ProtocolMeta {
-            cursor: if remaining { Some(Cursor(Bytes::from(last_delivered.to_string()))) } else { None },
-            head: Some(!remaining),
-            ..Default::default()
-        }))
-    }
-
-    /// push — append events to a channel (core.lumen#push).
-    async fn push(&self, channel: &ResourceId, events: &[PushEvent])
-        -> Result<BdpResult<PushAck>, BdpError> {
-        let d = self.channel_descriptor(channel)?;
-        let direction = d.direction;
-        if direction == "source" {
-            return Err(BdpError::ChannelNotPushable { channel: channel.clone(), direction });
-        }
-
-        // READ OFF THIS SCOPE'S OWN ADVERTISEMENT rather than hard-coded, so narrowing the
-        // capability record narrows the behaviour with it and the two cannot drift.
-        let (max_batch, window) = BdpScope::capabilities(self)
-            .into_iter()
-            .find_map(|c| match c {
-                PrimitiveCapabilities::Push(pc) => Some((pc.max_batch, pc.window)),
-                _ => None,
-            })
-            .unwrap_or((None, None));
-
-        // THE HARD BOUND, and it is checked BEFORE anything is appended: `limit-exceeded` means
-        // the request is refused whole, so a partial append would make the fault a lie.
-        if let Some(mb) = max_batch {
-            if events.len() as u64 > mb {
-                return Err(BdpError::LimitExceeded {
-                    capability: "push".into(),
-                    limit: "maxBatch".into(),
-                    detail: format!("this channel accepts at most {mb} events per batch; offered {}", events.len()),
-                });
-            }
-        }
-
-        let mut store = self.store.write().unwrap();
-        let key = (self.scope_str(&channel.scope), channel.id.0.to_string());
-        if d.closed {
-            return Err(BdpError::ChannelClosed { channel: channel.clone() });
-        }
-        let log = store.channels.entry(key).or_default();
-
-        let mut high = log.events.last().map(|(o, _)| *o).unwrap_or(0);
-        let mut taken: u64 = 0;
-        let mut results = Vec::with_capacity(events.len());
-        for ev in events {
-            // THE SOFT BOUND. Once the admission window is full the REST is deferred, and that is
-            // a success: rc2 is explicit that backpressure "is soft and temporal, not an error".
-            if window.is_some_and(|w| taken >= w) {
-                results.push(PushResult::Deferred);
-                continue;
-            }
-            let body = String::from_utf8_lossy(ev.body.0.as_ref()).into_owned();
-            match ev.ordinal {
-                // KEYED AND ALREADY PRESENT: first-write-wins and immutable, so this is a benign
-                // no-op reported `Deduped` and NEVER a fault — and it does not consume credit,
-                // because nothing was admitted.
-                Some(o) if log.events.iter().any(|(x, _)| *x == o) => results.push(PushResult::Deduped(o)),
-                Some(o) => {
-                    log.events.push((o, body));
-                    high = high.max(o);
-                    taken += 1;
-                    results.push(PushResult::Accepted(o));
-                }
-                None => {
-                    let o = high + 1;
-                    log.events.push((o, body));
-                    high = o;
-                    taken += 1;
-                    results.push(PushResult::Accepted(o));
-                }
-            }
-        }
-        log.events.sort_by_key(|(o, _)| *o);
-
-        let deferred = results.iter().any(|r| matches!(r, PushResult::Deferred));
-        Ok(BdpResult::ok(PushAck {
-            accepted_through: high,
-            results,
-            // `credit: 0` is the hold signal and must accompany a deferred tail, or the pusher
-            // re-offers immediately into the same full window.
-            credit: if deferred { 0 } else { window.unwrap_or(0) },
-            retry_after: if deferred { Some(1) } else { None },
-        }))
     }
 
     async fn call(&self, operation: &ResourceId, request: Request, mode: CallMode)
@@ -2764,7 +2402,7 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
 /// fixture built-ins produce, so the binding projects `200` off `outcome.kind` unchanged.
 ///
 /// THE REFINEMENT. `memberType` lowers to a core `isType` condition over the members:
-///   - `type` / `channel` select refinements this subject's stdlib package hosts NONE of, so they
+///   - `type` select refinements this subject's stdlib package hosts NONE of, so they
 ///     answer EMPTY. That empty is the filter DISCRIMINATING — a silent return-all would be the
 ///     bug the standalone case guards (filter-hides-the-evidence).
 ///   - `operation` / absent return the operation members. This subject's stdlib package declares
@@ -2818,10 +2456,10 @@ fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError
                         .and_then(|v| v.as_str())
                         .ok_or_else(|| bad("`memberType` must be a string".to_string()))?;
                     match v {
-                        "type" | "operation" | "channel" => member_type = Some(v.to_string()),
+                        "type" | "operation" => member_type = Some(v.to_string()),
                         other => {
                             return Err(bad(format!(
-                                "memberType must be \"type\" | \"operation\" | \"channel\"; got \
+                                "memberType must be \"type\" | \"operation\"; got \
                                  {other:?}"
                             )))
                         }
@@ -2850,7 +2488,7 @@ fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError
         }
     }
 
-    // `type`/`channel` ⇒ this subject's stdlib package hosts no such members ⇒ EMPTY.
+    // `type` ⇒ this subject's stdlib package hosts no such members ⇒ EMPTY.
     // `operation`/absent ⇒ the operation members (here: `reflect` itself, first).
     let mut members: Vec<serde_json::Value> = Vec::new();
     if matches!(member_type.as_deref(), None | Some("operation")) {

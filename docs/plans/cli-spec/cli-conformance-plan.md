@@ -58,7 +58,7 @@ and closeable instead of discovered by hand at demo time.
   - a replay of every bd command over BDP records which v0 operations each one calls;
   - a projection check compares each package operation's projected command with bd's pinned
     command tree.
-  The results live in `specs/src/packages/asdesired/asdesired.lumen.md` (gastownhall/bdp#871). The
+  The results live in `specs/src/packages/proposed/proposed.lumen.md` (gastownhall/bdp#871). The
   ruling on client-side-only flags (G3, 2026-12-11) keeps printing-only flags in bd and out of the
   packages, and the projection check counts the ones it excludes. That is this note's "CLI→wire
   direction". The forward half is this gate, refreshed against the wire at `b4124d24`.
