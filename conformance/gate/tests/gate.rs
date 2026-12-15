@@ -3578,7 +3578,7 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
     Ok(vec![op("import")])
 }
 
-/// A preview must evaluate the current state, including
+/// [import-backpressure-not-error] A preview must evaluate the current state, including
 /// retired targets, and give the same complete report as the subsequent real import.
 #[tokio::test]
 async fn import_dry_run_is_one_shot_and_never_writes() {
@@ -3675,7 +3675,7 @@ async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId
     Ok(vec![])
 }
 
-/// [import-backpressure-not-error] A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
+/// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
 ///
 /// GROUNDED IN THE SPEC'S OWN WORDS, which is why this is a `400` and not a `422`: core.lumen's
 /// `ExportEnd` says "a reader that takes a whole export lacking it refuses it (`400`)". A truncated
