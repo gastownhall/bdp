@@ -35,7 +35,7 @@ The package is shaped by four principles, shared with `issue`:
 
 1. **Model before commands.** §1 models Memories and their relationships completely. §2's commands are a thin surface over that model, never the reverse.
 2. **Relationships are resources.** A relationship between two beads is a `rel<F, T>`: a bead with its own identity, revision history and provenance (core `rel`). The five Memory relationships (References, SupersededBy, Requires, Subrequirement, SubjectTo) are concrete relationship types. The §2.B commands create them over core `create`, and the §2.C reads traverse them. A bare `ref<T>` in a body field is data, not a relationship.
-3. **Ownership follows core referential integrity.** Writing an **owned** link revises its source, not its target (SupersededBy, Requires, Subrequirement, SubjectTo). Plain References is **unowned** and revises neither endpoint. Preview 3's at-most-one pointers (`supersededBy`, `subrequirementOf`) become **computed** reverse-lookup projections of the owning links. They are never authored fields, and reading them never changes a revision.
+3. **Links have their own revisions.** Creating or deleting a link leaves both endpoint revisions unchanged, regardless of ownership. Preview 3's at-most-one pointers (`supersededBy`, `subrequirementOf`) become **computed** reverse-lookup projections of the owning links. They are never authored fields, and reading them never changes a revision.
 4. **Compatibility by rendering.** The familiar `bd memory …` names render over this model. Output format is the separate `--output-format` option, never part of a command's meaning, so no signature here mentions it.
 
 ## Shared types
@@ -142,7 +142,7 @@ type Specification is Constraint {}
 
 Five concrete relationship types, each a `rel<F, T>` resource. Every link is a bead with its own identity, revision history and provenance, and its `source` and `target` are structural.
 
-A link carries **no named content**. It is a pure structural edge, read by identity and provenance (`bd show`). Creating, re-typing or deleting a link is a delete-plus-create of the link resource. It does not touch a non-owning endpoint's revision. Deleting a link leaves a tombstone.
+A link carries **no named content**. It is a pure structural edge, read by identity and provenance (`bd show`). Re-typing a link deletes the old link and creates a new one. Neither operation changes either endpoint’s revision. No link write accepts a source-revision guard. Deleting a link leaves a tombstone.
 
 | Link | From → to | Owned by | Cardinality | Cycles |
 |---|---|---|---|---|
@@ -154,9 +154,9 @@ A link carries **no named content**. It is a pure structural edge, read by ident
 
 #### `References`
 
-A context pointer between a Memory and any resource: the canonical "this refers to that". It is unowned, so writing it revises neither endpoint.
+A context pointer between a Memory and any resource: the canonical "this refers to that". It is unowned.
 
-References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical "this refers to that".
+References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED. The canonical "this refers to that".
 
 ```lumen!
 ---: References — a context pointer linking a Memory and any resource, the Memory on EITHER end.
@@ -181,13 +181,11 @@ A self-link (source and target the same identity) is refused.
 
 ###### [references-unowned] No source-revision guard
 
-References is unowned, so it takes no source-revision guard.
+References takes no source-revision guard.
 
 #### `SupersededBy`
 
 Normative succession: the old Memory (source) has been replaced by the new one (target), and readers should follow the new one for current guidance.
-
-SupersededBy — normative succession: OLD (source) has been replaced by NEW (target); readers should follow NEW for current guidance. OWNED by OLD: recording it revises OLD, not NEW. Both endpoints are distinct Memory identities.
 
 ```lumen!
 ---: |
@@ -195,7 +193,7 @@ SupersededBy — normative succession: OLD (source) has been replaced by NEW (ta
 type SupersededBy is acyclic rel<Memory, Memory> {}
 ```
 
-The old Memory owns the link, so recording it revises the old Memory, not the new one. The two endpoints are distinct Memories.
+The old Memory owns the link. Recording succession leaves both revisions unchanged. The two endpoints are distinct Memories.
 
 ##### Requirements
 
@@ -226,9 +224,9 @@ Stating the dependency neither executes either Constraint nor proves it is satis
 
 A same-identity self-link is refused.
 
-###### [requires-owned-guard] Requires accepts a source-revision guard
+###### [requires-owned-guard] Requires takes no source-revision guard
 
-Requires is owned, so a source-revision guard is accepted.
+Requires takes no source-revision guard.
 
 #### `Subrequirement`
 
@@ -277,9 +275,9 @@ A same-identity self-link is refused.
 
 Recording a declaration neither executes the Constraint, establishes compliance, nor changes readiness.
 
-###### [subject-to-owned-guard] SubjectTo accepts a source-revision guard
+###### [subject-to-owned-guard] SubjectTo takes no source-revision guard
 
-SubjectTo is owned, so a source-revision guard is accepted where ownership is installed.
+SubjectTo takes no source-revision guard.
 
 #### Requirements
 
@@ -453,7 +451,7 @@ command createReference(
   -> Result<rep<References>, ReferenceError>
 ```
 
-There is no owner guard, since References is unowned. `bd memory reference`.
+There is no owner guard. `bd memory reference`.
 
 #### `supersedeMemory`
 

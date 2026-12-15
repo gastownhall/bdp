@@ -639,9 +639,12 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   Problem gets one exit status whichever side of dispatch raised it · `canceled` → `0`. Canceled
   is a SETTLED fate the caller asked for, not a breakage; exiting non-zero on it would make
   cancellation indistinguishable from failure to a script.
-- A **local** refusal — a malformed `--arg`, an unterminated import stream, an unknown `--mode` —
-  never reaches the scope and so has no Problem. Those exit `5` (or `2` for an argument the parser
-  rejects outright); only `0`/`3`/`4` carry wire meaning.
+- A **usage error** exits `1`. This includes an unknown command or flag, a missing required
+  argument, an extra argument, or an invalid flag value (such as a malformed `--arg` or an
+  unknown `--mode`). The same rule applies whether the parser or the command rejects the
+  invocation. The command does not dispatch the requested operation or emit a Problem.
+- Other local failures, such as an unterminated import stream, and transport failures, such
+  as an unreachable server, exit `5`.
 
 ---
 
