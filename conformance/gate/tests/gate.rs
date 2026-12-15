@@ -1202,8 +1202,8 @@ async fn enumerate_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId
 /// `enumerate` and `revisions` answer a `ResourcePage` — a page whose items are full `Resource`
 /// representations, not bare refs. Claims no row.
 ///
-/// #487 pins `success = { status = 200, schema = "ResourcePage" }` for both reads (core.lumen
-/// #ResourcePage: "a `Page` of (possibly projected) representations"). Before it, `list` paged
+/// #487 pins `success = { status = 200, schema = "ResourcePage" }` for both reads
+/// (core.lumen#ResourcePage). Before it, `list` paged
 /// refs — `{scope,id,rev}` with no body — and the one thing a ref-paging read does that a
 /// conforming one must not is pass `enumerate_the_scopes_resources`, which only checks that the seeded
 /// IDS are present and so is blind to whether the item carries its representation. This is the
@@ -1347,7 +1347,7 @@ async fn representation_type_is_a_pathstring(
 /// validates the whole page body against the spec's own artefact (`schema_errors` shares no code
 /// with `wire.rs`), the one instrument that can see an agreement the client would hide.
 ///
-/// It catches `cursor: null`. core.lumen#Page and core.lumen#ResourcePage declare `cursor?: Cursor`
+/// It catches `cursor: null`. core.lumen#ResourcePage declares `cursor?: Cursor`
 /// with core.lumen#Cursor = string and "ABSENT once `head` is reached — a snapshot at head carries
 /// no cursor". A page at head OMITS `cursor`; a string type admits no `null`, so present-but-null is
 /// not a valid "done" signal — absence is. Read unpaged so both reads are AT HEAD, the state the
@@ -3754,8 +3754,7 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
 /// together; the row was uncoverable because the behaviour was wrong, not because the spec was
 /// silent.
 ///
-/// BOTH ROWS IN ONE CASE, because it is one obligation: `limit` is a `ReadRequest` field and every
-/// read lowers it the same way. Splitting them would imply a reader could legitimately differ.
+/// Both reads carry `limit` as a query parameter.
 /// `get` refuses a selector it does not advertise — 400 `invalid-parameter`, on every spelling.
 ///
 /// THE ROW THIS CLOSES WAS TWICE MISDIAGNOSED, MINE FIRST. A register entry of mine said
@@ -4013,8 +4012,8 @@ async fn page_body(host: &str, target: &str) -> Result<serde_json::Value, String
 fn page_envelope(target: &str, v: &serde_json::Value) -> Result<(), String> {
     if v.is_array() {
         return Err(format!(
-            "`{target}` returned a BARE ARRAY; every read wire-returns a `Page` window \
-             (core.lumen#Page), never a bare array"
+            "`{target}` returned a BARE ARRAY; expected a resource window \
+             (core.lumen#ResourcePage)"
         ));
     }
     if !v.get("items").map(|i| i.is_array()).unwrap_or(false) {

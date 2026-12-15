@@ -1,5 +1,5 @@
 // Independent observable assertions for optional read-only stdlib operations.
-import { requireThat, resource, reference } from "./contract.mjs";
+import { reference, requireThat, resource } from "./contract.mjs";
 import { canonical, identity, projected } from "./evaluate.mjs";
 import { stringifyJson } from "./transport.mjs";
 
@@ -297,7 +297,7 @@ export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, 
     },
   });
 }
-export async function duplicatesCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
+export async function duplicatesCase({ stdlibRoot, resources, scope, invoke, fault }) {
   const witness = resources.find((r) => r.body?.kind !== undefined);
   requireThat(!!witness, "Duplicates needs content-bearing witness");
   const selected = resources.filter((r) => r.type === witness.type).slice(0, 20),
@@ -498,7 +498,7 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
   if (intrinsic) await fault(`./${pathOf(intrinsic)}`, [400], "invalid-parameter");
   // Keep the HTTP request target valid: a proxy can reject invalid percent encoding before BDP
   // runs. A malformed `limit` reaches the history operation and must return a proper BDP Problem,
-  // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
+  // including reply context.
   if (samples.length) await fault(`./${pathOf(samples[0])}?limit=x`, [400], "invalid-parameter");
   for (const r of samples) {
     const { all: values } = await opened(`./${pathOf(r)}?limit=1`, { limit: 1, name: "revisions" });

@@ -11,6 +11,10 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Core types.** Retire `Page<T>` and `ReadRequest`. Use `ResourcePage` directly for
+`enumerate` and `revisions` and pass `after` and `limit` directly to `export`.
+The HTTP parameters and response shapes stay the same.
+
 **Breaking.** Replace Channel, pull and push with direct reads and
 streaming delivery of array results. Resume enumerate and revisions at the
 original URL. Use `GET /-/changes` for JSON Lines or SSE. Calls retain

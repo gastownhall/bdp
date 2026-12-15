@@ -748,7 +748,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
     // Reassemble a backup across a real BDP-Cursor boundary.
     Registration {
-        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
+        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `ResourcePage`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `ResourcePage` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
         disposition: Disposition::Behavioural,
         evidence: "export_rejects_an_ordinal_resume_400 also verifies frame placement and whole-stream count across a BDP-Cursor cut",
     },
@@ -1041,11 +1041,6 @@ pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
 /// present. If that is also empty, the instrument is broken rather than the tree. This gate's
 /// parsers are hand-rolled so that a gate claim never rests on a shell regex, and nothing in
 /// `conformance/gate` or the repo's CI scripts uses `\s` in either tool (checked).
-///
-/// A `request?: ReadRequest` parameter is EXCLUDED as the documented expansion into
-/// `after`/`from`/`limit`/`transport`. The type is what decides that, never the name: `call` also has
-/// a parameter called `request` and its type is `Request`, the invocation payload, which has to be
-/// carried like any other input. Matching on the name alone hid `call` when this was first written.
 pub fn input_lowering() -> Vec<InputLowering> {
     let mut out: Vec<InputLowering> = Vec::new();
 
@@ -1088,9 +1083,7 @@ pub fn input_lowering() -> Vec<InputLowering> {
 
         let declared: Vec<String> = sig
             .iter()
-            .filter(|(n, t)| {
-                Some(n.as_str()) != path_param.as_deref() && !(n == "request" && t.contains("ReadRequest"))
-            })
+            .filter(|(n, _)| Some(n.as_str()) != path_param.as_deref())
             .map(|(n, _)| n.clone())
             .collect();
 
@@ -1905,26 +1898,15 @@ mod tests {
         assert!(signature_params("put").iter().any(|(n, _)| n == "body"));
     }
 
-    /// `call`'s `request` is the invocation payload, NOT a `ReadRequest` expansion, and the
-    /// lowering must keep them apart. Written as its own test because excluding `request` by NAME
-    /// is the obvious implementation and it silently hid `call` when this was first built.
     #[test]
-    fn a_read_request_expansion_is_not_confused_with_a_payload() {
+    fn export_declares_its_controls_and_call_keeps_its_payload() {
         let lowering = input_lowering();
         let call = lowering.iter().find(|l| l.op == "call").expect("call");
-        assert!(
-            call.declared.iter().any(|d| d == "request"),
-            "`call`'s `request: Request` is the argument of the call and must be treated as an \
-             input needing a channel, not dropped as a ReadRequest expansion"
-        );
-        for op in ["export"] {
-            let l = lowering.iter().find(|l| l.op == op).expect(op);
-            assert!(
-                !l.declared.iter().any(|d| d == "request"),
-                "`{op}`'s `request?: ReadRequest` lowers to after/limit and must not \
-                 be counted as an uncarried input"
-            );
-        }
+        assert!(call.declared.iter().any(|d| d == "request"));
+        let export = lowering.iter().find(|l| l.op == "export").expect("export");
+        assert!(export.declared.iter().any(|d| d == "after"));
+        assert!(export.declared.iter().any(|d| d == "limit"));
+        assert!(!export.declared.iter().any(|d| d == "request"));
     }
 
     #[test]
@@ -3290,7 +3272,7 @@ mod tests {
         // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
         // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
-        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // resume points in the former pull protocol -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
         //
         // 31 -> 32: `do_list` carries `?sort=` (#548/#498). `parse_sort`'s one literal refusal -- a
@@ -3306,7 +3288,7 @@ mod tests {
         // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
         // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
         // refusal site the scanner sees, shared by two triggers: `from` on such a pull
-        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `DIRECT_CODES_NOT_REGISTERED` does not move.
         //
