@@ -14,34 +14,33 @@ package: tickets
 version: 1.0.0
 authority: {scope: uri, id: "urn:example:tickets"}
 beadSchemas:
-  - name: Title
-    schema: {kind: scalar, of: string, constraints: {minLength: 1}}
+  Title:
+    type: string
+    minLength: 1
 beadTypes:
-  - memberName: ticket
-    bodySchema:
-      kind: record
-      open: false
-      properties:
-        - {name: title, required: true, type: {kind: named, name: Title}}
+  ticket:
+    properties:
+      title:
+        type: Title
 relationshipTypes:
-  - memberName: blocks
-    source: {type: ticket}
-    target: {type: ticket}
-    bodySchema: {kind: record, open: false, properties: []}
+  blocks:
+    source: ticket
+    target: ticket
 operations:
-  - memberName: rename
+  rename:
     about: Change the title and return its new value.
-    metadata: {extern.cli: {command: rename}}
-    signature:
-      parameters:
-        - name: ticket
-          type: {kind: ref, to: {type: ticket}}
-          required: true
-        - name: title
-          type: {kind: named, name: Title}
-          required: true
-          metadata: {extern.cli: {positional: 1}}
-      success: {kind: named, name: Title}
+    $metadata:
+      extern.cli: {command: rename}
+    parameters:
+      ticket:
+        type: ref
+        arguments: [{type: ticket}]
+      title:
+        type: Title
+        $metadata:
+          extern.cli: {positional: 1}
+    success:
+      type: Title
 ---
 # Tickets
 
@@ -53,45 +52,90 @@ A ticket can block another ticket. Renaming either preserves the edge.
 Read the initial mapping between unindented `---` lines. Use string
 keys and JSON values. Reject duplicate keys. No heading, link, example,
 embedded fence or transclusion in the prose contributes a declaration.
-Supply at least one declaration array, directly or through includes.
-An omitted array contributes zero entries.
+The root is an unnamed module. Each module can declare the four mappings
+below and a `modules` mapping of child names to modules. Any may be
+omitted. Supply at least one declaration anywhere in the assembled tree.
+The key names the declaration. Preserve declaration order for presentation
+and bind by exact name.
 
-| Array | Entry | Installation |
+| Mapping | Entry | Installation |
 | --- | --- | --- |
-| `beadSchemas` | Unique local name and schema | Expand by value |
+| `beadSchemas` | Value schema | Resolve by name |
 | `beadTypes` | BeadType declaration | One type descriptor |
 | `relationshipTypes` | BeadType with Core endpoint and integrity declarations | One specialized type descriptor |
 | `operations` | Operation including its Signature | One callable descriptor |
 
 Use `package` and `version` as the installed name and version.
-Bind `authority` at installation if the document omits it. A member's
-outer `metadata` goes on the representation. Property, parameter and
-return metadata remain in their original positions. Derive computed
+Bind `authority` at installation if the document omits it. Derive computed
 supertypes after binding. Do not accept an author's computed chain.
+
+#### [package-metadata] Keep annotations with their declaration
+
+Use `$metadata` for an open mapping of annotations. Reserve that key at
+declaration boundaries. A reader MUST preserve unknown annotations, including
+nested arrays, objects and null values. Treat the contents as data.
+
+- A member's `$metadata` becomes the representation's `metadata`.
+- On a property, parameter or return clause, it becomes that descriptor's
+  inline `metadata`. Keep `returns.$metadata` distinct from the success schema.
+- On a reusable schema, retain it with the definition. References do not
+  copy annotations into the referring declaration's own metadata.
+
+For example, this parameter is named `metadata` and carries an annotation
+of its own. The caller supplies `arguments.metadata`. The CLI hint belongs
+to the parameter descriptor and never becomes an argument.
+
+```yaml
+parameters:
+  metadata:
+    type: Metadata
+    optional: true
+    $metadata:
+      extern.cli: {flag: meta}
+```
+
+#### [package-named-collections] Bind keys to declarations
+
+Use mappings for `properties`, `parameters`, `typeParameters` and tagged
+union `arms`. Use ordered arrays for positional type arguments and
+anonymous alternatives. A property or parameter is required unless
+`optional: true`. When constructing the installed descriptors, materialize
+each key as the corresponding property name, parameter name or arm tag.
+In particular, the distribution's `operations.rename.parameters.title`
+becomes a parameter named `title` in the installed Signature. Its metadata
+stays on that parameter. The installed Signature still uses an ordered
+array of declarations.
 
 #### [package-composition] Keep includes in the same namespace
 
 For this draft, `includes` is an ordered list of relative document URLs.
 Resolve against the containing document, read child Markdown front matter
-by the same rule and append each array in depth-first order after the
-containing document's entries. A fragment may contain arrays and further
-includes only. Reject repeated documents, cycles and unresolved includes.
-Apply uniqueness checks across the assembled package.
+by the same rule and merge declarations in depth-first order after the
+containing document's entries. A fragment may contain module contents
+and further includes only. Reject repeated documents, cycles and
+unresolved includes. Merge reopened modules by name and reject duplicate
+declarations across the assembled package.
 
 An import introduces a separate package. The proposed `imports` mapping
-binds a local alias to an authority and exact version. Resolve an explicit
-TypeRef authority against the owning package or its resolved imports.
-A local name in a fragment has the same meaning as in the root document.
-Module qualification and generic application syntax remain open.
+binds a local alias to an authority and exact version. Resolve names in
+the current module and then enclosing modules. A qualified name such as
+`issue.Issue` selects a declaration within a module or imported package.
+Reject ambiguous qualifiers. The installed path spelling of nested members
+remains open.
 
 #### [package-value-reference] Distinguish reuse from identity
 
-Expand `{kind: named, name: Title}` only at schema positions, including
-nested ones. Reject unknown names and cyclic expansion. Leave literal
-objects and metadata untouched. For the example, reflection of `rename`
-must show the constrained string in both title positions. The ticket
-parameter stays a resource reference even though its target has a known
-record schema. A reference cycle through resources needs no expansion.
+Resolve `type: Title` to the local string schema in the example. Both title
+positions must enforce its minimum length. The ticket parameter stays a
+resource reference even though the ticket body has a known record schema.
+Never interpret a type-shaped object inside metadata or a literal.
+
+The Package vocabulary itself requires recursion. A record property in
+BeadSchema can contain another BeadSchema. Retain the named reference and
+check each finite child value. Blind expansion would never terminate.
+Reject alias cycles that consume no input, such as A naming B and B naming
+A. The installed representation of recursive definitions and the generic
+specialization rules remain open.
 
 ## Generated views
 
