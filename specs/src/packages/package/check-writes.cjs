@@ -2,51 +2,142 @@
 // Exercise the contract at the CLI boundary, after flag parsing and type lookup.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
 
-const verbs = ["create", "update", "delete"];
+const { createHash } = require("node:crypto");
+const verbs = ["show", "list", "create", "update", "delete"];
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const { parseArgs } = require("node:util");
 const read = (file) => readFileSync(file, "utf8");
 const run = (name, ...args) =>
   execFileSync("python3", ["-B", `scripts/${name}.py`, ...args], { stdio: "pipe" });
 
+// Strict subset for these two manifests. Reject unrecognized composition
+// rather than quietly dropping a dependency or a listed source.
+function inputs(pkg) {
+  const root = join("specs/src/packages", pkg);
+  const manifest = `${pkg}.lumen.md`;
+  const header = read(join(root, manifest)).split("---\n", 2)[1];
+  const prefix =
+    "package: " +
+    pkg +
+    "\nversion: 0.2.3\n" +
+    (pkg === "core" ? 'imports:\n  package: "^0.2"\n' : "") +
+    "files:\n";
+  assert.ok(header.startsWith(prefix), `review split manifest ${pkg}`);
+  const listed = header
+    .slice(prefix.length)
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      assert.match(line, /^ {2}- [\w-]+\.lumen\.md$/);
+      return line.slice(4);
+    });
+  const names = [...listed, manifest];
+  assert.equal(new Set(names).size, names.length);
+  return names.map((name) => join(root, name));
+}
+
 function contracts(dir) {
   const parts = [];
   const catalog = join(dir, "catalog.json");
-  for (const pkg of ["package", "core"]) {
-    const root = join("specs/src/packages", pkg);
-    const manifest = `${pkg}.lumen.md`;
-    const header = read(join(root, manifest)).split("---")[1];
-    const files = [...header.matchAll(/^ {2}- ([\w-]+\.lumen\.md)$/gm)].map((m) => m[1]);
-    for (const file of [...files, manifest]) {
-      const input = join(dir, `${file}.lumen`);
-      run("lumen-md-extract", "--attrs", "--markers", join(root, file), input);
-      parts.push(read(input).replace(/^using \w+$/gm, ""));
-      if (file === "core.lumen.md") run("lumen-to-callables", input, catalog);
+  const sources = [...inputs("package"), ...inputs("core")];
+  const declarations = new Set();
+  for (const [index, file] of sources.entries()) {
+    const input = join(dir, `${index}.lumen`);
+    run("lumen-md-extract", "--attrs", "--markers", file, input);
+    const plain = read(input).replace(/^using package$/gm, "");
+    assert.doesNotMatch(plain, /^using /m);
+    for (const [, name] of plain.matchAll(/^type (\w+)/gm)) {
+      assert.ok(!declarations.has(name), `duplicate type ${name}`);
+      declarations.add(name);
     }
+    parts.push(plain);
+    if (file.endsWith("/core.lumen.md")) run("lumen-to-callables", input, catalog);
   }
   // Derive the closed argument records from the actual public signatures.
   const { callables } = JSON.parse(read(catalog));
+  assert.deepEqual(callables.map((op) => op.path).sort(), verbs.map((v) => `core/${v}`).sort());
+  const operations = {};
   for (const verb of verbs) {
     const op = callables.find((v) => v.path === `core/${verb}`);
     assert.ok(op, verb);
     const fields = op.parameters.map((p) => `${p.name + (p.required ? "" : "?")}: ${p.type}`);
     parts.push(`type Args_${verb} { ${fields.join(", ")} }`);
+    parts.push(`type Success_${verb} is ${op.returns}`);
+    operations[op.path] = {
+      arguments: `#/$defs/Args_${verb}`,
+      success: `#/$defs/Success_${verb}`,
+      parameters: op.parameters,
+      returns: op.returns,
+    };
   }
   const source = join(dir, "combined.lumen");
   const output = join(dir, "schema.json");
   writeFileSync(source, parts.join("\n"));
   run("lumen-to-jsonschema", source, output);
   const ajv = new Ajv({ strict: false, validateFormats: false });
-  ajv.addSchema({ $defs: JSON.parse(read(output)).$defs }, "urn:bdp:cli");
-  return (name) => {
+  const defs = JSON.parse(read(output)).$defs;
+  assert.doesNotMatch(JSON.stringify(defs), /UNLOWERED:/);
+  // Preserve these constraints on the emitted inputs even for clients
+  // without our CLI. The generic release backend erases the arguments.
+  for (const verb of ["update", "delete"]) {
+    const fields = defs[`Args_${verb}`].properties;
+    assert.equal(
+      operations[`core/${verb}`].parameters.find((p) => p.name === "target").type,
+      "unpinned<any>",
+    );
+    fields.target = { $ref: "#/$defs/unpinned" };
+  }
+  const edits = defs.Args_update.properties;
+  for (const [field, arg] of [
+    ["body", "any"],
+    ["metadata", "Metadata"],
+  ]) {
+    assert.equal(
+      operations["core/update"].parameters.find((p) => p.name === field).type,
+      `Edit<${arg}>`,
+    );
+    const edit = structuredClone(defs.Edit);
+    // Keep open decoding in Edit, but reject unsupported commands before sending.
+    edit.oneOf = edit.oneOf.filter((arm) =>
+      ["replace", "merge", "jsonpatch"].includes(arm.properties.kind.const),
+    );
+    assert.equal(edit.oneOf.length, 3);
+    if (field === "metadata") {
+      edit.oneOf.find((arm) => arm.properties.kind.const === "replace").properties.value = {
+        $ref: "#/$defs/Metadata",
+      };
+    }
+    edits[field] = edit;
+  }
+  const document = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "urn:bdp:cli",
+    $defs: defs,
+  };
+  ajv.addSchema(document);
+  for (const key of Object.keys(defs)) assert.ok(ajv.getSchema(`urn:bdp:cli#/$defs/${key}`), key);
+  console.log(
+    Object.keys(defs).length,
+    "definitions compiled, including five argument and five result schemas",
+  );
+  const files = { "split.schema.json": json(document), "operations.json": json(operations) };
+  files["manifest.json"] = json({
+    profile: "draft-package-core-0.2.3",
+    sources: sources.map((path) => ({ path, sha256: hash(read(path)) })),
+    sha256: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)])),
+  });
+  const schema = (name) => {
     const validate = ajv.getSchema(`urn:bdp:cli#/$defs/${name}`);
     assert.ok(validate, name);
     return validate;
   };
+  return { schema, files };
 }
 
 // Input is a single resolved target. Product commands and plural writes
@@ -116,21 +207,20 @@ function exercise(schema) {
   function check(verb, args, expected = true) {
     const wire = JSON.parse(JSON.stringify({ arguments: args, idempotencyKey: "retry-1" }));
     const input = wire.arguments;
-    // The draft schema backend erases unpinned<T> and Edit<T> arguments.
-    // Enforce those two additional constraints explicitly at this boundary.
-    let valid = schema("Request")(wire) && schema(`Args_${verb}`)(input);
-    if (valid && verb !== "create") valid = !Object.hasOwn(input.target, "rev");
-    if (valid && verb === "update") {
-      for (const edit of [input.body, input.metadata]) {
-        if (edit && !["merge", "replace", "jsonpatch"].includes(edit.kind)) valid = false;
-      }
-      if (input.metadata?.kind === "replace") valid &&= schema("Metadata")(input.metadata.value);
-    }
+    const valid = schema("Request")(wire) && schema(`Args_${verb}`)(input);
     assert.equal(valid, expected, `${verb} ${JSON.stringify(input)}`);
     count++;
   }
 
   const target = { id: "work/42" };
+  assert.ok(schema("Args_show")({ scope: null, refs: [target] }));
+  assert.ok(schema("Args_list")({ scope: null, limit: 1 }));
+  assert.ok(schema("Success_show")({ found: [], missing: [] }));
+  assert.ok(schema("Success_list")([]));
+  for (const verb of ["create", "update"]) {
+    assert.ok(schema(`Success_${verb}`)({ id: target, type: "task", body: {} }));
+    assert.ok(!schema(`Success_${verb}`)({ id: target, type: "task" }));
+  }
   const create = { scope: null, type: "issue/task" };
   const authority = { id: "pkg/issue", rev: "7" };
   const full = {
@@ -224,14 +314,21 @@ function exercise(schema) {
   check("delete", { target, force: true }, false);
   check("delete", { target, ifRevision: "007", precondition: [guard], dryRun: true });
   const receipt = { affected: [target], cascadeRequired: false, dryRun: true };
-  assert.ok(schema("DeleteResult")(receipt));
+  assert.ok(schema("Success_delete")(receipt));
   assert.ok(!schema("DeleteResult")([{ ref: target, status: "would-delete" }]));
   console.log(`${count} CLI argument cases and both delete receipt shapes checked`);
 }
 
 const dir = mkdtempSync(join(tmpdir(), "package-writes-"));
 try {
-  exercise(contracts(dir));
+  const { values } = parseArgs({ options: { emit: { type: "string" } } });
+  const { schema, files } = contracts(dir);
+  exercise(schema);
+  if (values.emit !== undefined) {
+    mkdirSync(values.emit);
+    for (const [name, bytes] of Object.entries(files))
+      writeFileSync(join(values.emit, name), bytes, { flag: "wx" });
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
