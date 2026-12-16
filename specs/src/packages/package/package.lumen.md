@@ -110,7 +110,7 @@ A service MUST resolve the parent at definition time, reject cycles and report t
 
 #### [bead-schema-wire-form] Preserve schema structure
 
-A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` with no target denotes `ref<any>`. The JSON Schema projection is a separate artifact.
+A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` without `to` requires only reference shape. A source `ref<T>` documents intent. Only an explicit target constraint may populate `Ref.to`. The JSON Schema projection is a separate artifact.
 
 #### [schema-values] Check the declared value
 
@@ -337,6 +337,79 @@ Use the operation's installed ID for invocation.
   rejects null. A required union of string and literal null does the reverse
   for those two inputs.
 
-Dispatch registrations, defaults and scope limits remain open with
-[Core](../core/core.lumen.md). This draft defines the installed state
-without adding an HTTP installation route.
+## Core write bindings
+
+A generic CLI can offer a typed command while retaining the same
+[Core write signatures](../core/core.lumen.md#writes) for every bead type.
+The caller needs the operation ID and the type's writable properties.
+The service chooses the implementation.
+
+### Requirements
+
+#### [package-write-registration] Resolve effective registrations
+
+For each supported registration, resolve the nearest declared implementation
+through the defining package's bindings. On the served BeadType representation,
+publish the effective `bdp.create`, `bdp.update` or `bdp.delete` metadata
+entry as an unpinned local operation reference containing only `id`.
+Keep these entries separate from the descriptor body and CLI hints.
+Absence of a registration selects the generic Core behavior. A broken
+registration MUST fail closed.
+
+At installation and replacement compare each implementation with its
+Core operation by parameter name, requiredness, schema, success and
+failure schemas and effective ordered result formats. Resolve aliases
+before comparison. Preserve the Core atomic guarantee. Flag names and
+help text do not participate in signature equality. A command with extra
+parameters such as `claim` needs its own operation. Reject it as a Core
+implementation even when those parameters are optional.
+
+Resolve an automatic type name through the installed root prefix and
+the entire remaining member name. Store the defining descriptor body's
+`packageAuthority` and `memberName`. Never substitute the operation ID,
+descriptor ID or descriptor envelope authority.
+
+### CLI examples
+
+The table illustrates lowering after parsing flags and resolving the
+operation ID. Put the named inputs in Request.arguments. Supply one
+idempotency key on the Request. Preserve resource metadata inside the
+arguments independently of request metadata.
+
+| Command intent | Single-target Core arguments |
+| --- | --- |
+| Create a task with a title | Supply scope (null for the current scope), concrete type and `body: {title: ...}`. Use `requestedId: {kind: exact, value: ...}` for an explicit ID. |
+| Keep the current type | Omit both type and authority. Repeating a local alias can resolve to a new definition after rebinding. |
+| Clear qualification | Send explicit `authority: null`. A supplied authority reference may carry a revision. A missing flag must never synthesize null. |
+| Change priority and replace metadata | Send a body merge and a separate metadata replacement. Preserve false, zero and null property values. |
+| Assign and remove properties together | Use one ordered JSON Patch relative to the body. Escape each pointer segment. Apply the same rule independently to metadata. |
+| Guard a change | Put the literal revision token in `ifRevision`. Use `precondition` only for predicates with equivalent semantics. |
+| Delete without confirmation or with explicit preview | Send `dryRun: true`, even if force accompanies the preview. |
+| Confirm a delete without cascade | Send `dryRun: false` and `cascade: false`. Force never supplies cascade consent. |
+
+A raw patch across the envelope or an operation with product-specific
+side effects may have no equivalent Core call. Reject an unsupported
+translation before sending anything. Never approximate it with a sequence
+of independent writes. For multiple IDs use a compatible Stdlib operation
+and retain its per-input outcomes. A single Core delete returns DeleteResult,
+including the affected set and whether cascade consent was required.
+
+The following update keeps the revision token literal and changes the
+two records independently. The metadata path addresses the key `a/b`.
+
+```json
+{
+  "idempotencyKey": "retry-1",
+  "arguments": {
+    "target": {"id": "work/42"},
+    "ifRevision": "007",
+    "body": {"kind": "merge", "value": {"priority": 0}},
+    "metadata": {"kind": "jsonpatch", "operations": [
+      {"op": "remove", "path": "/a~1b"}
+    ]}
+  }
+}
+```
+
+Scope defaults and limits remain open with [Core](../core/core.lumen.md).
+This draft adds no installation route.

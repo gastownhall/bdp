@@ -190,6 +190,9 @@ remains open.
 Resolve `type: Title` to the local string schema in the example. Both title
 positions must enforce its minimum length. The ticket parameter stays a
 resource reference even though the ticket body has a known record schema.
+Its type argument documents intent. Do not synthesize a `Ref.to` constraint
+from that argument. A separately declared enforced target requires a
+membership check.
 Never interpret a type-shaped object inside metadata or a literal.
 
 The Package vocabulary itself requires recursion. A record property in
@@ -314,7 +317,7 @@ A JSON Schema emitter can reuse local definitions in its own `$defs`.
 Generate required arrays from required properties, translate openness
 to additionalProperties and preserve literal null using const. A named
 value schema can become a schema reference. A resource reference instead
-validates the ResourceRef shape and retains the target for BDP consumers.
+validates the ResourceRef shape and distinguishes intended types from explicit target constraints.
 
 An OpenAPI emitter derives a POST from the installed operation address
 and Protocol call binding. The required ticket and title go inside the
