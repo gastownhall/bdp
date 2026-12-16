@@ -26,6 +26,81 @@ function lower(sources) {
   return JSON.parse(read(output)).$defs;
 }
 
+function checkWrites(validator) {
+  const source = "specs/src/packages/core/core.lumen.md";
+  const input = join(dir, "core.lumen");
+  const output = join(dir, "catalog.json");
+  execFileSync("python3", [
+    "-B",
+    "scripts/lumen-md-extract.py",
+    "--attrs",
+    "--markers",
+    source,
+    input,
+  ]);
+  execFileSync("python3", ["-B", "scripts/lumen-to-callables.py", input, output], {
+    stdio: "pipe",
+  });
+  const { callables } = JSON.parse(read(output));
+  const expected = {
+    create: [
+      "scope:Scope",
+      "type:PathString",
+      "authority?:Authority | null",
+      "body?:any",
+      "metadata?:Metadata",
+      "requestedId?:RequestedId",
+    ],
+    update: [
+      "target:unpinned<any>",
+      "type?:PathString | null",
+      "authority?:Authority | null",
+      "body?:Edit<any>",
+      "metadata?:Edit<Metadata>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "upsert?:bool",
+    ],
+    delete: [
+      "target:unpinned<any>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "cascade?:bool",
+      "dryRun?:bool",
+    ],
+  };
+  for (const [verb, parameters] of Object.entries(expected)) {
+    const op = callables.find((entry) => entry.path === `core/${verb}`);
+    assert.ok(op, verb);
+    assert.equal(op.returns, verb === "delete" ? "DeleteResult" : "rep<any>");
+    assert.deepEqual(
+      op.parameters
+        .map(({ name, required, type }) => `${name}${required ? "" : "?"}:${type}`)
+        .sort(),
+      parameters.sort(),
+      verb,
+    );
+  }
+
+  const schema = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const edit = schema("Edit");
+  const example = JSON.parse(
+    read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
+  );
+  assert.ok(edit(example.body));
+  assert.ok(edit(example.metadata));
+  assert.ok(edit({ kind: "replace", value: null }));
+  assert.ok(edit({ kind: "merge", value: { property: null } }));
+  assert.ok(!edit({ kind: "merge", value: [] }));
+  assert.ok(!edit({ kind: "jsonpatch", value: [] }));
+  // Open for decoding. Unsupported edits still fail at execution.
+  assert.ok(edit({ kind: "future" }));
+  const result = schema("DeleteResult");
+  const preview = { affected: [{ id: "work/42" }], cascadeRequired: false, dryRun: true };
+  assert.ok(result(preview));
+  assert.ok(!result({ ...preview, dryRun: undefined }));
+}
+
 let defs;
 try {
   defs = lower([basis, draft]);
@@ -71,6 +146,7 @@ try {
   if (changed.length) console.log("Changed descriptors:", changed.join(", "));
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
+  checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
   console.log(

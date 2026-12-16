@@ -98,8 +98,9 @@ A reader MUST interpret absent or null scope locally, a BDP URL relative to that
 
 ### 1.2  References and representations <a id="s1-2"></a>
 
-A `ref<T>` carries a ResourceId. T constrains the body of the referenced
-resource and adds no wire field. A `rep<T>` carries the resolved identity,
+A `ref<T>` carries a ResourceId. The parameter T describes the intended
+body type and adds no wire field. It does not by itself require checking
+the referenced resource or maintaining referential integrity. A `rep<T>` carries the resolved identity,
 typed body and any supplied sidecars. For example, the reference
 `{"id":"issues/42"}` and the representation below name the same resource.
 

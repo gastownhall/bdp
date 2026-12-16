@@ -39,6 +39,11 @@ type rep<T> {
 type Resource is rep<any>
 ```
 
+A tombstone is an untyped `Resource`. Its envelope retains the last live
+`type` and any `authority`, but its body is null. Check `retired` before
+decoding the body. An earlier tombstone pin still reads that tombstone
+after revival.
+
 ## State and revisions
 
 ```lumen!

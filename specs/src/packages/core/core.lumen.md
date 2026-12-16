@@ -196,7 +196,8 @@ operation delete(target: unpinned<any>, ifRevision?: Rev,
 
 The service MUST authorize the operation, check the current state and guards,
 resolve the implementation and validate its effects in one atomic transaction.
-Reflect these writes as atomic. A refusal leaves no partial effects. A successful create or update returns
+Reflect these writes as atomic. A refusal leaves no partial effects.
+A successful create or update returns
 the resulting representation, including service-managed fields. Apply the
 [revision rules](../../protocol.lumen.md#s2-1) to each affected resource.
 
@@ -239,6 +240,12 @@ registry types such as IANA `image/png`. Leave other names informal.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
+Compare an update name literally with the stored `type` before lookup.
+If `issue/bug` resolved to member `bug` under authority A, resubmitting
+`bug` preserves A. Resubmitting `issue/bug` requests resolution again.
+If the prefix now binds B, authorize the transition to B before dispatch.
+To keep A across binding changes, omit the name or use the stored pair.
+
 Store the resolved pair with the revision. Reads MUST preserve it even if a
 binding changes. Installing a package over informal resources leaves them
 informal. Adoption requires an explicit mutation. A resource whose defining
@@ -258,7 +265,9 @@ registration as an unpinned local Operation reference in the corresponding
 `bdp.create`, `bdp.update` or `bdp.delete` metadata entry on the installed
 type descriptor. Check at installation that parameter names, requiredness,
 schemas, success and failure types and supported formats match Core.
-Reject incompatible registrations. Use the nearest
+Revalidate dependent registrations when replacing operations. Reject
+incompatible registrations and never dispatch to an incompatible current
+signature. Use the nearest
 registration in the type's declared ancestry, falling back to generic Core
 when no registration applies. The orphan deletion rule above takes
 precedence over lookup. If the definition is present but its registered
@@ -266,7 +275,10 @@ operation is unavailable, fail closed. A registered operation MUST accept the
 Core signature and return its result type. It implements the write and
 its side effects. A refusal is final. Never retry through generic Core.
 A direct call to a registered implementation must enforce the same selection
-and guards. Reject a direct call to the wrong implementation. Internal dispatch requires no extra client request.
+and guards. Reject a direct call to the wrong implementation. For direct
+upsert without a live target, first require the named update implementation
+to match the proposed type's update registration, then use the same
+internal create path as Core. Internal dispatch requires no extra request.
 
 | Action | Implementation selected by the service |
 |---|---|
@@ -281,8 +293,9 @@ as well as the resulting state. Local policy can restrict transitions.
 A type change produces one successor revision on a versioned store.
 
 The type parameter of `ref<T>` expresses intent. It creates no automatic
-constraint on the referent. An explicit target constraint in a schema or
-relationship declaration can separately require enforcement. Preserve incident relationships on update.
+constraint on the referent. Do not infer an enforced schema constraint
+(`Ref.to`) from that notation alone. An explicit schema target or relationship
+declaration can require enforcement. Preserve incident relationships on update.
 Reject an edit that violates enforced reference or endpoint constraints.
 Update never cascades.
 
@@ -317,6 +330,12 @@ type Edit<T> is union {
 ```
 
 #### [write-edit] Apply independent edits
+
+Apply edits to writable state. Reject caller assignments to managed fields
+on create and revival too. Replacement omits the prior writable values.
+Preserve stored read-only values on a live edit and recompute derived
+values separately. Replacing a containing object must not remove a
+protected member. Reject direct removal or overwrite of protected members.
 
 - **Replace** supplies the entire value.
 - **Merge** requires records. Replace each supplied top-level property
@@ -369,16 +388,26 @@ type DeleteResult {
 
 #### [write-delete] Apply graph policy once per resource
 
-Both flags default to false. Starting with the live target, apply the
-[incident edge policy](#graph-and-names) and follow declared dependent
-deletions transitively. Neither ID prefixes nor ordinary references imply
-dependency. Include each resource to be retired once in `affected`,
+Both flags default to false. Start with the live target. At either endpoint
+of a relationship, apply its declared `referentialIntegrity` policy,
+inherited from its parent and defaulting to `dangle` at the root.
+With `cascade`, add the relationship itself to the set of dependents.
+With `dangle`, leave it in place. Never traverse to the opposite endpoint
+merely because it is connected. Relationships can themselves be endpoints.
+Repeat until no new dependent remains, deduplicating by scope and ID.
+Neither ID prefixes nor ordinary references imply dependency.
+
+Include each resource to be retired once in `affected`,
 including the root and retiring relationships. Preview references are
 unpinned. For committed deletes return tombstone pins on versioned
-stores and unpinned references otherwise. Set `cascadeRequired` if
-deletion requires retiring dependents beyond incident edge cleanup.
+stores and unpinned references otherwise. Set `cascadeRequired` exactly
+when the set contains a resource besides the root.
 A cycle or shared dependent MUST NOT run a registered delete twice.
-Any refusal aborts the entire operation.
+Any refusal aborts the entire operation. Before revealing a consent
+requirement or committing, check permission to disclose every result
+and to perform every deletion. Refuse without disclosing hidden IDs.
+If traversal or the complete result exceeds service limits, fail with
+`limit-exceeded` before commit.
 
 #### [write-preview] Separate inspection from consent
 
@@ -429,6 +458,11 @@ Stdlib owns plural outcomes. These cases guide its adapters.
 4. Revive a tombstone by merge. Check fresh state, retained history and
    create dispatch. Repeat on separate tombstones with a guard or JSON
    Patch and require refusal.
-5. Preview a cyclic graph with a shared dependent. Check each delete
-   implementation once, no new revisions and no leakage. Change a guard
-   before execution and verify atomic refusal.
+5. In a scope permitting cycles, use cascade edges E(A,F), F(A,E) and
+   G(E,F). Preview A and expect exactly A, E, F and G, each visited once,
+   with no new revisions. Hide G and require refusal without disclosure
+   for all flag pairs. Restore access and change a guard before execution.
+   Verify atomic refusal.
+6. Rebind a prefix from A to B. Test both name spellings above, then
+   replace a registered implementation with an incompatible signature.
+   Verify no write runs under the wrong authority or signature.
