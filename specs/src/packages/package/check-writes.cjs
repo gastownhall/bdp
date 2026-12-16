@@ -2,7 +2,7 @@
 // Exercise the contract at the CLI boundary, after flag parsing and type lookup.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
@@ -42,7 +42,32 @@ function inputs(pkg) {
   return names.map((name) => join(root, name));
 }
 
-function contracts(dir) {
+// Exercise the real bundle linker against the draft vocabulary. Give it a
+// private repository layout so it cannot replace release artifacts.
+function checkDownstream(dir, combined) {
+  for (const path of ["scripts", "specs/src/packages"]) {
+    cpSync(path, join(dir, path), { recursive: true });
+  }
+  const generated = join(dir, "specs/generated");
+  mkdirSync(generated);
+  writeFileSync(join(generated, "core.lumen"), combined);
+  const log = execFileSync("python3", ["-B", "scripts/generate-schema-bundles.py"], {
+    cwd: dir,
+    env: { ...process.env, TMPDIR: dir },
+    encoding: "utf8",
+  });
+  assert.doesNotMatch(log, /DANGLING/);
+  const schemas = join(generated, "schema");
+  const load = (name) => JSON.parse(read(join(schemas, `${name}.schema.json`))).$defs;
+  const published = JSON.parse(read("specs/generated/schema/core.schema.json")).$defs;
+  assert.deepEqual(load("core").Duration, published.Duration);
+  assert.equal(load("issue").Gate.properties.timeout.$ref, "core.schema.json#/$defs/Duration");
+  execFileSync(process.execPath, ["scripts/compile-generated-schemas.mjs", schemas], {
+    stdio: "inherit",
+  });
+}
+
+function contracts(dir, downstream) {
   const parts = [];
   const catalog = join(dir, "catalog.json");
   const sources = [...inputs("package"), ...inputs("core")];
@@ -59,6 +84,7 @@ function contracts(dir) {
     parts.push(plain);
     if (file.endsWith("/core.lumen.md")) run("lumen-to-callables", input, catalog);
   }
+  if (downstream) checkDownstream(dir, parts.join("\n"));
   // Derive the closed argument records from the actual public signatures.
   const { callables } = JSON.parse(read(catalog));
   assert.deepEqual(callables.map((op) => op.path).sort(), verbs.map((v) => `core/${v}`).sort());
@@ -321,8 +347,10 @@ function exercise(schema) {
 
 const dir = mkdtempSync(join(tmpdir(), "package-writes-"));
 try {
-  const { values } = parseArgs({ options: { emit: { type: "string" } } });
-  const { schema, files } = contracts(dir);
+  const { values } = parseArgs({
+    options: { downstream: { type: "boolean" }, emit: { type: "string" } },
+  });
+  const { schema, files } = contracts(dir, values.downstream);
   exercise(schema);
   if (values.emit !== undefined) {
     mkdirSync(values.emit);

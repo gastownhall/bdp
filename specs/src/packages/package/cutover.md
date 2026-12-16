@@ -13,11 +13,19 @@ dependencies and Python 3. Supply a fresh output directory for each run.
 set -eu
 out=$(mktemp -d)
 node docs/design/basis/check.cjs
-node specs/src/packages/package/check-writes.cjs --emit "$out/first"
+node specs/src/packages/package/check-writes.cjs --downstream --emit "$out/first"
 node specs/src/packages/package/check-writes.cjs --emit "$out/second"
 diff -ru "$out/first" "$out/second"
 python3 -B scripts/check-generated.py
 ```
+
+The optional `--downstream` check runs the existing six-bundle generator
+in a private directory with the split declarations in place of the old
+Core input. It checks that Issue's Gate.timeout links to the shared
+Duration with its published schema and compiles every definition. The
+combined bundle still uses the historical filename `core.schema.json`.
+This check covers schema linkage. It does not validate operation-only
+parameters or exercise providers.
 
 For this provisional combined schema build, read Package before Core.
 Within each package the extraction order matches the Basis checker.

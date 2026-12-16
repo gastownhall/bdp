@@ -241,6 +241,13 @@ beadSchemas:
     type: string
   SemVer:
     type: string
+  Duration:
+    $metadata:
+      description: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+      jsonschema:
+        format: duration
+    format: duration
+    type: string
   OutputFormat:
     anyOf:
     - const: json
@@ -451,6 +458,7 @@ show individual declarations alongside their requirements.
 - [integer](#integer)
 - [PathString](#pathstring)
 - [SemVer](#semver)
+- [Duration](#duration)
 - [OutputFormat](#outputformat)
 - [LocalNode](#localnode)
 - [BeadExpression](#beadexpression)
@@ -1162,6 +1170,22 @@ A string representing a path.
 ### SemVer
 
 A semantic version string.
+
+## Time spans
+
+Use a duration for a gate timeout or a purge age. A client MAY accept
+a spelling such as `--days 30`. Send only ISO 8601 text on the wire.
+
+### Duration
+
+An ISO 8601 duration with uppercase designators, such as `PT15M`.
+
+### Requirements
+
+#### [duration-iso8601] A `Duration` is ISO 8601 with uppercase designators
+
+A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with uppercase
+designators (`P30D`, `PT15M`, `P1DT12H`).
 
 ## Reply formats
 

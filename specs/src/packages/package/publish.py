@@ -50,6 +50,7 @@ SUMMARY = {
     "integer": "A number with no fractional part.",
     "PathString": "A string representing a path.",
     "SemVer": "A semantic version string.",
+    "Duration": "An ISO 8601 duration with uppercase designators, such as `PT15M`.",
     "OutputFormat": "One of `json`, `jsonl` or `sse`.",
     "LocalNode": "The operators available without traversing an edge.",
     "BeadExpression": "An expression restricted to one bead.",

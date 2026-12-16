@@ -240,6 +240,13 @@ beadSchemas:
     type: string
   SemVer:
     type: string
+  Duration:
+    $metadata:
+      description: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+      jsonschema:
+        format: duration
+    format: duration
+    type: string
   OutputFormat:
     anyOf:
     - const: json
