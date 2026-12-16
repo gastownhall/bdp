@@ -4,6 +4,7 @@ const { execFileSync } = require("node:child_process");
 const { readFileSync, mkdtempSync, writeFileSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 const Ajv = require("ajv/dist/2020.js");
 const read = (file) => readFileSync(file, "utf8");
 const local = (file) => read(join(__dirname, file));
@@ -25,15 +26,105 @@ function lower(sources) {
   return JSON.parse(read(output)).$defs;
 }
 
+function checkWrites(validator) {
+  const source = "specs/src/packages/core/core.lumen.md";
+  const input = join(dir, "core.lumen");
+  const output = join(dir, "catalog.json");
+  execFileSync("python3", [
+    "-B",
+    "scripts/lumen-md-extract.py",
+    "--attrs",
+    "--markers",
+    source,
+    input,
+  ]);
+  execFileSync("python3", ["-B", "scripts/lumen-to-callables.py", input, output], {
+    stdio: "pipe",
+  });
+  const { callables } = JSON.parse(read(output));
+  const expected = {
+    create: [
+      "scope:Scope",
+      "type:PathString",
+      "authority?:Authority | null",
+      "body?:any",
+      "metadata?:Metadata",
+      "requestedId?:RequestedId",
+    ],
+    update: [
+      "target:unpinned<any>",
+      "type?:PathString | null",
+      "authority?:Authority | null",
+      "body?:Edit<any>",
+      "metadata?:Edit<Metadata>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "upsert?:bool",
+    ],
+    delete: [
+      "target:unpinned<any>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "cascade?:bool",
+      "dryRun?:bool",
+    ],
+  };
+  for (const [verb, parameters] of Object.entries(expected)) {
+    const op = callables.find((entry) => entry.path === `core/${verb}`);
+    assert.ok(op, verb);
+    assert.equal(op.returns, verb === "delete" ? "DeleteResult" : "rep<any>");
+    assert.deepEqual(
+      op.parameters
+        .map(({ name, required, type }) => `${name}${required ? "" : "?"}:${type}`)
+        .sort(),
+      parameters.sort(),
+      verb,
+    );
+  }
+
+  const schema = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const edit = schema("Edit");
+  const example = JSON.parse(
+    read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
+  );
+  assert.ok(edit(example.body));
+  assert.ok(edit(example.metadata));
+  assert.ok(edit({ kind: "replace", value: null }));
+  assert.ok(edit({ kind: "merge", value: { property: null } }));
+  assert.ok(!edit({ kind: "merge", value: [] }));
+  assert.ok(!edit({ kind: "jsonpatch", value: [] }));
+  // Open for decoding. Unsupported edits still fail at execution.
+  assert.ok(edit({ kind: "future" }));
+  const result = schema("DeleteResult");
+  const preview = { affected: [{ id: "work/42" }], cascadeRequired: false, dryRun: true };
+  assert.ok(result(preview));
+  assert.ok(!result({ ...preview, dryRun: undefined }));
+}
+
 let defs;
 try {
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
-  const files = ["package/values", "package/package", "core/wire", "core/core"].map(
-    (file) => `specs/src/packages/${file}.lumen.md`,
-  );
+  const files = ["package", "core"].flatMap((name) => {
+    const root = `specs/src/packages/${name}`;
+    const manifest = join(root, `${name}.lumen.md`);
+    const header = read(manifest).split("---")[1];
+    const sources = header.match(/^files:\n((?: {2}- .+\n)+)/m);
+    assert.ok(sources, manifest);
+    const parts = sources[1]
+      .trimEnd()
+      .split("\n")
+      .map((line) => {
+        assert.match(line, /^ {2}- [\w-]+\.lumen\.md$/);
+        return join(root, line.slice(4));
+      });
+    return [...parts, manifest];
+  });
   const ids = (s) => [...s.matchAll(/^#{4,6} \[([\w-]+)\]/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(ids([protocol, ...files.map(read)].join("\n")), ids(read(basis)));
+  const requirements = ids([protocol, ...files.map(read)].join("\n"));
+  const retained = new Set(requirements);
+  assert.equal(retained.size, requirements.length, "duplicate requirement");
+  for (const id of ids(read(basis))) assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
     "contents",
@@ -43,17 +134,27 @@ try {
     assert.ok(anchors.has(anchor), anchor);
   const split = lower(files);
   const original = lower([basis]);
-  for (const [name, type] of Object.entries(original)) assert.deepEqual(split[name], type, name);
+  // Package evolves the type descriptors. RelationshipType inherits BeadType.
+  const descriptors = new Set(["BeadType", "RelationshipType", "BeadSchema"]);
+  const changed = [];
+  for (const [name, type] of Object.entries(original)) {
+    assert.ok(Object.hasOwn(split, name), name);
+    if (isDeepStrictEqual(split[name], type)) continue;
+    assert.ok(descriptors.has(name), name);
+    changed.push(name);
+  }
+  if (changed.length) console.log("Changed descriptors:", changed.join(", "));
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
+  checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
   console.log(
     ids(protocol).length,
     "Protocol requirements,",
-    ids(read(basis)).length,
+    requirements.length,
     "total,",
-    Object.keys(original).length,
+    Object.keys(original).length - changed.length,
     "unchanged schemas,",
     Object.keys(split).length,
     "compiled",
