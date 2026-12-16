@@ -81,8 +81,8 @@ the requirements. Blocks marked **Open** describe unsettled choices.
 
 ### 1.1  Scopes and identifiers <a id="s1-1"></a>
 
-An absent or null scope means the current store. A BDP scope URL
-qualifies a remote ID. With scope `"uri"` the ID is itself an absolute
+An absent or null scope on a reference means the current store. A BDP scope URL
+qualifies an ID in the named store. With scope `"uri"` the ID is itself an absolute
 URI. A reference is data. Reading a representation does not instruct
 the service or the client to dereference its contents.
 
@@ -330,7 +330,6 @@ access with 403 or conceal an inaccessible resource with 404. Check
 permission again on each continuation. Do not disclose hidden resources
 through counts, descriptors or event payloads. A scope cannot claim a
 complete backup when it silently omits inaccessible durable resources.
-A service invoking another service must use its own credentials.
 
 ### 3.9  Cross-origin access <a id="s3-9"></a>
 
@@ -611,9 +610,23 @@ The caller MUST use the operation’s actual path in the target scope. The servi
 
 A successful call MUST return 200 even when it creates a resource. Return the created value inside the success outcome. Never send Location. Use the status mapping in [§5.4](#s5-4) for failures.
 
-###### [call-credential-terminates] Authenticate upstream as the service
+###### [call-local-scope] Execute in the addressed scope
 
-The service MUST NOT relay the caller’s credential. Use the service’s own identity upstream. Pass caller identity only through attested provenance.
+In 0.2.3 the request URL selects the scope for the entire invocation.
+Operations MUST NOT declare a top-level `scope` parameter. Reject an
+`arguments.scope` member, even when null, as an unknown argument with
+`400 invalid-parameter` before dispatch.
+
+References to other scopes may occur in stored values and arguments.
+An operation can store, return or compare such a reference locally.
+It MUST NOT follow the reference into another scope, delegate a call
+or substitute a local resource with the same ID. Reject a foreign
+read or write target with `invalid-parameter`. To operate in another
+scope the client addresses that scope directly.
+
+###### [call-credential-terminates] Keep credentials at the addressed service
+
+The service MUST NOT relay the caller’s credential to another service.
 
 ###### [call-dispatch-rule] Distinguish refusal from execution
 
@@ -684,9 +697,6 @@ only the terminal Reply can distinguish those outcomes.
 > **Open** — [Call outcome review](https://github.com/gastownhall/bdp/issues/638#issuecomment-7721835198).
 > Should JSON cancellation use 200 with `outcome.kind` set to `canceled`?
 > Should an operation ever select an HTTP success status of its own?
-> For a forwarded request, decide which upstream conditions the operation
-> can declare as domain errors and which diagnostics a fault may disclose.
-> An upstream status alone cannot establish the domain meaning.
 
 ##### Requirements
 

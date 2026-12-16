@@ -42,9 +42,13 @@ function checkWrites(validator) {
     stdio: "pipe",
   });
   const { callables } = JSON.parse(read(output));
+  for (const verb of ["show", "list", "create", "update", "delete"]) {
+    const op = callables.find((entry) => entry.path === `core/${verb}`);
+    assert.ok(op, verb);
+    assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
+  }
   const expected = {
     create: [
-      "scope:Scope",
       "type:PathString",
       "authority?:Authority | null",
       "body?:any",

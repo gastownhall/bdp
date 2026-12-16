@@ -159,23 +159,26 @@ type ShowResult {
 
 ```lumen!
 ---bdp.path: core/show
-fn show(scope: Scope, refs?: [ref<any>], current?: bool,
+fn show(refs?: [ref<any>], current?: bool,
                       asOf?: Rev, select?: selector) -> ShowResult
 
 ---bdp.path: core/list
-fn list(scope: Scope, where?: Filter, sort?: [SortKey],
+fn list(where?: Filter, sort?: [SortKey],
                       limit?: integer, select?: selector) -> [ProjectedResource]
 ```
 
 ## Writes
 
 Each Core write addresses one resource through [Call](../../protocol.lumen.md#s5-2).
+Create allocates in the addressed scope. Show, update and delete operate
+only on targets in that scope. For example, an update can store a foreign
+reference in `body` but cannot use it as `target`.
 Stdlib can offer plural update and delete with one outcome per input.
 Core reports a refusal through Call and returns the following values on success.
 
 ```lumen!
 ---bdp.path: core/create
-operation create(scope: Scope, type: PathString, authority?: Authority | null,
+operation create(type: PathString, authority?: Authority | null,
                  body?: any, metadata?: Metadata, requestedId?: RequestedId)
   -> rep<any>
 
@@ -367,8 +370,8 @@ the whole settings object and remove a metadata entry.
 semantics. Without upsert, fail on a missing or retired target. With
 upsert, require an explicit type and apply creation semantics at the
 requested identity. Materialize the fresh edits and supply the resolved
-type, authority, body, metadata, target scope and exact ID to the selected
-create implementation inside the transaction. Only this internal revival
+type, authority, body, metadata and exact ID to the selected create
+implementation in the same scope and transaction. Only this internal revival
 of a retired target may reuse a permanent ID. No public create argument
 enables revival. Apply defaults and require a complete valid result.
 Replace supplies a value and merge starts from an
@@ -466,3 +469,7 @@ Stdlib owns plural outcomes. These cases guide its adapters.
 6. Rebind a prefix from A to B. Test both name spellings above, then
    replace a registered implementation with an incompatible signature.
    Verify no write runs under the wrong authority or signature.
+7. Give two scopes the same local ID. Store a reference to the second
+   scope as a property in the first. Use that reference as the target
+   of update and delete and require refusal, no outbound call and no
+   change in either scope. Reject a top-level `scope` even when null.
