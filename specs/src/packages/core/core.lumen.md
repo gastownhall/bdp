@@ -158,10 +158,12 @@ type ShowResult {
 ```
 
 ```lumen!
-operation show(scope: Scope, refs?: [ref<any>], current?: bool,
+---bdp.path: core/show
+fn show(scope: Scope, refs?: [ref<any>], current?: bool,
                       asOf?: Rev, select?: selector) -> ShowResult
 
-operation list(scope: Scope, where?: Filter, sort?: [SortKey],
+---bdp.path: core/list
+fn list(scope: Scope, where?: Filter, sort?: [SortKey],
                       limit?: integer, select?: selector) -> [ProjectedResource]
 ```
 
@@ -172,26 +174,29 @@ Stdlib can offer plural update and delete with one outcome per input.
 Core reports a refusal through Call and returns the following values on success.
 
 ```lumen!
+---bdp.path: core/create
 operation create(scope: Scope, type: PathString, authority?: Authority | null,
                  body?: any, metadata?: Metadata, requestedId?: RequestedId)
   -> rep<any>
 
+---bdp.path: core/update
 operation update(target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
                  metadata?: Edit<Metadata>, ifRevision?: Rev,
                  precondition?: Filter, upsert?: bool)
   -> rep<any>
 
+---bdp.path: core/delete
 operation delete(target: unpinned<any>, ifRevision?: Rev,
                  precondition?: Filter, cascade?: bool, dryRun?: bool)
-  -> DeleteOutcome
+  -> DeleteResult
 ```
 
 #### [write-atomic] Commit the complete operation together
 
 The service MUST authorize the operation, check the current state and guards,
 resolve the implementation and validate its effects in one atomic transaction.
-A refusal leaves no partial effects. A successful create or update returns
+Reflect these writes as atomic. A refusal leaves no partial effects. A successful create or update returns
 the resulting representation, including service-managed fields. Apply the
 [revision rules](../../protocol.lumen.md#s2-1) to each affected resource.
 
@@ -200,7 +205,11 @@ Both guards apply to the current live target before editing or retiring it.
 Compare `ifRevision` by equality and require every `precondition` clause
 to match. Fail a mismatch with `revision-mismatch` or `precondition-failed`,
 respectively. Reject a revision guard on an unversioned scope. Neither
-guard can succeed without a live target.
+guard can succeed without a live target. After request validation and
+authorization, report `resource-not-found` for an absent target and
+`resource-erased` for a retired one before comparing guards, except for
+unguarded upsert. On a live target check revision before precondition.
+The guards apply only to the requested target.
 
 ## Type resolution and dispatch
 
@@ -219,11 +228,13 @@ that survives installation elsewhere. For example, a client can submit
 | Explicit null authority | Clear qualification. The resulting type is informal. |
 | Explicit null type | Clear the name. Validation fails because a live representation requires a name. |
 
-For automatic resolution the service MUST first consult the root package
-binding. Its namespace is reserved. Reject an unknown member there.
-Translate the local name through the binding to the declared type name and
-defining authority. A local member ID addresses the descriptor. It does
-not identify the authority. Outside reserved namespaces resolve recognized
+Each scope binds a root prefix to at most one installed Package at a time.
+For automatic resolution the service MUST look up the first segment in
+that map. Under a bound prefix, use the entire remaining path as the exact
+key in the Package's members, then read the descriptor at its local ID.
+Reject a missing member or a member other than a BeadType. Record the
+descriptor body's `memberName` and `packageAuthority` as the resolved
+pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
 registry types such as IANA `image/png`. Leave other names informal.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
@@ -232,20 +243,30 @@ Store the resolved pair with the revision. Reads MUST preserve it even if a
 binding changes. Installing a package over informal resources leaves them
 informal. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
-Refuse ordinary edits under the missing definition. Permit an authorized
+Never substitute a same-named type for a missing authority or definition
+pin. Preserve the incident-edge policy needed to delete orphans. Refuse
+deletion if that policy cannot be enforced. Refuse ordinary edits under
+the missing definition. Permit an authorized
 change to an available type. A known external registry and an informal
 type do not require installed package code.
 
 #### [write-dispatch] Choose behavior without changing the signature
 
 A type can register `bdp.create`, `bdp.update` and `bdp.delete` independently.
-Each names an operation through a package binding. Use the nearest
+Resolve each registration through package bindings. Reflect each effective
+registration as an unpinned local Operation reference in the corresponding
+`bdp.create`, `bdp.update` or `bdp.delete` metadata entry on the installed
+type descriptor. Check at installation that parameter names, requiredness,
+schemas, success and failure types and supported formats match Core.
+Reject incompatible registrations. Use the nearest
 registration in the type's declared ancestry, falling back to generic Core
-when no registration applies. A registered operation MUST accept the
+when no registration applies. The orphan deletion rule above takes
+precedence over lookup. If the definition is present but its registered
+operation is unavailable, fail closed. A registered operation MUST accept the
 Core signature and return its result type. It implements the write and
 its side effects. A refusal is final. Never retry through generic Core.
 A direct call to a registered implementation must enforce the same selection
-and guards. Internal dispatch requires no extra client request.
+and guards. Reject a direct call to the wrong implementation. Internal dispatch requires no extra client request.
 
 | Action | Implementation selected by the service |
 |---|---|
@@ -260,7 +281,8 @@ as well as the resulting state. Local policy can restrict transitions.
 A type change produces one successor revision on a versioned store.
 
 The type parameter of `ref<T>` expresses intent. It creates no automatic
-constraint on the referent. Preserve incident relationships on update.
+constraint on the referent. An explicit target constraint in a schema or
+relationship declaration can separately require enforcement. Preserve incident relationships on update.
 Reject an edit that violates enforced reference or endpoint constraints.
 Update never cascades.
 
@@ -289,7 +311,7 @@ one transformation of its own value. Omitted edits preserve existing values.
 ---jsonschema: { open: true }
 type Edit<T> is union {
   replace   { value: T }
-  merge     { value: T }
+  merge     { value: { ...: any } }
   jsonpatch { operations: JsonPatch }
 }
 ```
@@ -325,7 +347,12 @@ the whole settings object and remove a metadata entry.
 `upsert` defaults to false. A live target always follows normal update
 semantics. Without upsert, fail on a missing or retired target. With
 upsert, require an explicit type and apply creation semantics at the
-requested identity. Replace supplies a value and merge starts from an
+requested identity. Materialize the fresh edits and supply the resolved
+type, authority, body, metadata, target scope and exact ID to the selected
+create implementation inside the transaction. Only this internal revival
+of a retired target may reuse a permanent ID. No public create argument
+enables revival. Apply defaults and require a complete valid result.
+Replace supplies a value and merge starts from an
 empty record. Reject JSON Patch without a live target. Revival MUST
 continue the same permanent identity and history with fresh editable
 state. No prior properties, metadata or type are implicitly restored.
@@ -333,7 +360,7 @@ state. No prior properties, metadata or type are implicitly restored.
 ## Delete
 
 ```lumen!
-type DeleteOutcome {
+type DeleteResult {
   affected: [ref<any>]
   cascadeRequired: bool
   dryRun: bool
@@ -346,7 +373,9 @@ Both flags default to false. Starting with the live target, apply the
 [incident edge policy](#graph-and-names) and follow declared dependent
 deletions transitively. Neither ID prefixes nor ordinary references imply
 dependency. Include each resource to be retired once in `affected`,
-including the root and retiring relationships. Set `cascadeRequired` if
+including the root and retiring relationships. Preview references are
+unpinned. For committed deletes return tombstone pins on versioned
+stores and unpinned references otherwise. Set `cascadeRequired` if
 deletion requires retiring dependents beyond incident edge cleanup.
 A cycle or shared dependent MUST NOT run a registered delete twice.
 Any refusal aborts the entire operation.
@@ -365,6 +394,25 @@ dispatch, guards and validation as execution except for cascade consent.
 It MUST NOT commit effects or allocate revisions. Refuse a preview that
 would disclose an unauthorized dependency. Execution recomputes the set
 and rechecks all conditions. A preview confers no rights or reservation.
+
+## Stdlib integration notes
+
+Stdlib owns plural outcomes. These cases guide its adapters.
+
+- Submit one call with ordered unpinned targets. Reject pins and a shared
+  `ifRevision` on multiple targets before any effects. Keep one result per
+  input and preserve each successful update representation. A failed
+  sibling does not undo a successful target.
+- If a client combines property assignments and removals, translate both
+  to one atomic edit. Reject overlapping paths. Escape JSON Pointer
+  segments and handle absent removals according to the adapter contract.
+- For a consented delete of [parent, child, parent] where parent cascades
+  to child, simulate preview in input order across implementations. The
+  later inputs are skipped for earlier cascade and earlier target,
+  respectively. A blocked root claims nothing. Preserve its proposed
+  affected set when consent is missing.
+- The CLI sends `dryRun` explicitly, true for preview or in the absence of
+  force. Force alone grants neither cascade nor an orphan policy.
 
 ## Acceptance cases
 
