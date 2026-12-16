@@ -9,7 +9,7 @@ files:
 
 # Package
 
-**Working draft** · [Shared values](values.lumen.md) · [Expressions](expressions.lumen.md) · [Distribution](distribution.lumen.md)
+**Working draft** · [Published example](published/package.package.md) · [Bundled YAML](published/package.yaml) · [Shared values](values.lumen.md) · [Expressions](expressions.lumen.md) · [Distribution](distribution.lumen.md)
 
 This manifest builds the vocabulary used by a package reader. It includes
 shared values and expression trees in the root namespace. A published
@@ -283,6 +283,8 @@ It neither pins the referenced descriptors nor restores past behavior.
 at the supplied local ID. A retired permanent ID stays retired.
 
 ## Reflection
+
+### Requirements
 
 #### [package-visibility] Protect the complete binding map
 

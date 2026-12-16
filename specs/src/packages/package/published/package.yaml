@@ -1,0 +1,416 @@
+package: package
+version: 0.2.3
+beadSchemas:
+  LocalName:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    type: string
+  TypeRef:
+    properties:
+      authority:
+        type: Authority
+        optional: true
+      type:
+        type: PathString
+  Markdown:
+    type: string
+  Content:
+    properties: {}
+  BeadSchema:
+    arms:
+      scalar:
+        properties:
+          of:
+            anyOf:
+            - const: string
+            - const: number
+            - const: integer
+            - const: bool
+            - const: bytes
+          constraints:
+            properties:
+              minimum:
+                type: number
+                optional: true
+              maximum:
+                type: number
+                optional: true
+              exclusiveMinimum:
+                type: number
+                optional: true
+              exclusiveMaximum:
+                type: number
+                optional: true
+              multipleOf:
+                type: number
+                optional: true
+              minLength:
+                type: integer
+                optional: true
+              maxLength:
+                type: integer
+                optional: true
+              pattern:
+                type: string
+                optional: true
+              format:
+                type: string
+                optional: true
+            optional: true
+      any:
+        properties: {}
+      literal:
+        properties:
+          value:
+            type: any
+      record:
+        properties:
+          properties:
+            type: array
+            items:
+              properties:
+                name:
+                  type: string
+                type:
+                  type: BeadSchema
+                required:
+                  type: bool
+                access:
+                  anyOf:
+                  - const: computed
+                  - const: readonly
+                  optional: true
+                about:
+                  type: Markdown
+                  optional: true
+                metadata:
+                  type: Metadata
+                  optional: true
+          open:
+            type: bool
+      d-u:
+        properties:
+          arms:
+            type: array
+            items:
+              properties:
+                tag:
+                  type: string
+                payload:
+                  type: BeadSchema
+                  optional: true
+      union:
+        properties:
+          options:
+            type: array
+            items:
+              type: BeadSchema
+      array:
+        properties:
+          element:
+            type: BeadSchema
+          constraints:
+            properties:
+              minItems:
+                type: integer
+                optional: true
+              maxItems:
+                type: integer
+                optional: true
+              uniqueItems:
+                type: bool
+                optional: true
+            optional: true
+      set:
+        properties:
+          element:
+            type: BeadSchema
+          'on':
+            type: array
+            items:
+              type: LocalName
+            optional: true
+      ref:
+        properties:
+          to:
+            type: TypeRef
+            optional: true
+      json-type:
+        properties:
+          jsonSchema:
+            type: JsonSchemaSource
+          id:
+            type: string
+            optional: true
+  JsonSchemaSource:
+    arms:
+      inline:
+        properties:
+          text:
+            type: string
+      url:
+        properties:
+          url:
+            type: string
+  Signature:
+    properties:
+      parameters:
+        type: array
+        items:
+          type: ParameterDeclaration
+        optional: true
+      success:
+        type: BeadSchema
+        optional: true
+      failure:
+        type: BeadSchema
+        optional: true
+      returns:
+        properties:
+          about:
+            type: Markdown
+            optional: true
+          metadata:
+            type: Metadata
+            optional: true
+        optional: true
+      creates:
+        type: bool
+        optional: true
+  ParameterDeclaration:
+    properties:
+      name:
+        type: string
+      type:
+        type: BeadSchema
+      required:
+        type: bool
+        optional: true
+      about:
+        type: Markdown
+        optional: true
+      metadata:
+        type: Metadata
+        optional: true
+  AbsoluteUri:
+    $metadata:
+      jsonschema:
+        format: uri
+    format: uri
+    type: string
+  BdpScope:
+    type: AbsoluteUri
+  Scope:
+    $metadata:
+      description: The decoder ring for every id — the namespace an `id` resolves in, and so how to read
+        the `id`.
+    anyOf:
+    - type: 'null'
+    - type: BdpScope
+    - const: uri
+  ResourceId:
+    properties:
+      scope:
+        type: Scope
+        optional: true
+      id:
+        type: string
+      rev:
+        type: Rev
+        optional: true
+  ResourceRef:
+    type: ResourceId
+  Rev:
+    type: string
+  Metadata:
+    properties: {}
+    additionalProperties:
+      type: any
+  Authority:
+    type: ResourceRef
+  integer:
+    $metadata:
+      jsonschema:
+        type: integer
+    multipleOf: 1
+    type: number
+  PathString:
+    type: string
+  SemVer:
+    type: string
+  OutputFormat:
+    anyOf:
+    - const: json
+    - const: jsonl
+    - const: sse
+  LocalNode:
+    typeParameters:
+      E: {}
+    arms:
+      literal:
+        properties:
+          value:
+            type: any
+      field:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      has:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      isType:
+        properties:
+          type:
+            type: TypeRef
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+      compare:
+        properties:
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+          left:
+            type: E
+          right:
+            type: E
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      not:
+        properties:
+          expr:
+            type: E
+  BeadExpression:
+    type: LocalNode
+    arguments:
+    - type: BeadExpression
+  Traversal:
+    typeParameters:
+      E: {}
+    arms:
+      via:
+        properties:
+          edge:
+            type: TypeRef
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+          where:
+            type: E
+            optional: true
+  GraphExpression:
+    anyOf:
+    - type: LocalNode
+      arguments:
+      - type: GraphExpression
+    - type: Traversal
+      arguments:
+      - type: GraphExpression
+beadTypes:
+  Bead:
+    properties: {}
+  BeadType:
+    refines: PackageMember
+    properties:
+      refines:
+        type: TypeRef
+        optional: true
+      abstract:
+        type: bool
+        optional: true
+      bodySchema:
+        type: BeadSchema
+      titleProperty:
+        type: LocalName
+        optional: true
+      bodyProperty:
+        type: LocalName
+        optional: true
+      supertypes:
+        type: array
+        items:
+          type: TypeRef
+        access: computed
+  PackageMember:
+    refines: Bead
+    properties:
+      packageAuthority:
+        type: Authority
+        optional: true
+      memberName:
+        type: PathString
+      about:
+        type: Markdown
+        optional: true
+  Operation:
+    refines: PackageMember
+    properties:
+      signature:
+        type: Signature
+      produces:
+        type: array
+        items:
+          type: OutputFormat
+        optional: true
+        $metadata:
+          description: Success encodings in preference order. Defaults to JSON.
+          jsonschema:
+            minItems: 1
+            uniqueItems: true
+        minItems: 1
+        uniqueItems: true
+      pure:
+        type: bool
+        optional: true
+      safe:
+        type: bool
+        optional: true
+      idempotent:
+        type: bool
+        optional: true
+      atomic:
+        type: bool
+        optional: true
+  Package:
+    refines: Bead
+    properties:
+      name:
+        type: LocalName
+      version:
+        type: SemVer
+      packageAuthority:
+        type: Authority
+      imports:
+        properties: {}
+        additionalProperties:
+          type: ResourceRef
+      members:
+        properties: {}
+        additionalProperties:
+          properties:
+            id:
+              type: string

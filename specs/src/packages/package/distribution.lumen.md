@@ -6,6 +6,64 @@ initial YAML front matter and any explicitly referenced declarations.
 The [Lumen manifest](package.lumen.md) assembles the specification itself.
 A package consumer needs no Lumen compiler.
 
+## Publication layout
+
+The package authority points to the root Markdown document. A small
+package can put all declarations and prose there. For example, the
+[Package vocabulary](published/package.package.md) has only the unnamed
+root module. For a larger package, publish one document per module.
+A team may author one long literate source, aggregate many short sources
+or generate the declarations from another language. Source boundaries
+do not create namespaces.
+
+| Published file | Contents |
+| --- | --- |
+| `tracking.package.md` | Package identity, imports, root declarations, includes and overview |
+| `issue.md` | The `issue` module and its prose |
+| `issue/dependency.md` | The nested `issue.dependency` module and its prose |
+| `tracking.yaml` | Optional assembled contract for one-fetch readers |
+
+For example, the following front matter belongs to the root document.
+
+```yaml
+package: tracking
+version: 1.0.0
+includes: [issue.md]
+beadSchemas:
+  Title: {type: string, minLength: 1}
+```
+
+The front matter in `issue.md` contributes to that same package.
+
+```yaml
+includes: [issue/dependency.md]
+modules:
+  issue:
+    beadTypes:
+      Issue:
+        properties:
+          title: {type: Title}
+```
+
+The nested file reopens the enclosing module explicitly. Its name alone
+has no effect on binding.
+
+```yaml
+modules:
+  issue:
+    modules:
+      dependency:
+        operations:
+          add:
+            parameters:
+              source: {type: ref, arguments: [{type: Issue}]}
+              target: {type: ref, arguments: [{type: Issue}]}
+```
+
+A package may instead place structured declarations in a separate
+`declarations.md` fragment and keep the overview in the root document.
+File-per-declaration authoring does not require one fetch per declaration.
+
 ## A complete document
 
 ````markdown
@@ -46,6 +104,10 @@ operations:
 
 A ticket can block another ticket. Renaming either preserves the edge.
 ````
+
+## Reading a package
+
+### Requirements
 
 #### [package-document] Read declarations once
 
@@ -136,6 +198,115 @@ check each finite child value. Blind expansion would never terminate.
 Reject alias cycles that consume no input, such as A naming B and B naming
 A. The installed representation of recursive definitions and the generic
 specialization rules remain open.
+
+#### [package-bundle] Preserve the assembled contract
+
+A publisher MAY supply a YAML bundle alongside the Markdown root. Start
+with the root mapping, resolve includes recursively and remove `includes`
+at every step. Preserve declaration order, names, module boundaries,
+metadata, constraints and imports. Do not inline imported packages.
+The result MUST equal the assembled front matter. No prose, examples or
+requirement headings enter the bundle. Link the bundle from the overview.
+
+A divergent bundle is stale. Reject it as a substitute and use the
+authoritative documents. A bundle alone cannot convey prose obligations.
+
+## Writing and linking the reading edition
+
+The recommended layout gives every published declaration an address.
+For a simple alias, a heading and one sentence suffice. A constrained
+scalar benefits from its bounds. A record or operation may deserve an
+example, rationale and several requirements. A generator can split a
+single source fence containing many declarations into separate sections.
+
+For example, a reader can follow `[Issue](issue.md#issue)` or
+`[add](issue/dependency.md#add)`. An author using wikilinks can write
+`[[issue#Issue]]` or transclude `![[issue#Issue]]`. Emit ordinary relative
+Markdown links for readers without a wikilink implementation.
+
+### Requirements
+
+#### [package-addresses] Give declarations stable headings
+
+In the recommended layout the root document is `<package>.package.md`.
+Use the module name as the file stem and enclosing modules as directories.
+Give each declaration one ATX heading whose text is exactly its local
+name. Put numbering, modifiers, generic parameters and explanatory text
+outside the heading. Keep the document title and other headings distinct
+from declaration anchors. Check anchors after the target renderer's
+normalization. Report collisions before publishing instead of relying on
+order-dependent numeric suffixes. File and heading conventions support
+navigation and have no role in resolving types.
+
+#### [package-requirements] Scope behavioral obligations by heading
+
+Put behavioral requirements under a subordinate ATX heading named
+`Requirements`. Give each requirement a child heading beginning with
+a stable bracketed ID and a descriptive title. Preserve the ID across
+title edits. Its enclosing section determines the scope, whether package,
+module, conceptual group or declaration. A group's requirements apply
+to all declarations in that group.
+
+```markdown
+## rename
+
+Change the ticket title.
+
+### Requirements
+
+#### [rename-preserves-edges] Preserve relationships
+
+Renaming a ticket MUST preserve all its incident relationships.
+```
+
+Keep structural constraints in the schema. Where supported, a `where`
+constraint belongs in the structured contract as an executable expression
+tree. A prose requirement may explain or supplement either. Readers
+extracting only signatures and types need no prose parser. Conformance
+also requires checking the applicable normative prose.
+
+#### [package-authority] Resolve conflicts at the right boundary
+
+Only the assembled front matter declares the machine-readable contract.
+All fenced examples in the body, including YAML marked with a bang, are
+informative. Removing every code fence MUST leave the contract unchanged.
+This rule applies to published documents. Lumen source extraction happens
+before publication.
+
+| Conflict | Required behavior |
+| --- | --- |
+| Same qualified declaration name twice, even across kinds or includes | Reject the package. Never pick a winner by order. |
+| Fenced illustration differs from a declaration | Use the front matter. A purported exact copy that disagrees is a documentation defect. |
+| Normative prose contradicts a structured constraint | Report a specification defect. Neither silently overrides the other. |
+
+A generator emitting exact declaration copies MUST check them against
+the structured declarations before publication. Partial, simplified and
+deliberately invalid examples are allowed. Hand-authored examples may be
+linted separately. Example checking is never a condition of extraction.
+
+## Reading the published Package example
+
+The root module defines the language used to describe installed packages.
+The [example](published/package.package.md) therefore declares Operation
+as a bead type and defines no callable operations of its own. In particular,
+`Signature.parameters` describes the ordered array a client sees at runtime.
+An author declares those parameters by name.
+
+| Example form | Meaning |
+| --- | --- |
+| `type` | Built-in or named type in scope |
+| `properties` | Record fields, required unless marked optional |
+| `additionalProperties` | Schema for additional keys in an open record |
+| `items` | Schema of each array element |
+| `const` and `anyOf` | A literal and a choice of alternatives, respectively |
+| `arms` | Tagged union keyed by the exact wire discriminator |
+| `refines` | Parent bead type |
+| `typeParameters` and `arguments` | Named formal parameters and ordered actual schema arguments |
+
+The draft example retains source annotations in `$metadata`. Its validator
+facets also appear directly on the affected schemas. For instance, the
+local integer alias constrains a number to multiples of one. Tools can
+check that constraint without understanding the source annotation.
 
 ## Generated views
 

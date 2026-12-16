@@ -1,0 +1,1623 @@
+---
+package: package
+version: 0.2.3
+beadSchemas:
+  LocalName:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    type: string
+  TypeRef:
+    properties:
+      authority:
+        type: Authority
+        optional: true
+      type:
+        type: PathString
+  Markdown:
+    type: string
+  Content:
+    properties: {}
+  BeadSchema:
+    arms:
+      scalar:
+        properties:
+          of:
+            anyOf:
+            - const: string
+            - const: number
+            - const: integer
+            - const: bool
+            - const: bytes
+          constraints:
+            properties:
+              minimum:
+                type: number
+                optional: true
+              maximum:
+                type: number
+                optional: true
+              exclusiveMinimum:
+                type: number
+                optional: true
+              exclusiveMaximum:
+                type: number
+                optional: true
+              multipleOf:
+                type: number
+                optional: true
+              minLength:
+                type: integer
+                optional: true
+              maxLength:
+                type: integer
+                optional: true
+              pattern:
+                type: string
+                optional: true
+              format:
+                type: string
+                optional: true
+            optional: true
+      any:
+        properties: {}
+      literal:
+        properties:
+          value:
+            type: any
+      record:
+        properties:
+          properties:
+            type: array
+            items:
+              properties:
+                name:
+                  type: string
+                type:
+                  type: BeadSchema
+                required:
+                  type: bool
+                access:
+                  anyOf:
+                  - const: computed
+                  - const: readonly
+                  optional: true
+                about:
+                  type: Markdown
+                  optional: true
+                metadata:
+                  type: Metadata
+                  optional: true
+          open:
+            type: bool
+      d-u:
+        properties:
+          arms:
+            type: array
+            items:
+              properties:
+                tag:
+                  type: string
+                payload:
+                  type: BeadSchema
+                  optional: true
+      union:
+        properties:
+          options:
+            type: array
+            items:
+              type: BeadSchema
+      array:
+        properties:
+          element:
+            type: BeadSchema
+          constraints:
+            properties:
+              minItems:
+                type: integer
+                optional: true
+              maxItems:
+                type: integer
+                optional: true
+              uniqueItems:
+                type: bool
+                optional: true
+            optional: true
+      set:
+        properties:
+          element:
+            type: BeadSchema
+          'on':
+            type: array
+            items:
+              type: LocalName
+            optional: true
+      ref:
+        properties:
+          to:
+            type: TypeRef
+            optional: true
+      json-type:
+        properties:
+          jsonSchema:
+            type: JsonSchemaSource
+          id:
+            type: string
+            optional: true
+  JsonSchemaSource:
+    arms:
+      inline:
+        properties:
+          text:
+            type: string
+      url:
+        properties:
+          url:
+            type: string
+  Signature:
+    properties:
+      parameters:
+        type: array
+        items:
+          type: ParameterDeclaration
+        optional: true
+      success:
+        type: BeadSchema
+        optional: true
+      failure:
+        type: BeadSchema
+        optional: true
+      returns:
+        properties:
+          about:
+            type: Markdown
+            optional: true
+          metadata:
+            type: Metadata
+            optional: true
+        optional: true
+      creates:
+        type: bool
+        optional: true
+  ParameterDeclaration:
+    properties:
+      name:
+        type: string
+      type:
+        type: BeadSchema
+      required:
+        type: bool
+        optional: true
+      about:
+        type: Markdown
+        optional: true
+      metadata:
+        type: Metadata
+        optional: true
+  AbsoluteUri:
+    $metadata:
+      jsonschema:
+        format: uri
+    format: uri
+    type: string
+  BdpScope:
+    type: AbsoluteUri
+  Scope:
+    $metadata:
+      description: The decoder ring for every id — the namespace an `id` resolves in, and so how to read
+        the `id`.
+    anyOf:
+    - type: 'null'
+    - type: BdpScope
+    - const: uri
+  ResourceId:
+    properties:
+      scope:
+        type: Scope
+        optional: true
+      id:
+        type: string
+      rev:
+        type: Rev
+        optional: true
+  ResourceRef:
+    type: ResourceId
+  Rev:
+    type: string
+  Metadata:
+    properties: {}
+    additionalProperties:
+      type: any
+  Authority:
+    type: ResourceRef
+  integer:
+    $metadata:
+      jsonschema:
+        type: integer
+    multipleOf: 1
+    type: number
+  PathString:
+    type: string
+  SemVer:
+    type: string
+  OutputFormat:
+    anyOf:
+    - const: json
+    - const: jsonl
+    - const: sse
+  LocalNode:
+    typeParameters:
+      E: {}
+    arms:
+      literal:
+        properties:
+          value:
+            type: any
+      field:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      has:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      isType:
+        properties:
+          type:
+            type: TypeRef
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+      compare:
+        properties:
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+          left:
+            type: E
+          right:
+            type: E
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      not:
+        properties:
+          expr:
+            type: E
+  BeadExpression:
+    type: LocalNode
+    arguments:
+    - type: BeadExpression
+  Traversal:
+    typeParameters:
+      E: {}
+    arms:
+      via:
+        properties:
+          edge:
+            type: TypeRef
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+          where:
+            type: E
+            optional: true
+  GraphExpression:
+    anyOf:
+    - type: LocalNode
+      arguments:
+      - type: GraphExpression
+    - type: Traversal
+      arguments:
+      - type: GraphExpression
+beadTypes:
+  Bead:
+    properties: {}
+  BeadType:
+    refines: PackageMember
+    properties:
+      refines:
+        type: TypeRef
+        optional: true
+      abstract:
+        type: bool
+        optional: true
+      bodySchema:
+        type: BeadSchema
+      titleProperty:
+        type: LocalName
+        optional: true
+      bodyProperty:
+        type: LocalName
+        optional: true
+      supertypes:
+        type: array
+        items:
+          type: TypeRef
+        access: computed
+  PackageMember:
+    refines: Bead
+    properties:
+      packageAuthority:
+        type: Authority
+        optional: true
+      memberName:
+        type: PathString
+      about:
+        type: Markdown
+        optional: true
+  Operation:
+    refines: PackageMember
+    properties:
+      signature:
+        type: Signature
+      produces:
+        type: array
+        items:
+          type: OutputFormat
+        optional: true
+        $metadata:
+          description: Success encodings in preference order. Defaults to JSON.
+          jsonschema:
+            minItems: 1
+            uniqueItems: true
+        minItems: 1
+        uniqueItems: true
+      pure:
+        type: bool
+        optional: true
+      safe:
+        type: bool
+        optional: true
+      idempotent:
+        type: bool
+        optional: true
+      atomic:
+        type: bool
+        optional: true
+  Package:
+    refines: Bead
+    properties:
+      name:
+        type: LocalName
+      version:
+        type: SemVer
+      packageAuthority:
+        type: Authority
+      imports:
+        properties: {}
+        additionalProperties:
+          type: ResourceRef
+      members:
+        properties: {}
+        additionalProperties:
+          properties:
+            id:
+              type: string
+---
+
+# Package vocabulary
+
+**Working draft** · [YAML bundle](package.yaml) · [Declaration index](#declaration-index)
+
+Use this document to interpret installed types and operations. The front
+matter contains the complete structured contract. The examples below
+show individual declarations alongside their requirements.
+
+## Declaration index
+
+- [LocalName](#localname)
+- [TypeRef](#typeref)
+- [Markdown](#markdown)
+- [Bead](#bead)
+- [Content](#content)
+- [BeadType](#beadtype)
+- [BeadSchema](#beadschema)
+- [JsonSchemaSource](#jsonschemasource)
+- [PackageMember](#packagemember)
+- [Operation](#operation)
+- [Signature](#signature)
+- [ParameterDeclaration](#parameterdeclaration)
+- [Package](#package)
+- [AbsoluteUri](#absoluteuri)
+- [BdpScope](#bdpscope)
+- [Scope](#scope)
+- [ResourceId](#resourceid)
+- [ResourceRef](#resourceref)
+- [Rev](#rev)
+- [Metadata](#metadata)
+- [Authority](#authority)
+- [integer](#integer)
+- [PathString](#pathstring)
+- [SemVer](#semver)
+- [OutputFormat](#outputformat)
+- [LocalNode](#localnode)
+- [BeadExpression](#beadexpression)
+- [Traversal](#traversal)
+- [GraphExpression](#graphexpression)
+
+## Identity
+
+Names are resolved relative to the installed authority.
+
+### LocalName
+
+A single name segment matching `^[A-Za-z][A-Za-z0-9_-]*$`.
+
+### TypeRef
+
+A type path resolved relative to its defining authority.
+
+```yaml
+beadSchemas:
+  TypeRef:
+    properties:
+      authority:
+        type: Authority
+        optional: true
+      type:
+        type: PathString
+```
+
+### Markdown
+
+A string containing Markdown prose.
+
+### Requirements
+
+#### [type-identity] Use the authority and path together
+
+A reader MUST NOT infer type equality from matching unqualified names in different authorities. A reference to a type retains its authority when the enclosing declaration moves.
+
+## Type descriptions
+
+A Bead has an open record body. Its descriptor is itself a Bead. BeadType describes these records.
+
+### Bead
+
+The root of the bead type hierarchy.
+
+### Content
+
+The base description for content resources.
+
+### BeadType
+
+A descriptor for a bead body, its ancestry and its presentation.
+
+```yaml
+beadTypes:
+  BeadType:
+    refines: PackageMember
+    properties:
+      refines:
+        type: TypeRef
+        optional: true
+      abstract:
+        type: bool
+        optional: true
+      bodySchema:
+        type: BeadSchema
+      titleProperty:
+        type: LocalName
+        optional: true
+      bodyProperty:
+        type: LocalName
+        optional: true
+      supertypes:
+        type: array
+        items:
+          type: TypeRef
+        access: computed
+```
+
+### BeadSchema
+
+The recursive language of value descriptions.
+
+```yaml
+beadSchemas:
+  BeadSchema:
+    arms:
+      scalar:
+        properties:
+          of:
+            anyOf:
+            - const: string
+            - const: number
+            - const: integer
+            - const: bool
+            - const: bytes
+          constraints:
+            properties:
+              minimum:
+                type: number
+                optional: true
+              maximum:
+                type: number
+                optional: true
+              exclusiveMinimum:
+                type: number
+                optional: true
+              exclusiveMaximum:
+                type: number
+                optional: true
+              multipleOf:
+                type: number
+                optional: true
+              minLength:
+                type: integer
+                optional: true
+              maxLength:
+                type: integer
+                optional: true
+              pattern:
+                type: string
+                optional: true
+              format:
+                type: string
+                optional: true
+            optional: true
+      any:
+        properties: {}
+      literal:
+        properties:
+          value:
+            type: any
+      record:
+        properties:
+          properties:
+            type: array
+            items:
+              properties:
+                name:
+                  type: string
+                type:
+                  type: BeadSchema
+                required:
+                  type: bool
+                access:
+                  anyOf:
+                  - const: computed
+                  - const: readonly
+                  optional: true
+                about:
+                  type: Markdown
+                  optional: true
+                metadata:
+                  type: Metadata
+                  optional: true
+          open:
+            type: bool
+      d-u:
+        properties:
+          arms:
+            type: array
+            items:
+              properties:
+                tag:
+                  type: string
+                payload:
+                  type: BeadSchema
+                  optional: true
+      union:
+        properties:
+          options:
+            type: array
+            items:
+              type: BeadSchema
+      array:
+        properties:
+          element:
+            type: BeadSchema
+          constraints:
+            properties:
+              minItems:
+                type: integer
+                optional: true
+              maxItems:
+                type: integer
+                optional: true
+              uniqueItems:
+                type: bool
+                optional: true
+            optional: true
+      set:
+        properties:
+          element:
+            type: BeadSchema
+          'on':
+            type: array
+            items:
+              type: LocalName
+            optional: true
+      ref:
+        properties:
+          to:
+            type: TypeRef
+            optional: true
+      json-type:
+        properties:
+          jsonSchema:
+            type: JsonSchemaSource
+          id:
+            type: string
+            optional: true
+```
+
+### JsonSchemaSource
+
+An inline schema or a URL identifying one.
+
+```yaml
+beadSchemas:
+  JsonSchemaSource:
+    arms:
+      inline:
+        properties:
+          text:
+            type: string
+      url:
+        properties:
+          url:
+            type: string
+```
+
+### Requirements
+
+#### [type-ancestry] Report the declared ancestry
+
+A service MUST resolve the parent at definition time, reject cycles and report the ancestor chain in `supertypes`. Membership follows these references, never a path-prefix test.
+
+#### [bead-schema-wire-form] Preserve schema structure
+
+A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` with no target denotes `ref<any>`. The JSON Schema projection is a separate artifact.
+
+#### [schema-values] Check the declared value
+
+Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
+Schema evaluation never coerces a string to a number or inserts a missing
+property. Absence belongs to a record or parameter list. Null is a value.
+
+| Tag | Values admitted |
+| --- | --- |
+| `any` | Every JSON value, including null |
+| `scalar` | The specified scalar with all its constraints. An integer has no fractional part. Bytes use a base64 string. |
+| `literal` | Exactly the given JSON value, with object order immaterial and array order significant |
+| `record` | An object with all required properties and conforming present values. Only open records admit additional keys. |
+| `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
+| `union` | A value satisfying at least one option, with no added wrapper |
+| `array` | An ordered array of conforming elements |
+| `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
+| `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
+| `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
+
+Reject duplicate property names, empty unions, empty DUs, duplicate or missing DU tags,
+payloads that redeclare the discriminator and invalid set keys. Numeric,
+string and array constraints use the corresponding JSON Schema 2020-12
+assertions, with format treated as an annotation. Reject inapplicable
+constraints, negative lengths, nonpositive multiples and inverted bounds.
+A consumer unable to resolve or evaluate an opaque schema MUST report
+that limitation. It MUST NOT silently substitute `any`.
+
+#### [type-refinement] Resolve the effective record
+
+A concrete bead body MUST be a record. An open parent admits additional
+properties. A refinement may narrow accepted values and make optional
+properties required. It MUST preserve every inherited requirement and
+access restriction. Reject instantiation of an abstract type. Report
+supertypes nearest parent first, excluding self. A relationship specializes
+this same descriptor with the [Core endpoint rules](../../core/core.lumen.md).
+
+#### [type-presentation] Identify the title and primary text
+
+The optional title and body selectors name distinct, direct textual
+properties of the effective record. Inherit each omitted selector from
+the parent. Reject an invalid selection at installation. A client can use
+the title in a list and the body in a detail view. An absent selected
+value contributes no text. These hints neither grant access nor remove
+any property from the JSON representation.
+
+## Installed members
+
+Installation binds a member to a local address. A callable advertises its signature and supported result formats.
+
+### PackageMember
+
+The identity and documentation common to installed members.
+
+```yaml
+beadTypes:
+  PackageMember:
+    refines: Bead
+    properties:
+      packageAuthority:
+        type: Authority
+        optional: true
+      memberName:
+        type: PathString
+      about:
+        type: Markdown
+        optional: true
+```
+
+### Operation
+
+The signature and guarantees of a callable resource.
+
+```yaml
+beadTypes:
+  Operation:
+    refines: PackageMember
+    properties:
+      signature:
+        type: Signature
+      produces:
+        type: array
+        items:
+          type: OutputFormat
+        optional: true
+        $metadata:
+          description: Success encodings in preference order. Defaults to JSON.
+          jsonschema:
+            minItems: 1
+            uniqueItems: true
+        minItems: 1
+        uniqueItems: true
+      pure:
+        type: bool
+        optional: true
+      safe:
+        type: bool
+        optional: true
+      idempotent:
+        type: bool
+        optional: true
+      atomic:
+        type: bool
+        optional: true
+```
+
+### Signature
+
+The input declarations, possible results and return annotations.
+
+```yaml
+beadSchemas:
+  Signature:
+    properties:
+      parameters:
+        type: array
+        items:
+          type: ParameterDeclaration
+        optional: true
+      success:
+        type: BeadSchema
+        optional: true
+      failure:
+        type: BeadSchema
+        optional: true
+      returns:
+        properties:
+          about:
+            type: Markdown
+            optional: true
+          metadata:
+            type: Metadata
+            optional: true
+        optional: true
+      creates:
+        type: bool
+        optional: true
+```
+
+### ParameterDeclaration
+
+One named input, including its schema and presence rule.
+
+```yaml
+beadSchemas:
+  ParameterDeclaration:
+    properties:
+      name:
+        type: string
+      type:
+        type: BeadSchema
+      required:
+        type: bool
+        optional: true
+      about:
+        type: Markdown
+        optional: true
+      metadata:
+        type: Metadata
+        optional: true
+```
+
+### Requirements
+
+#### [member-address] Preserve installed identity
+
+Every served installed descriptor MUST include the effective
+`body.packageAuthority` and `body.memberName` on both point reads and
+discovery. If the author omitted the authority, supply it from the defining
+installation. A local binding can change the address without renaming the member.
+A package can use a hierarchical path such as `issue/bug`. Only the
+explicit parent establishes refinement.
+
+#### [operation-is-resource] Expose each callable signature
+
+Every callable, including a transient operation, MUST have a readable `rep<Operation>` at its own ID while callable. A client may invoke a known address directly.
+
+#### [operation-effect-markers] Declare guarantees explicitly
+
+An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
+
+#### [signature-binding] Bind a call by name
+
+An omitted parameter list is empty. A parameter is optional unless
+`required` is true. Bind the exact names in the Protocol arguments object,
+including when the object is empty. Optionality allows omission. Only
+the schema can admit an explicit null. Reject duplicate names, unknown
+arguments and missing required inputs as specified by
+[Protocol §5](../../../protocol.lumen.md#s5-3).
+
+An absent success schema describes a void result. An absent failure
+schema declares no domain failure. Neither excludes execution faults.
+Preserve the return clause's own description and metadata independently
+of success and failure. The informational `creates` flag changes no
+HTTP status. A declared `produces` list MUST be nonempty and duplicate
+free. Only an array success permits JSONL or SSE. Its element schema
+describes one item even when that item is itself an array.
+
+## Installation
+
+An installation answers two different questions. Which authority defined
+this member? Which local ID can I use to read or call it here? Two scopes
+can install the same definition at different IDs.
+
+### Package
+
+The installed bindings for one package version.
+
+```yaml
+beadTypes:
+  Package:
+    refines: Bead
+    properties:
+      name:
+        type: LocalName
+      version:
+        type: SemVer
+      packageAuthority:
+        type: Authority
+      imports:
+        properties: {}
+        additionalProperties:
+          type: ResourceRef
+      members:
+        properties: {}
+        additionalProperties:
+          properties:
+            id:
+              type: string
+```
+
+### Requirements
+
+#### [package-install] Resolve before publishing
+
+1. Read the [distribution](#publishing-a-package) and establish the
+   package authority. Reject conflicting explicit authorities. Bind each
+   import alias to one specific Package resource satisfying its declared
+   requirement. Preserve the selected revision when available.
+2. Index all member names before resolving references. Reject a duplicate
+   across member kinds, a missing import or an ambiguous or unknown target.
+   Resolve relative names in their defining package. Resolve value schemas,
+   check refinements and validate each signature before exposing a member.
+3. Allocate an installed resource ID per member. Publish the Package and
+   its complete set of bindings together. An unsuccessful installation
+   MUST leave the previous installation visible and unchanged.
+
+The keys of `imports` are local aliases. A pinned import selects the
+Package revision used to resolve declarations. Imported members remain
+in their own package. A pin never selects executable code for a call.
+
+The keys of `members` are exact member names, including any slash.
+Each value MUST contain only the full local `id` in the installing scope.
+Reject `scope` and `rev`, even when they describe the current installation.
+Reading an older Package revision recovers the addresses recorded then.
+It neither pins the referenced descriptors nor restores past behavior.
+[Call](../../../protocol.lumen.md#s5-2) always targets the current operation
+at the supplied local ID. A retired permanent ID stays retired.
+
+## Reflection
+
+### Requirements
+
+#### [package-visibility] Protect the complete binding map
+
+Installation grants no read or invocation rights. Before returning any
+Package revision, check whether the caller may see every binding in it,
+including import and member identities. If any binding is hidden, the
+service MUST withhold the whole Package from that caller. Apply
+[Protocol authorization](../../../protocol.lumen.md#s3-8) to point reads
+and omit the Package from enumeration. Never remove entries from the
+stored map or return a partial map. Independently visible members remain
+readable and discoverable where offered.
+
+#### [package-reflection] Read the whole member
+
+Use the installed member ID for a point read. Where offered,
+[types](../../../protocol.lumen.md#s4-6) includes relationship descriptors
+and [operations](../../../protocol.lumen.md#s4-7) includes installed
+callables. Apply visibility before enumeration. Include each visible
+installed ID once in its collection. Transient operations remain
+individually readable while callable and stay out of both collections.
+
+Return the whole representation. Preserve the effective member identity,
+body, descriptions, property and parameter order, return metadata,
+unknown tool annotations and the representation's own metadata separately.
+The package authority identifies the defining package. The envelope
+authority describes the descriptor's own type. Neither is the call target.
+Use the operation's installed ID for invocation.
+
+### Acceptance examples
+
+- Install `ticket` and `rename` at unrelated IDs. Reading the binding
+  for `rename` and finding it by operation discovery yield the same
+  signature and metadata at the same revision. Omit the member authority
+  in the source and verify both responses carry the package authority.
+- Reject member addresses with a foreign scope or revision. Accept a
+  revision on an import pointing to a readable Package revision.
+- On a versioned scope, upgrade `rename` in place at `ops/r` from v1 to
+  v2. Read the v1 Package revision directly and through a pinned import.
+  Both maps give `{"id":"ops/r"}`. A fresh call to `/ops/r/-/call`
+  executes v2. After retiring that permanent ID and installing a replacement
+  elsewhere, a fresh call to the old path returns 410.
+- Give one caller Package read access and visibility of `ticket` but
+  hide `rename`. For that caller the Package and hidden operation point
+  reads return 403 or concealed 404, including historical reads. List
+  omits both. Type discovery includes `ticket` and operation discovery
+  omits `rename`. A fully authorized caller still reads both bindings.
+- Replace `rename` with a duplicate `ticket`. Installation fails and
+  the original `rename` remains callable under the previous binding.
+- A parameter with an optional string schema accepts omission and
+  rejects null. A required union of string and literal null does the reverse
+  for those two inputs.
+
+Dispatch registrations, defaults and scope limits remain open with
+[Core](../../core/core.lumen.md). This draft defines the installed state
+without adding an HTTP installation route.
+
+## Shared values
+
+These declarations enter the root namespace through the manifest.
+Installed descriptions use authorities, identities and metadata. They
+also name reply formats and versions. These values can be defined before
+any operations for managing resources are available.
+
+## Scopes and identifiers
+
+### AbsoluteUri
+
+A URI with a scheme.
+
+### BdpScope
+
+An absolute URI identifying a BDP scope.
+
+### Scope
+
+The context that determines how to interpret an ID.
+
+### ResourceId
+
+A resource identifier with optional scope and revision.
+
+```yaml
+beadSchemas:
+  ResourceId:
+    properties:
+      scope:
+        type: Scope
+        optional: true
+      id:
+        type: string
+      rev:
+        type: Rev
+        optional: true
+```
+
+## References and representations
+
+### ResourceRef
+
+A reference expressed as a ResourceId.
+
+## State and revisions
+
+### Rev
+
+An opaque revision string.
+
+## Tool annotations
+
+### Metadata
+
+An open record of annotations with JSON values.
+
+## Authorities and numbers
+
+### Authority
+
+A resource reference identifying a defining authority.
+
+### integer
+
+A number with no fractional part.
+
+## Paths
+
+### PathString
+
+A string representing a path.
+
+## Versions
+
+### SemVer
+
+A semantic version string.
+
+## Reply formats
+
+### OutputFormat
+
+One of `json`, `jsonl` or `sse`.
+
+## Expressions over beads and graphs
+
+A check on one bead can travel with its schema and run offline. A check
+that follows an edge needs a graph and a visibility context. The distinction
+is present in the type of the tree, even underneath a negation.
+
+This is a proposed lowering target. The nodes are ordinary data. No
+Lumen syntax, source spans, executable functions or source parser are
+required at the receiver. The existing Core filter and stdlib query
+encodings retain their own contracts.
+
+## One vocabulary, two recursion boundaries
+
+The parameter names the expression family allowed in **every** child
+position. A field path is a nonempty list of exact property names relative
+to the current bead body. A literal wraps a JSON value so an object with a
+`kind` property cannot accidentally be executed.
+
+### LocalNode
+
+The operators available without traversing an edge.
+
+```yaml
+beadSchemas:
+  LocalNode:
+    typeParameters:
+      E: {}
+    arms:
+      literal:
+        properties:
+          value:
+            type: any
+      field:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      has:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      isType:
+        properties:
+          type:
+            type: TypeRef
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+      compare:
+        properties:
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+          left:
+            type: E
+          right:
+            type: E
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      not:
+        properties:
+          expr:
+            type: E
+```
+
+### BeadExpression
+
+An expression restricted to one bead.
+
+```yaml
+beadSchemas:
+  BeadExpression:
+    type: LocalNode
+    arguments:
+    - type: BeadExpression
+```
+
+A graph predicate can mix local tests with traversal at any depth.
+The alternatives share a single internal `kind` tag. There is no
+additional wrapper around a local node in a graph.
+
+### Traversal
+
+A step to a neighbor along a relationship.
+
+```yaml
+beadSchemas:
+  Traversal:
+    typeParameters:
+      E: {}
+    arms:
+      via:
+        properties:
+          edge:
+            type: TypeRef
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+          where:
+            type: E
+            optional: true
+```
+
+### GraphExpression
+
+An expression that permits traversal in child positions.
+
+```yaml
+beadSchemas:
+  GraphExpression:
+    anyOf:
+    - type: LocalNode
+      arguments:
+      - type: GraphExpression
+    - type: Traversal
+      arguments:
+      - type: GraphExpression
+```
+
+## Evaluation
+
+### Requirements
+
+#### [expression-check] Check before evaluating
+
+Check every branch, including unreachable branches, against the root
+body schema. Reject an unknown node, invalid path, incompatible operands
+or a nonboolean predicate root. A path through an optional property is
+legal. A type guard may narrow the input to later conjuncts. Resolve type
+tests against declared ancestry. Equality uses JSON value equality.
+Ordering accepts numbers with numbers or strings with strings in Unicode
+scalar order. Never coerce values to the host's truth or numeric conventions.
+
+#### [expression-presence] Preserve missing values
+
+A missing path yields absence, distinct from JSON null. A present null
+passes `has`. A comparison with either operand absent yields false,
+including `ne`. Negation complements the resulting boolean. This draft
+extends the keyed query rule to two field operands for review.
+
+| Body | has owner | owner ne "a" | not (owner eq "a") |
+| --- | --- | --- | --- |
+| `{}` | false | false | true |
+| `{"owner":null}` | true | true | true |
+| `{"owner":"b"}` | true | true | true |
+
+Evaluate `all` and `any` left to right, stopping on the first decisive
+answer. Empty `all` is true and empty `any` is false. Reject unsupported
+lowerings rather than replacing a condition with a weaker one.
+
+#### [expression-traversal] Change the current bead for one step
+
+Resolve the relationship type before evaluating. Outgoing traversal starts
+at the source and incoming traversal at the target. Check `where` against
+the far endpoint type. A traversal holds if at least one visible edge
+reaches a visible bead that satisfies the predicate, which defaults to
+true. Evaluate against one read snapshot. No visible neighbor means false.
+An evaluation failure or exhausted budget MUST NOT become a negative match.
+
+## Lowering witnesses
+
+For `priority < limit` both operands are expressions. A producer can
+emit this same JSON tree in either family.
+
+```json
+{"kind":"compare","op":"lt","left":{"kind":"field","path":["priority"]},"right":{"kind":"field","path":["limit"]}}
+```
+
+A bead with no outgoing blocker whose owner is present satisfies the
+following graph predicate. Reject this tree as a BeadExpression even
+though the root is a local operator.
+
+```json
+{"kind":"not","expr":{"kind":"via","edge":{"type":"blocks"},"direction":"out","where":{"kind":"has","path":["owner"]}}}
+```
+
+A legacy query adapter must account for the old root-relative paths and
+the `cond` wrapper. Field-to-field comparison has no general equivalent
+in the old field-to-literal leaf. Pattern matching, collection operations
+and the complete set of lowering rules remain open.
+
+## Publishing a package
+
+A reader starts at the package authority's Markdown document. A human
+can keep reading for examples and rationale. An installer needs only the
+initial YAML front matter and any explicitly referenced declarations.
+The [Lumen manifest](../package.lumen.md) assembles the specification itself.
+A package consumer needs no Lumen compiler.
+
+## Publication layout
+
+The package authority points to the root Markdown document. A small
+package can put all declarations and prose there. For example, the
+[Package vocabulary](#package-vocabulary) has only the unnamed
+root module. For a larger package, publish one document per module.
+A team may author one long literate source, aggregate many short sources
+or generate the declarations from another language. Source boundaries
+do not create namespaces.
+
+| Published file | Contents |
+| --- | --- |
+| `tracking.package.md` | Package identity, imports, root declarations, includes and overview |
+| `issue.md` | The `issue` module and its prose |
+| `issue/dependency.md` | The nested `issue.dependency` module and its prose |
+| `tracking.yaml` | Optional assembled contract for one-fetch readers |
+
+For example, the following front matter belongs to the root document.
+
+```yaml
+package: tracking
+version: 1.0.0
+includes: [issue.md]
+beadSchemas:
+  Title: {type: string, minLength: 1}
+```
+
+The front matter in `issue.md` contributes to that same package.
+
+```yaml
+includes: [issue/dependency.md]
+modules:
+  issue:
+    beadTypes:
+      Issue:
+        properties:
+          title: {type: Title}
+```
+
+The nested file reopens the enclosing module explicitly. Its name alone
+has no effect on binding.
+
+```yaml
+modules:
+  issue:
+    modules:
+      dependency:
+        operations:
+          add:
+            parameters:
+              source: {type: ref, arguments: [{type: Issue}]}
+              target: {type: ref, arguments: [{type: Issue}]}
+```
+
+A package may instead place structured declarations in a separate
+`declarations.md` fragment and keep the overview in the root document.
+File-per-declaration authoring does not require one fetch per declaration.
+
+## A complete document
+
+````markdown
+---
+package: tickets
+version: 1.0.0
+authority: {scope: uri, id: "urn:example:tickets"}
+beadSchemas:
+  Title:
+    type: string
+    minLength: 1
+beadTypes:
+  ticket:
+    properties:
+      title:
+        type: Title
+relationshipTypes:
+  blocks:
+    source: ticket
+    target: ticket
+operations:
+  rename:
+    about: Change the title and return its new value.
+    $metadata:
+      extern.cli: {command: rename}
+    parameters:
+      ticket:
+        type: ref
+        arguments: [{type: ticket}]
+      title:
+        type: Title
+        $metadata:
+          extern.cli: {positional: 1}
+    success:
+      type: Title
+---
+# Tickets
+
+A ticket can block another ticket. Renaming either preserves the edge.
+````
+
+## Reading a package
+
+### Requirements
+
+#### [package-document] Read declarations once
+
+Read the initial mapping between unindented `---` lines. Use string
+keys and JSON values. Reject duplicate keys. No heading, link, example,
+embedded fence or transclusion in the prose contributes a declaration.
+The root is an unnamed module. Each module can declare the four mappings
+below and a `modules` mapping of child names to modules. Any may be
+omitted. Supply at least one declaration anywhere in the assembled tree.
+The key names the declaration. Preserve declaration order for presentation
+and bind by exact name.
+
+| Mapping | Entry | Installation |
+| --- | --- | --- |
+| `beadSchemas` | Value schema | Resolve by name |
+| `beadTypes` | BeadType declaration | One type descriptor |
+| `relationshipTypes` | BeadType with Core endpoint and integrity declarations | One specialized type descriptor |
+| `operations` | Operation including its Signature | One callable descriptor |
+
+Use `package` and `version` as the installed name and version.
+Bind `authority` at installation if the document omits it. Derive computed
+supertypes after binding. Do not accept an author's computed chain.
+
+#### [package-metadata] Keep annotations with their declaration
+
+Use `$metadata` for an open mapping of annotations. Reserve that key at
+declaration boundaries. A reader MUST preserve unknown annotations, including
+nested arrays, objects and null values. Treat the contents as data.
+
+- A member's `$metadata` becomes the representation's `metadata`.
+- On a property, parameter or return clause, it becomes that descriptor's
+  inline `metadata`. Keep `returns.$metadata` distinct from the success schema.
+- On a reusable schema, retain it with the definition. References do not
+  copy annotations into the referring declaration's own metadata.
+
+For example, this parameter is named `metadata` and carries an annotation
+of its own. The caller supplies `arguments.metadata`. The CLI hint belongs
+to the parameter descriptor and never becomes an argument.
+
+```yaml
+parameters:
+  metadata:
+    type: Metadata
+    optional: true
+    $metadata:
+      extern.cli: {flag: meta}
+```
+
+#### [package-named-collections] Bind keys to declarations
+
+Use mappings for `properties`, `parameters`, `typeParameters` and tagged
+union `arms`. Use ordered arrays for positional type arguments and
+anonymous alternatives. A property or parameter is required unless
+`optional: true`. When constructing the installed descriptors, materialize
+each key as the corresponding property name, parameter name or arm tag.
+In particular, the distribution's `operations.rename.parameters.title`
+becomes a parameter named `title` in the installed Signature. Its metadata
+stays on that parameter. The installed Signature still uses an ordered
+array of declarations.
+
+#### [package-composition] Keep includes in the same namespace
+
+For this draft, `includes` is an ordered list of relative document URLs.
+Resolve against the containing document, read child Markdown front matter
+by the same rule and merge declarations in depth-first order after the
+containing document's entries. A fragment may contain module contents
+and further includes only. Reject repeated documents, cycles and
+unresolved includes. Merge reopened modules by name and reject duplicate
+declarations across the assembled package.
+
+An import introduces a separate package. The proposed `imports` mapping
+binds a local alias to an authority and exact version. Resolve names in
+the current module and then enclosing modules. A qualified name such as
+`issue.Issue` selects a declaration within a module or imported package.
+Reject ambiguous qualifiers. The installed path spelling of nested members
+remains open.
+
+#### [package-value-reference] Distinguish reuse from identity
+
+Resolve `type: Title` to the local string schema in the example. Both title
+positions must enforce its minimum length. The ticket parameter stays a
+resource reference even though the ticket body has a known record schema.
+Never interpret a type-shaped object inside metadata or a literal.
+
+The Package vocabulary itself requires recursion. A record property in
+BeadSchema can contain another BeadSchema. Retain the named reference and
+check each finite child value. Blind expansion would never terminate.
+Reject alias cycles that consume no input, such as A naming B and B naming
+A. The installed representation of recursive definitions and the generic
+specialization rules remain open.
+
+#### [package-bundle] Preserve the assembled contract
+
+A publisher MAY supply a YAML bundle alongside the Markdown root. Start
+with the root mapping, resolve includes recursively and remove `includes`
+at every step. Preserve declaration order, names, module boundaries,
+metadata, constraints and imports. Do not inline imported packages.
+The result MUST equal the assembled front matter. No prose, examples or
+requirement headings enter the bundle. Link the bundle from the overview.
+
+A divergent bundle is stale. Reject it as a substitute and use the
+authoritative documents. A bundle alone cannot convey prose obligations.
+
+## Writing and linking the reading edition
+
+The recommended layout gives every published declaration an address.
+For a simple alias, a heading and one sentence suffice. A constrained
+scalar benefits from its bounds. A record or operation may deserve an
+example, rationale and several requirements. A generator can split a
+single source fence containing many declarations into separate sections.
+
+For example, a reader can follow `[Issue](issue.md#issue)` or
+`[add](issue/dependency.md#add)`. An author using wikilinks can write
+`[[issue#Issue]]` or transclude `![[issue#Issue]]`. Emit ordinary relative
+Markdown links for readers without a wikilink implementation.
+
+### Requirements
+
+#### [package-addresses] Give declarations stable headings
+
+In the recommended layout the root document is `<package>.package.md`.
+Use the module name as the file stem and enclosing modules as directories.
+Give each declaration one ATX heading whose text is exactly its local
+name. Put numbering, modifiers, generic parameters and explanatory text
+outside the heading. Keep the document title and other headings distinct
+from declaration anchors. Check anchors after the target renderer's
+normalization. Report collisions before publishing instead of relying on
+order-dependent numeric suffixes. File and heading conventions support
+navigation and have no role in resolving types.
+
+#### [package-requirements] Scope behavioral obligations by heading
+
+Put behavioral requirements under a subordinate ATX heading named
+`Requirements`. Give each requirement a child heading beginning with
+a stable bracketed ID and a descriptive title. Preserve the ID across
+title edits. Its enclosing section determines the scope, whether package,
+module, conceptual group or declaration. A group's requirements apply
+to all declarations in that group.
+
+```markdown
+## rename
+
+Change the ticket title.
+
+### Requirements
+
+#### [rename-preserves-edges] Preserve relationships
+
+Renaming a ticket MUST preserve all its incident relationships.
+```
+
+Keep structural constraints in the schema. Where supported, a `where`
+constraint belongs in the structured contract as an executable expression
+tree. A prose requirement may explain or supplement either. Readers
+extracting only signatures and types need no prose parser. Conformance
+also requires checking the applicable normative prose.
+
+#### [package-authority] Resolve conflicts at the right boundary
+
+Only the assembled front matter declares the machine-readable contract.
+All fenced examples in the body, including YAML marked with a bang, are
+informative. Removing every code fence MUST leave the contract unchanged.
+This rule applies to published documents. Lumen source extraction happens
+before publication.
+
+| Conflict | Required behavior |
+| --- | --- |
+| Same qualified declaration name twice, even across kinds or includes | Reject the package. Never pick a winner by order. |
+| Fenced illustration differs from a declaration | Use the front matter. A purported exact copy that disagrees is a documentation defect. |
+| Normative prose contradicts a structured constraint | Report a specification defect. Neither silently overrides the other. |
+
+A generator emitting exact declaration copies MUST check them against
+the structured declarations before publication. Partial, simplified and
+deliberately invalid examples are allowed. Hand-authored examples may be
+linted separately. Example checking is never a condition of extraction.
+
+## Reading the published Package example
+
+The root module defines the language used to describe installed packages.
+The [example](#package-vocabulary) therefore declares Operation
+as a bead type and defines no callable operations of its own. In particular,
+`Signature.parameters` describes the ordered array a client sees at runtime.
+An author declares those parameters by name.
+
+| Example form | Meaning |
+| --- | --- |
+| `type` | Built-in or named type in scope |
+| `properties` | Record fields, required unless marked optional |
+| `additionalProperties` | Schema for additional keys in an open record |
+| `items` | Schema of each array element |
+| `const` and `anyOf` | A literal and a choice of alternatives, respectively |
+| `arms` | Tagged union keyed by the exact wire discriminator |
+| `refines` | Parent bead type |
+| `typeParameters` and `arguments` | Named formal parameters and ordered actual schema arguments |
+
+The draft example retains source annotations in `$metadata`. Its validator
+facets also appear directly on the affected schemas. For instance, the
+local integer alias constrains a number to multiples of one. Tools can
+check that constraint without understanding the source annotation.
+
+## Generated views
+
+A JSON Schema emitter can reuse local definitions in its own `$defs`.
+Generate required arrays from required properties, translate openness
+to additionalProperties and preserve literal null using const. A named
+value schema can become a schema reference. A resource reference instead
+validates the ResourceRef shape and retains the target for BDP consumers.
+
+An OpenAPI emitter derives a POST from the installed operation address
+and Protocol call binding. The required ticket and title go inside the
+request's `arguments` object. The constrained result goes inside a success
+outcome. The generated views alone cannot recover installation identity,
+tool metadata or the meaning of a resource reference. Keep the package
+as the source of reflection.

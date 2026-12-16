@@ -46,7 +46,7 @@ type ResourceRef is ResourceId
 type Rev is string
 ```
 
-## Metadata
+## Tool annotations
 
 ```lumen!
 type Metadata { ...: any }

@@ -45,6 +45,8 @@ type GraphExpression is LocalNode<GraphExpression> | Traversal<GraphExpression>
 
 ## Evaluation
 
+### Requirements
+
 #### [expression-check] Check before evaluating
 
 Check every branch, including unreachable branches, against the root
