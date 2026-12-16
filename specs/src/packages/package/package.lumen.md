@@ -206,8 +206,10 @@ type ParameterDeclaration {
 
 #### [member-address] Preserve installed identity
 
-An installed member MUST expose its effective package authority and member
-name. A local binding can change the address without renaming the member.
+Every served installed descriptor MUST include the effective
+`body.packageAuthority` and `body.memberName` on both point reads and
+discovery. If the author omitted the authority, supply it from the defining
+installation. A local binding can change the address without renaming the member.
 A package can use a hierarchical path such as `issue/bug`. Only the
 explicit parent establishes refinement.
 
@@ -248,7 +250,7 @@ type Package is Bead {
   version: SemVer
   packageAuthority: Authority
   imports: { ...: ResourceRef }
-  members: { ...: ResourceRef }
+  members: { ...: { id: string } }
 }
 ```
 
@@ -268,12 +270,30 @@ type Package is Bead {
    its complete set of bindings together. An unsuccessful installation
    MUST leave the previous installation visible and unchanged.
 
-The keys of `imports` are local aliases. The keys of `members` are exact
-member names, including any slash. Their values identify the corresponding
-installed resources. An imported member stays in its own package.
-Installation does not automatically grant a caller read or invocation rights.
+The keys of `imports` are local aliases. A pinned import selects the
+Package revision used to resolve declarations. Imported members remain
+in their own package. A pin never selects executable code for a call.
+
+The keys of `members` are exact member names, including any slash.
+Each value MUST contain only the full local `id` in the installing scope.
+Reject `scope` and `rev`, even when they describe the current installation.
+Reading an older Package revision recovers the addresses recorded then.
+It neither pins the referenced descriptors nor restores past behavior.
+[Call](../../protocol.lumen.md#s5-2) always targets the current operation
+at the supplied local ID. A retired permanent ID stays retired.
 
 ## Reflection
+
+#### [package-visibility] Protect the complete binding map
+
+Installation grants no read or invocation rights. Before returning any
+Package revision, check whether the caller may see every binding in it,
+including import and member identities. If any binding is hidden, the
+service MUST withhold the whole Package from that caller. Apply
+[Protocol authorization](../../protocol.lumen.md#s3-8) to point reads
+and omit the Package from enumeration. Never remove entries from the
+stored map or return a partial map. Independently visible members remain
+readable and discoverable where offered.
 
 #### [package-reflection] Read the whole member
 
@@ -295,7 +315,20 @@ Use the operation's installed ID for invocation.
 
 - Install `ticket` and `rename` at unrelated IDs. Reading the binding
   for `rename` and finding it by operation discovery yield the same
-  signature and metadata at the same revision.
+  signature and metadata at the same revision. Omit the member authority
+  in the source and verify both responses carry the package authority.
+- Reject member addresses with a foreign scope or revision. Accept a
+  revision on an import pointing to a readable Package revision.
+- On a versioned scope, upgrade `rename` in place at `ops/r` from v1 to
+  v2. Read the v1 Package revision directly and through a pinned import.
+  Both maps give `{"id":"ops/r"}`. A fresh call to `/ops/r/-/call`
+  executes v2. After retiring that permanent ID and installing a replacement
+  elsewhere, a fresh call to the old path returns 410.
+- Give one caller Package read access and visibility of `ticket` but
+  hide `rename`. For that caller the Package and hidden operation point
+  reads return 403 or concealed 404, including historical reads. List
+  omits both. Type discovery includes `ticket` and operation discovery
+  omits `rename`. A fully authorized caller still reads both bindings.
 - Replace `rename` with a duplicate `ticket`. Installation fails and
   the original `rename` remains callable under the previous binding.
 - A parameter with an optional string schema accepts omission and
