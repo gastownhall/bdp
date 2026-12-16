@@ -3,13 +3,19 @@ package: package
 version: 0.2.3
 files:
   - values.lumen.md
+  - expressions.lumen.md
+  - distribution.lumen.md
 ---
 
 # Package
 
-**Working draft** · [Shared values](values.lumen.md) · [Installed members](#installed-members) · [Installation](#installation)
+**Working draft** · [Shared values](values.lumen.md) · [Expressions](expressions.lumen.md) · [Distribution](distribution.lumen.md)
 
-This manifest includes [shared values](values.lumen.md) as root source.
+This manifest builds the vocabulary used by a package reader. It includes
+shared values and expression trees in the root namespace. A published
+package can be read without a Lumen implementation. Start with the
+[distribution example](distribution.lumen.md) to see what a publisher sends.
+
 The declaration of a type, operation or installed member can be read
 without the application data operations.
 
@@ -58,37 +64,42 @@ type Content {}
 
 ```lumen!
 type BeadType is PackageMember {
-  refines?:    TypeRef
-  abstract?:   bool
-  bodySchema:  BeadSchema
+  refines?:       TypeRef
+  abstract?:      bool
+  bodySchema:     BeadSchema
+  titleProperty?: LocalName
+  bodyProperty?:  LocalName
   computed supertypes: [ TypeRef ]
 }
 ```
 
 ```lumen!
-type BeadSchema is
+type BeadSchema is union {
     Scalar  { of: "string" | "number" | "integer" | "bool" | "bytes",
               constraints?: { minimum?: number, maximum?: number,
                               exclusiveMinimum?: number, exclusiveMaximum?: number,
                               multipleOf?: number,
                               minLength?: integer, maxLength?: integer,
                               pattern?: string, format?: string } }
-  | Literal { value: any }
-  | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
+    Any {}
+    Literal { value: any }
+    Record  { properties: [ { name: string, type: BeadSchema, required: bool,
                               access?: "computed" | "readonly",
                               about?: Markdown, metadata?: Metadata } ], open: bool }
-  | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
-  | Union   { options: [ BeadSchema ] }
-  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
-  | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | Ref     { to?: TypeRef }
-  | JsonType { jsonSchema: JsonSchemaSource, id?: string }
+    DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
+    Union   { options: [ BeadSchema ] }
+    Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+    Set     { element: BeadSchema, on?: [ LocalName ] }
+    Ref     { to?: TypeRef }
+    JsonType { jsonSchema: JsonSchemaSource, id?: string }
+}
 ```
 
 ```lumen!
-type JsonSchemaSource is
+type JsonSchemaSource is union {
     Inline { text: string }
-  | Url    { url: string }
+    Url    { url: string }
+}
 ```
 
 ### Requirements
@@ -100,6 +111,51 @@ A service MUST resolve the parent at definition time, reject cycles and report t
 #### [bead-schema-wire-form] Preserve schema structure
 
 A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` with no target denotes `ref<any>`. The JSON Schema projection is a separate artifact.
+
+#### [schema-values] Check the declared value
+
+Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
+Schema evaluation never coerces a string to a number or inserts a missing
+property. Absence belongs to a record or parameter list. Null is a value.
+
+| Tag | Values admitted |
+| --- | --- |
+| `any` | Every JSON value, including null |
+| `scalar` | The specified scalar with all its constraints. An integer has no fractional part. Bytes use a base64 string. |
+| `literal` | Exactly the given JSON value, with object order immaterial and array order significant |
+| `record` | An object with all required properties and conforming present values. Only open records admit additional keys. |
+| `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
+| `union` | A value satisfying at least one option, with no added wrapper |
+| `array` | An ordered array of conforming elements |
+| `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
+| `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
+| `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
+
+Reject duplicate property names, empty unions, empty DUs, duplicate or missing DU tags,
+payloads that redeclare the discriminator and invalid set keys. Numeric,
+string and array constraints use the corresponding JSON Schema 2020-12
+assertions, with format treated as an annotation. Reject inapplicable
+constraints, negative lengths, nonpositive multiples and inverted bounds.
+A consumer unable to resolve or evaluate an opaque schema MUST report
+that limitation. It MUST NOT silently substitute `any`.
+
+#### [type-refinement] Resolve the effective record
+
+A concrete bead body MUST be a record. An open parent admits additional
+properties. A refinement may narrow accepted values and make optional
+properties required. It MUST preserve every inherited requirement and
+access restriction. Reject instantiation of an abstract type. Report
+supertypes nearest parent first, excluding self. A relationship specializes
+this same descriptor with the [Core endpoint rules](../core/core.lumen.md).
+
+#### [type-presentation] Identify the title and primary text
+
+The optional title and body selectors name distinct, direct textual
+properties of the effective record. Inherit each omitted selector from
+the parent. Reject an invalid selection at installation. A client can use
+the title in a list and the body in a detail view. An absent selected
+value contributes no text. These hints neither grant access nor remove
+any property from the JSON representation.
 
 ## Installed members
 
@@ -150,7 +206,10 @@ type ParameterDeclaration {
 
 #### [member-address] Preserve installed identity
 
-An installed member MUST expose its effective package authority and member name. The binding is local to the installation. Changing it changes the address without renaming the member.
+An installed member MUST expose its effective package authority and member
+name. A local binding can change the address without renaming the member.
+A package can use a hierarchical path such as `issue/bug`. Only the
+explicit parent establishes refinement.
 
 #### [operation-is-resource] Expose each callable signature
 
@@ -160,9 +219,28 @@ Every callable, including a transient operation, MUST have a readable `rep<Opera
 
 An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
+#### [signature-binding] Bind a call by name
+
+An omitted parameter list is empty. A parameter is optional unless
+`required` is true. Bind the exact names in the Protocol arguments object,
+including when the object is empty. Optionality allows omission. Only
+the schema can admit an explicit null. Reject duplicate names, unknown
+arguments and missing required inputs as specified by
+[Protocol §5](../../protocol.lumen.md#s5-3).
+
+An absent success schema describes a void result. An absent failure
+schema declares no domain failure. Neither excludes execution faults.
+Preserve the return clause's own description and metadata independently
+of success and failure. The informational `creates` flag changes no
+HTTP status. A declared `produces` list MUST be nonempty and duplicate
+free. Only an array success permits JSONL or SSE. Its element schema
+describes one item even when that item is itself an array.
+
 ## Installation
 
-This proposed record captures authority and resolved bindings. Version solving and source composition belong to Lumen.
+An installation answers two different questions. Which authority defined
+this member? Which local ID can I use to read or call it here? Two scopes
+can install the same definition at different IDs.
 
 ```lumen!
 type Package is Bead {
@@ -170,17 +248,60 @@ type Package is Bead {
   version: SemVer
   packageAuthority: Authority
   imports: { ...: ResourceRef }
+  members: { ...: ResourceRef }
 }
 ```
 
+### Requirements
 
-## Open questions
+#### [package-install] Resolve before publishing
 
-- How should a client discover the effective create, update and delete
-  registrations inherited by a type, including overrides?
-- Where does a scope advertise its default type and per-operation limits?
-- How should an installed binding report its authority and resolved imports?
+1. Read the [distribution](distribution.lumen.md) and establish the
+   package authority. Reject conflicting explicit authorities. Bind each
+   import alias to one specific Package resource satisfying its declared
+   requirement. Preserve the selected revision when available.
+2. Index all member names before resolving references. Reject a duplicate
+   across member kinds, a missing import or an ambiguous or unknown target.
+   Resolve relative names in their defining package. Resolve value schemas,
+   check refinements and validate each signature before exposing a member.
+3. Allocate an installed resource ID per member. Publish the Package and
+   its complete set of bindings together. An unsuccessful installation
+   MUST leave the previous installation visible and unchanged.
 
-The [Core operations](../core/core.lumen.md#the-five-verbs) consume this
-information. The [Protocol](../../protocol.lumen.md) discovery reads return
-whole resources independently of the declaration vocabulary.
+The keys of `imports` are local aliases. The keys of `members` are exact
+member names, including any slash. Their values identify the corresponding
+installed resources. An imported member stays in its own package.
+Installation does not automatically grant a caller read or invocation rights.
+
+## Reflection
+
+#### [package-reflection] Read the whole member
+
+Use the installed member ID for a point read. Where offered,
+[types](../../protocol.lumen.md#s4-6) includes relationship descriptors
+and [operations](../../protocol.lumen.md#s4-7) includes installed
+callables. Apply visibility before enumeration. Include each visible
+installed ID once in its collection. Transient operations remain
+individually readable while callable and stay out of both collections.
+
+Return the whole representation. Preserve the effective member identity,
+body, descriptions, property and parameter order, return metadata,
+unknown tool annotations and the representation's own metadata separately.
+The package authority identifies the defining package. The envelope
+authority describes the descriptor's own type. Neither is the call target.
+Use the operation's installed ID for invocation.
+
+### Acceptance examples
+
+- Install `ticket` and `rename` at unrelated IDs. Reading the binding
+  for `rename` and finding it by operation discovery yield the same
+  signature and metadata at the same revision.
+- Replace `rename` with a duplicate `ticket`. Installation fails and
+  the original `rename` remains callable under the previous binding.
+- A parameter with an optional string schema accepts omission and
+  rejects null. A required union of string and literal null does the reverse
+  for those two inputs.
+
+Dispatch registrations, defaults and scope limits remain open with
+[Core](../core/core.lumen.md). This draft defines the installed state
+without adding an HTTP installation route.
