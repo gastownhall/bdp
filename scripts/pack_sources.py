@@ -32,6 +32,9 @@ ROOT = os.path.dirname(HERE)
 # `batch` is IN DEVELOPMENT as a peer of stdlib (Donna, 2026-12-12): its declarations are plain
 # `lumen` blocks, so it has nothing to generate. Drop it from here when its blocks become `lumen!`.
 EXCLUDE = {"asbuilt", "batch"}
+# Draft manifests and all their listed sources stay outside the single-file
+# release pipeline until it can resolve package imports and file ownership.
+DRAFT_DIRECTORIES = {"core", "package"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
@@ -56,6 +59,8 @@ def pack_sources():
     tmpdir = tempfile.mkdtemp(prefix="bdp-pack-src-")
     out = []
     for md in sorted(glob.glob(os.path.join(ROOT, "specs/src/packages/*/*.lumen.md"))):
+        if os.path.basename(os.path.dirname(md)) in DRAFT_DIRECTORIES:
+            continue
         name = os.path.basename(md)[:-len(".lumen.md")]
         if name in EXCLUDE:
             continue

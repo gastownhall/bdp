@@ -11,12 +11,12 @@ const basis = "specs/src/core/basis.lumen.md";
 const draft = join(__dirname, "core-package.lumen.md");
 const dir = mkdtempSync(join(tmpdir(), "basis-review-"));
 
-function lower() {
+function lower(sources) {
   const py = (script, ...args) => execFileSync("python3", ["-B", `scripts/${script}`, ...args]);
-  const parts = [basis, draft].map((source, i) => {
+  const parts = sources.map((source, i) => {
     const out = join(dir, `${i}.lumen`);
     py("lumen-md-extract.py", "--attrs", "--markers", source, out);
-    return read(out);
+    return read(out).replace(/^using \w+$/gm, "");
   });
   const input = join(dir, "combined.lumen");
   const output = join(dir, "combined.json");
@@ -27,7 +27,37 @@ function lower() {
 
 let defs;
 try {
-  defs = lower();
+  defs = lower([basis, draft]);
+  const protocol = read("specs/src/protocol.lumen.md");
+  const files = ["package/values", "package/package", "core/wire", "core/core"].map(
+    (file) => `specs/src/packages/${file}.lumen.md`,
+  );
+  const ids = (s) => [...s.matchAll(/^#{4,6} \[([\w-]+)\]/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(ids([protocol, ...files.map(read)].join("\n")), ids(read(basis)));
+  assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
+  const anchors = new Set([
+    "contents",
+    ...Array.from(protocol.matchAll(/<a id="([^"]+)">/g), (m) => m[1]),
+  ]);
+  for (const [, anchor] of protocol.matchAll(/\]\(#([^)]+)\)/g))
+    assert.ok(anchors.has(anchor), anchor);
+  const split = lower(files);
+  const original = lower([basis]);
+  for (const [name, type] of Object.entries(original)) assert.deepEqual(split[name], type, name);
+  const validator = new Ajv({ strict: false, validateFormats: false });
+  validator.addSchema({ $defs: split }, "urn:bdp:split");
+  for (const name of Object.keys(split))
+    assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
+  console.log(
+    ids(protocol).length,
+    "Protocol requirements,",
+    ids(read(basis)).length,
+    "total,",
+    Object.keys(original).length,
+    "unchanged schemas,",
+    Object.keys(split).length,
+    "compiled",
+  );
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
