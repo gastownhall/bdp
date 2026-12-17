@@ -9,6 +9,7 @@ the package-aware build replaces the single-file generator.
 |---|---|---|
 | Model | [Type system and reflection](model/model.lumen.md) | [Shared values](model/values.lumen.md) · [Expressions](model/expressions.lumen.md) · [Distribution](model/distribution.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+| operation | [Expressions and ordered blocks](operation/operation.lumen.md) | [Executable examples](operation/examples.lumen.md) |
 | beads-common | [Beads Common](beads-common/beads-common.lumen.md) | [Analysis](beads-common/analysis.lumen.md) |
 | stdlib-proposed | [Deferred operations](stdlib-proposed/stdlib-proposed.lumen.md) | [Relationships](stdlib-proposed/relationship.lumen.md) and [aliases](stdlib-proposed/alias.lumen.md), excluded from all builds |
 
@@ -21,7 +22,7 @@ the package-aware build replaces the single-file generator.
 | memory | `memory/memory.lumen.md` | `specs/generated/packages/memory.lumen` | |
 | ops | `ops/ops.lumen.md` | `specs/generated/packages/ops.lumen` | |
 | stdlib | `stdlib/stdlib.lumen.md` | `specs/generated/packages/stdlib.lumen` | `stdlib/CHANGELOG.md` beside it |
-| batch | `batch/batch.lumen.md` | none yet | **in development**, the replacement for `stdlib/batch`, a peer of `stdlib`: plain `lumen` blocks, excluded from the generators (`scripts/pack_sources.py`) until they become `lumen!` |
+| batch | [Earlier proposal](batch/batch.lumen.md) | none | Historical receipts and transaction policy. The shared Block lives in operation. |
 | asbuilt | `asbuilt/asbuilt.lumen.md` | `specs/generated/packages/asbuilt.lumen` | **generated, read-only**: written by `scripts/openapi-to-lumen-v0.py` from the beads v0 OpenAPI; checked by `scripts/v0-bridge-check.py` and `scripts/asbuilt-roundtrip.py` |
 
 **The plain `.lumen` form.** Each package is also committed in the older plain-`.lumen` form
