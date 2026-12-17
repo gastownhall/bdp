@@ -15,7 +15,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -66,6 +65,10 @@ def regenerate():
 def main():
     fail = []
     regenerate()
+    # A stale catalog can still be served even after the source was excluded.
+    for folder in ("packages", "callables", "schema"):
+        for artifact in glob.glob(os.path.join(ROOT, "specs/generated", folder, "stdlib-proposed.*")):
+            fail.append(f"deferred package artifact: {os.path.relpath(artifact, ROOT)}")
 
     # 1. drift — regenerating must not change anything committed under specs/generated/
     diff = subprocess.run(["git", "diff", "--name-only", "--", "specs/generated/"],
@@ -100,22 +103,13 @@ def main():
     # schema, so pass 2 never sees them. Every type a callable names must be a def in some
     # bundle, or a misspelt or undeclared type ships in the catalog unnoticed.
     defs_anywhere = set().union(*names.values())
-    # Relationship members use the split Core (including Edit<T>) and
-    # Stdlib. Validate those names against their actual compiled definitions.
-    with tempfile.TemporaryDirectory() as tmp:
-        output = os.path.join(tmp, "split")
-        run(["node", "specs/src/packages/package/check-writes.cjs", "--emit", output])
-        with open(os.path.join(output, "split.schema.json")) as schema:
-            relationship_defs = names["stdlib.schema.json"] | set(json.load(schema)["$defs"])
     builtin = {"string", "bool", "integer", "number", "any", "resource", "null", "true", "false"}
     for f in sorted(glob.glob(os.path.join(ROOT, "specs/generated/callables/*.json"))):
         for c in json.load(open(f)).get("callables", []):
-            definitions = (relationship_defs if c["path"].startswith("stdlib/relationship/")
-                           else defs_anywhere)
             typed = [(p["name"], p.get("type") or "") for p in c.get("parameters", [])]
             for where, t in typed + [("->", c.get("returns") or "")]:
                 for word in re.findall(r"\b[A-Za-z_]\w*\b", re.sub(r'"(?:[^"\\]|\\.)*"', "", t)):
-                    if word not in builtin and word not in definitions:
+                    if word not in builtin and word not in defs_anywhere:
                         fail.append(f"{os.path.relpath(f, ROOT)}: {c['path']} {where}: "
                                     f"type {word} is declared nowhere")
 

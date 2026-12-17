@@ -34,13 +34,12 @@ A missing or hidden binding gives no authority to guess an address.
 Check the descriptor's effective package authority and relative name.
 Keep import revisions separate from the current local invocation target.
 
-For example, Stdlib may declare both `graph` and `relationship/graph`.
-Its module's `create` operation has the relative name `relationship/create`.
-The CLI may expose `link create`. A binding named `tools` may map the member
-to `actions/42`. Core's `alias/set` follows the same rule.
+For example, a package may declare both `read` and `archive/read`.
+The module's operation has the relative name `archive/read`.
+A binding named `tools` may map the member to `actions/42`.
 
 In a JSON Pointer, escape each token independently, replacing `~` with
 `~0` and then `/` with `~1`. In an installed Package representation
-`/body/members/relationship~1create/id` selects the ID. In the distribution
-`/modules/relationship/operations/create` walks separate objects. The
+`/body/members/archive~1read/id` selects the ID. In the distribution
+`/modules/archive/operations/read` walks separate objects. The
 slash in the stored key remains literal.

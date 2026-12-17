@@ -27,15 +27,24 @@ separately.
 | --- | --- |
 | Revisions, history, versions | Compare revision IDs and order across continuation boundaries. Read an earlier revision after a later edit. Exercise retired resources and unversioned scopes. |
 | Import and export | Keep legacy Beads formats readable and writable by the native CLI. Use explicit formats for ambiguous input. Round-trip legacy and new fixtures through disposable stores. Distinguish whole-store backup and restore from selected rows. Reject lossy conversion before writing. |
-| bd alias | Exercise creation, lookup, retargeting and removal. Distinguish the stored alias from its target. Reject alias chains and foreign targets. |
 | Count | Compare to the complete corresponding filtered list, including zero and multiple pages. |
 | Search | Verify advertised modes, ranking, limits and refusal of unsupported modes. |
 | Query | Preserve boolean grouping and traversal semantics. Reject unsupported predicates without broadening the result. |
 | Graph | Verify direction, relationship type, depth, shared nodes and cycles. Distinguish truncated traversal from a complete graph. |
 
-## Generic relationships under bd link
+## Deferred work in stdlib-proposed
 
-Resolve each member by the installed Stdlib binding. The table gives the
+Keep both operation families outside RC6 and the build. Retain the existing
+Stdlib graph operation. The [draft manifest](../../specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md)
+tracks the conditions for reconsidering inclusion.
+
+Before migrating `bd alias`, exercise create, lookup, retargeting and removal.
+Check the stored binding separately from its target. Reject alias chains
+and foreign targets. Verify that removing a binding preserves its target.
+
+### Generic relationships under bd link
+
+Resolve each member through the installed `stdlib-proposed` binding. The table gives the
 exact member key. Invoke the returned ID even when the installation uses
 a different name. Keep existing routes until both clients demonstrate parity.
 In the default Beads case, `bd link A B` means B blocks A.

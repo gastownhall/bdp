@@ -52,28 +52,14 @@ test("Stdlib reads take scope only from the addressed URL", () => {
   }
 });
 
-test("Stdlib relationship operations preserve graph and distinguish writes from reads", () => {
+test("RC6 retains root graph without draft relationship or alias operations", () => {
   const { callables } = JSON.parse(
     readFileSync(new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url), "utf8"),
   );
-  const prefix = "stdlib/relationship/";
-  const members = callables.filter((op) => op.path.startsWith(prefix));
-  const byName = Object.fromEntries(members.map((op) => [op.path.slice(prefix.length), op]));
-  assert.equal(members.length, 6);
-  assert.deepEqual(Object.keys(byName).sort(), ["create", "delete", "graph", "list", "show", "update"]);
-  for (const [name, op] of Object.entries(byName)) {
-    assert.equal(op.safe, ["graph", "list", "show"].includes(name), name);
-    assert.equal(op.cli, `link ${name}`);
-    assert.ok(!op.parameters.some((param) => param.name === "scope"));
+  assert.equal(callables.filter((op) => op.path === "stdlib/graph").length, 1);
+  for (const op of callables) {
+    assert.doesNotMatch(op.path, /^stdlib\/(relationship|alias)\//);
   }
-  assert.deepEqual(
-    byName.create.parameters.slice(0, 2).map((p) => [p.name, p.metadata.extern.cli.positional]),
-    [["source", 0], ["target", 1]],
-  );
-  const graph = callables.find((op) => op.path === "stdlib/graph");
-  const signature = (op) => op.parameters.map((p) => [p.name, p.type, p.required]);
-  assert.deepEqual(signature(byName.graph), signature(graph));
-  assert.equal(byName.graph.returns, graph.returns);
 });
 
 test("Stdlib leaves multi-ID reads to the client and proposed retains its miss shape", () => {
