@@ -649,6 +649,19 @@ type stdlib.ShowResult = {
 }
 ```
 
+##### `MissingRef`
+
+```lumen!
+---: One ref that did not resolve in the proposed `stdlib/show` result.
+type MissingRef {
+  ---: The ref that did not resolve.
+  ref:      ref<any>,
+
+  ---: True when the target is retired (a tombstone, unpinned 410).
+  retired?: bool
+}
+```
+
 ##### `ShowHit`
 
 ```lumen!
@@ -3447,11 +3460,11 @@ Input for the batch design (was: decisions for Donna):
 | declared in | types |
 |---|---|
 | Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
-| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `MissingRef`, `text` |
+| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `text` |
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
-| this file, new | `BatchItem`, `BatchResult` and the 33 other types beside their first use, in *The design* |
+| this file, new | `MissingRef`, `BatchItem`, `BatchResult` and the 33 other types beside their first use, in *The design* |
 
 ### Changes to existing types
 

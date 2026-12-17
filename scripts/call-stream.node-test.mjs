@@ -37,6 +37,21 @@ test("call and the proposed batch draft require an argument object while reflect
   }
 });
 
+test("Stdlib leaves multi-ID reads to the client and proposed retains its miss shape", () => {
+  const load = (path) =>
+    JSON.parse(readFileSync(new URL(`../specs/generated/${path}`, import.meta.url), "utf8"));
+  const { callables } = load("callables/stdlib.callables.json");
+  assert.ok(!callables.some((op) => op.path === "stdlib/showMany"));
+  const stdlib = load("schema/stdlib.schema.json").$defs;
+  for (const name of ["ShowManyResult", "ShowManyHit", "MissingRef"]) {
+    assert.ok(!(name in stdlib));
+  }
+  const proposed = load("schema/proposed.schema.json").$defs;
+  assert.equal(proposed.ShowResult.properties.missing.items.$ref, "#/$defs/MissingRef");
+  assert.deepEqual(proposed.MissingRef.required, ["ref"]);
+  assert.equal(proposed.MissingRef.properties.retired.type, "boolean");
+});
+
 // An operation returning Result<[any], string>. No shared wire codec with the probe.
 const types = { json: "application/json", jsonl: "application/jsonl", sse: "text/event-stream" };
 const request = { arguments: { limit: 2 }, idempotencyKey: "once" };

@@ -271,38 +271,6 @@
       }
     },
     {
-      "path": "stdlib/showMany",
-      "operation": "showMany",
-      "safe": true,
-      "idempotent": true,
-      "cli": "show",
-      "about": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
-      "parameters": [
-        {
-          "name": "refs",
-          "type": "[ ref<any> ]",
-          "required": true,
-          "about": "The refs to resolve."
-        },
-        {
-          "name": "select",
-          "type": "selector",
-          "required": false,
-          "about": "Projects each hit."
-        }
-      ],
-      "returns": "ShowManyResult",
-      "returnsAbout": "A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "show",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
       "path": "stdlib/stale",
       "operation": "stale",
       "safe": true,

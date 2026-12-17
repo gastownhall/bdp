@@ -17,13 +17,31 @@
           "description": "The refs that did not resolve: absent, or retired.",
           "type": "array",
           "items": {
-            "$ref": "stdlib.schema.json#/$defs/MissingRef"
+            "$ref": "#/$defs/MissingRef"
           }
         }
       },
       "required": [
         "found",
         "missing"
+      ],
+      "additionalProperties": false
+    },
+    "MissingRef": {
+      "description": "One ref that did not resolve in the proposed `stdlib/show` result.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "description": "The ref that did not resolve.",
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "retired": {
+          "description": "True when the target is retired (a tombstone, unpinned 410).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
       ],
       "additionalProperties": false
     },

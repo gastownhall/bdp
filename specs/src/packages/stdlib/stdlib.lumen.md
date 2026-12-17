@@ -7,7 +7,7 @@ extern.cli.mount: /
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `count` and `showMany`, which extend core's primitive floor (`show` and `enumerate`).
+- **§2, the standard operations** — `query`, `search`, `graph` and `count`, which extend core's primitive floor (`show` and `enumerate`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -185,15 +185,14 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `search` | Ranked text search (lexical, semantic or hybrid) over bodies. |
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
-| `showMany` | A bulk point-read that reports which ids were missing (§2.6). |
 
-`exists` needs no op of its own: it is `count … > 0`. `showMany` gives native `bd show <id>...` one snapshot with explicit hits and misses.
+`exists` needs no op of its own: it is `count … > 0`. For multiple refs, clients aggregate individual Core `show` GETs in input order, preserving duplicates, revisions and individual misses. These reads share no snapshot guarantee.
 
 **How they are reached.** Each is an intrinsic operation (native, no stored implementation), named by its path in this package (`stdlib/query`, …). That name is not where it is called. An installed operation is called through core `call` at its path from the root, `/sys/packages/<binding>/<name>` ([[core.lumen#call]]): `<binding>` is the binding the package is installed under, `stdlib` unless the service rebinds it, and `<name>` is the member's `memberName` (`query`), which is its path without the package. So `query` is at `/sys/packages/stdlib/query` by default. There is no short `stdlib/<name>` address. A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
 
 **CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph` and `bd count` directly ([[core.lumen#discovery]]).
 
-**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, `maxGraphDepth`, and `maxBatch`.
+**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, and `maxGraphDepth`.
 
 **Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `Scope`, `Filter`, `listCondition`, `selector`, `Outcome`, `rep`, `PathString` and `FieldPath` are core types.
 
@@ -205,7 +204,6 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
-| `limit-exceeded` | A `showMany` request exceeds `maxBatch` ([[core.lumen#ProblemCode]]). |
 | `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
 
 `referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`.
@@ -544,114 +542,6 @@ It is the aggregate reduction of `query` and `enumerate`, and the op `issue` §2
 ###### [count-predicate] What `count` accepts
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
-
-### §2.6 `showMany`
-
-The bulk point-read that reports misses.
-
-#### `showMany`
-
-Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
-
-```lumen!
----: |
-  Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent
-  snapshot.
----extern.cli.name: "show"
----bdp.path: stdlib/showMany
-fn showMany(
-    ---: The refs to resolve.
-    refs:    [ ref<any> ],
-
-    ---: Projects each hit.
-    select?: selector
-  )
-  ---: |
-    A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
-    not resolve.
-  -> ShowManyResult
-```
-
-`showMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
-
-Its CLI name is `show`, so `bd show <id>...` with several ids lands here.
-
-##### Requirements
-
-###### [getmany-whole-request-fault] Only whole-request errors fault
-
-`showMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
-
-#### `ShowManyResult`
-
-The result of [[#showMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
-
-The result of [[stdlib.lumen#showMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
-
-```lumen!
----: |
-  The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not
-  resolve.
-type ShowManyResult {
-  ---: The resolved hits, in request order.
-  found:   [ ShowManyHit ],
-
-  ---: The refs that did not resolve — absent, or retired (unpinned).
-  missing: [ MissingRef ]
-}
-```
-
-#### `ShowManyHit`
-
-One resolved hit in [[#showMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
-
-One resolved hit in [[stdlib.lumen#showMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
-
-```lumen!
----: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit {
-  ---: |
-    The ref the caller passed (an alias name is preserved here, though `resource.id` is the
-    canonical target).
-  ref:      ref<any>,
-
-  ---: The resolved representation, projected by `select`.
-  resource: rep<any>
-}
-```
-
-#### `MissingRef`
-
-One ref that did not resolve in [[#showMany]].
-
-```lumen!
----: One ref that did not resolve in [[stdlib.lumen#showMany]].
-type MissingRef {
-  ---: The ref that did not resolve.
-  ref:      ref<any>,
-
-  ---: True when the target is retired (a tombstone, unpinned 410).
-  retired?: bool
-}
-```
-
-- `retired` — True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
-
-#### Requirements
-
-##### [getmany-partition] How a ref is partitioned
-
-A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
-
-- A ref that resolves is a `found` hit. That includes a pinned `rev` naming a tombstone revision, or a pinned earlier live revision.
-- An unpinned ref whose target is retired is `missing` with `retired: true` (the 410 case).
-- A ref that does not resolve (never existed, or a pinned `rev` that does not exist) is `missing` without `retired` (the 404 case).
-
-On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
-
-##### [getmany-order-and-snapshot] Order, duplicates and one snapshot
-
-`found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
 ## §3. Surface-coverage operations
 
@@ -994,7 +884,7 @@ type DeleteOutcome {
 
 #### Single id or many: how the CLI chooses
 
-`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. One command is one round trip, so a client never fans the multi-id form out to one core call per id. A client whose scope does not offer `showMany` or `deleteMany` refuses the multi-id form with `capability-not-supported` and says to pass one id.
+`bd delete` routes one id to Core `delete` and multiple ids to Stdlib `deleteMany`. A client whose scope lacks `deleteMany` refuses the multi-id form with `capability-not-supported` and suggests passing one id. Clients must not split a multi-id delete into independent writes.
 
 #### Requirements
 

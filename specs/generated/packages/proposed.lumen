@@ -31,6 +31,15 @@ type ShowResult = {
   missing: [ MissingRef ]
 }
 
+/// description: One ref that did not resolve in the proposed `stdlib/show` result.
+type MissingRef {
+  /// description: The ref that did not resolve.
+  ref:      ref<any>,
+
+  /// description: True when the target is retired (a tombstone, unpinned 410).
+  retired?: bool
+}
+
 /// description: One resolved resource in a `show` answer.
 type ShowHit = {
   /// description: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.

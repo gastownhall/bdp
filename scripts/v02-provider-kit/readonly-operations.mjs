@@ -27,7 +27,7 @@ const searchableText = (r) =>
 // words: deterministic for a given inventory (ties broken on identity, not on arrival order),
 // as narrow as the sample allows, and matched by substring and full-text alike.
 // This does NOT relax what a service may refuse. v0.2 advertises no search-breadth bound — the
-// pack's advertised bounds are the `SearchMode`s, `via`, `maxGraphDepth` and `maxBatch`
+// pack's advertised bounds are the `SearchMode`s, `via` and `maxGraphDepth`
 // (stdlib.lumen:160-161) — and `limit-exceeded` is the dual of a STATIC advertised bound
 // (core.lumen:732, core.lumen:1664). A decline on an unadvertised breadth estimate is still a
 // red here, for the reason core.lumen:2163-2168 gives for leaving `413` undeclared: a threshold

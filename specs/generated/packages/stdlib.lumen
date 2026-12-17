@@ -174,45 +174,6 @@ fn count(
   ) -> integer
   /// returns.description: The count.
 
-/// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
-/// extern.cli.name: "show"
-/// bdp.path: stdlib/showMany
-fn showMany(
-    /// description: The refs to resolve.
-    refs:    [ ref<any> ],
-
-    /// description: Projects each hit.
-    select?: selector
-  ) -> ShowManyResult
-  /// returns.description: A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
-
-/// description: The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
-type ShowManyResult {
-  /// description: The resolved hits, in request order.
-  found:   [ ShowManyHit ],
-
-  /// description: The refs that did not resolve — absent, or retired (unpinned).
-  missing: [ MissingRef ]
-}
-
-/// description: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit {
-  /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
-  ref:      ref<any>,
-
-  /// description: The resolved representation, projected by `select`.
-  resource: rep<any>
-}
-
-/// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
-type MissingRef {
-  /// description: The ref that did not resolve.
-  ref:      ref<any>,
-
-  /// description: True when the target is retired (a tombstone, unpinned 410).
-  retired?: bool
-}
-
 /// description: A general-purpose scoped key-value entry.
 type KvEntry is Bead {
   /// description: The entry's value, opaque text. The key is the resource `id`.
