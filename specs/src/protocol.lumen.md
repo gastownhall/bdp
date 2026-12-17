@@ -275,7 +275,7 @@ events use the terminal event name `reply` and have no implicit reconnect.
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
-| `Link` | Response | Next history window (`rel="next"`) |
+| `Link` | Response | Service root on resource reads (`rel="service"`), next history window (`rel="next"`) |
 | `Vary` | Response | Request headers affecting the representation |
 | `Cache-Control` | Response | Reuse policy |
 | `Retry-After` | Response | Suggested delay where retry is permitted |
@@ -371,7 +371,7 @@ All reads use the shared [HTTP rules](#s3). An array on a streaming route descri
 Both discovery reads are available anonymously. Authorization still
 applies to resources, reflected declarations, change records and calls.
 
-The descriptor’s `base` identifies the scope root. Its `about` field tells
+When supplied, the descriptor’s `base` echoes the public scope root. Its `about` field tells
 callers what the scope is for. No query parameters are defined.
 
 ##### Requirements
@@ -429,6 +429,29 @@ exact revision. Return the whole representation unless the client sends
 A client can use the result’s `id` as a reference.
 
 ##### Requirements
+
+###### [show-service-link] Find the service from any resource URL
+
+Every 200 response to `GET /{id}` MUST include an HTTP `Link` with
+[relation `service`](https://www.iana.org/assignments/link-relations/).
+This includes pinned reads, selected representations, installed descriptors
+and `GET /sys/capabilities`. The link MUST resolve against the effective
+request URL to the public discovery URL for this resource, with its full
+mount prefix and trailing slash. There MUST be exactly one distinct
+service target. Other link relations may coexist. If discovery supplies
+`base`, it MUST identify that same root.
+
+For example, a response to `GET /stores/a/issues/42?revision=r7` includes
+
+```http
+Link: </stores/a/>; rel="service"
+```
+
+A reader can qualify the returned local ID `issues/42` with the resolved
+service URL. Preserve the request's pin when reconstructing the original
+reference. A resolved revision on a current read does not pin that request.
+The service link conveys location only. It grants no authority to forward
+credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 

@@ -5,6 +5,21 @@ It leaves the published and vendored contracts unchanged. Test one repository
 and a disposable destination with independent credentials. Only the client
 contacts both services.
 
+## Discovery from a resource URL
+
+Start with only a successful resource URL on a nested public mount.
+Check that the response has one distinct `rel="service"` target after
+resolving HTTP links. Follow it anonymously to discovery and compare
+`base` if present. Test both current and pinned reads where supported,
+a selected read where available, and the capabilities resource. Verify
+that a current read stays unpinned even if its result includes a revision.
+Reject a missing link, two conflicting service targets, a mount prefix
+lost at a reverse proxy or an inconsistent descriptor. A `service-desc`
+link to OpenAPI cannot substitute for a service link.
+
+See the [proposed issue sync contract](issue-sync.md) for the package
+interface informed by these experiments.
+
 ## First comparison
 
 Run the existing tracker engine against a fixed set of GitHub issues twice,
