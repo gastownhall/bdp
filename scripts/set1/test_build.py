@@ -51,26 +51,16 @@ class SetOne(unittest.TestCase):
         core = {"show", "list", "create", "update", "delete"}
         stdlib = {"query", "search", "graph", "count", "stale", "duplicates",
                   "similar", "lint", "deleteMany", "reflect"}
-        verbs = core | {"graph"}
         expected = ({f"core/{name}" for name in core}
-                    | {f"stdlib/{name}" for name in stdlib}
-                    | {f"stdlib/relationship/{name}" for name in verbs})
+                    | {f"stdlib/{name}" for name in stdlib})
         self.assertEqual(set(ops), expected)
-        self.assertEqual({k for k, op in ops.items() if "limits" in op},
-                         {"core/list", "stdlib/relationship/list"})
-        relationship = self.docs["stdlib"]["modules"]["relationship"]["operations"]
-        self.assertEqual(set(relationship), verbs)
-        self.assertEqual(relationship["list"]["limits"], {"type": "core.ListLimits"})
-        for verb in verbs:
-            op = ops[f"stdlib/relationship/{verb}"]
-            self.assertEqual(op["transport"], "Call")
-            self.assertEqual(op["packageAuthority"], self.docs["stdlib"]["authority"])
+        self.assertEqual({k for k, op in ops.items() if "limits" in op}, {"core/list"})
+        for op in ops.values():
             self.assertEqual(op["packageAuthority"]["rev"], PIN)
-            self.assertEqual(op["memberName"], f"relationship/{verb}")
-            self.assertEqual(op["memberPointer"], f"/body/members/relationship~1{verb}")
-            self.assertEqual(op["declaration"], f"stdlib.yaml#/modules/relationship/operations/{verb}")
-            self.assertEqual(relationship[verb]["$metadata"]["extern.cli"]["name"], f"link {verb}")
-            self.assertEqual(bool(relationship[verb].get("safe")), verb in {"graph", "show", "list"})
+        manifest = json.loads(self.files["manifest.json"])
+        self.assertEqual(set(manifest["authorities"]), {"model", "core", "stdlib"})
+        self.assertFalse(any("stdlib-proposed" in source for source in manifest["sources"]))
+        self.assertFalse(any("stdlib-proposed" in path for path in self.files))
         self.assertEqual([k for k, op in ops.items() if op["transport"] == "GET"], ["core/show"])
         self.assertEqual(ops["stdlib/query"]["responseFormat"], ["json", "jsonl"])
         self.assertIn("core.ListLimits", ops["core/list"]["limitsClosure"])
@@ -93,41 +83,41 @@ class SetOne(unittest.TestCase):
         operations = result["operations"]
         self.assertEqual(len(operations), 8)
         for verb in ("create", "update", "delete", "show", "list", "graph"):
-            name = "relationship/" + verb
+            name = "archive/" + verb
             op = operations["stdlib/" + name]
             self.assertEqual(op["memberName"], name)
-            self.assertEqual(op["memberPointer"], "/body/members/relationship~1" + verb)
-            self.assertEqual(op["declaration"], "stdlib.yaml#/modules/relationship/operations/" + verb)
+            self.assertEqual(op["memberPointer"], "/body/members/archive~1" + verb)
+            self.assertEqual(op["declaration"], "stdlib.yaml#/modules/archive/operations/" + verb)
             self.assertEqual(op["transport"], "Call")
             address = {"body": {"members": result["members"]["stdlib"]}}
             for token in op["memberPointer"].split("/")[1:]:
                 address = address[token.replace("~1", "/").replace("~0", "~")]
             self.assertEqual(address["id"], result["targets"]["stdlib/" + name])
-            item = stdlib["modules"]["relationship"]["operations"][verb]
+            item = stdlib["modules"]["archive"]["operations"][verb]
             self.assertEqual(bool(item.get("safe")), verb in ("show", "list", "graph"))
-        self.assertEqual(operations["core/alias/set"]["memberName"], "alias/set")
+        self.assertEqual(operations["core/settings/set"]["memberName"], "settings/set")
         self.assertEqual(operations["stdlib/graph"]["memberName"], "graph")
-        self.assertNotEqual(result["targets"]["stdlib/graph"], result["targets"]["stdlib/relationship/graph"])
-        self.assertEqual(result["targets"]["stdlib/relationship/create"], "actions/42")
+        self.assertNotEqual(result["targets"]["stdlib/graph"], result["targets"]["stdlib/archive/graph"])
+        self.assertEqual(result["targets"]["stdlib/archive/create"], "actions/42")
         self.assertEqual(pointer("members", "a~/b"), "/members/a~0~1b")
         with self.assertRaisesRegex(ValueError, "remapped"):
-            example(SOURCE["stdlib"].replace("stdlib/relationship/create", "stdlib/graph"))
+            example(SOURCE["stdlib"].replace("stdlib/archive/create", "stdlib/graph"))
 
     def test_invalid_paths_and_bindings(self):
         for bad in ("", ".", "..", "a/b", "a.b", "a%2Fb", "a~1b", "a b"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                relative(("relationship", bad))
+                relative(("archive", bad))
         for doc in ({"modules": {"x": {}}, "operations": {"x": {}}},
                     {"modules": {"x": {}}, "imports": {"x": {}}}):
             with self.assertRaises(ValueError):
                 Projection({"stdlib": doc})
         for address in ({"id": "x", "scope": None}, {"id": "x", "rev": "1"}, {"id": ""}):
             with self.assertRaises(ValueError):
-                resolve({"alias/set": address}, "alias/set")
+                resolve({"settings/set": address}, "settings/set")
         with self.assertRaises(ValueError):
             resolve({"a": {"id": "x"}, "b": {"id": "x"}}, "a")
         with self.assertRaises(KeyError):
-            resolve({"graph": {"id": "x"}}, "relationship/graph")
+            resolve({"graph": {"id": "x"}}, "archive/graph")
 
     def test_resolution(self):
         for name, patch, error in [

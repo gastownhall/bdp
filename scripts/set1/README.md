@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`348c1fa72b58878b9cb8e8d3ced91c73f0db790b`. It maps the package directory
+`d6cdf742e234ef0fd34c10f284555bd659d91f15`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `b90adc5d359364101b482db887d12f3c1fe8c649`.
+Resource. The Stdlib blob is `b4f123170544337ba01ec4bef616c956a063c030`.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -66,13 +66,13 @@ Operations may use nested modules. This projection restricts type declarations
 to the root. See [Model member paths](../../specs/src/packages/package/member-paths.md)
 for the Set 1 rule included in the generated Model reading edition.
 Run `python3.11 -B scripts/set1/example.py` with the same environment for
-a synthetic binding of all six relationship operations, root graph and
-Core alias/set. The example uses minimal signatures to test names alone.
+a synthetic archive module and an unrelated settings binding. The example uses minimal signatures to test names alone.
 The relative member name is a single token under members in a JSON Pointer.
 The declaration pointer instead walks separate module objects.
 No CLI name participates in lookup. An explicit bdp.path must match the
 package-qualified path exactly. Bindings supply the actual local IDs.
- Schema keys with
+
+Schema keys with
 double underscores identify internal specializations and are never IDs.
 Retain recursive references through a field or array. Reject alias and
 union cycles without such a transition. Type arguments must be named,
@@ -85,12 +85,13 @@ and arbitrary refinement compatibility are outside the schema check.
 The bridge encodes generic parents as refines plus arguments. This remains
 a draft convention.
 
-This source pin joins Stdlib 8868e438 with the Model member rule. The
-operation index includes five Core operations, ten Stdlib root operations
-and six relationship Calls. Both graph paths remain available. Core show
-uses GET and relationship/show uses Call. Both list declarations point to
-Core ListLimits. Resolve effective restrictions per installed operation.
-Relationship delete defaults to preview with cascade disabled.
+## RC6 boundary
 
-Run the archived b5527d73 tooling against its own inputs to reproduce
-the 15-operation profile. No provider switch is implied by either build.
+Set 1 includes the five Core operations and ten Stdlib root operations.
+Keep `stdlib/graph`. The [stdlib-proposed draft](../../specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md)
+owns the deferred relationship and alias operations. Do not read its
+sources, emit its contracts or advertise its members in this build.
+The nested addressing tests use synthetic declarations only.
+
+Archived tooling at `b5527d73` reproduces the earlier 15-operation profile.
+The experimental 21-operation snapshot at `e8dd2af1` is historical only.

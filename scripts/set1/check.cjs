@@ -96,29 +96,11 @@ check("model.BeadExpression", { kind: "isType", type: { type: "task" }, match: "
 check("core.listCondition", { kind: "is-type", type: { type: "task" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "any" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "bogus" } }, false);
-const pinned = { ...target, rev: "r0" };
-const relationships = {
-  create: { source: { id: "a" }, target, type: "links" },
-  update: { target, body: { kind: "replace", value: {} } },
-  delete: { target },
-  show: { target: pinned },
-  list: {},
-  graph: { roots: [target] },
-};
-for (const [verb, args] of Object.entries(relationships)) {
-  const op = ops[`stdlib/relationship/${verb}`];
-  assert.equal(op.transport, "Call");
-  const schema = `stdlib.relationship.${verb}.arguments`;
-  check(schema, args);
-  for (const scope of [null, "https://scope.example/"]) check(schema, { ...args, scope }, false);
-  if (verb === "update" || verb === "delete") check(schema, { ...args, target: pinned }, false);
+assert.equal(Object.keys(ops).length, 15);
+assert.ok(ops["stdlib/graph"]);
+for (const path of Object.keys(ops)) {
+  assert.doesNotMatch(path, /^(stdlib-proposed\/|[^/]+\/(relationship|alias)\/)/);
 }
-for (const dryRun of [true, false])
-  check("stdlib.relationship.delete.arguments", { target, dryRun });
-const deletion = doc.$defs["stdlib.relationship.delete.arguments"].properties;
-assert.equal(deletion.dryRun.default, true);
-assert.equal(deletion.cascade.default, false);
-assert.equal(doc.$defs["stdlib.relationship.list.limits"].$ref, "#/$defs/core.ListLimits");
 const reads = {
   query: { where: { kind: "all", of: [] } },
   count: {},

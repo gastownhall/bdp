@@ -3,13 +3,13 @@ from build import IMPORTS, Lower, Projection, bind, encode, read_package
 from member_paths import resolve
 
 SOURCE = {
-    "core": """module alias {
+    "core": """module settings {
 operation set(id: string) -> string
 }""",
     "stdlib": """fn graph(id: string) -> string
-module relationship {
----bdp.path: stdlib/relationship/create
----extern.cli.name: "link create"
+module archive {
+---bdp.path: stdlib/archive/create
+---extern.cli.name: "archive create"
 operation create(id: string) -> string
 operation update(id: string) -> string
 operation delete(id: string) -> string

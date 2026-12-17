@@ -39,7 +39,10 @@ test("call and the proposed batch draft require an argument object while reflect
 
 test("Stdlib reads take scope only from the addressed URL", () => {
   const { callables } = JSON.parse(
-    readFileSync(new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url), "utf8"),
+    readFileSync(
+      new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url),
+      "utf8",
+    ),
   );
   const expected = {
     query: ["where", "sort", "select", "limit"],
@@ -48,13 +51,20 @@ test("Stdlib reads take scope only from the addressed URL", () => {
   };
   for (const [name, names] of Object.entries(expected)) {
     const op = callables.find((entry) => entry.path === `stdlib/${name}`);
-    assert.deepEqual(op.parameters.map((p) => p.name), names, name);
+    assert.deepEqual(
+      op.parameters.map((p) => p.name),
+      names,
+      name,
+    );
   }
 });
 
 test("RC6 retains root graph without draft relationship or alias operations", () => {
   const { callables } = JSON.parse(
-    readFileSync(new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url), "utf8"),
+    readFileSync(
+      new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url),
+      "utf8",
+    ),
   );
   assert.equal(callables.filter((op) => op.path === "stdlib/graph").length, 1);
   for (const op of callables) {
