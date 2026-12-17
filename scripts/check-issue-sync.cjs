@@ -10,7 +10,7 @@ const Ajv = require("ajv/dist/2020.js");
 const [wire, capture] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const source = "specs/src/packages/issue/modules/sync.lumen.md";
-const revision = "fdb46ae4af02f4de24ff6adc1c07b1c1f039ef4e";
+const revision = "7d581486a0f4aea5fe69a1b78128886891479a3e";
 function lower() {
   const dir = mkdtempSync(join(tmpdir(), "issue-sync-"));
   const input = join(dir, "issue.lumen");
@@ -55,8 +55,25 @@ const check = (name, value) => {
   const valid = ajv.getSchema(`${root}#/$defs/${name}`);
   assert.ok(valid(value), `${name} ${ajv.errorsText(valid.errors)}`);
 };
+function utcSecond(value) {
+  assert.equal(typeof value, "string");
+  assert.ok(!value.startsWith("0000") && value.length === 20);
+  const time = Date.parse(value);
+  assert.ok(Number.isFinite(time));
+  assert.equal(new Date(time).toISOString(), value.slice(0, -1) + ".000Z");
+  assert.ok(value.endsWith("Z"));
+}
+function inventory(rows, since) {
+  check("Result_fetchIssues", rows);
+  assert.equal(new Set(rows.map((r) => r.ref.id)).size, rows.length);
+  for (const item of rows) {
+    utcSecond(item.updatedAt);
+    if (since !== undefined) assert.ok(item.updatedAt >= since);
+  }
+}
 function args(name, a) {
   check(`Args_${name}`, a);
+  if ("since" in a) utcSecond(a.since);
   const edges = [
     ...(a.dependencies ?? []),
     ...(a.addDependencies ?? []),
@@ -120,7 +137,24 @@ for (const name of names) check("SyncLimits", githubLimits(name));
 supported("updateIssue", { target, fields: { blocked: false } });
 supported("updateIssue", { target, addDependencies: [edge] });
 supported("updateIssue", { target, removeDependencies: [edge] });
+const since = "2024-02-29T19:00:00Z";
+const observed = { ...row, updatedAt: since };
+args("fetchIssues", { since });
+inventory([], since);
+inventory([observed, { ...observed, ref: { id: "7" } }], since);
+inventory([{ ...observed, fields: { ...fields, title: "Same second edit" } }], since);
+check("SyncLimits", { since: false });
 const negatives = [
+  ...[null, "2025-02-29T00:00:00Z", "2024-01-01T24:00:00Z", "0000-01-01T00:00:00Z",
+    "2024-02-29T19:00:00.1Z", "2024-02-29T19:00:00+00:00"].map(
+    (bad) => () => args("fetchIssues", { since: bad }),
+  ),
+  () => args("fetchIssue", { target, since }),
+  () => args("createIssue", { fields: { ...fields, updatedAt: since } }),
+  () => inventory([observed, observed], since),
+  () => inventory([row], since),
+  () => inventory([observed], "2024-02-29T19:00:01Z"),
+  () => check("SyncLimits", { since: "false" }),
   () => supported("updateIssue", { target, fields: { priority: 2 } }),
   () => supported("updateIssue", { target, fields: { blocked: true }, addDependencies: [edge] }),
   () => supported("updateIssue", { target, fields: { labels: ["STATUS::BLOCKED"] } }),
@@ -171,6 +205,7 @@ if (capture) {
     check("Operation", body);
     assert.equal(body.limitsFor, "0.2.3");
     check("SyncLimits", body.limits);
+    if (name === "fetchIssues") assert.notEqual(body.limits.since, false);
     const expected = githubLimits(name);
     for (const [key, value] of Object.entries(expected)) {
       if (op.safe && ["mixedEdits", "ifRevision", "maxDependencyEdits"].includes(key)) continue;
@@ -191,7 +226,9 @@ if (capture) {
     check(`Result_${name}`, value);
     const rows = name === "fetchIssues" ? value : [value];
     assert.equal(new Set(rows.map((r) => r.ref.id)).size, rows.length);
+    if (name === "fetchIssues") inventory(rows, request.arguments.since);
     for (const r of rows) {
+      utcSecond(r.updatedAt);
       assert.equal(typeof r.identifier, "string");
       assert.ok(Array.isArray(r.dependencies));
       for (const d of r.dependencies) {

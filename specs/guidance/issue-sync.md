@@ -20,6 +20,15 @@ package remains unchanged.
    weaker retry and no mutation. Check unsupported fields, conflicting
    keys, incomplete walks and revocation before replay. Simulate lost
    replies and unknown journal generations separately.
+6. Pull two issues with the same modification second. Edit one within that
+   second and repeat the inclusive pull. Verify the edit reaches the store.
+   Fail a later page and interrupt local apply separately. In both cases
+   keep the old checkpoint. Recover an older newly visible issue and a
+   link-only change on a full walk.
+7. Diverge both copies. Check each explicit preference. With a tie or a
+   missing time, preferring newer must preserve the conflict without a
+   write. With comparable distinct times, verify the later edit wins.
+   Never bypass the single-writer requirement.
 
 Record the provider and adapter revisions, field coverage, exact installed
 member names and changes to each store. Distinguish live tests from doubles.
