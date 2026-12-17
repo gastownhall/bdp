@@ -232,38 +232,6 @@
       }
     },
     {
-      "path": "stdlib/batch",
-      "operation": "batch",
-      "safe": false,
-      "idempotent": false,
-      "cli": "batch",
-      "about": "Run many invocations in one request.",
-      "parameters": [
-        {
-          "name": "items",
-          "type": "[ BatchItem ]",
-          "required": true,
-          "about": "The invocations."
-        },
-        {
-          "name": "atomic",
-          "type": "bool",
-          "required": false,
-          "about": "`false` (the default) runs the items independently and best-effort."
-        }
-      ],
-      "returns": "[ BatchResult ]",
-      "returnsAbout": "One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "batch",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
       "path": "stdlib/count",
       "operation": "count",
       "safe": true,
@@ -297,38 +265,6 @@
         "extern": {
           "cli": {
             "name": "count",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
-      "path": "stdlib/showMany",
-      "operation": "showMany",
-      "safe": true,
-      "idempotent": true,
-      "cli": "show",
-      "about": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
-      "parameters": [
-        {
-          "name": "refs",
-          "type": "[ ref<any> ]",
-          "required": true,
-          "about": "The refs to resolve."
-        },
-        {
-          "name": "select",
-          "type": "selector",
-          "required": false,
-          "about": "Projects each hit."
-        }
-      ],
-      "returns": "ShowManyResult",
-      "returnsAbout": "A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "show",
             "mount": "/"
           }
         }

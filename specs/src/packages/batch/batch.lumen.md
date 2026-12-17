@@ -7,9 +7,7 @@ ship (Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves el
 placement is decided then.
 
 Its declarations are in plain `lumen` blocks for now, so they generate nothing and no service is
-asked to offer them. When implementation starts (planned from about 2026-12-14), they become
-`lumen!` blocks. Nobody has implemented `stdlib/batch` ([[stdlib.lumen#batch]]), so nothing
-migrates: it stays declared in stdlib §2.4 only until this replacement lands, and is retired then.
+asked to offer them. The [former Stdlib §2.4](https://github.com/gastownhall/bdp/blob/334454a4fbece71f7b3c6ec14532acecd91de4b7/specs/src/packages/stdlib/stdlib.lumen.md#24-batch) records the original types and rules referenced below. Stdlib has retired that declaration.
 
 ## Batches: calls that use earlier results
 
