@@ -1,0 +1,281 @@
+// Run from the repository root. No writes to the publication tree.
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { readFileSync, mkdtempSync, writeFileSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
+const Ajv = require("ajv/dist/2020.js");
+const read = (file) => readFileSync(file, "utf8");
+const local = (file) => read(join(__dirname, file));
+const basis = "specs/src/core/basis.lumen.md";
+const draft = join(__dirname, "core-package.lumen.md");
+const dir = mkdtempSync(join(tmpdir(), "basis-review-"));
+
+function lower(sources) {
+  const py = (script, ...args) => execFileSync("python3", ["-B", `scripts/${script}`, ...args]);
+  const parts = sources.map((source, i) => {
+    const out = join(dir, `${i}.lumen`);
+    py("lumen-md-extract.py", "--attrs", "--markers", source, out);
+    return read(out).replace(/^using \w+$/gm, "");
+  });
+  const input = join(dir, "combined.lumen");
+  const output = join(dir, "combined.json");
+  writeFileSync(input, parts.join("\n"));
+  py("lumen-to-jsonschema.py", input, output);
+  return JSON.parse(read(output)).$defs;
+}
+
+function checkWrites(validator) {
+  const source = "specs/src/packages/core/core.lumen.md";
+  const input = join(dir, "core.lumen");
+  const output = join(dir, "catalog.json");
+  execFileSync("python3", [
+    "-B",
+    "scripts/lumen-md-extract.py",
+    "--attrs",
+    "--markers",
+    source,
+    input,
+  ]);
+  execFileSync("python3", ["-B", "scripts/lumen-to-callables.py", input, output], {
+    stdio: "pipe",
+  });
+  const { callables } = JSON.parse(read(output));
+  for (const verb of ["show", "list", "create", "update", "delete"]) {
+    const op = callables.find((entry) => entry.path === `core/${verb}`);
+    assert.ok(op, verb);
+    assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
+  }
+  const expected = {
+    show: ["target:ref<any>", "select?:selector"],
+    list: ["where?:Filter", "sort?:[SortKey]", "limit?:integer", "select?:selector"],
+    create: [
+      "type:PathString",
+      "authority?:Authority | null",
+      "body?:any",
+      "metadata?:Metadata",
+      "requestedId?:RequestedId",
+    ],
+    update: [
+      "target:unpinned<any>",
+      "type?:PathString | null",
+      "authority?:Authority | null",
+      "body?:Edit<any>",
+      "metadata?:Edit<Metadata>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "upsert?:bool",
+    ],
+    delete: [
+      "target:unpinned<any>",
+      "ifRevision?:Rev",
+      "precondition?:Filter",
+      "cascade?:bool",
+      "dryRun?:bool",
+    ],
+  };
+  for (const [verb, parameters] of Object.entries(expected)) {
+    const op = callables.find((entry) => entry.path === `core/${verb}`);
+    assert.ok(op, verb);
+    const results = {
+      show: "ProjectedResource",
+      list: "[ProjectedResource]",
+      delete: "DeleteResult",
+    };
+    assert.equal(op.returns, results[verb] ?? "rep<any>");
+    assert.deepEqual(
+      op.parameters
+        .map(({ name, required, type }) => `${name}${required ? "" : "?"}:${type}`)
+        .sort(),
+      parameters.sort(),
+      verb,
+    );
+  }
+
+  const schema = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const limits = schema("ListLimits");
+  assert.ok(limits({}));
+  assert.ok(limits({ conditions: [], sort: false, selector: false, maxLimit: 0 }));
+  assert.ok(limits({ conditions: ["is-type", "contains-any"] }));
+  assert.ok(!limits({ conditions: ["isType"] }));
+  assert.ok(!limits({ conditions: ["has", "has"] }));
+  assert.ok(!limits({ maxLimit: -1 }));
+  assert.ok(!limits({ select: true }));
+  const edit = schema("Edit");
+  const example = JSON.parse(
+    read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
+  );
+  assert.ok(edit(example.body));
+  assert.ok(edit(example.metadata));
+  assert.ok(edit({ kind: "replace", value: null }));
+  assert.ok(edit({ kind: "merge", value: { property: null } }));
+  assert.ok(!edit({ kind: "merge", value: [] }));
+  assert.ok(!edit({ kind: "jsonpatch", value: [] }));
+  // Open for decoding. Unsupported edits still fail at execution.
+  assert.ok(edit({ kind: "future" }));
+  const result = schema("DeleteResult");
+  const preview = { affected: [{ id: "work/42" }], cascadeRequired: false, dryRun: true };
+  assert.ok(result(preview));
+  assert.ok(!result({ ...preview, dryRun: undefined }));
+}
+
+let defs;
+try {
+  defs = lower([basis, draft]);
+  const protocol = read("specs/src/protocol.lumen.md");
+  const files = ["package", "core"].flatMap((name) => {
+    const root = `specs/src/packages/${name}`;
+    const manifest = join(root, `${name}.lumen.md`);
+    const header = read(manifest).split("---")[1];
+    const sources = header.match(/^files:\n((?: {2}- .+\n)+)/m);
+    assert.ok(sources, manifest);
+    const parts = sources[1]
+      .trimEnd()
+      .split("\n")
+      .map((line) => {
+        assert.match(line, /^ {2}- [\w-]+\.lumen\.md$/);
+        return join(root, line.slice(4));
+      });
+    return [...parts, manifest];
+  });
+  const ids = (s) => [...s.matchAll(/^#{4,6} \[([\w-]+)\]/gm)].map((m) => m[1]).sort();
+  const requirements = ids([protocol, ...files.map(read)].join("\n"));
+  const retained = new Set(requirements);
+  assert.equal(retained.size, requirements.length, "duplicate requirement");
+  for (const id of ids(read(basis))) assert.ok(retained.has(id), id);
+  assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
+  const anchors = new Set([
+    "contents",
+    ...Array.from(protocol.matchAll(/<a id="([^"]+)">/g), (m) => m[1]),
+  ]);
+  for (const [, anchor] of protocol.matchAll(/\]\(#([^)]+)\)/g))
+    assert.ok(anchors.has(anchor), anchor);
+  const split = lower(files);
+  const original = lower([basis]);
+  // Package evolves the type descriptors. RelationshipType inherits BeadType.
+  const descriptors = new Set(["BeadType", "RelationshipType", "BeadSchema"]);
+  const changed = [];
+  for (const [name, type] of Object.entries(original)) {
+    assert.ok(Object.hasOwn(split, name), name);
+    if (isDeepStrictEqual(split[name], type)) continue;
+    assert.ok(descriptors.has(name), name);
+    changed.push(name);
+  }
+  if (changed.length) console.log("Changed descriptors:", changed.join(", "));
+  const validator = new Ajv({ strict: false, validateFormats: false });
+  validator.addSchema({ $defs: split }, "urn:bdp:split");
+  checkWrites(validator);
+  for (const name of Object.keys(split))
+    assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
+  console.log(
+    ids(protocol).length,
+    "Protocol requirements,",
+    requirements.length,
+    "total,",
+    Object.keys(original).length - changed.length,
+    "unchanged schemas,",
+    Object.keys(split).length,
+    "compiled",
+  );
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+const ajv = new Ajv({ strict: false, validateFormats: false });
+ajv.addSchema({ $defs: defs }, "urn:bdp:review");
+const check = (name) => ajv.getSchema(`urn:bdp:review#/$defs/${name}`);
+for (const name of Object.keys(defs)) assert.ok(check(name), name);
+const valid = (name, value) => {
+  const validate = check(name);
+  assert.ok(validate(value), `${name} ${JSON.stringify(validate.errors)}`);
+};
+const doc = local("review.md");
+const blocks = (lang) =>
+  [...doc.matchAll(new RegExp(`^\`\`\`${lang}\\n([\\s\\S]*?)\\n\`\`\``, "gm"))].map((m) => m[1]);
+const [request, success, failure, problem, fault, wire] = blocks("json").map(JSON.parse);
+valid("Request", request);
+valid("unpinned", request.arguments.target);
+valid("Edit", request.arguments.edit);
+valid("CallerProvenance", request.provenance);
+valid("rep", success.outcome.value);
+valid("WriteFailure", failure.outcome.error);
+valid("Problem", problem);
+valid("Problem", fault.outcome.problem);
+assert.ok(!check("Request")({ ...request, arguments: [] }));
+for (const rev of ["r7", null]) assert.ok(!check("unpinned")({ id: "issues/42", rev }));
+valid("Edit", { kind: "replace", state: { type: "issue/task", body: {} } });
+assert.ok(!check("EditableState")({ type: "issue/task", body: {}, rev: "r1" }));
+valid("DeleteReceipt", { dryRun: true, cascaded: [{ id: "links/1" }] });
+assert.ok(!wire.endsWith("\n"));
+const records = wire.split("\n").map(JSON.parse);
+const [sse] = blocks("text");
+assert.ok(sse.endsWith("\n"));
+assert.ok(sse.includes("\n\nevent: reply\ndata: "));
+assert.deepEqual(
+  sse.match(/^data: .+$/gm).map((line) => JSON.parse(line.slice(6))),
+  records,
+);
+const [item, terminal] = records;
+assert.equal(item, 42);
+for (const reply of [success, failure, fault, terminal]) valid("Reply", reply);
+valid("WriteFailure", terminal.outcome.error);
+assert.equal(terminal.outcome.kind, "failure");
+
+const inventory = local("migration.md");
+const quote = String.fromCharCode(96);
+const core = read("specs/generated/core.lumen");
+const rules = [...read("specs/src/core/core.lumen.md").matchAll(/^###### \[(.*?)\]/gm)].map(
+  (m) => m[1],
+);
+const table = inventory.split("## Requirement ledger")[1].split("## CLI inventory")[0];
+assert.deepEqual(
+  table
+    .split("\n")
+    .filter((l) => l.startsWith(`| ${quote}`))
+    .map((l) => l.split(quote)[1]),
+  rules,
+);
+const types = inventory.split("## Type disposition")[1].split("## Requirement ledger")[0];
+for (const [, name] of core.matchAll(/^type (\w+)/gm))
+  assert.ok(types.includes(quote + name + quote), name);
+for (const [, op] of core.matchAll(/^(?:fn|command|idempotent command) (\w+)/gm)) {
+  assert.ok(inventory.split("## Type disposition")[0].includes(`| ${op} |`), op);
+}
+const { callables } = JSON.parse(read("specs/generated/callables/proposed.callables.json"));
+const cli = inventory
+  .split("## CLI inventory")[1]
+  .split("\n")
+  .filter((l) => l.includes(`| ${quote}`));
+assert.deepEqual(
+  cli.map((l) => l.split(quote)[1]),
+  callables.map((c) => c.path),
+);
+console.log(
+  Object.keys(defs).length,
+  "schemas compiled, Call cases checked,",
+  rules.length,
+  "requirements and",
+  callables.length,
+  "paths indexed",
+);
+
+// Each source obligation must have an existing registration or ledger entry.
+const keys = new Set(
+  read("conformance/requirements.tsv")
+    .split("\n")
+    .filter((line) => /^[0-9a-f]{16}\t/.test(line))
+    .map((line) => line.slice(0, 16)),
+);
+function hash(text) {
+  let h = 0xcbf29ce484222325n;
+  for (const b of Buffer.from(text)) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n);
+  return h.toString(16).padStart(16, "0");
+}
+const gate = read("conformance/gate/src/lib.rs");
+for (const [, text] of gate.matchAll(/text: (".*"),\s+disposition: Disposition::/g)) {
+  keys.add(hash(JSON.parse(text)));
+}
+const normative = [...core.matchAll(/^\/\/\/ normative: (.*)$/gm)];
+assert.equal(normative.length, rules.length);
+for (const [, text] of normative) assert.ok(keys.has(hash(text)), text);
+console.log("Matched all published requirements to the conformance ledger or gate");

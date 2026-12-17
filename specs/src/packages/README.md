@@ -1,7 +1,16 @@
 # `specs/src/packages/` — the bd packages
 
-Each package is authored here, and only here, as one literate `.lumen.md`. The prose explains
-it; the ` ```lumen! ` fences hold the declarations the generators read.
+Start with the [Protocol](../protocol.lumen.md) for resource state and HTTP.
+The two working drafts below use a manifest and a list of source files.
+The [current Core](../core/core.lumen.md) remains the release input until
+the package-aware build replaces the single-file generator.
+
+| Working draft | Manifest | Additional source |
+|---|---|---|
+| Package | [Type system and reflection](package/package.lumen.md) | [Shared values](package/values.lumen.md) |
+| Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+
+## Existing sources
 
 | package | source | plain `.lumen` (generated) | notes |
 |---|---|---|---|
