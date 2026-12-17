@@ -23,3 +23,23 @@ package remains unchanged.
 
 Record the provider and adapter revisions, field coverage, exact installed
 member names and changes to each store. Distinguish live tests from doubles.
+
+## Reproduce the contract checks
+
+From the repository root with the usual generation dependencies installed,
+run the isolated build in an empty temporary directory.
+
+```sh
+out=$(mktemp -d)
+node specs/src/packages/package/check-writes.cjs --emit "$out/split"
+node scripts/check-issue-sync.cjs "$out/split/split.schema.json"
+```
+
+The checker compiles the four members from the literate module and tests
+portable records and GitHub limits. Add a second argument naming a private
+capture directory to check actual successful Calls. Supply `discovery.json`
+with `descriptor` and `operations`, and one file per member such as
+`fetchIssue.json` containing `request` and `reply`. Capture no HTTP headers
+or credentials. Use synthetic records only. The checker tests one successful
+exchange per operation, not authentication, crash recovery or actual side
+effects. Verify those against the backing stores separately.
