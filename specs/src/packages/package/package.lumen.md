@@ -174,7 +174,7 @@ type Operation is PackageMember {
   signature:       Signature
   ---jsonschema: { minItems: 1, uniqueItems: true }
   ---: Success encodings in preference order. Defaults to JSON.
-  produces?:       [OutputFormat]
+  responseFormat?: [TransferFormat]
   pure?:           bool
   safe?:           bool
   idempotent?:     bool
@@ -234,9 +234,13 @@ An absent success schema describes a void result. An absent failure
 schema declares no domain failure. Neither excludes execution faults.
 Preserve the return clause's own description and metadata independently
 of success and failure. The informational `creates` flag changes no
-HTTP status. A declared `produces` list MUST be nonempty and duplicate
+HTTP status. A declared `responseFormat` list MUST be nonempty and duplicate
 free. Only an array success permits JSONL or SSE. Its element schema
 describes one item even when that item is itself an array.
+
+In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
+formats on an operation. Preserve the order in distribution and reflection.
+Omission means `[json]`.
 
 ## Installation
 

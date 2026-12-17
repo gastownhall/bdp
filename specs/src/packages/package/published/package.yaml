@@ -247,7 +247,7 @@ beadSchemas:
         format: duration
     format: duration
     type: string
-  OutputFormat:
+  TransferFormat:
     anyOf:
     - const: json
     - const: jsonl
@@ -378,10 +378,10 @@ beadTypes:
     properties:
       signature:
         type: Signature
-      produces:
+      responseFormat:
         type: array
         items:
-          type: OutputFormat
+          type: TransferFormat
         optional: true
         $metadata:
           description: Success encodings in preference order. Defaults to JSON.

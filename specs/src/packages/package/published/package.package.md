@@ -248,7 +248,7 @@ beadSchemas:
         format: duration
     format: duration
     type: string
-  OutputFormat:
+  TransferFormat:
     anyOf:
     - const: json
     - const: jsonl
@@ -379,10 +379,10 @@ beadTypes:
     properties:
       signature:
         type: Signature
-      produces:
+      responseFormat:
         type: array
         items:
-          type: OutputFormat
+          type: TransferFormat
         optional: true
         $metadata:
           description: Success encodings in preference order. Defaults to JSON.
@@ -459,7 +459,7 @@ show individual declarations alongside their requirements.
 - [PathString](#pathstring)
 - [SemVer](#semver)
 - [Duration](#duration)
-- [OutputFormat](#outputformat)
+- [TransferFormat](#transferformat)
 - [LocalNode](#localnode)
 - [BeadExpression](#beadexpression)
 - [Traversal](#traversal)
@@ -781,10 +781,10 @@ beadTypes:
     properties:
       signature:
         type: Signature
-      produces:
+      responseFormat:
         type: array
         items:
-          type: OutputFormat
+          type: TransferFormat
         optional: true
         $metadata:
           description: Success encodings in preference order. Defaults to JSON.
@@ -895,9 +895,13 @@ An absent success schema describes a void result. An absent failure
 schema declares no domain failure. Neither excludes execution faults.
 Preserve the return clause's own description and metadata independently
 of success and failure. The informational `creates` flag changes no
-HTTP status. A declared `produces` list MUST be nonempty and duplicate
+HTTP status. A declared `responseFormat` list MUST be nonempty and duplicate
 free. Only an array success permits JSONL or SSE. Its element schema
 describes one item even when that item is itself an array.
+
+In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
+formats on an operation. Preserve the order in distribution and reflection.
+Omission means `[json]`.
 
 ## Installation
 
@@ -1189,7 +1193,7 @@ designators (`P30D`, `PT15M`, `P1DT12H`).
 
 ## Reply formats
 
-### OutputFormat
+### TransferFormat
 
 One of `json`, `jsonl` or `sse`.
 

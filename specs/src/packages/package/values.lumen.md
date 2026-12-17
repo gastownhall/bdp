@@ -96,5 +96,5 @@ designators (`P30D`, `PT15M`, `P1DT12H`).
 ## Reply formats
 
 ```lumen!
-type OutputFormat is "json" | "jsonl" | "sse"
+type TransferFormat is "json" | "jsonl" | "sse"
 ```

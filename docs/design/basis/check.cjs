@@ -134,6 +134,15 @@ try {
     assert.ok(anchors.has(anchor), anchor);
   const split = lower(files);
   const original = lower([basis]);
+  // Compare against the frozen vocabulary after the two exact spelling changes.
+  assert.ok(!Object.hasOwn(split, "OutputFormat"));
+  assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
+  original.TransferFormat = original.OutputFormat;
+  delete original.OutputFormat;
+  const fields = original.Operation.properties;
+  fields.responseFormat = fields.produces;
+  delete fields.produces;
+  fields.responseFormat.items.$ref = "#/$defs/TransferFormat";
   // Package evolves the type descriptors. RelationshipType inherits BeadType.
   const descriptors = new Set(["BeadType", "RelationshipType", "BeadSchema"]);
   const changed = [];
