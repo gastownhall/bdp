@@ -390,6 +390,16 @@ beadTypes:
             uniqueItems: true
         minItems: 1
         uniqueItems: true
+      limitsFor:
+        type: SemVer
+        optional: true
+      limits:
+        anyOf:
+        - properties: {}
+          additionalProperties:
+            type: any
+        - type: 'null'
+        optional: true
       pure:
         type: bool
         optional: true

@@ -171,6 +171,7 @@ def render(source, entries):
     text = FENCE.sub(block, source)
     # Only the first heading of each source is a chapter title.
     text = re.sub(r"^# ", "## ", text, count=1)
+    text = re.sub(r"\]\((?:distribution|package)\.lumen\.md#", "](#", text)
     return text.replace("](../", "](../../").replace(
         "](distribution.lumen.md)", "](#publishing-a-package)"
     ).replace("](package.lumen.md)", "](../package.lumen.md)").replace(

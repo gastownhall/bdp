@@ -168,6 +168,50 @@ becomes a parameter named `title` in the installed Signature. Its metadata
 stays on that parameter. The installed Signature still uses an ordered
 array of declarations.
 
+#### [package-operation-limits] Operation limits declaration
+
+An operation may declare one `limits` schema alongside `parameters` and
+`success`. It describes allowed deployment restrictions, never their
+installed values. Resolve an inline record or named schema using the same
+module and import rules as other operation schemas. Require a closed
+record with optional fields. Reject duplicate keys and unresolved names.
+An author MUST NOT supply the installed `limitsFor` assertion.
+
+In Lumen, place `---extern.bdp.limits: SearchLimits` on the operation.
+Resolve that attribute's value as a type name at the declaration site and
+lower it to `limits: {type: SearchLimits}`. This is a defined mapping for
+that attribute only. Do not interpret arbitrary metadata as schema syntax.
+The schema remains in the distribution. Do not copy it into Signature or
+the installed descriptor.
+
+For example, a hypothetical search operation permits a service to limit
+the number of requested hits. The following is a distribution fragment.
+
+```yaml
+beadSchemas:
+  SearchLimits:
+    properties:
+      maxHits: {type: integer, minimum: 1, optional: true}
+operations:
+  search:
+    limits: {type: SearchLimits}
+    parameters:
+      hits: {type: integer, minimum: 1, maximum: 100}
+    success: {type: array, items: {type: string}}
+```
+
+The operation's Requirements MUST define each field's units, allowed
+restriction, behavior on omission and test against a bound request.
+Restrictions apply together. They may narrow only explicitly variable
+features and cannot change defaults, types, effects or mandatory guarantees.
+Schema validation alone does not establish these rules.
+
+For this example the full contract admits 1 through 100 hits. A present
+`maxHits` must be less than 100. A verified installation reporting
+`limitsFor: 1.2.0` and `limits: {maxHits: 25}` for package version 1.2.0
+accepts 25 and rejects 26. A value of 101 fits the field schema but
+violates the contract. See [Operation limits](package.lumen.md#operation-limits).
+
 #### [package-composition] Keep includes in the same namespace
 
 For this draft, `includes` is an ordered list of relative document URLs.

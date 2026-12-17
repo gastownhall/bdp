@@ -175,6 +175,8 @@ type Operation is PackageMember {
   ---jsonschema: { minItems: 1, uniqueItems: true }
   ---: Success encodings in preference order. Defaults to JSON.
   responseFormat?: [TransferFormat]
+  limitsFor?:      SemVer
+  limits?:         { ...: any } | null
   pure?:           bool
   safe?:           bool
   idempotent?:     bool
@@ -241,6 +243,121 @@ describes one item even when that item is itself an array.
 In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
 formats on an operation. Preserve the order in distribution and reflection.
 Omission means `[json]`.
+
+## Operation limits
+
+A package describes what an operation can do. An installation can restrict
+that behavior only where the package explicitly permits it. The package
+declares the schema once. The installed Operation supplies the effective
+values. Neither changes the Signature.
+
+### Requirements
+
+#### [operation-limits-install] Bind restrictions to the defining contract
+
+Resolve the [limits declaration](distribution.lumen.md#package-operation-limits-operation-limits-declaration)
+against the defining package at installation and replacement. If declared,
+the installer MUST set `body.limitsFor` to that package's exact version,
+including any prerelease and build identifiers. This field asserts that the
+service implements the limits rules for this member. A service that cannot
+honor them MUST refuse the installation. If undeclared, or for a transient
+operation without an installation, omit both `limitsFor` and `limits`.
+
+An installation MUST bind its effective `packageAuthority`, including scope
+and any pin, exact version and relative `memberName` to one immutable resolved
+contract. This includes the root, included documents, pinned imports and
+normative requirements. Verify immutable revisions or a trusted content
+manifest covering that closure. Reject mutable, ambiguous or conflicting
+bindings. A matching Signature or version string alone is insufficient.
+The installed ID comes from the binding map. It need not resemble the name.
+
+The installer MUST understand every declared restriction and validate the
+effective record against the declaration and its requirements. Reject
+unknown keys, invalid types, unsupported rules, contradictions and widening.
+Publish every applicable restriction. Missing `limits`, explicit null and
+an empty object express full support for this contract. Inside a record,
+an omitted key imposes no restriction for that feature. Preserve explicit
+false, zero and empty arrays. Null inside a record needs explicit schema
+permission and its own defined meaning.
+
+Only the installation mechanism may change these assertions or their
+identity binding. Reject attempts through ordinary writes, including
+patches that remove a restriction. Publish the descriptor, enforcement
+rules and freshness indicators atomically. Revalidate affected bindings
+when dependencies change. A failed replacement leaves the previous state
+intact. A concurrent invocation MUST use one consistent state.
+
+#### [operation-limits-read] Verify before inferring support
+
+Return the same whole representation on point GET/show, in operations
+discovery when offered, and through reflection for the same scope, caller
+and installed revision. Preserve omission versus null. No separate
+operation limits catalog is required in `sys/capabilities`.
+
+A client can rely on the assertion only from a successful, current,
+unprojected whole read from the addressed service. Verify the defining
+identity above, the matching declaration and signature, and the effective
+values. A trusted offline copy suffices. Clients need not read a hidden
+membership map or follow untrusted authority URLs. Reuse verified immutable
+definitions across installations, keeping effective values distinct.
+
+| Evidence | Meaning |
+| --- | --- |
+| Verified assertion and absent, null or empty limits | Full support at that contract version |
+| Verified assertion and valid restrictions | Full support subject to those restrictions |
+| Legacy omission or null without assertion, partial, stale or unresolvable evidence | Unknown |
+| Record without assertion, invalid record, inconsistent identity or conflicting whole reads at one revision | Invalid descriptor |
+
+A projection or redaction MUST omit the assertion or explicitly mark the
+result incomplete outside the projected body. A partial cache must retain
+that distinction. Withhold a whole descriptor if access rules prevent
+returning it intact. Neither a failed lookup nor the BDP protocol version
+can establish full support.
+
+Key a cache by service, scope, caller context and installed ID. Revalidate
+before reliance using the current representation validator where available,
+otherwise obtain a fresh whole read. A historical revision alone cannot
+prove freshness. Change each applicable revision and validator when
+effective limits or bindings change. Invalidate on replacement, identity
+change or conflicting evidence. Check each target independently.
+
+#### [operation-limits-call] Enforce the effective contract
+
+An operation inherits no restriction merely because it uses an intrinsic.
+Only an explicit rule equating constraints with identical meaning and units
+may reuse one. The installer materializes the result. A page ceiling does
+not imply a total result ceiling. Intrinsic discovery remains authoritative
+for the intrinsic itself.
+
+A client may refuse a known violation locally. With unknown support it may
+send the declared request unchanged where otherwise permitted. Never
+silently remove a filter, clamp input or substitute another operation.
+An invalid descriptor cannot justify a capability-dependent projection.
+
+The service MUST enforce the current restrictions on direct and mediated
+Calls even if no discovery read occurred. They do not grant authorization.
+After the applicable access checks, reject violating arguments before
+dispatch with a bare `400 invalid-parameter` Problem. Only advertise limits
+that can be checked before dispatch. Execution faults, live quotas and
+dynamic resource exhaustion follow Protocol independently. Never relax a
+guard, retry through a fallback or change an existing replay outcome.
+
+### Conformance cases
+
+Use an operation with one optional restriction and two services that assign
+it the same local ID. Run each whole-read case through point GET and through
+discovery when offered. Compare the same revision and caller context.
+
+| Probe | Expected result |
+| --- | --- |
+| Omit limits, then send null, with verified `limitsFor` | Full support in each case. Preserve the two encodings. |
+| Repeat on a legacy descriptor without the assertion | Unknown in both cases. An explicit legacy null conveys no positive evidence. |
+| Redact just the restriction or reuse a projected cache | No inference of full support, even if the version is visible. |
+| Same name, version and signature but different defining content | Reject the conflicting binding. Do not reuse the other service's verification. |
+| Unsupported rule, widening or contradictory limits during replacement | Reject atomically. Calls still obey the previous limits. |
+| Patch away the limits, then invoke directly beyond the limit | Refuse both attempts without effects. |
+| Change limits concurrently with a Call | Observe one coherent contract per Call. Refresh stale descriptors. |
+| Denied point read, incomplete evidence or failed refresh | Mark dependent probes as not run. Invalid whole descriptors fail conformance. |
 
 ## Installation
 
