@@ -22,8 +22,8 @@ Paths are relative to the scope base. The first format is the default.
 | [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
-An operation is a callable resource. A client can invoke it at its
-resource ID when the service offers Call and the caller has permission.
+Call invokes a callable resource at its resource ID when the service
+offers Call and the caller has permission.
 The [Core wire formats](packages/core/wire.lumen.md) define the exact
 record shapes. Each requirement below has a stable ID. Examples illustrate
 the requirements. Blocks marked **Open** describe unsettled choices.
@@ -397,7 +397,10 @@ with the scope’s reflected declarations and their HTTP bindings.
 
 ### 4.2  Show · `GET /{id}` <a id="s4-2"></a>
 
-Read one whole representation. An optional `revision` query parameter specifies an exact revision. A client can use the result’s `id` as a reference.
+Read one resource. The optional `revision` query parameter specifies an
+exact revision. Return the whole representation unless the client sends
+`select`, a percent-encoded JSON [selector](packages/core/core.lumen.md#show).
+A client can use the result’s `id` as a reference.
 
 ##### Requirements
 
@@ -575,7 +578,7 @@ Read the visible installed operations. No query parameters are defined. Reading 
 
 ###### [operations-installed] Distinguish installation from callability
 
-Include each visible installed operation once per installed ID as a whole representation. That ID supplies the invocation target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections MUST be advertised independently.
+Include each visible installed operation once per installed ID as a whole representation. For callable resources, that ID supplies the Call target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections MUST be advertised independently.
 
 #### Example
 
@@ -585,8 +588,9 @@ An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5]
 
 ### 5.1  The invocation model <a id="s5-1"></a>
 
-One HTTP binding serves every operation. The target is the operation
-resource's path in the scope. A client that knows the contract can invoke
+A reflected intrinsic retains its fixed HTTP binding and MUST NOT be
+dispatched through Call. A Call targets the operation resource’s path
+in the scope. A client that knows the contract can invoke
 it without first fetching the descriptor. The same rules apply to an
 installed operation and to a callable created at runtime.
 

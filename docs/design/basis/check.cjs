@@ -48,6 +48,7 @@ function checkWrites(validator) {
     assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
   }
   const expected = {
+    show: ["target:ref<any>", "select?:selector"],
     create: [
       "type:PathString",
       "authority?:Authority | null",
@@ -76,7 +77,8 @@ function checkWrites(validator) {
   for (const [verb, parameters] of Object.entries(expected)) {
     const op = callables.find((entry) => entry.path === `core/${verb}`);
     assert.ok(op, verb);
-    assert.equal(op.returns, verb === "delete" ? "DeleteResult" : "rep<any>");
+    const results = { show: "ProjectedResource", delete: "DeleteResult" };
+    assert.equal(op.returns, results[verb] ?? "rep<any>");
     assert.deepEqual(
       op.parameters
         .map(({ name, required, type }) => `${name}${required ? "" : "?"}:${type}`)

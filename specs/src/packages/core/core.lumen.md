@@ -137,31 +137,44 @@ type SortKey {
 
 ## Reads
 
-Show and list remain under design.
-
-```lumen!
-type ShowHit {
-  ref: ref<any>
-  resource: ProjectedResource
-}
-
-type MissingRef {
-  ref: ref<any>
-  retired?: bool
-}
-
-type ShowResult {
-  found: [ ShowHit ],
-
-  missing: [ MissingRef ]
-}
-```
+### Show
 
 ```lumen!
 ---bdp.path: core/show
-fn show(refs?: [ref<any>], current?: bool,
-                      asOf?: Rev, select?: selector) -> ShowResult
+fn show(target: ref<any>, select?: selector) -> ProjectedResource
+```
 
+###### [core-show-get] Read one resource by GET
+
+Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2).
+Identify it by Core authority and member name, even under a different
+installation path. An unrelated operation named `show` keeps its own binding.
+Clients MUST use GET for Core Show with every combination of arguments.
+The service MUST refuse an attempted Call of Core Show before dispatch.
+
+Resolve the target scope at the client. Use `target.id` as the resource
+path and, when pinned, send `target.rev` as `revision`. For example,
+`{"id":"issues/42","rev":"r7"}` reads `GET /issues/42?revision=r7`.
+When supplied, encode `select` once as a UTF-8 JSON query value on that
+same GET. The response is the resource itself, whole by default.
+[Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
+representation. A 304 reuses the matching cached result.
+
+Apply `include` first and subtract `omit`. Preserve `id` and `type`,
+ignore absent pointers and compact arrays in order. Expand only authorized
+local references. Reject unsupported selections with 400. A projected
+result may be incomplete and cannot establish the full replacement state.
+
+A client offering multi-ID show issues one GET per input against the
+appropriate service. Preserve input order, duplicate positions, pins
+and each individual miss, including the distinction between 404 and 410.
+The reads share no snapshot guarantee.
+
+### List
+
+List remains under design.
+
+```lumen!
 ---bdp.path: core/list
 fn list(where?: Filter, sort?: [SortKey],
                       limit?: integer, select?: selector) -> [ProjectedResource]
