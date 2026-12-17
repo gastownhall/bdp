@@ -14,12 +14,6 @@
       "about": "Query current resources in order, with optional projection.",
       "parameters": [
         {
-          "name": "scope",
-          "type": "Scope",
-          "required": true,
-          "about": "Where to look."
-        },
-        {
           "name": "where",
           "type": "QueryExpr",
           "required": true,
@@ -61,13 +55,8 @@
       "safe": true,
       "idempotent": true,
       "cli": "search",
-      "about": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first.",
+      "about": "Rank matching resource bodies in the addressed store, best first.",
       "parameters": [
-        {
-          "name": "scope",
-          "type": "Scope",
-          "required": true
-        },
         {
           "name": "text",
           "type": "string",
@@ -237,14 +226,8 @@
       "safe": true,
       "idempotent": true,
       "cli": "count",
-      "about": "The number of current resources in `scope` matching `where`.",
+      "about": "Count current resources matching the optional predicate.",
       "parameters": [
-        {
-          "name": "scope",
-          "type": "Scope",
-          "required": true,
-          "about": "Where to count."
-        },
         {
           "name": "where",
           "type": "QueryExpr",

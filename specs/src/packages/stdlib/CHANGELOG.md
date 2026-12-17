@@ -12,6 +12,10 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Read scope.** The request URL selects the store for `query`, `count` and
+`search`. Omit `arguments.scope`. Supplying it, even as `null`, now fails
+with `400 invalid-parameter` before dispatch.
+
 **Deferred.** Stdlib no longer declares `batch` (§2.4). The proposed catalog
 retains its draft signature and both supporting types for compatibility.
 

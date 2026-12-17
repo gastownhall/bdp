@@ -212,6 +212,21 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 `query` is `enumerate`'s rich sibling.
 
+For `query`, `count` and `search`, the request URL selects the store.
+Following [[protocol.lumen#call-local-scope]], reject any top-level
+`arguments.scope`, including `null`, before dispatch with a bare
+`400 invalid-parameter` Problem. A scope inside a reference remains
+part of that value.
+
+For example, these argument objects address the same store when sent
+to the corresponding operation URLs under the same service base.
+
+| Operation | Arguments |
+| --- | --- |
+| `query` | `{"where":{"kind":"all","of":[]}}` |
+| `count` | `{}` |
+| `search` | `{"text":"migration"}` |
+
 #### `QueryExpr`
 
 The full query predicate: a tree of boolean combinators over `enumerate`'s leaf conditions, plus edge traversal.
@@ -259,9 +274,6 @@ Return matching resources as a finite sequence. Choose JSON for a single array o
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/query
 fn query(
-    ---: Where to look.
-    scope: Scope,
-
     ---: The predicate.
     where: QueryExpr,
 
@@ -289,7 +301,7 @@ check the terminal reply as specified in [[core.lumen#call]].
 
 ###### [query-checked-on-call] Arguments are checked on the call
 
-A malformed or unsupported argument faults on the call. An omitted scope denotes the addressed store.
+A malformed or unsupported argument faults on the call.
 
 ###### [query-safe] The call is a read and may be retried
 
@@ -353,17 +365,16 @@ type SearchHit {
 
 #### `search`
 
-Ranked text search over resource bodies in `scope`: the matches for `text`, best first. `bd search`.
-
-Ranked text search over resource bodies in `scope` — the matches for `text`, best first. `where` pre-filters the corpus (the same predicate as `query`); `mode` picks lexical / semantic / hybrid; `select` expands each hit's resource inline.
+Search the addressed store for `text` and return the best matches first.
+`where` filters the corpus before ranking. It accepts the same predicates
+as `query`. Choose lexical, semantic or hybrid search with `mode` and
+expand each hit inline with `select`. The native command is `bd search`.
 
 ```lumen!
----: Ranked text search over resource bodies in `scope` — the matches for `text`, best first.
+---: Rank matching resource bodies in the addressed store, best first.
 ---extern.cli.name: "search"
 ---bdp.path: stdlib/search
 fn search(
-    scope:   Scope,
-
     ---: What to search for (positional).
     ---extern.cli.positional: 0
     text:    string,
@@ -515,18 +526,14 @@ fn graph(
 
 #### `count`
 
-The number of current resources in `scope` that match `where`, computed by the service with no bodies returned.
-
-The number of current resources in `scope` matching `where` — the aggregate reduction of `query`/`enumerate`, computed service-side (no bodies returned). The op issue.lumen §2.A's `count` verb lowers to.
+Count current resources in the addressed store without transferring their
+bodies. Omit `where` to count all current resources.
 
 ```lumen!
----: The number of current resources in `scope` matching `where`.
+---: Count current resources matching the optional predicate.
 ---extern.cli.name: "count"
 ---bdp.path: stdlib/count
 fn count(
-    ---: Where to count.
-    scope:  Scope,
-
     ---: The predicate (`--where`).
     ---extern.cli.flag: where
     where?: QueryExpr
