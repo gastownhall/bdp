@@ -1,7 +1,7 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`366a26530d57fc825105125b817f463af7bfc7c0`. It maps the package directory
+`11d9190be2a077a8a384d5e45d38d2d071603c62`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
@@ -27,7 +27,7 @@ node scripts/set1/check.cjs "$out/first"
 shasum -a 256 "$out/first/manifest.json"
 ```
 
-The tests repeat the build from only eight source files. The builder
+The tests repeat the build from eight literate sources and the Model path companion. The builder
 checks their hashes and the Lumen Python sources before emitting. When
 changing inputs, review the pinned source list, digest, dependency profile
 and authority revisions together. The manifest identifies tooling by hash.
@@ -62,8 +62,17 @@ This is a producer for a fixed input profile. Vera's independent reader
 grades publication and resolution. Installation, atomic rollback, reflective
 IDs and provider effects need separate evidence.
 
-Only root members are admitted. Nested modules, dotted declarations and
-path overrides require a future installed address rule. Schema keys with
+Operations may use nested modules. This projection restricts type declarations
+to the root. See [Model member paths](../../specs/src/packages/package/member-paths.md)
+for the Set 1 rule included in the generated Model reading edition.
+Run `python3.11 -B scripts/set1/example.py` with the same environment for
+a synthetic binding of all six relationship operations, root graph and
+Core alias/set. The example uses minimal signatures to test names alone.
+The relative member name is a single token under members in a JSON Pointer.
+The declaration pointer instead walks separate module objects.
+No CLI name participates in lookup. An explicit bdp.path must match the
+package-qualified path exactly. Bindings supply the actual local IDs.
+ Schema keys with
 double underscores identify internal specializations and are never IDs.
 Retain recursive references through a field or array. Reject alias and
 union cycles without such a transition. Type arguments must be named,
@@ -79,6 +88,5 @@ a draft convention.
 The current Stdlib has ten operations, including reflect and stale.
 Query, search and count use the addressed scope. Reject top-level scope
 even when null. Rebuild after the Core projections and the singular
-relationship tranche. Resolve the nested
-relationship address rule before enabling that tranche. Recheck closure
+relationship tranche. Recheck closure
 and exercise live GET and Call independently before adoption.

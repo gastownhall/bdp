@@ -1,5 +1,7 @@
-"""Closed-world type linker for the root-only Set 1 engineering profile."""
+"""Closed-world type linker for the Set 1 engineering profile."""
 import re
+
+from member_paths import declarations, pointer, relative
 
 SCALARS = {"string": {"type": "string"}, "number": {"type": "number"},
            "bool": {"type": "boolean"}, "null": {"type": "null"}, "any": {}}
@@ -56,18 +58,11 @@ class Projection:
         self.types, self.defs, self.edges, self.direct = {}, {}, {}, {}
         self.active = set()
         for package, doc in docs.items():
-            if doc.get("modules"):
-                raise ValueError("nested modules require a binding policy")
-            seen = set()
-            for group in ("beadSchemas", "beadTypes", "relationshipTypes", "operations"):
-                for name, item in doc.get(group, {}).items():
-                    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", name):
-                        raise ValueError(f"nested or invalid member {name}")
-                    if name in seen:
-                        raise ValueError(f"duplicate member {name}")
-                    seen.add(name)
-                    if group != "operations":
-                        self.types[package + "." + name] = item
+            for parts, group, item in declarations(doc):
+                if group != "operations":
+                    if len(parts) != 1:
+                        raise ValueError(f"nested type outside build profile: {relative(parts)}")
+                    self.types[package + "." + parts[0]] = item
 
     def instance(self, package, node, env, owner, guarded):
         name = node["type"]
@@ -191,17 +186,22 @@ class Projection:
                 raise ValueError(f"unsupported generic {target}")
         operations = {}
         for package, doc in self.docs.items():
-            for name, op in doc.get("operations", {}).items():
+            for parts, group, op in declarations(doc):
+                if group != "operations":
+                    continue
+                name = relative(parts)
+                tokens = [t for module in parts[:-1] for t in ("modules", module)]
                 path = f"{package}/{name}"
                 entry = {"packageAuthority": doc["authority"], "memberName": name,
                          "transport": "GET" if path == "core/show" else "Call",
                          "responseFormat": op["responseFormat"],
-                         "declaration": f"{package}.yaml#/operations/{name}"}
+                         "memberPointer": pointer("body", "members", name),
+                         "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
                 roots = {"arguments": {"properties": op["parameters"]}, "success": op["success"]}
                 if "limits" in op:
                     roots["limits"] = op["limits"]
                 for role, value in roots.items():
-                    key = f"{package}.{name}.{role}"
+                    key = ".".join((package, *parts, role))
                     self.edges[key], self.direct[key] = set(), set()
                     self.defs[key] = self.schema(package, value, {}, key)
                     entry[role] = ref(key)["$ref"]

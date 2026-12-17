@@ -9,6 +9,8 @@ import yaml
 
 from build import ROOT, build, sources
 from projection import Projection
+from example import SOURCE, example
+from member_paths import pointer, relative, resolve
 
 
 class SetOne(unittest.TestCase):
@@ -55,13 +57,55 @@ class SetOne(unittest.TestCase):
 
     def test_nested_and_duplicate_members(self):
         docs = deepcopy(self.docs)
-        docs["core"]["modules"] = {"nested": {}}
+        docs["core"]["modules"] = {"nested": {"beadSchemas": {"X": {"type": "string"}}}}
         with self.assertRaisesRegex(ValueError, "nested"):
             Projection(docs)
         del docs["core"]["modules"]
         for name, error in [("child/read", "nested"), ("child.read", "nested"), ("show", "duplicate")]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, error):
                 Projection({"model": {"beadSchemas": {name: {}}, "operations": {"show": {}}}})
+
+    def test_nested_operations(self):
+        result = example()
+        stdlib = result["packages"]["stdlib"]
+        operations = result["operations"]
+        self.assertEqual(len(operations), 8)
+        for verb in ("create", "update", "delete", "show", "list", "graph"):
+            name = "relationship/" + verb
+            op = operations["stdlib/" + name]
+            self.assertEqual(op["memberName"], name)
+            self.assertEqual(op["memberPointer"], "/body/members/relationship~1" + verb)
+            self.assertEqual(op["declaration"], "stdlib.yaml#/modules/relationship/operations/" + verb)
+            self.assertEqual(op["transport"], "Call")
+            address = {"body": {"members": result["members"]["stdlib"]}}
+            for token in op["memberPointer"].split("/")[1:]:
+                address = address[token.replace("~1", "/").replace("~0", "~")]
+            self.assertEqual(address["id"], result["targets"]["stdlib/" + name])
+            item = stdlib["modules"]["relationship"]["operations"][verb]
+            self.assertEqual(bool(item.get("safe")), verb in ("show", "list", "graph"))
+        self.assertEqual(operations["core/alias/set"]["memberName"], "alias/set")
+        self.assertEqual(operations["stdlib/graph"]["memberName"], "graph")
+        self.assertNotEqual(result["targets"]["stdlib/graph"], result["targets"]["stdlib/relationship/graph"])
+        self.assertEqual(result["targets"]["stdlib/relationship/create"], "actions/42")
+        self.assertEqual(pointer("members", "a~/b"), "/members/a~0~1b")
+        with self.assertRaisesRegex(ValueError, "remapped"):
+            example(SOURCE["stdlib"].replace("stdlib/relationship/create", "stdlib/graph"))
+
+    def test_invalid_paths_and_bindings(self):
+        for bad in ("", ".", "..", "a/b", "a.b", "a%2Fb", "a~1b", "a b"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                relative(("relationship", bad))
+        for doc in ({"modules": {"x": {}}, "operations": {"x": {}}},
+                    {"modules": {"x": {}}, "imports": {"x": {}}}):
+            with self.assertRaises(ValueError):
+                Projection({"stdlib": doc})
+        for address in ({"id": "x", "scope": None}, {"id": "x", "rev": "1"}, {"id": ""}):
+            with self.assertRaises(ValueError):
+                resolve({"alias/set": address}, "alias/set")
+        with self.assertRaises(ValueError):
+            resolve({"a": {"id": "x"}, "b": {"id": "x"}}, "a")
+        with self.assertRaises(KeyError):
+            resolve({"graph": {"id": "x"}}, "relationship/graph")
 
     def test_resolution(self):
         for name, patch, error in [

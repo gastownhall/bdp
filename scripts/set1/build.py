@@ -11,10 +11,11 @@ from lumen import ast, to_json
 from lumen.backends.bdp_source import read_package
 from lumen.bind import bind, load_package
 
+from member_paths import declarations, relative
 from projection import Projection
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "366a26530d57fc825105125b817f463af7bfc7c0"
+PIN = "11d9190be2a077a8a384d5e45d38d2d071603c62"
 LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
 VERSION = "0.2.3"
 IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
@@ -41,7 +42,7 @@ def unique(entries):
 
 def verify_inputs(hashes):
     # The authority revision is immutable. A new source set needs its own pin.
-    if digest(encode(hashes).encode()) != "291e34c4d54adb5392631859c6efc8f4925458ba1a5d1016b4fe3381c03caac6":
+    if digest(encode(hashes).encode()) != "68c731479ecf4722540955b533f220927cd2a792ab3c2c89f965f95ee74effb4":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())
@@ -56,6 +57,7 @@ def sources(root):
     paths = [Path("specs/src/protocol.lumen.md")]
     for folder, stems in FILES.items():
         paths.extend(Path("specs/src/packages") / folder / (s + ".lumen.md") for s in stems)
+    paths.append(Path("specs/src/packages/package/member-paths.md"))
     return {str(p): digest((root / p).read_bytes()) for p in paths}
 
 
@@ -206,13 +208,13 @@ class Lower:
             item["abstract"] = True
         return item
 
-    def operation(self, node, safe):
+    def operation(self, node, safe, parts):
         self.formals = {}
         if node["typeParameters"] or node.get("body"):
             raise ValueError("unsupported generic or implemented operation")
         md = metadata(node["metadata"])
-        path = md.pop("bdp.path", self.package + "/" + node["name"])
-        if path != self.package + "/" + node["name"]:
+        path = self.package + "/" + relative(parts)
+        if md.pop("bdp.path", path) != path:
             raise ValueError(f"nested or remapped member {path}")
         if "extern.bdp.produces" in md:
             if self.package != "stdlib" or "extern.bdp.responseFormat" in md:
@@ -238,6 +240,20 @@ class Lower:
             result["returns"] = {"$metadata": metadata(node["returnMetadata"])}
         return result
 
+    def module(self, scope, parts):
+        result = {}
+        for name, symbol in scope.members.items():
+            path = (*parts, name)
+            if symbol.kind == "module":
+                result.setdefault("modules", {})[name] = self.module(symbol, path)
+            elif isinstance(symbol.node, (ast.OperationDeclaration, ast.FunctionDeclaration)):
+                op = self.operation(json.loads(to_json(symbol.node)),
+                                    isinstance(symbol.node, ast.FunctionDeclaration), path)
+                result.setdefault("operations", {})[name] = op
+            else:
+                raise ValueError(f"nested type outside build profile: {relative(path)}")
+        return result
+
     def package_doc(self, package, bound, authorities):
         self.package = package
         doc = {"package": package, "version": VERSION, "authority": authorities[package]}
@@ -248,11 +264,14 @@ class Lower:
             doc["$metadata"] = {"extern.cli": {"mount": "/"}}
         types, operations = {}, {}
         for name, symbol in bound.root.members.items():
+            if symbol.kind == "module":
+                doc.setdefault("modules", {})[name] = self.module(symbol, (name,))
+                continue
             node = json.loads(to_json(symbol.node))
             if isinstance(symbol.node, ast.TypeDeclaration):
                 types[name] = self.declaration(node)
             elif isinstance(symbol.node, (ast.OperationDeclaration, ast.FunctionDeclaration)):
-                operations[name] = self.operation(node, isinstance(symbol.node, ast.FunctionDeclaration))
+                operations[name] = self.operation(node, isinstance(symbol.node, ast.FunctionDeclaration), (name,))
             else:
                 raise ValueError(f"nested or unsupported member {name}")
         beads = {"Bead"} if package == "model" else {"model.Bead", "model.BeadType"}
@@ -279,19 +298,20 @@ def build(root):
              "closure.json": encode(graph), "schema-refs.json": encode(wire)}
     for k, doc in docs.items():
         bundle = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
-        headings = [f"## {name}" for group in ("beadSchemas", "beadTypes", "operations")
-                    for name in doc.get(group, {})]
+        headings = [f"## {relative(parts)}" for parts, _, _ in declarations(doc)]
         files[f"{k}.yaml"] = bundle
         files[f"{k}.package.md"] = ("---\n" + bundle + "---\n\n# " + k +
                                   " vocabulary\n\nEngineering snapshot. See the pinned literate sources "
                                   "for behavioral requirements.\n\n" + "\n\n".join(headings) + "\n")
+    files["model.package.md"] += "\n" + (root / "specs/src/packages/package/member-paths.md").read_text()
     files["manifest.json"] = encode({
         "profile": "set1-engineering", "bdp": PIN, "lumen": LUMEN, "pyyaml": yaml.__version__,
         "graphs": {"closure.json": "specialized source dependencies including inheritance and type arguments",
                    "schema-refs.json": "direct JSON Schema $refs after projection"},
         "sources": hashes, "authorities": authorities,
         "tooling": {p.name: digest(p.read_bytes()) for p in
-                    [Path(__file__), Path(__file__).with_name("projection.py")]},
+                    [Path(__file__), Path(__file__).with_name("projection.py"),
+                     Path(__file__).with_name("member_paths.py")]},
         "sha256": {k: digest(v.encode()) for k, v in files.items()}})
     return files
 

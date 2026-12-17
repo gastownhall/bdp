@@ -44,19 +44,24 @@ function reachable(key, adjacency) {
 }
 let roots = 0;
 for (const [path, op] of Object.entries(ops)) {
-  const [pack, name] = path.split("/");
+  const [pack, ...parts] = path.split("/");
+  const name = parts.join("/");
+  assert.equal(op.memberPointer, `/body/members/${name.replaceAll("/", "~1")}`);
   assert.equal(op.memberName, name);
   assert.deepEqual(op.packageAuthority, manifest.authorities[pack]);
   assert.equal(op.transport, path === "core/show" ? "GET" : "Call");
   for (const role of ["arguments", "success", ...(op.limits ? ["limits"] : [])]) {
-    const key = `${pack}.${name}.${role}`;
+    const key = [pack, ...parts, role].join(".");
     assert.equal(op[role], `#/$defs/${key}`);
     assert.deepEqual(reachable(key, graph), op[`${role}SchemaClosure`]);
     assert.deepEqual(reachable(key, source), op[`${role}Closure`]);
     roots++;
   }
 }
-assert.equal(roots, 31);
+assert.equal(
+  roots,
+  2 * Object.keys(ops).length + Object.values(ops).filter((op) => op.limits).length,
+);
 function check(name, value, valid = true) {
   const validate = validator(name);
   assert.equal(validate(value), valid, `${name} ${JSON.stringify(validate.errors)}`);
