@@ -1,0 +1,15 @@
+{
+  "pin": "334454a4fbece71f7b3c6ec14532acecd91de4b7",
+  "hashes": {
+    "specs/src/packages/proposed/proposed.lumen.md": "a345fa869862692fd058191f1f64f73440783069ab739d0b13a506f9146ee40d",
+    "specs/generated/callables/proposed.callables.json": "ab8caeed92be930506c00b8668efbcde2696704d2031a412af27c3dfdbcddcc4",
+    "specs/generated/openapi/core.openapi.json": "4336fdd7ffb06c15fe852ca45dff5647f5b8c6ddbfcbe254d7d32277ae913db2",
+    "specs/generated/schema/core.schema.json": "2b6277a7bb1ee243525df6b03f480f78918b62f1ccf4576dc8d729dde457c715",
+    "specs/generated/schema/stdlib.schema.json": "61be66140205bde5d63b2ed9447cce7d81555f8fe859fc64aff3d2dcd3ce71ee",
+    "specs/generated/schema/proposed.schema.json": "350f0baad7fe19b2be33fbf4a07adf4b3912a2a9c5b75ee8d881420f767e9f16",
+    "specs/generated/schema/memory.schema.json": "61d67e78a8cc4def39b945990943e78c11aca816767af92b6008584fa00a8a76",
+    "specs/generated/schema/ops.schema.json": "1b7a670b78af8b9aae07bdec50de569458e0f19a5f0172d96cc9ed873f4489cb",
+    "specs/generated/schema/issue.schema.json": "85edbbbac4f1cd7a722cee96c83238e39e49e198c44a2673451e0fbc56f9ca2e"
+  },
+  "type_bindings_sha256": "69294c2f3559d8ea660022b0375ba1c943f84c1a272e2c9389eee950a6febdb3"
+}
