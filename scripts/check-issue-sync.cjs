@@ -145,10 +145,14 @@ inventory([observed, { ...observed, ref: { id: "7" } }], since);
 inventory([{ ...observed, fields: { ...fields, title: "Same second edit" } }], since);
 check("SyncLimits", { since: false });
 const negatives = [
-  ...[null, "2025-02-29T00:00:00Z", "2024-01-01T24:00:00Z", "0000-01-01T00:00:00Z",
-    "2024-02-29T19:00:00.1Z", "2024-02-29T19:00:00+00:00"].map(
-    (bad) => () => args("fetchIssues", { since: bad }),
-  ),
+  ...[
+    null,
+    "2025-02-29T00:00:00Z",
+    "2024-01-01T24:00:00Z",
+    "0000-01-01T00:00:00Z",
+    "2024-02-29T19:00:00.1Z",
+    "2024-02-29T19:00:00+00:00",
+  ].map((bad) => () => args("fetchIssues", { since: bad })),
   () => args("fetchIssue", { target, since }),
   () => args("createIssue", { fields: { ...fields, updatedAt: since } }),
   () => inventory([observed, observed], since),
