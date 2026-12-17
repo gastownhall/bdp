@@ -72,6 +72,19 @@ function contracts(dir, downstream) {
   const catalog = join(dir, "catalog.json");
   const sources = [...inputs("package"), ...inputs("core")];
   const declarations = new Set();
+  // Never stamp this fixture authority onto different contract inputs.
+  const packageAuthority = {
+    scope: "uri",
+    id: "https://pkg.gastownhall.dev/core",
+    rev: "71e0cc743517af5233f83bbafad309e82c92ad11",
+  };
+  const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
+  assert.equal(
+    hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
+    "d9e58f10293e88ce2926ce52e3427149580b78253c3c87db94434f91ae1f17f1",
+    "review fixture revision against changed sources",
+  );
+  const attributes = new Map();
   for (const [index, file] of sources.entries()) {
     const input = join(dir, `${index}.lumen`);
     run("lumen-md-extract", "--attrs", "--markers", file, input);
@@ -82,7 +95,21 @@ function contracts(dir, downstream) {
       declarations.add(name);
     }
     parts.push(plain);
-    if (file.endsWith("/core.lumen.md")) run("lumen-to-callables", input, catalog);
+    if (file.endsWith("/core.lumen.md")) {
+      // The frozen catalog reader does not project draft attributes.
+      for (const [, comments, name] of plain.matchAll(
+        /^((?:\/\/\/ .*\n)*)(?:fn|operation) (\w+)\(/gm,
+      )) {
+        const hints = {};
+        for (const [, key, value] of comments.matchAll(/^\/\/\/ extern\.bdp\.(\w+): (.+)$/gm)) {
+          assert.ok(["responseFormat", "limits"].includes(key), key);
+          assert.ok(!Object.hasOwn(hints, key), key);
+          hints[key] = value.trim();
+        }
+        attributes.set(name, hints);
+      }
+      run("lumen-to-callables", input, catalog);
+    }
   }
   if (downstream) checkDownstream(dir, parts.join("\n"));
   // Derive the closed argument records from the actual public signatures.
@@ -95,7 +122,21 @@ function contracts(dir, downstream) {
     const fields = op.parameters.map((p) => `${p.name + (p.required ? "" : "?")}: ${p.type}`);
     parts.push(`type Args_${verb} { ${fields.join(", ")} }`);
     parts.push(`type Success_${verb} is ${op.returns}`);
+    const hints = attributes.get(verb);
+    assert.ok(hints && !op.parameters.some((p) => p.name === "scope"), verb);
+    const raw = hints.responseFormat ?? "[json]";
+    assert.match(raw, /^\[\s*(?:json|jsonl|sse)(?:\s*,\s*(?:json|jsonl|sse))*\s*\]$/);
+    const responseFormat = raw
+      .slice(1, -1)
+      .split(",")
+      .map((x) => x.trim());
+    assert.equal(new Set(responseFormat).size, responseFormat.length);
+    assert.ok(responseFormat.every((x) => x === "json") || op.returns.startsWith("["));
+    if (hints.limits) assert.ok(declarations.has(hints.limits), hints.limits);
     operations[op.path] = {
+      transport: verb === "show" ? "GET" : "Call",
+      responseFormat,
+      ...(hints.limits ? { limits: `#/$defs/${hints.limits}` } : {}),
       arguments: `#/$defs/Args_${verb}`,
       success: `#/$defs/Success_${verb}`,
       parameters: op.parameters,
@@ -109,6 +150,10 @@ function contracts(dir, downstream) {
   const ajv = new Ajv({ strict: false, validateFormats: false });
   const defs = JSON.parse(read(output)).$defs;
   assert.doesNotMatch(JSON.stringify(defs), /UNLOWERED:/);
+  // Format is annotation-only for many 2020-12 consumers. Keep the "uri"
+  // scope sentinel disjoint from absolute URIs even without format checks.
+  assert.equal(defs.AbsoluteUri.format, "uri");
+  defs.AbsoluteUri.pattern = "^[A-Za-z][A-Za-z0-9+.-]*:";
   // Preserve these constraints on the emitted inputs even for clients
   // without our CLI. The generic release backend erases the arguments.
   for (const verb of ["update", "delete"]) {
@@ -153,16 +198,16 @@ function contracts(dir, downstream) {
     "definitions compiled, including five argument and five result schemas",
   );
   const files = { "split.schema.json": json(document), "operations.json": json(operations) };
+  const schema = (name) => ajv.getSchema(`urn:bdp:cli#/$defs/${name}`);
+  files["adapter-cases.json"] = json(
+    require("./adapter-cases.cjs")(schema, operations, packageAuthority),
+  );
   files["manifest.json"] = json({
     profile: "draft-package-core-0.2.3",
-    sources: sources.map((path) => ({ path, sha256: hash(read(path)) })),
+    packageAuthority,
+    sources: sourceHashes,
     sha256: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)])),
   });
-  const schema = (name) => {
-    const validate = ajv.getSchema(`urn:bdp:cli#/$defs/${name}`);
-    assert.ok(validate, name);
-    return validate;
-  };
   return { schema, files };
 }
 
@@ -200,7 +245,6 @@ function command(verb, args) {
     return project(
       verb,
       {
-        scope: null,
         type: values.type,
         body: { title: values.title },
         requestedId: values.id && { kind: "exact", value: values.id },
@@ -239,15 +283,17 @@ function exercise(schema) {
   }
 
   const target = { id: "work/42" };
-  assert.ok(schema("Args_show")({ scope: null, refs: [target] }));
-  assert.ok(schema("Args_list")({ scope: null, limit: 1 }));
-  assert.ok(schema("Success_show")({ found: [], missing: [] }));
+  assert.ok(schema("Args_show")({ target }));
+  assert.ok(!schema("Args_show")({ refs: [target] }));
+  assert.ok(schema("Args_list")({ limit: 1 }));
+  assert.ok(schema("Success_show")({ id: target, type: "task" }));
+  assert.ok(!schema("Success_show")({ found: [], missing: [] }));
   assert.ok(schema("Success_list")([]));
   for (const verb of ["create", "update"]) {
     assert.ok(schema(`Success_${verb}`)({ id: target, type: "task", body: {} }));
     assert.ok(!schema(`Success_${verb}`)({ id: target, type: "task" }));
   }
-  const create = { scope: null, type: "issue/task" };
+  const create = { type: "issue/task" };
   const authority = { id: "pkg/issue", rev: "7" };
   const full = {
     ...create,
@@ -285,7 +331,7 @@ function exercise(schema) {
   check("create", { ...create, requestedId: { kind: "prefix", value: "work/" } });
   check("create", { ...create, idempotencyKey: "inner" }, false);
   check("create", { ...create, title: "misplaced" }, false);
-  check("create", { scope: null }, false);
+  check("create", {}, false);
   check("create", { ...create, metadata: null }, false);
   for (const verb of ["create", "update"]) {
     for (const qualification of [{}, { authority: null }, { authority }]) {

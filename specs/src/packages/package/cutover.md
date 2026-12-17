@@ -41,15 +41,35 @@ the current two manifest shapes and rejects changes it cannot interpret.
 
 | Output | Use |
 | --- | --- |
-| `manifest.json` | Ordered source paths and SHA-256 hashes of the sources and both generated artifacts |
+| `manifest.json` | Ordered source paths and SHA-256 hashes of the sources and three output files, plus the fixture authority |
 | `operations.json` | Five logical operation paths with ordered input descriptors, return spellings and pointers into the schema |
 | `split.schema.json` | JSON Schema 2020-12 definitions for the combined vocabulary and five input and success pairs |
+| `adapter-cases.json` | Offline scope, descriptor, dispatch and replacement cases, plus separate frozen receipts |
 
-Validate the outer Request separately. Validate its arguments and the
+The engineering fixture uses Core 0.2.3 at combined Git revision
+`71e0cc743517af5233f83bbafad309e82c92ad11`. The tool commit can advance
+independently. The generator checks the ordered source digests before
+stamping that identity. The URI is an engineering identifier only.
+`candidate.installedListBodyFragment` illustrates the installed fields
+for a provider supporting compare and is-type with a ceiling of 50.
+The fragment cannot establish support on a live service. Verify the
+complete installed descriptor, package binding and revision separately.
+The operation index points to the declaration schema for limits.
+
+Use GET for `core/show`, resolving the target scope before constructing
+the URL. The other four paths use Call. Omit top-level scope even when
+local, including on create. This supersedes the old CLI table at the
+fixture pin. Apply Core's result-bound rule to list when the number of
+matches is unknown before dispatch. A request for all matches that exceeds
+the ceiling fails with `limit-exceeded`. Never truncate it silently.
+These two prose corrections are pending in the pinned Package text.
+
+For Call, validate the outer Request separately. Validate its arguments and the
 successful result against the referenced definitions in the schema file.
 An operation path here is a lookup key. Resolve the installed operation ID
-before sending a request. No installation authority or deployment revision
-is invented by this offline experiment.
+before sending a request. The fixtures supply expected requests and responses. They exercise
+local validation and reference selection only. Run against a provider
+to establish transport behavior, authorization and actual effects.
 
 The probe narrows update and delete targets to unpinned references, checks
 metadata replacement against Metadata and accepts only supported edit
