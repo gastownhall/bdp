@@ -466,8 +466,9 @@ mod tests {
         let ids = stdlib_requirement_ids();
         assert_eq!(
             ids.len(),
-            54,
-            "stdlib.lumen.md requirement-block count drifted from the pin (54); re-triage then bump"
+            // Stdlib deferred six batch rules and retired three showMany rules.
+            45,
+            "stdlib.lumen.md requirement-block count drifted from the pin (45); re-triage then bump"
         );
         for id in [
             "reflect-pure",
