@@ -14,7 +14,7 @@ from lumen.bind import bind, load_package
 from projection import Projection
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "f08e13b474abb4eeb5da9989e4cec24809aa7ae3"
+PIN = "366a26530d57fc825105125b817f463af7bfc7c0"
 LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
 VERSION = "0.2.3"
 IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
@@ -41,7 +41,7 @@ def unique(entries):
 
 def verify_inputs(hashes):
     # The authority revision is immutable. A new source set needs its own pin.
-    if digest(encode(hashes).encode()) != "cfbb61fa7d0a44ad33ebc91052f9dfeb830d707177f71f5559832438ef33b4a0":
+    if digest(encode(hashes).encode()) != "291e34c4d54adb5392631859c6efc8f4925458ba1a5d1016b4fe3381c03caac6":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())

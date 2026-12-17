@@ -91,8 +91,17 @@ check("model.BeadExpression", { kind: "isType", type: { type: "task" }, match: "
 check("core.listCondition", { kind: "is-type", type: { type: "task" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "any" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "bogus" } }, false);
-check("stdlib.query.arguments", { scope: null, where: { kind: "all", of: [] } });
-check("stdlib.query.arguments", { scope: null, where: { kind: "not", expr: 42 } }, false);
+const reads = {
+  query: { where: { kind: "all", of: [] } },
+  count: {},
+  search: { text: "migration" },
+};
+for (const [name, args] of Object.entries(reads)) {
+  const schema = `stdlib.${name}.arguments`;
+  check(schema, args);
+  for (const scope of [null, "https://scope.example/"]) check(schema, { ...args, scope }, false);
+}
+check("stdlib.query.arguments", { where: { kind: "not", expr: 42 } }, false);
 check("stdlib.query.success", [{ id: target, type: "task" }]);
 check("stdlib.query.success", [{}], false);
 console.log(

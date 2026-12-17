@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`f08e13b474abb4eeb5da9989e4cec24809aa7ae3`. It maps the package directory
+`366a26530d57fc825105125b817f463af7bfc7c0`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `601445f136dffe743a6dc672c390ac2525fc2ab8`.
+Resource. The Stdlib blob is `6fb79c7b8bca70a84a7efc8e694b47be0434c01d`.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -77,8 +77,8 @@ The bridge encodes generic parents as refines plus arguments. This remains
 a draft convention.
 
 The current Stdlib has ten operations, including reflect and stale.
-Query, search and count still carry scope. Do not switch clients to these
-legacy shapes. Rebuild after the Core projections and the Stdlib query,
-count, search and singular relationship tranche. Resolve the nested
+Query, search and count use the addressed scope. Reject top-level scope
+even when null. Rebuild after the Core projections and the singular
+relationship tranche. Resolve the nested
 relationship address rule before enabling that tranche. Recheck closure
 and exercise live GET and Call independently before adoption.
