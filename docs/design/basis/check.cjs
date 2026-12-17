@@ -49,6 +49,7 @@ function checkWrites(validator) {
   }
   const expected = {
     show: ["target:ref<any>", "select?:selector"],
+    list: ["where?:Filter", "sort?:[SortKey]", "limit?:integer", "select?:selector"],
     create: [
       "type:PathString",
       "authority?:Authority | null",
@@ -77,7 +78,11 @@ function checkWrites(validator) {
   for (const [verb, parameters] of Object.entries(expected)) {
     const op = callables.find((entry) => entry.path === `core/${verb}`);
     assert.ok(op, verb);
-    const results = { show: "ProjectedResource", delete: "DeleteResult" };
+    const results = {
+      show: "ProjectedResource",
+      list: "[ProjectedResource]",
+      delete: "DeleteResult",
+    };
     assert.equal(op.returns, results[verb] ?? "rep<any>");
     assert.deepEqual(
       op.parameters
@@ -89,6 +94,14 @@ function checkWrites(validator) {
   }
 
   const schema = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const limits = schema("ListLimits");
+  assert.ok(limits({}));
+  assert.ok(limits({ conditions: [], sort: false, selector: false, maxLimit: 0 }));
+  assert.ok(limits({ conditions: ["is-type", "contains-any"] }));
+  assert.ok(!limits({ conditions: ["isType"] }));
+  assert.ok(!limits({ conditions: ["has", "has"] }));
+  assert.ok(!limits({ maxLimit: -1 }));
+  assert.ok(!limits({ select: true }));
   const edit = schema("Edit");
   const example = JSON.parse(
     read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
