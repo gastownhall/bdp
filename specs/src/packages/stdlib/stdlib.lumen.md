@@ -657,7 +657,7 @@ module relationship {
 
   ---: List matching relationships.
   ---extern.cli.name: "link list"
-  ---extern.bdp.limits: ListLimits
+  ---extern.bdp.limits: core.ListLimits
   ---bdp.path: stdlib/relationship/list
   fn list(
     where?: Filter,
