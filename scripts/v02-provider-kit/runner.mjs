@@ -210,16 +210,23 @@ export async function runV02Provider(target, options = {}) {
         name: "enumerate",
       })
     ).all;
+  // The URL selects the store. Even a redundant scope must fail before dispatch.
+  const rejectExplicitScope = async (name, args) => {
+    for (const scope of [null, target.scope]) {
+      const refusal = await fault(`${stdlibRoot}/${name}/-/call`, [400], "invalid-parameter", {
+        method: "POST",
+        body: { arguments: { ...args, scope }, idempotencyKey: randomUUID() },
+      });
+      requireThat(!("callId" in refusal || "outcome" in refusal), "Expected a bare Problem");
+    }
+  };
   const invoke = async (name, args, init = {}) => {
     const cause = randomUUID();
     const path = `${stdlibRoot}/${name}/-/call`;
     const options = {
       method: "POST",
       body: {
-        arguments: {
-          ...(["query", "count", "search"].includes(name) ? { scope: null } : {}),
-          ...args,
-        },
+        arguments: { ...args },
         idempotencyKey: randomUUID(),
         causedBy: cause,
       },
@@ -811,6 +818,7 @@ export async function runV02Provider(target, options = {}) {
     "stdlib.query": async () => {
       requiredValue(caps, "discovery");
       ifOffered(hasStdlib("query"), "stdlib/query is not offered");
+      await rejectExplicitScope("query", { where: { kind: "all", of: [] } });
       requiredValue(resources, "inventory");
       sameSet(await queryAll({ kind: "all", of: [] }), resources);
       for (const expr of [
@@ -870,7 +878,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
           method: "POST",
           body: {
-            arguments: { scope: null, where, limit },
+            arguments: { where, limit },
             idempotencyKey: randomUUID(),
           },
         });
@@ -888,7 +896,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [400], "malformed-query", {
           method: "POST",
           body: {
-            arguments: { scope: null, where },
+            arguments: { where },
             idempotencyKey: randomUUID(),
           },
         });
@@ -900,7 +908,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [422], "query-capability-unsupported", {
           method: "POST",
           body: {
-            arguments: { scope: null, where: { kind: "via", edge: "provider-kit/absent" } },
+            arguments: { where: { kind: "via", edge: "provider-kit/absent" } },
             idempotencyKey: randomUUID(),
           },
         });
@@ -933,6 +941,7 @@ export async function runV02Provider(target, options = {}) {
     "stdlib.count": async () => {
       requiredValue(caps, "discovery");
       ifOffered(hasStdlib("count"), "stdlib/count is not offered");
+      await rejectExplicitScope("count", {});
       requiredValue(resources, "inventory");
       requireThat(
         (await invoke("count", {})) === resources.length,
@@ -1028,6 +1037,7 @@ export async function runV02Provider(target, options = {}) {
         "Search not offered",
       );
       requireThat(hasStdlib("search"), "Required stdlib search capability is missing");
+      await rejectExplicitScope("search", { text: "migration" });
       await searchCase({
         caps,
         stdlib,
