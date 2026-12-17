@@ -48,8 +48,8 @@ frame and resource transactions. The first two are reflected in the Core
 draft. Frame transaction identity remains a Basis decision.
 
 There is no `Page` or `ReadRequest` in the draft. Only fixed revision
-history uses a continuation link. For now keep `produces` for response
-formats. A separate request format field becomes useful when Call can
+history uses a continuation link. The split draft uses `responseFormat` with
+`TransferFormat` values for response encodings. A separate request format field becomes useful when Call can
 take streamed input.
 
 ## Call cases

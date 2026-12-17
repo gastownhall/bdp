@@ -46,7 +46,7 @@ type ResourceRef is ResourceId
 type Rev is string
 ```
 
-## Metadata
+## Tool annotations
 
 ```lumen!
 type Metadata { ...: any }
@@ -75,8 +75,26 @@ type PathString is string
 type SemVer is string
 ```
 
+## Time spans
+
+Use a duration for a gate timeout or a purge age. A client MAY accept
+a spelling such as `--days 30`. Send only ISO 8601 text on the wire.
+
+```lumen!
+---: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+---jsonschema: { format: "duration" }
+type Duration is string
+```
+
+### Requirements
+
+#### [duration-iso8601] A `Duration` is ISO 8601 with uppercase designators
+
+A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with uppercase
+designators (`P30D`, `PT15M`, `P1DT12H`).
+
 ## Reply formats
 
 ```lumen!
-type OutputFormat is "json" | "jsonl" | "sse"
+type TransferFormat is "json" | "jsonl" | "sse"
 ```

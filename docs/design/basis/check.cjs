@@ -153,6 +153,21 @@ try {
     assert.ok(anchors.has(anchor), anchor);
   const split = lower(files);
   const original = lower([basis]);
+  // Compare against the frozen vocabulary after the two exact spelling changes.
+  assert.ok(!Object.hasOwn(split, "OutputFormat"));
+  assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
+  original.TransferFormat = original.OutputFormat;
+  delete original.OutputFormat;
+  const fields = original.Operation.properties;
+  fields.responseFormat = fields.produces;
+  delete fields.produces;
+  fields.responseFormat.items.$ref = "#/$defs/TransferFormat";
+  // Pin the generic carrier exactly. A package-specific restriction schema
+  // is checked at installation and must not leak into the portable Signature.
+  fields.limitsFor = { $ref: "#/$defs/SemVer" };
+  fields.limits = {
+    oneOf: [{ type: "object", properties: {}, additionalProperties: true }, { type: "null" }],
+  };
   // Package evolves the type descriptors. RelationshipType inherits BeadType.
   const descriptors = new Set(["BeadType", "RelationshipType", "BeadSchema"]);
   const changed = [];
@@ -165,6 +180,28 @@ try {
   if (changed.length) console.log("Changed descriptors:", changed.join(", "));
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
+  const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
+  const base = { memberName: "search", signature: {} };
+  const aware = { ...base, limitsFor: "1.2.0" };
+  for (const sample of [
+    base,
+    aware,
+    { ...aware, limits: null },
+    { ...aware, limits: {} },
+    { ...aware, limits: { enabled: false, count: 0, choices: [] } },
+    { ...base, responseFormat: ["json"] },
+  ])
+    assert.ok(operation(sample), JSON.stringify(operation.errors));
+  for (const sample of [
+    { ...base, limitsFor: 1 },
+    { ...aware, limits: false },
+    { ...aware, limits: [] },
+    { ...base, signature: { limits: {} } },
+    { ...base, produces: ["json"] },
+    { ...base, responseFormat: [] },
+    { ...base, responseFormat: ["json", "json"] },
+  ])
+    assert.ok(!operation(sample), JSON.stringify(sample));
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
@@ -174,7 +211,7 @@ try {
     requirements.length,
     "total,",
     Object.keys(original).length - changed.length,
-    "unchanged schemas,",
+    "schemas matching after explicit migrations,",
     Object.keys(split).length,
     "compiled",
   );
