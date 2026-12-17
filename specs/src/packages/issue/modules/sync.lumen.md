@@ -90,6 +90,7 @@ type SyncIssue {
   fields: SyncFields,
   ---jsonschema: { uniqueItems: true }
   dependencies?: [SyncDependency],
+  updatedAt?: string,
   url?: string,
   identifier?: string
 }
@@ -112,6 +113,7 @@ type SyncLimits {
   ---jsonschema: { minimum: 0 }
   maxDependencyEdits?: integer,
   mixedEdits?: bool,
+  since?: bool,
   ifRevision?: bool
 }
 ```
@@ -125,10 +127,10 @@ module sync {
   ---bdp.path: issue/sync/fetchIssue
   safe operation fetchIssue(target: SyncTarget) -> SyncIssue
 
-  ---: Read all visible current issues in this tracker.
+  ---: Read visible issues, optionally since an inclusive modification time.
   ---extern.bdp.limits: SyncLimits
   ---bdp.path: issue/sync/fetchIssues
-  safe operation fetchIssues() -> [SyncIssue]
+  safe operation fetchIssues(since?: string) -> [SyncIssue]
 
   ---: Create one issue with optional links to existing peers.
   ---extern.bdp.limits: SyncLimits
@@ -181,7 +183,7 @@ use the confirmed create receipt. Preserve other bindings on each edit.
 ### [sync-read] Observe the current state
 
 `fetchIssue` returns one visible issue at the requested ID. Apply Protocol
-404 and 410 rules for missing and retired targets. `fetchIssues` takes
+404 and 410 rules for missing and retired targets. The full `fetchIssues` walk takes
 `arguments: {}` and returns an unordered array of all visible current
 issues, once per ID. A provider MUST finish its upstream pagination or
 report failure. Do not truncate a successful result. Return an empty
@@ -189,6 +191,42 @@ array for an empty successful walk. No snapshot, stable order or history
 is implied. Revisit the collection to find concurrent inserts. Confirm
 known issues with point reads when the inventory lags. A missing row
 or a failed read MUST NOT trigger a deletion or advance a baseline.
+
+### [sync-incremental] Read changes to current issues
+
+`updatedAt` is the native issue modification time when known. Never
+substitute the observation time. Both it and `since` use valid Gregorian
+UTC seconds in `YYYY-MM-DDTHH:MM:SSZ` form (years 0001–9999, seconds
+00–59). Floor finer precision. Reject malformed or null bounds with
+400 before dispatch. A valid unsupported bound receives 501.
+
+`fetchIssues({since: t})` applies the same walk rules and returns only
+issues with `updatedAt >= t`. Include all ties, including distinct edits
+to the same issue seen on successive walks. Each walk returns only the
+current observation per ID. A provider supporting this filter MUST supply
+`updatedAt` on every inventory row and fail a walk it cannot complete.
+An empty result gives no new watermark.
+
+Keep a separate checkpoint per scope, binding and visibility context.
+Start with a full walk. Advance only after the complete walk and durable
+local application, using the greatest observed modification time, never
+the client clock. Never regress the checkpoint. Retry inclusively with
+overlap and compare identity and content even on equal timestamps.
+A timestamp cannot establish completeness. Repeat full walks periodically
+and after visibility changes to repair late arrivals, changes to links
+that leave issue times unchanged and previously hidden issues. Absence
+never authorizes removal. Use full walks for installations without the
+verified optional argument or with `since: false`.
+
+### [sync-conflicts] Resolve concurrent edits explicitly
+
+Compare both sides with the last successfully applied state before
+choosing a winner. Equal content needs no write. When both changed
+and diverge, default to a conflict. An explicit policy may prefer the
+local or remote value, or prefer the strictly newer comparable edit time.
+If either time is missing, the clocks are incomparable or the times tie,
+the newer policy MUST leave the conflict unresolved. Preserve the prior
+baseline. Never use a timestamp as a revision guard or relax write safety.
 
 ### [sync-fields] Normalize without erasing information
 
@@ -256,6 +294,7 @@ that evidence gives no such guarantee.
 | dependencyKinds | Kinds visible on reads or accepted on writes. Empty means none. |
 | maxDependencyEdits | Maximum combined number of additions and removals per write, including initial links. Zero disallows link edits. |
 | mixedEdits | False forbids changing fields and links together. |
+| since | False forbids the optional fetchIssues time bound. Applies only to that member. |
 | ifRevision | False forbids the update guard. |
 
 Write-only restrictions have no effect on reads. The update guard has no
@@ -298,6 +337,7 @@ unsupported assignments and unrepresentable edits before mutation.
 | createIssue | same | open | none |
 | updateIssue | same | open, closed | Blocks, ParentChild |
 
+Return GitHub `updated_at` as `updatedAt` and support inclusive `since`.
 This profile permits at most one link edit per update, no mixed edits,
 no guard and no initial links. It requires a single writer. The authority
 pin identifies a contract, never a credential or proof of journal continuity.
