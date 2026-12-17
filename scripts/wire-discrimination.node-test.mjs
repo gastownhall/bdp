@@ -55,6 +55,16 @@ for (const [mutation, row] of [
     assert.equal(r.obligations.find((x) => x.id === row)?.state, "fail");
   });
 
+for (const variant of ["extended", "extended-accept-null", "extended-accept-scope"]) {
+  test(`Stdlib reads reject explicit scope before dispatch on ${variant}`, async () => {
+    const report = await runV02Provider(await serveFixture(variant), { maxPages: 100 });
+    for (const name of ["query", "count", "search"]) {
+      const row = report.obligations.find((item) => item.id === `stdlib.${name}`);
+      assert.equal(row?.state, variant === "extended" ? "pass" : "fail", name);
+    }
+  });
+}
+
 // The checker reads an integer beyond 2^53 exactly, as a BigInt from its source text, and writes it
 // back exactly (core.lumen.md#integer: no protocol magnitude bound; core.lumen.md#rep: round-trip
 // fidelity). What a double cannot hold losslessly, it still refuses as a harness error.
