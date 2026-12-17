@@ -7,7 +7,7 @@ extern.cli.mount: /
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `showMany`, which extend core's primitive floor (`show` and `enumerate`).
+- **§2, the standard operations** — `query`, `search`, `graph` and `count`, which extend core's primitive floor (`show` and `enumerate`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -184,19 +184,17 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `query` | The full boolean and traversal filter core defers to "the stdlib": `enumerate`'s flat `Filter` made rich (nested and/or/not plus edge traversal). |
 | `search` | Ranked text search (lexical, semantic or hybrid) over bodies. |
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
-| `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
-| `showMany` | A bulk point-read that reports which ids were missing (§2.6). |
 
-`exists` needs no op of its own: it is `count … > 0`. `showMany` has its own op, because a `batch` of `show`s loses which ids were absent, and native `bd show <id>...` wants one snapshot partitioned by misses.
+`exists` needs no op of its own: it is `count … > 0`. For multiple refs, clients aggregate individual Core `show` GETs in input order, preserving duplicates, revisions and individual misses. These reads share no snapshot guarantee.
 
 **How they are reached.** Each is an intrinsic operation (native, no stored implementation), named by its path in this package (`stdlib/query`, …). That name is not where it is called. An installed operation is called through core `call` at its path from the root, `/sys/packages/<binding>/<name>` ([[core.lumen#call]]): `<binding>` is the binding the package is installed under, `stdlib` unless the service rebinds it, and `<name>` is the member's `memberName` (`query`), which is its path without the package. So `query` is at `/sys/packages/stdlib/query` by default. There is no short `stdlib/<name>` address. A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
 
-**CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph`, `bd batch` and `bd count` directly ([[core.lumen#discovery]]).
+**CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph` and `bd count` directly ([[core.lumen#discovery]]).
 
-**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, `maxGraphDepth`, and `maxBatch`.
+**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, and `maxGraphDepth`.
 
-**Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `batch` (`command`) carries each item's own `Outcome` and needs no top-level error. `Scope`, `Filter`, `listCondition`, `selector`, `Outcome`, `rep`, `PathString` and `FieldPath` are core types.
+**Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `Scope`, `Filter`, `listCondition`, `selector`, `Outcome`, `rep`, `PathString` and `FieldPath` are core types.
 
 **Package fault codes** (a `Problem`'s `code`):
 
@@ -206,9 +204,6 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
-| `limit-exceeded` | A batch past `maxBatch`. This is core's existing `400` static-bound code ([[core.lumen#ProblemCode]]), not a new `batch-*` code. |
-| `nested-batch-unsupported` | A batch item whose op is `stdlib/batch`. |
-| `atomic-unsupported` | An atomic batch before the atomic lowering lands. |
 | `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
 
 `referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`.
@@ -516,112 +511,6 @@ fn graph(
 
 `graph` reads or faults, with no domain error. Traversal is breadth-first and visits each node once, so a cyclic graph terminates, and a cycle-closing edge is still emitted.
 
-### §2.4 `batch`
-
-Many invocations in one request.
-
-#### `BatchItem`
-
-Each item names a primitive or operation and supplies its inputs in an
-object keyed by parameter name, just like [[core.lumen#Request]]. The result
-echoes the caller's `id`.
-
-```lumen!
----: One invocation inside a `batch` — the op to run and its `arguments`.
-type BatchItem {
-  ---: A caller label, echoed on the matching result.
-  id:        string,
-
-  ---: |
-    The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like
-    `issue/claim`.
-  op:        PathString,
-
-  ---: Inputs keyed by parameter name.
-  arguments: { ...: any }
-}
-```
-
-##### Requirements
-
-###### [batchitem-no-target-field] The target is an ordinary argument
-
-There is NO separate `target` field. A resource-targeted op names its subject as an ordinary argument (`{"issue":{"id":"a"}}`), exactly as `call`'s `Request.arguments` does, so the generic router needs no per-op knowledge of which argument is the target. The CLI MAY map a positional target onto the right named argument using the op's `cli` hints.
-
-#### `BatchResult`
-
-The fate of one `BatchItem`, matched by `id`: the item's own `Outcome` (success, failure, fault or canceled).
-
-```lumen!
----: |
-  The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure /
-  fault / canceled).
-type BatchResult {
-  ---: The item's caller label.
-  id: string,
-
-  ---: How the item settled.
-  outcome: Outcome<any, any>
-}
-```
-
-#### `batch`
-
-Runs many invocations in one request, applying the items in array order. `bd batch`.
-
-Run many invocations in one request. `atomic: false` (default) runs the items independently and best-effort — each result stands alone and partial success is normal. `atomic: true` runs them in one transaction — all commit or none. Items apply in array order.
-
-```lumen!
----: Run many invocations in one request.
----extern.cli.name: "batch"
----bdp.path: stdlib/batch
-command batch(
-    ---: The invocations.
-    items: [ BatchItem ],
-
-    ---: |
-      `false` (the default) runs the items independently and best-effort.
-    atomic: bool = false
-  )
-  ---: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
-  -> [ BatchResult ]
-```
-
-- `atomic` — `false` (the default) runs the items independently and best-effort: each result stands alone, and partial success is normal. `true` runs them in one transaction: all commit or none.
-
-##### Requirements
-
-###### [batch-atomic-rollback] An atomic batch commits all or nothing
-
-In an atomic batch, if any item settles as other than `success`, NOTHING commits. Every result reports either the triggering `failure` or `fault`, or, for the siblings rolled back, `canceled { reason: "rolled-back" }`. So "did the batch commit?" is exactly "is every outcome a success?".
-
-###### [batch-whole-request-fault] Whole-request faults are bare Problems
-
-A whole-request fault (malformed, or past `maxBatch`) faults with a bare `Problem` and returns no results: past `maxBatch` is `limit-exceeded`, a nested `stdlib/batch` item is `nested-batch-unsupported`, and `atomic: true` before the atomic lowering lands is `atomic-unsupported`.
-
-###### [batch-single-scope] One scope per batch
-
-In v0.2, items target one scope; cross-scope batching is out of scope.
-
-#### Requirements
-
-##### [batch-transport-status] The HTTP status describes the transport
-
-The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP status reports the batch transport, never an item's fate; read each item's `outcome`.
-
-##### [batch-item-faults-wrapped] Item faults are wrapped in an Outcome
-
-A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
-
-
-#### Replacement
-
-`batch` is being replaced by `batch/run`, a batch whose calls can use earlier calls' results
-(gastownhall/bdp#738). Nobody has implemented `batch`, so nothing migrates. The replacement is
-developed in its own package, a peer of this one: `batch` (`specs/src/packages/batch/batch.lumen.md`),
-section *Batches: calls that use earlier results*. `batch` above is retired when the replacement
-lands.
-
 ### §2.5 `count`
 
 #### `count`
@@ -653,116 +542,6 @@ It is the aggregate reduction of `query` and `enumerate`, and the op `issue` §2
 ###### [count-predicate] What `count` accepts
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
-
-### §2.6 `showMany`
-
-The bulk point-read that reports misses.
-
-#### `showMany`
-
-Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
-
-Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `showMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit.
-
-```lumen!
----: |
-  Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent
-  snapshot.
----extern.cli.name: "show"
----bdp.path: stdlib/showMany
-fn showMany(
-    ---: The refs to resolve.
-    refs:    [ ref<any> ],
-
-    ---: Projects each hit.
-    select?: selector
-  )
-  ---: |
-    A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
-    not resolve.
-  -> ShowManyResult
-```
-
-A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `showMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
-
-Its CLI name is `show`, so `bd show <id>...` with several ids lands here.
-
-##### Requirements
-
-###### [getmany-whole-request-fault] Only whole-request errors fault
-
-`showMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
-
-#### `ShowManyResult`
-
-The result of [[#showMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
-
-The result of [[stdlib.lumen#showMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
-
-```lumen!
----: |
-  The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not
-  resolve.
-type ShowManyResult {
-  ---: The resolved hits, in request order.
-  found:   [ ShowManyHit ],
-
-  ---: The refs that did not resolve — absent, or retired (unpinned).
-  missing: [ MissingRef ]
-}
-```
-
-#### `ShowManyHit`
-
-One resolved hit in [[#showMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
-
-One resolved hit in [[stdlib.lumen#showMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
-
-```lumen!
----: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit {
-  ---: |
-    The ref the caller passed (an alias name is preserved here, though `resource.id` is the
-    canonical target).
-  ref:      ref<any>,
-
-  ---: The resolved representation, projected by `select`.
-  resource: rep<any>
-}
-```
-
-#### `MissingRef`
-
-One ref that did not resolve in [[#showMany]].
-
-```lumen!
----: One ref that did not resolve in [[stdlib.lumen#showMany]].
-type MissingRef {
-  ---: The ref that did not resolve.
-  ref:      ref<any>,
-
-  ---: True when the target is retired (a tombstone, unpinned 410).
-  retired?: bool
-}
-```
-
-- `retired` — True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
-
-#### Requirements
-
-##### [getmany-partition] How a ref is partitioned
-
-A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
-
-- A ref that resolves is a `found` hit. That includes a pinned `rev` naming a tombstone revision, or a pinned earlier live revision.
-- An unpinned ref whose target is retired is `missing` with `retired: true` (the 410 case).
-- A ref that does not resolve (never existed, or a pinned `rev` that does not exist) is `missing` without `retired` (the 404 case).
-
-On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
-
-##### [getmany-order-and-snapshot] Order, duplicates and one snapshot
-
-`found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
 ## §3. Surface-coverage operations
 
@@ -1024,9 +803,9 @@ The multi-id delete, with cascade and dry run.
 
 #### `deleteMany`
 
-Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] primitive, with a per-batch `cascade` and `dryRun`.
+Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] primitive, with a request-wide `cascade` and `dryRun`.
 
-Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteMany` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers.
+Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteMany` adds the array request shape and a request-wide `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers.
 
 ```lumen!
 ---: Multi-id retire — the stdlib facade over the core `delete` primitive.
@@ -1105,7 +884,7 @@ type DeleteOutcome {
 
 #### Single id or many: how the CLI chooses
 
-`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. One command is one round trip, so a client never fans the multi-id form out to one core call per id. A client whose scope does not offer `showMany` or `deleteMany` refuses the multi-id form with `capability-not-supported` and says to pass one id.
+`bd delete` routes one id to Core `delete` and multiple ids to Stdlib `deleteMany`. A client whose scope lacks `deleteMany` refuses the multi-id form with `capability-not-supported` and suggests passing one id. Clients must not split a multi-id delete into independent writes.
 
 #### Requirements
 
@@ -1115,7 +894,7 @@ With `cascade` false or absent, each target is RESTRICTED: a target with a `casc
 
 ##### [deletemany-best-effort] One outcome per target, best-effort
 
-The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. That is unlike its sibling [[#batch]], whose `atomic` form is all-or-nothing. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
+The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
 
 ##### [deletemany-dry-run] A dry run computes everything and commits nothing
 

@@ -17,13 +17,31 @@
           "description": "The refs that did not resolve: absent, or retired.",
           "type": "array",
           "items": {
-            "$ref": "stdlib.schema.json#/$defs/MissingRef"
+            "$ref": "#/$defs/MissingRef"
           }
         }
       },
       "required": [
         "found",
         "missing"
+      ],
+      "additionalProperties": false
+    },
+    "MissingRef": {
+      "description": "One ref that did not resolve in the proposed `stdlib/show` result.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "description": "The ref that did not resolve.",
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "retired": {
+          "description": "True when the target is retired (a tombstone, unpinned 410).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
       ],
       "additionalProperties": false
     },
@@ -208,6 +226,51 @@
         "validates",
         "delegated-from"
       ]
+    },
+    "BatchItem": {
+      "description": "One invocation inside a `batch` — the op to run and its `arguments`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "A caller label, echoed on the matching result.",
+          "type": "string"
+        },
+        "op": {
+          "description": "The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.",
+          "$ref": "core.schema.json#/$defs/PathString"
+        },
+        "arguments": {
+          "description": "Inputs keyed by parameter name.",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "arguments"
+      ],
+      "additionalProperties": false
+    },
+    "BatchResult": {
+      "description": "The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The item's caller label.",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "How the item settled.",
+          "$ref": "core.schema.json#/$defs/Outcome"
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ],
+      "additionalProperties": false
     },
     "GraphPlan": {
       "description": "Resources to create and the relationships between them, joined by plan-local keys.",
