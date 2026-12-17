@@ -172,13 +172,58 @@ The reads share no snapshot guarantee.
 
 ### List
 
-List remains under design.
+Call the installed Core list operation for a filtered or ordered result.
+[Protocol List](../../protocol.lumen.md#s4-3) remains the flat ID walk.
 
 ```lumen!
+type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
+
+type ListLimits {
+  ---jsonschema: { uniqueItems: true }
+  conditions?: [ConditionKind],
+  sort?: bool,
+  selector?: bool,
+  ---jsonschema: { minimum: 0 }
+  maxLimit?: integer
+}
+```
+
+```lumen!
+---extern.bdp.limits: ListLimits
 ---bdp.path: core/list
 fn list(where?: Filter, sort?: [SortKey],
                       limit?: integer, select?: selector) -> [ProjectedResource]
 ```
+
+#### [core-list-selection] Select before limiting
+
+Start with visible current resources in the addressed scope. Exclude
+retired resources. Apply all `where` conditions to each whole resource.
+An absent or empty filter matches every candidate. Field paths start at
+the envelope, for example `["body","status"]`. The same conditions apply
+to write guards. An absent field satisfies `missing` and fails other
+field tests. Evaluate `not` by negating its nested condition.
+
+Order all matches by the supplied keys, primary first, using ascending
+order for an omitted direction. The service chooses the default order
+and resolves ties. Take at most `limit` results and only then apply
+`select` as for [Show](#show). Omitted or zero `limit` requests all
+matches. Return one array, including `[]` for no matches.
+
+#### [core-list-limits] Enforce the installed restrictions
+
+Use the installed operation’s `ListLimits` under the Package rules.
+The limits on Protocol List do not apply. When present, `conditions`
+lists the allowed wire kinds, including those nested under `not`.
+An empty array allows no conditions. False `sort` or `selector`
+disables the corresponding argument. Reject unsupported arguments,
+negative limits and positive requests above `maxLimit` with
+`invalid-parameter`. Enforce these checks even on an empty collection.
+
+`maxLimit` also bounds the result count. If all matches were requested
+and the result would exceed that bound, fail with `limit-exceeded`.
+Never silently drop a condition, change the requested order or truncate
+a successful result to a service ceiling.
 
 ## Writes
 
