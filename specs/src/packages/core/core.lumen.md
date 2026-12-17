@@ -137,45 +137,61 @@ type SortKey {
 
 ## Reads
 
-Show and list remain under design.
-
-```lumen!
-type ShowHit {
-  ref: ref<any>
-  resource: ProjectedResource
-}
-
-type MissingRef {
-  ref: ref<any>
-  retired?: bool
-}
-
-type ShowResult {
-  found: [ ShowHit ],
-
-  missing: [ MissingRef ]
-}
-```
+### Show
 
 ```lumen!
 ---bdp.path: core/show
-fn show(scope: Scope, refs?: [ref<any>], current?: bool,
-                      asOf?: Rev, select?: selector) -> ShowResult
+fn show(target: ref<any>, select?: selector) -> ProjectedResource
+```
 
+###### [core-show-get] Read one resource by GET
+
+Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2).
+Identify it by Core authority and member name, even under a different
+installation path. An unrelated operation named `show` keeps its own binding.
+Clients MUST use GET for Core Show with every combination of arguments.
+The service MUST refuse an attempted Call of Core Show before dispatch.
+
+Resolve the target scope at the client. Use `target.id` as the resource
+path and, when pinned, send `target.rev` as `revision`. For example,
+`{"id":"issues/42","rev":"r7"}` reads `GET /issues/42?revision=r7`.
+When supplied, encode `select` once as a UTF-8 JSON query value on that
+same GET. The response is the resource itself, whole by default.
+[Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
+representation. A 304 reuses the matching cached result.
+
+Apply `include` first and subtract `omit`. Preserve `id` and `type`,
+ignore absent pointers and compact arrays in order. Expand only authorized
+local references. Reject unsupported selections with 400. A projected
+result may be incomplete and cannot establish the full replacement state.
+
+A client offering multi-ID show issues one GET per input against the
+appropriate service. Preserve input order, duplicate positions, pins
+and each individual miss, including the distinction between 404 and 410.
+The reads share no snapshot guarantee.
+
+### List
+
+List remains under design.
+
+```lumen!
 ---bdp.path: core/list
-fn list(scope: Scope, where?: Filter, sort?: [SortKey],
+fn list(where?: Filter, sort?: [SortKey],
                       limit?: integer, select?: selector) -> [ProjectedResource]
 ```
 
 ## Writes
 
 Each Core write addresses one resource through [Call](../../protocol.lumen.md#s5-2).
+Create allocates in the addressed scope. Show, update and delete operate
+only on targets in that scope. For example, an update can store a foreign
+reference in `body` but cannot use it as `target`.
 Stdlib can offer plural update and delete with one outcome per input.
 Core reports a refusal through Call and returns the following values on success.
 
 ```lumen!
 ---bdp.path: core/create
-operation create(scope: Scope, type: PathString, authority?: Authority | null,
+operation create(type: PathString, authority?: Authority | null,
                  body?: any, metadata?: Metadata, requestedId?: RequestedId)
   -> rep<any>
 
@@ -367,8 +383,8 @@ the whole settings object and remove a metadata entry.
 semantics. Without upsert, fail on a missing or retired target. With
 upsert, require an explicit type and apply creation semantics at the
 requested identity. Materialize the fresh edits and supply the resolved
-type, authority, body, metadata, target scope and exact ID to the selected
-create implementation inside the transaction. Only this internal revival
+type, authority, body, metadata and exact ID to the selected create
+implementation in the same scope and transaction. Only this internal revival
 of a retired target may reuse a permanent ID. No public create argument
 enables revival. Apply defaults and require a complete valid result.
 Replace supplies a value and merge starts from an
@@ -466,3 +482,7 @@ Stdlib owns plural outcomes. These cases guide its adapters.
 6. Rebind a prefix from A to B. Test both name spellings above, then
    replace a registered implementation with an incompatible signature.
    Verify no write runs under the wrong authority or signature.
+7. Give two scopes the same local ID. Store a reference to the second
+   scope as a property in the first. Use that reference as the target
+   of update and delete and require refusal, no outbound call and no
+   change in either scope. Reject a top-level `scope` even when null.
