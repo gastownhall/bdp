@@ -12,6 +12,10 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Deferred.** Stdlib no longer declares `batch` (§2.4). The proposed catalog
+retains its draft signature and both supporting types for compatibility.
+The `maxBatch` bound still applies to `showMany`.
+
 **Breaking.** Query returns a finite sequence in one call, as JSON or
 JSON Lines. Reflect filters the installed type and operation catalog.
 The channel filter and result handles are retired.

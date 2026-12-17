@@ -462,6 +462,27 @@ operation stdlib.import(
   dedup?: bool
 ) -> ImportAck
 
+/// description: One invocation inside a `batch` — the op to run and its `arguments`.
+type BatchItem {
+  /// description: A caller label, echoed on the matching result.
+  id:        string,
+
+  /// description: The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.
+  op:        PathString,
+
+  /// description: Inputs keyed by parameter name.
+  arguments: { ...: any }
+}
+
+/// description: The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).
+type BatchResult {
+  /// description: The item's caller label.
+  id: string,
+
+  /// description: How the item settled.
+  outcome: Outcome<any, any>
+}
+
 /// description: Run multiple write operations in a single database transaction.
 operation stdlib.batch(
   /// description: The writes. bd parses its line script into them.

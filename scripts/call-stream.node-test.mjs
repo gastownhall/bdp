@@ -6,7 +6,7 @@ import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
 import { probeArrayCall, probeCallRefusal } from "./v02-provider-kit/call-stream.mjs";
 
-test("call and batch require an argument object while reflection keeps parameter declarations", () => {
+test("call and the proposed batch draft require an argument object while reflection keeps parameter declarations", () => {
   const load = (path) =>
     JSON.parse(readFileSync(new URL(`../specs/generated/${path}`, import.meta.url), "utf8"));
   const bundle = load("schema/core.schema.json");
@@ -22,7 +22,11 @@ test("call and batch require an argument object while reflection keeps parameter
   }
   const api = load("openapi/core.openapi.json").components.schemas;
   const stdlib = load("schema/stdlib.schema.json").$defs;
-  for (const schema of [core.Request, api.Request, stdlib.BatchItem]) {
+  assert.ok(!("BatchItem" in stdlib) && !("BatchResult" in stdlib));
+  const { callables } = load("callables/stdlib.callables.json");
+  assert.ok(!callables.some((op) => op.path === "stdlib/batch"));
+  const proposed = load("schema/proposed.schema.json").$defs;
+  for (const schema of [core.Request, api.Request, proposed.BatchItem]) {
     assert.ok(schema.required.includes("arguments"));
     assert.equal(schema.properties.arguments.type, "object");
     assert.equal(schema.properties.arguments.additionalProperties, true);

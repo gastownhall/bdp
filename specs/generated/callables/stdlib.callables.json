@@ -232,38 +232,6 @@
       }
     },
     {
-      "path": "stdlib/batch",
-      "operation": "batch",
-      "safe": false,
-      "idempotent": false,
-      "cli": "batch",
-      "about": "Run many invocations in one request.",
-      "parameters": [
-        {
-          "name": "items",
-          "type": "[ BatchItem ]",
-          "required": true,
-          "about": "The invocations."
-        },
-        {
-          "name": "atomic",
-          "type": "bool",
-          "required": false,
-          "about": "`false` (the default) runs the items independently and best-effort."
-        }
-      ],
-      "returns": "[ BatchResult ]",
-      "returnsAbout": "One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "batch",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
       "path": "stdlib/count",
       "operation": "count",
       "safe": true,

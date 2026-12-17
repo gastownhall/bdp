@@ -370,9 +370,9 @@ From the replay (*The command map*), after rules A and B remove the id lookups:
 
 `gate check` and `mol squash` need a later call to use an earlier call's result.
 
-### 3. What batch carries today: `stdlib/batch`
+### 3. The earlier draft of: `stdlib/batch`
 
-`batch(items: [BatchItem], atomic: bool = false) -> [BatchResult]` (stdlib.lumen.md §2.4):
+`batch(items: [BatchItem], atomic: bool = false) -> [BatchResult]` ([former Stdlib §2.4](https://github.com/gastownhall/bdp/blob/334454a4fbece71f7b3c6ec14532acecd91de4b7/specs/src/packages/stdlib/stdlib.lumen.md#24-batch)):
 - an item is `{id, op, arguments}`: `op` is a primitive name or an operation path; the target is an ordinary argument;
 - each result is `{id, outcome}`; `atomic: true` is all or nothing, with the rolled-back siblings reported `canceled`;
 - items apply in array order; one scope per batch; a nested batch faults.
@@ -1263,7 +1263,36 @@ operation stdlib.import(
 
 #### `stdlib/batch`
 
-`bd batch`.
+This draft keeps the `bd batch` signature and its supporting types together for compatibility. Stdlib no longer publishes this operation.
+
+```lumen!
+---: One invocation inside a `batch` — the op to run and its `arguments`.
+type BatchItem {
+  ---: A caller label, echoed on the matching result.
+  id:        string,
+
+  ---: |
+    The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like
+    `issue/claim`.
+  op:        PathString,
+
+  ---: Inputs keyed by parameter name.
+  arguments: { ...: any }
+}
+```
+
+```lumen!
+---: |
+  The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure /
+  fault / canceled).
+type BatchResult {
+  ---: The item's caller label.
+  id: string,
+
+  ---: How the item settled.
+  outcome: Outcome<any, any>
+}
+```
 
 ```lumen!
 ---: Run multiple write operations in a single database transaction.
@@ -3418,11 +3447,11 @@ Input for the batch design (was: decisions for Donna):
 | declared in | types |
 |---|---|
 | Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
-| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `BatchItem`, `BatchResult`, `DeleteOutcome`, `MissingRef`, `text` |
+| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `MissingRef`, `text` |
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
-| this file, new | the 33 beside their first use, in *The design* |
+| this file, new | `BatchItem`, `BatchResult` and the 33 other types beside their first use, in *The design* |
 
 ### Changes to existing types
 

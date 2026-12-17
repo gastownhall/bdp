@@ -161,39 +161,6 @@ fn graph(
   ) -> Subgraph
   /// returns.description: The `Subgraph` reached.
 
-/// description: One invocation inside a `batch` — the op to run and its `arguments`.
-type BatchItem {
-  /// description: A caller label, echoed on the matching result.
-  id:        string,
-
-  /// description: The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.
-  op:        PathString,
-
-  /// description: Inputs keyed by parameter name.
-  arguments: { ...: any }
-}
-
-/// description: The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).
-type BatchResult {
-  /// description: The item's caller label.
-  id: string,
-
-  /// description: How the item settled.
-  outcome: Outcome<any, any>
-}
-
-/// description: Run many invocations in one request.
-/// extern.cli.name: "batch"
-/// bdp.path: stdlib/batch
-command batch(
-    /// description: The invocations.
-    items: [ BatchItem ],
-
-    /// description: `false` (the default) runs the items independently and best-effort.
-    atomic: bool = false
-  ) -> [ BatchResult ]
-  /// returns.description: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
-
 /// description: The number of current resources in `scope` matching `where`.
 /// extern.cli.name: "count"
 /// bdp.path: stdlib/count
