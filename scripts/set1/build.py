@@ -1,0 +1,307 @@
+"""Offline Set 1 engineering projection. Run with pinned Lumen on PYTHONPATH."""
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import lumen
+import yaml
+from lumen import ast, to_json
+from lumen.backends.bdp_source import read_package
+from lumen.bind import bind, load_package
+
+from projection import Projection
+
+ROOT = Path(__file__).resolve().parents[2]
+PIN = "f08e13b474abb4eeb5da9989e4cec24809aa7ae3"
+LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
+VERSION = "0.2.3"
+IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
+FILES = {"package": ["package", "values", "expressions", "distribution"],
+         "core": ["core", "wire"], "stdlib": ["stdlib"]}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+
+
+def unique(entries):
+    result = {}
+    for key, value in entries:
+        if key in result:
+            raise ValueError(f"duplicate declaration {key}")
+        result[key] = value
+    return result
+
+
+def verify_inputs(hashes):
+    # The authority revision is immutable. A new source set needs its own pin.
+    if digest(encode(hashes).encode()) != "cfbb61fa7d0a44ad33ebc91052f9dfeb830d707177f71f5559832438ef33b4a0":
+        raise ValueError("Set 1 source drift")
+    directory = Path(lumen.__file__).parent
+    files = {str(f.relative_to(directory)): digest(f.read_bytes())
+             for f in sorted(directory.rglob("*.py"))}
+    if digest(encode(files).encode()) != "7c68b3d4515928b0b4821cd5addc419d59b7dcd3e75d4403e293fc080ecedb9d":
+        raise ValueError("Lumen Python source drift")
+    if yaml.__version__ != "6.0.5":
+        raise ValueError("expected PyYAML 6.0.5")
+
+
+def sources(root):
+    paths = [Path("specs/src/protocol.lumen.md")]
+    for folder, stems in FILES.items():
+        paths.extend(Path("specs/src/packages") / folder / (s + ".lumen.md") for s in stems)
+    return {str(p): digest((root / p).read_bytes()) for p in paths}
+
+
+def packages(root):
+    base = root / "specs/src/packages"
+    model = (base / "package/package.lumen.md").resolve()
+
+    def resolve(_, key, requirement):
+        if key != "package" or requirement.package != "package":
+            raise ValueError(f"outside Set 1: {key}")
+        return model
+
+    for folder in ("package", "core"):
+        header = yaml.safe_load((base / folder / f"{folder}.lumen.md").read_text().split("---\n")[1])
+        if (header["files"] != [s + ".lumen.md" for s in FILES[folder][1:]]
+                or header["version"] != VERSION or header["package"] != folder):
+            raise ValueError(f"review manifest for {folder}")
+    core = load_package((base / "core/core.lumen.md").resolve(), resolve=resolve)
+    shared = core.imports["package"]
+    # This Stdlib predates manifests. Make its entire ambient vocabulary explicit.
+    names = unique(list(shared.root.exports.items()) + list(core.root.exports.items()))
+    names["resource"] = names["Resource"]
+    text = (base / "stdlib/stdlib.lumen.md").read_text()
+    if yaml.safe_load(text.split("---\n")[1]) != {"extern.cli.mount": "/"}:
+        raise ValueError("review Stdlib import profile")
+    stdlib = bind({"stdlib.lumen.md": read_package(text)}, package="stdlib",
+                  imports={"core": core, "model": shared}, imported_names=names)
+    result = {"model": shared, "core": core, "stdlib": stdlib}
+    for package, bound in result.items():
+        errors = [d for d in bound.diagnostics if d.severity == "error"]
+        if errors:
+            raise ValueError(f"{package}: {errors}")
+    return result
+
+
+def metadata(md):
+    result = {}
+    for key, value in (md or {}).items():
+        if key == "bdp.compat" or (key in ("title", "description") and value is None):
+            continue
+        if key.startswith("extern.cli."):
+            result.setdefault("extern.cli", {})[key.removeprefix("extern.cli.")] = value
+        else:
+            result[key] = value
+    return result
+
+
+def annotations(node):
+    value = {}
+    if node.get("optional") or node.get("default") is not None:
+        value["optional"] = True
+    if node.get("modifier"):
+        value["access"] = node["modifier"]
+    if node.get("default") is not None:
+        (kind, literal), = node["default"].items()
+        if kind == "StringLiteral":
+            value["default"] = literal["text"]
+        elif kind == "LiteralExpression":
+            value["default"] = literal["value"]
+        else:
+            raise ValueError(f"unsupported default {kind}")
+    md = metadata(node.get("metadata"))
+    if md:
+        value["$metadata"] = md
+    for key, facet in md.get("jsonschema", {}).items():
+        if key == "type" and facet == "integer":
+            value["multipleOf"] = 1
+        elif key in {"minimum", "minItems", "uniqueItems", "format", "pattern"}:
+            value[key] = facet
+        elif key not in {"open", "projected"}:
+            raise ValueError(f"unhandled constraint {key}")
+    return value
+
+
+def tag(name):
+    return re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()
+
+
+class Lower:
+    def __init__(self, packages):
+        self.types = unique((name, package) for package, bound in packages.items()
+                            for name, symbol in bound.root.members.items()
+                            if isinstance(symbol.node, ast.TypeDeclaration))
+
+    def fields(self, fields):
+        return unique((f["name"], self.schema(f["type"]) | annotations(f)) for f in fields)
+
+    def record(self, node):
+        result = {"properties": self.fields(node["fields"])}
+        if node["additionalFields"]:
+            result["additionalProperties"] = self.schema(node["additionalFields"])
+        return result
+
+    def schema(self, tree):
+        (kind, node), = tree.items()
+        if kind in ("TypeRef", "TypeApplication"):
+            name, = node["name"]["path"]
+            if name == "resource" and self.package == "stdlib":
+                name = "Resource"
+            owner = self.types.get(name)
+            if name not in self.formals and owner != self.package:
+                if owner in IMPORTS[self.package]:
+                    name = owner + "." + name
+                elif name not in ("string", "number", "bool", "any", "null"):
+                    raise ValueError(f"unresolved type {self.package}.{name}")
+            result = {"type": name}
+            if kind == "TypeApplication":
+                result["arguments"] = [self.schema(a) for a in node["arguments"]]
+            return result
+        if kind == "ArrayType":
+            return {"type": "array", "items": self.schema(node["element"])}
+        if kind == "RecordType":
+            return self.record(node)
+        if kind == "LiteralType":
+            return {"const": node["value"]}
+        if kind != "UnionType":
+            raise ValueError(kind)
+        options = [self.schema(v) for v in node["options"]]
+        for v, md in zip(options, node.get("optionMetadata") or [None]*len(options), strict=True):
+            if metadata(md):
+                v["$metadata"] = metadata(md)
+        if all("const" in v.get("properties", {}).get("kind", {}) for v in options):
+            # The Model reading edition retains LocalNode.isType. Core uses is-type.
+            def discriminator(value):
+                raw = value["properties"].pop("kind")["const"]
+                return raw if self.package == "model" and raw == "isType" else tag(raw)
+            return {"arms": unique((discriminator(v), v) for v in options)}
+        return {"anyOf": options}
+
+    def declaration(self, node):
+        params = unique((a["name"], {}) for a in node["parameters"] or [])
+        self.formals = params
+        item = annotations(node)
+        if params:
+            item["typeParameters"] = params
+        if node.get("body"):
+            if node["conformance"]:
+                parent, = node["conformance"]
+                base = self.schema(parent)
+                item["refines"] = base["type"]
+                if "arguments" in base:
+                    item["arguments"] = base["arguments"]
+            item.update(self.record(node["body"]))
+        else:
+            target, = node["conformance"]
+            item.update(self.schema(target))
+        if any(v.get("abstract") for v in (node["metadata"] or {}).get("bdp.compat", [])):
+            item["abstract"] = True
+        return item
+
+    def operation(self, node, safe):
+        self.formals = {}
+        if node["typeParameters"] or node.get("body"):
+            raise ValueError("unsupported generic or implemented operation")
+        md = metadata(node["metadata"])
+        path = md.pop("bdp.path", self.package + "/" + node["name"])
+        if path != self.package + "/" + node["name"]:
+            raise ValueError(f"nested or remapped member {path}")
+        if "extern.bdp.produces" in md:
+            if self.package != "stdlib" or "extern.bdp.responseFormat" in md:
+                raise ValueError("conflicting response formats")
+            md["extern.bdp.responseFormat"] = md.pop("extern.bdp.produces")
+        formats = md.pop("extern.bdp.responseFormat", ["json"])
+        result = {"parameters": self.fields(node["parameters"] or []),
+                  "success": self.schema(node["returns"]), "responseFormat": formats}
+        if (not isinstance(formats, list) or not formats or len(set(formats)) != len(formats)
+                or set(formats) - {"json", "jsonl", "sse"}
+                or (formats != ["json"] and result["success"].get("type") != "array")):
+            raise ValueError(f"invalid formats {path}")
+        if safe:
+            result["safe"] = True
+            result["idempotent"] = True
+        if "extern.bdp.limits" in md:
+            result["limits"] = {"type": md.pop("extern.bdp.limits")}
+        if "description" in md:
+            result["about"] = md.pop("description")
+        if md:
+            result["$metadata"] = md
+        if metadata(node.get("returnMetadata")):
+            result["returns"] = {"$metadata": metadata(node["returnMetadata"])}
+        return result
+
+    def package_doc(self, package, bound, authorities):
+        self.package = package
+        doc = {"package": package, "version": VERSION, "authority": authorities[package]}
+        if IMPORTS[package]:
+            doc["imports"] = {k: {"authority": authorities[k], "version": VERSION}
+                              for k in IMPORTS[package]}
+        if package == "stdlib":
+            doc["$metadata"] = {"extern.cli": {"mount": "/"}}
+        types, operations = {}, {}
+        for name, symbol in bound.root.members.items():
+            node = json.loads(to_json(symbol.node))
+            if isinstance(symbol.node, ast.TypeDeclaration):
+                types[name] = self.declaration(node)
+            elif isinstance(symbol.node, (ast.OperationDeclaration, ast.FunctionDeclaration)):
+                operations[name] = self.operation(node, isinstance(symbol.node, ast.FunctionDeclaration))
+            else:
+                raise ValueError(f"nested or unsupported member {name}")
+        beads = {"Bead"} if package == "model" else {"model.Bead", "model.BeadType"}
+        while more := {n for n, v in types.items() if v.get("refines") in beads} - beads:
+            beads.update(more)
+        for name, value in types.items():
+            doc.setdefault("beadTypes" if name in beads else "beadSchemas", {})[name] = value
+        if operations:
+            doc["operations"] = operations
+        return doc
+
+
+def build(root):
+    hashes = sources(root)
+    verify_inputs(hashes)
+    packages_by_name = packages(root)
+    authorities = {k: {"scope": "uri", "id": "https://pkg.gastownhall.dev/" + k, "rev": PIN}
+                   for k in IMPORTS}
+    lower = Lower(packages_by_name)
+    docs = {k: lower.package_doc(k, v, authorities) for k, v in packages_by_name.items()}
+    schema, operations, graph, wire = Projection(docs).compile()
+    files = {"protocol.lumen.md": (root / "specs/src/protocol.lumen.md").read_text(),
+             "set1.schema.json": encode(schema), "operations.json": encode(operations),
+             "closure.json": encode(graph), "schema-refs.json": encode(wire)}
+    for k, doc in docs.items():
+        bundle = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
+        headings = [f"## {name}" for group in ("beadSchemas", "beadTypes", "operations")
+                    for name in doc.get(group, {})]
+        files[f"{k}.yaml"] = bundle
+        files[f"{k}.package.md"] = ("---\n" + bundle + "---\n\n# " + k +
+                                  " vocabulary\n\nEngineering snapshot. See the pinned literate sources "
+                                  "for behavioral requirements.\n\n" + "\n\n".join(headings) + "\n")
+    files["manifest.json"] = encode({
+        "profile": "set1-engineering", "bdp": PIN, "lumen": LUMEN, "pyyaml": yaml.__version__,
+        "graphs": {"closure.json": "specialized source dependencies including inheritance and type arguments",
+                   "schema-refs.json": "direct JSON Schema $refs after projection"},
+        "sources": hashes, "authorities": authorities,
+        "tooling": {p.name: digest(p.read_bytes()) for p in
+                    [Path(__file__), Path(__file__).with_name("projection.py")]},
+        "sha256": {k: digest(v.encode()) for k, v in files.items()}})
+    return files
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    artifacts = build(ROOT)
+    args.output.mkdir(parents=True, exist_ok=False)
+    for filename, data in artifacts.items():
+        (args.output / filename).write_text(data, encoding="utf-8")
+    print(digest(artifacts["manifest.json"].encode()), "manifest.json")
