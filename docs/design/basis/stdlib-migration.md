@@ -35,15 +35,20 @@ separately.
 
 ## Generic relationships under bd link
 
-Proposed command mapping. Keep the existing positional order. In the default
-Beads case, `bd link A B` means B blocks A.
+Resolve each member by the installed Stdlib binding. The table gives the
+exact member key. Invoke the returned ID even when the installation uses
+a different name. Keep existing routes until both clients demonstrate parity.
+In the default Beads case, `bd link A B` means B blocks A.
 
-| Command | Installed member | Behavior |
+| Command | Member key | Behavior |
 | --- | --- | --- |
-| `bd link SOURCE TARGET` | `stdlib/relationships/add` | Same invocation as explicit add. Preserve the existing default and --type behavior. |
-| `bd link add SOURCE TARGET` | `stdlib/relationships/add` | Bind both positional refs and pass the remaining applicable Core create inputs. |
-| `bd link update RELATIONSHIP` | `stdlib/relationships/update` | Address the relationship itself. Check guards and ownership. Preview changes to deletion behavior before committing. |
-| `bd link remove RELATIONSHIP` | `stdlib/relationships/remove` | Remove the edge by reference. Preview by default. Keep confirmation separate from cascade consent. |
+| `bd link SOURCE TARGET` | `relationship/create` | Same operation as explicit create. Preserve the native default and --type behavior. |
+| `bd link create SOURCE TARGET` | `relationship/create` | Bind both positional refs and the remaining create inputs. |
+| `bd link update EDGE` | `relationship/update` | Guard edits to the edge itself. |
+| `bd link delete EDGE` | `relationship/delete` | Preview by default. Confirmation only negates dryRun. |
+| `bd link show EDGE` | `relationship/show` | Preserve the revision and selection. |
+| `bd link list` | `relationship/list` | Apply the installed member's own limits. |
+| `bd link graph ROOT...` | `relationship/graph` | Compare against the retained root graph operation. |
 
 Removing an edge must never imply deleting either endpoint. Show the affected
 closure and blocking references before destructive changes. Recheck guards at

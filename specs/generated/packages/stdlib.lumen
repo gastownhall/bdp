@@ -166,6 +166,82 @@ fn count(
   ) -> integer
   /// returns.description: The count.
 
+module relationship {
+  /// description: Create an edge between two resources.
+  /// extern.cli.name: "link create"
+  /// bdp.path: stdlib/relationship/create
+  operation create(
+    /// extern.cli.positional: 0
+    source: ref<any>,
+    /// extern.cli.positional: 1
+    target: ref<any>,
+    /// extern.cli.flag: type
+    type: PathString,
+    authority?: Authority | null,
+    body?: any,
+    metadata?: Metadata,
+    requestedId?: RequestedId
+  ) -> rep<rel<any, any>>
+
+  /// description: Edit an existing edge under the supplied guards.
+  /// extern.cli.name: "link update"
+  /// bdp.path: stdlib/relationship/update
+  operation update(
+    /// extern.cli.positional: 0
+    target: unpinned<rel<any, any>>,
+    body?: Edit<any>,
+    metadata?: Edit<Metadata>,
+    ifRevision?: Rev,
+    precondition?: Filter
+  ) -> rep<rel<any, any>>
+
+  /// description: Preview or commit deletion of one edge.
+  /// extern.cli.name: "link delete"
+  /// bdp.path: stdlib/relationship/delete
+  operation delete(
+    /// extern.cli.positional: 0
+    target: unpinned<rel<any, any>>,
+    ifRevision?: Rev,
+    precondition?: Filter,
+    cascade: bool = false,
+    dryRun: bool = true
+  ) -> DeleteResult
+
+  /// description: Read one relationship at the requested revision.
+  /// extern.cli.name: "link show"
+  /// bdp.path: stdlib/relationship/show
+  fn show(
+    /// extern.cli.positional: 0
+    target: ref<rel<any, any>>,
+    select?: selector
+  ) -> ProjectedResource
+
+  /// description: List matching relationships.
+  /// extern.cli.name: "link list"
+  /// extern.bdp.limits: ListLimits
+  /// bdp.path: stdlib/relationship/list
+  fn list(
+    where?: Filter,
+    sort?: [SortKey],
+    limit?: integer,
+    select?: selector
+  ) -> [ProjectedResource]
+
+  /// description: Traverse relationships from one or more roots.
+  /// extern.cli.name: "link graph"
+  /// bdp.path: stdlib/relationship/graph
+  fn graph(
+    /// extern.cli.positional: 0
+    roots: [ ref<resource> ],
+    /// extern.cli.flag: edge-types
+    edgeTypes?: [ PathString ],
+    direction: "out" | "in" | "both" = "out",
+    /// extern.cli.short: d
+    depth: integer = 1,
+    select?: selector
+  ) -> Subgraph
+}
+
 /// description: A general-purpose scoped key-value entry.
 type KvEntry is Bead {
   /// description: The entry's value, opaque text. The key is the resource `id`.

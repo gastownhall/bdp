@@ -52,6 +52,30 @@ test("Stdlib reads take scope only from the addressed URL", () => {
   }
 });
 
+test("Stdlib relationship operations preserve graph and distinguish writes from reads", () => {
+  const { callables } = JSON.parse(
+    readFileSync(new URL("../specs/generated/callables/stdlib.callables.json", import.meta.url), "utf8"),
+  );
+  const prefix = "stdlib/relationship/";
+  const members = callables.filter((op) => op.path.startsWith(prefix));
+  const byName = Object.fromEntries(members.map((op) => [op.path.slice(prefix.length), op]));
+  assert.equal(members.length, 6);
+  assert.deepEqual(Object.keys(byName).sort(), ["create", "delete", "graph", "list", "show", "update"]);
+  for (const [name, op] of Object.entries(byName)) {
+    assert.equal(op.safe, ["graph", "list", "show"].includes(name), name);
+    assert.equal(op.cli, `link ${name}`);
+    assert.ok(!op.parameters.some((param) => param.name === "scope"));
+  }
+  assert.deepEqual(
+    byName.create.parameters.slice(0, 2).map((p) => [p.name, p.metadata.extern.cli.positional]),
+    [["source", 0], ["target", 1]],
+  );
+  const graph = callables.find((op) => op.path === "stdlib/graph");
+  const signature = (op) => op.parameters.map((p) => [p.name, p.type, p.required]);
+  assert.deepEqual(signature(byName.graph), signature(graph));
+  assert.equal(byName.graph.returns, graph.returns);
+});
+
 test("Stdlib leaves multi-ID reads to the client and proposed retains its miss shape", () => {
   const load = (path) =>
     JSON.parse(readFileSync(new URL(`../specs/generated/${path}`, import.meta.url), "utf8"));

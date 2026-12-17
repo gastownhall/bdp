@@ -12,6 +12,11 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Relationships.** Add `relationship/create`, `relationship/update`,
+`relationship/delete`, `relationship/show`, `relationship/list` and
+`relationship/graph`. Keep the root `graph` operation during migration.
+Relationship deletion defaults to preview.
+
 **Read scope.** The request URL selects the store for `query`, `count` and
 `search`. Omit `arguments.scope`. Supplying it, even as `null`, now fails
 with `400 invalid-parameter` before dispatch.
