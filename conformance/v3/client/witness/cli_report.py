@@ -75,7 +75,9 @@ def summarize(c, path, surface):
 
     def nulls(rows):
         return sum(
-            "scope" in r.get("actual", {}) and r["actual"]["scope"] is None
+            isinstance(r.get("actual"), dict)
+            and "scope" in r["actual"]
+            and r["actual"]["scope"] is None
             for r in rows
         )
 

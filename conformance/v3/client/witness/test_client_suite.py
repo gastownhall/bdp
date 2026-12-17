@@ -1,12 +1,19 @@
 """Frozen client corpus controls. No product binary required."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 from jsonschema import ValidationError
+
+# The repository shadow runner executes each Python test file directly.
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "witness"
 
 from .cli_values import (
     PIN,
@@ -134,6 +141,76 @@ class Suite(unittest.TestCase):
                 "lost Problem or Outcome body", check_settlement(proc, "canceled", rsp)
             )
 
+    def test_reject_incomplete_settlement_wrappers(self):
+        cases = dict(adverse(self.c))
+        canceled = cases["canceled"]
+        problem = cases["problem"]
+        for name, rsp, code, output in [
+            ("canceled", canceled, 0, {"outcome": canceled["body"]["outcome"]}),
+            ("canceled", canceled, 0, dict(canceled["body"], callId=None)),
+            ("problem", problem, 4, {"problem": problem["body"], "kind": "fault"}),
+        ]:
+            proc = SimpleNamespace(
+                returncode=code, stdout=json.dumps(output), stderr=""
+            )
+            self.assertIn(
+                "lost Problem or Outcome body", check_settlement(proc, name, rsp)
+            )
+        for output in [problem["body"], {"problem": problem["body"]}]:
+            proc = SimpleNamespace(returncode=4, stdout=json.dumps(output), stderr="")
+            self.assertEqual(check_settlement(proc, "problem", problem), [])
+
+    def test_timeout_retains_full_inventory(self):
+        def timeout(argv):
+            raise subprocess.TimeoutExpired(argv, 6)
+
+        faults = dict(adverse(self.c))
+        with tempfile.TemporaryDirectory() as tmp:
+            records = {k: {"errors": []} for k, *_ in vectors(self.c, "bd", Path(tmp))}
+            for label, rsp in faults.items():
+                records["http/" + label] = dict(errors=[], response=rsp)
+            label = "canceled"
+            records["http/" + label] = run_case(
+                timeout, [], "/probe", {}, None, "error", (label, faults[label])
+            )
+            data = dict(
+                target=PIN,
+                client="bd",
+                sha256="abc",
+                records=records,
+                fixtures=digest(
+                    canonical([fixture(self.c), self.responses, faults]).encode()
+                ),
+            )
+            path = Path(tmp) / "trace.json"
+            path.write_text(json.dumps(data))
+            result = index(self.c, "bd", "cli_values", path, "abc")
+            self.assertEqual(len(result), 459)
+            self.assertEqual(
+                {k: v for k, v in result.items() if v},
+                {"http/canceled": ["TimeoutExpired"]},
+            )
+
+    def test_reused_output_is_infrastructure_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "witness.client_suite",
+                    "--out",
+                    tmp,
+                    "--bd",
+                    sys.executable,
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertIn("infrastructure", proc.stderr)
+
     def test_compare(self):
         def report(h, red):
             return dict(
@@ -146,3 +223,7 @@ class Suite(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             compare(report("a", []), report("b", []))
+
+
+if __name__ == "__main__":
+    unittest.main()

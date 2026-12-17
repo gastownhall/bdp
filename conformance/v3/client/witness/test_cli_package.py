@@ -1,13 +1,77 @@
 """Negative controls for the client wire witness."""
 
 import json
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
-from .cli_package import Contracts, fixture, observe
+# The repository shadow runner executes each Python test file directly.
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "witness"
+
+from .cli_package import Contracts, client, fixture, observe
 
 
 class Projection(unittest.TestCase):
+    def test_bad_request_shapes(self):
+        for raw in ("null", "[]", '{"arguments":null}', "{"):
+
+            def invoke(argv):
+                return SimpleNamespace(
+                    returncode=4, stdout="", stderr="fixture refusal"
+                ), [["POST", "/op", raw]]
+
+            self.assertIn(
+                "invalid Request", observe(invoke, [], "/op", "call", {}, {})["errors"]
+            )
+
+    def test_failed_invocation_cannot_feed_the_next_case(self):
+        # Force a decode failure after the peer has already logged a real POST.
+        script = """
+import os,sys,urllib.request
+url=os.environ['BDP_SCOPE']+'/sys/packages/stdlib/show/-/call'
+try:
+    urllib.request.urlopen(url,b'{"arguments":{},"idempotencyKey":"example"}')
+except urllib.error.HTTPError as exc:
+    assert exc.code == 400
+    exc.read()
+sys.stdout.buffer.write(bytes([255]))
+"""
+        with client("bdp", sys.executable, fixture(Contracts())) as (invoke, _):
+            target = "/sys/packages/stdlib/show/-/call"
+            first = observe(invoke, ["-c", script], target, "call", {}, {})
+            self.assertIn("UnicodeDecodeError", first["errors"])
+            second = observe(
+                invoke,
+                ["-c", "raise SystemExit('fixture refusal')"],
+                target,
+                "call",
+                {},
+                {},
+            )
+            self.assertIn("no dispatch", second["errors"])
+
+    def test_malformed_body_is_one_event(self):
+        script = """
+import os,urllib.request
+url=os.environ['BDP_SCOPE']+'/sys/packages/stdlib/show/-/call'
+for raw in (b'null',b'{"arguments":{},"idempotencyKey":"example"}'):
+    try:
+        urllib.request.urlopen(url,raw)
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 400
+        exc.read()
+"""
+        with client("bdp", sys.executable, fixture(Contracts())) as (invoke, _):
+            proc, events = invoke(["-c", script])
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(
+                [json.loads(event[2]) for event in events],
+                [None, dict(arguments={}, idempotencyKey="example")],
+            )
+
     def test_inventory(self):
         c = Contracts()
         _, _, members = fixture(c)
@@ -66,3 +130,7 @@ class Projection(unittest.TestCase):
         self.assertEqual(
             self.trial({}, mode="success", exit_code=0, output="v3-wire-marker"), []
         )
+
+
+if __name__ == "__main__":
+    unittest.main()

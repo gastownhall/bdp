@@ -14,12 +14,20 @@ python -m pip install -r requirements.txt
 python -m unittest discover
 ```
 
+The two unit test files are also registered in the repository’s artifact shadow route. With the same virtual environment active, run them from the repository root using the pinned Node version.
+
+```sh
+node scripts/run-test-route.mjs artifact conformance/v3/client/witness/test_cli_package.py conformance/v3/client/witness/test_client_suite.py
+```
+
 Set `BD` and `BDP` to absolute paths of the executables to check. Omit either option to run just one client. Use a new output path for every run.
 
 ```sh
 python -m witness.client_suite --bd "$BD" --bdp "$BDP" --out "$tmp/run"
 python -m witness.client_gate "$tmp/run"
 ```
+
+Each command gets a fresh client directory, home, loopback peer and event file. The Go client connects before each command. Allow several minutes for the full run. Peer diagnostics go to the job log separately from HTTP events.
 
 The suite saves a JSON trace and a log per job, then writes `report.json`. It continues independent jobs after a failure. The gate checks trace hashes, case IDs, binary consistency and recorded verdicts against the same suite. Run it even if the suite reports failures.
 

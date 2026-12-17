@@ -8,6 +8,8 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 
+from jsonschema import ValidationError
+
 from .cli_package import (
     PIN,
     REFLECT,
@@ -23,6 +25,7 @@ from .cli_package import (
     valid_request,
 )
 from .cli_samples import sample
+from .frozen import valid
 
 
 def envelope(outcome):
@@ -92,17 +95,19 @@ def check_settlement(proc, label, response):
         for channel in (proc.stdout, proc.stderr):
             try:
                 value = json.loads(channel, object_pairs_hook=unique)
-                if isinstance(value, dict) and "outcome" in value:
-                    value = value["outcome"]
-                elif (
-                    label == "problem"
-                    and isinstance(value, dict)
-                    and "problem" in value
-                ):
-                    value = value["problem"]
                 if canonical(value) == canonical(expected):
                     break
-            except ValueError:
+                if label == "problem":
+                    # The CLI may wrap a bare Problem in a single field.
+                    if isinstance(value, dict) and set(value) == {"problem"}:
+                        value = valid("Problem", value["problem"])
+                    else:
+                        continue
+                else:
+                    value = valid("Reply", value)["outcome"]
+                if canonical(value) == canonical(expected):
+                    break
+            except (ValueError, ValidationError):
                 pass
         else:
             errors.append("lost Problem or Outcome body")
@@ -112,6 +117,8 @@ def check_settlement(proc, label, response):
 def run_case(invoke, argv, target, expected, value, mode="success", settlement=None):
     errors = []
     record = dict(argv=argv, target=target, errors=errors, expected=expected)
+    if settlement:
+        record["response"] = settlement[1]
     try:
         proc, events = (
             invoke(argv, "demo-sample\n") if mode == "stdin" else invoke(argv)
@@ -156,7 +163,6 @@ def run_case(invoke, argv, target, expected, value, mode="success", settlement=N
     elif mode != "success":
         if settlement:
             label, response = settlement
-            record["response"] = response
             record["stdout"] = proc.stdout[:640]
             record["stderr"] = proc.stderr[:640]
             errors.extend(check_settlement(proc, label, response))

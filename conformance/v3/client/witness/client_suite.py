@@ -188,4 +188,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        print("Client suite infrastructure error:", exc, file=sys.stderr)
+        sys.exit(2)

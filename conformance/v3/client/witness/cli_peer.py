@@ -39,7 +39,7 @@ class Peer(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        print(json.dumps(["GET", self.path]), file=sys.stderr, flush=True)
+        print(json.dumps(["GET", self.path]), file=events, flush=True)
         if path == "/":
             base = "http://127.0.0.1:" + str(server.server_port)
             return self.send(
@@ -58,8 +58,19 @@ class Peer(BaseHTTPRequestHandler):
         self.problem(404, "resource-not-found", "absent")
 
     def do_POST(self):
-        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
-        print(json.dumps(["POST", self.path, raw]), file=sys.stderr, flush=True)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if size < 0:
+                raise ValueError("invalid length")
+            raw = self.rfile.read(size).decode()
+            request = json.loads(raw)
+        except ValueError:
+            raw, request = "", None
+        print(json.dumps(["POST", self.path, raw]), file=events, flush=True)
+        if not isinstance(request, dict) or not isinstance(
+            request.get("arguments"), dict
+        ):
+            return self.problem(400, "malformed-request", "invalid Request")
         if self.path == "/sys/packages/stdlib/reflect/-/call":
             return self.send(
                 200,
@@ -83,9 +94,9 @@ class Peer(BaseHTTPRequestHandler):
                 self.wfile.write(response["raw"].encode())
                 return
             return self.send(response["status"], response["body"])
-        if self.path == "/sys/packages/stdlib/show/-/call" and json.loads(raw).get(
-            "arguments", {}
-        ).get("refs") == [{"id": "demo-hit"}]:
+        if self.path == "/sys/packages/stdlib/show/-/call" and request["arguments"].get(
+            "refs"
+        ) == [{"id": "demo-hit"}]:
             identity = {"id": "demo-hit"}
             resource = dict(
                 id=dict(identity, rev="r1"),
@@ -110,5 +121,6 @@ if __name__ == "__main__":
     pin, capabilities, members, *config = json.load(sys.stdin)
     responses = config[0] if config else {}
     server = HTTPServer(("127.0.0.1", 0), Peer)
-    print(server.server_port, flush=True)
-    server.serve_forever()
+    with open(sys.argv[1], "x") as events:
+        print(server.server_port, flush=True)
+        server.serve_forever()

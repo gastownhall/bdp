@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,36 +109,28 @@ def fixture(c):
 
 @contextmanager
 def client(kind, binary, catalog):
+    # File inputs belong to the group. Client state and captured HTTP events
+    # belong to one invocation, even on timeout or failed output decoding.
     with tempfile.TemporaryDirectory() as tmp:
-        home, cwd = Path(tmp) / "home", Path(tmp) / "client"
-        home.mkdir()
-        cwd.mkdir()
-        trace = Path(tmp) / "events"
-        with trace.open("wb") as err, trace.open() as events:
-            peer = subprocess.Popen(
-                [sys.executable, "-m", "witness.cli_peer"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=err,
-                text=True,
-            )
-            try:
-                json.dump(catalog, peer.stdin)
-                peer.stdin.close()
-                url = "http://127.0.0.1:" + str(int(peer.stdout.readline()))
-                if kind != "bdp":
-                    r = invocation(
-                        binary, ["connect", url, "--protocol", "bdp"], home, cwd
-                    )
-                    if r.returncode or PIN not in r.stdout + r.stderr:
-                        raise RuntimeError("connect failed: " + r.stderr[:300])
-                    if any(
-                        e[0] == "POST" and e[1] not in (CONTEXT, REFLECT)
-                        for e in map(json.loads, events)
-                    ):
-                        raise RuntimeError("unexpected setup Call")
+        inputs = Path(tmp)
 
-                def invoke(argv, stdin=None):
+        def invoke(argv, stdin=None):
+            with tempfile.TemporaryDirectory() as state:
+                home = Path(state) / "home"
+                home.mkdir()
+                cwd = shutil.copytree(inputs, Path(state) / "client")
+                with capture(catalog, Path(state) / "events") as (url, events):
+                    if kind != "bdp":
+                        setup = invocation(
+                            binary, ["connect", url, "--protocol", "bdp"], home, cwd
+                        )
+                        if setup.returncode or PIN not in setup.stdout + setup.stderr:
+                            raise RuntimeError("connect failed: " + setup.stderr[:300])
+                        if any(
+                            e[0] == "POST" and e[1] not in (CONTEXT, REFLECT)
+                            for e in map(json.loads, events)
+                        ):
+                            raise RuntimeError("unexpected setup Call")
                     env = dict(
                         PATH="/usr/bin:/bin",
                         HOME=str(home),
@@ -157,14 +150,34 @@ def client(kind, binary, catalog):
                         stdin=subprocess.DEVNULL if stdin is None else None,
                         capture_output=True,
                         env=env,
+                        check=False,
                     )
                     return result, list(map(json.loads, events))
 
-                yield invoke, cwd
-            finally:
-                peer.terminate()
-                peer.wait(timeout=4)
-                peer.stdout.close()
+        yield invoke, inputs
+
+
+@contextmanager
+def capture(catalog, trace):
+    # Keep stderr available for diagnostics. Only the peer writes event rows.
+    with subprocess.Popen(
+        [sys.executable, "-m", "witness.cli_peer", str(trace)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+    ) as peer:
+        try:
+            json.dump(catalog, peer.stdin)
+            peer.stdin.close()
+            port = peer.stdout.readline()
+            if not port:
+                raise RuntimeError("capture peer failed to start")
+            with trace.open() as events:
+                yield "http://127.0.0.1:" + str(int(port)), events
+        finally:
+            peer.kill()
+            peer.wait()
 
 
 def hints(obj):
@@ -234,7 +247,10 @@ def arguments(kind, row, cwd):
 
 
 def observe(invoke, argv, route, mode, want, defaults, help_route=None):
-    result, events = invoke(argv)
+    try:
+        result, events = invoke(argv)
+    except (subprocess.TimeoutExpired, ValueError) as exc:
+        return dict(argv=argv, errors=[type(exc).__name__])
     seen = [r for r in events if r[0] == "POST" and r[1] != REFLECT]
     errors = []
     record = dict(argv=argv, exit=result.returncode, errors=errors)
@@ -267,7 +283,13 @@ def observe(invoke, argv, route, mode, want, defaults, help_route=None):
             errors.append("no dispatch" if not seen else "wrong dispatch")
             record["routes"] = [e[1] for e in seen]
         else:
-            req = json.loads(seen[0][2], object_pairs_hook=unique)
+            try:
+                req = json.loads(seen[0][2], object_pairs_hook=unique)
+            except ValueError:
+                req = None
+            if not isinstance(req, dict):
+                errors.append("invalid Request")
+                return record
             args = req.get("arguments")
             record["actual"] = args
             if not valid_request(req):
@@ -317,18 +339,13 @@ def main(kind, path):
                 ("call", args),
             ]:
                 argv = prefix(kind, row) + extra
-                try:
-                    parent = (
-                        hints(row).get("modeOf", {}).get("of") if kind != "bd" else None
-                    )
-                    help_route = (
-                        "/sys/packages/" + parent + "/-/call" if parent else None
-                    )
-                    probes[label] = observe(
-                        invoke, argv, route, label, want, defaults, help_route
-                    )
-                except (subprocess.TimeoutExpired, ValueError) as exc:
-                    probes[label] = dict(argv=argv, errors=[type(exc).__name__])
+                parent = (
+                    hints(row).get("modeOf", {}).get("of") if kind != "bd" else None
+                )
+                help_route = "/sys/packages/" + parent + "/-/call" if parent else None
+                probes[label] = observe(
+                    invoke, argv, route, label, want, defaults, help_route
+                )
             if args and "modeOf" not in hints(row):
                 probes["missing"] = observe(
                     invoke, prefix(kind, row), route, "missing", {}, {}

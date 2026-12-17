@@ -92,12 +92,29 @@ def exercise(kind, binary, binding, operation, word, parameter, flag):
     with client(kind, binary, catalog) as (invoke, _):
         for name, args, want in cases:
             argv = prefix + args + (["--json"] if bd and name != "help" else [])
-            result, seen = invoke(argv)
+            try:
+                result, seen = invoke(argv)
+            except (ValueError, subprocess.TimeoutExpired) as exc:
+                rows.append(
+                    dict(
+                        case=name,
+                        argv=argv,
+                        reflected=False,
+                        errors=[type(exc).__name__],
+                    )
+                )
+                continue
             calls = [e for e in seen if e[0] == "POST" and e[1] != REFLECT]
             errors = []
             actual = []
             for _, route, raw in calls:
-                req = json.loads(raw, object_pairs_hook=unique)
+                try:
+                    req = json.loads(raw, object_pairs_hook=unique)
+                except ValueError:
+                    req = None
+                if not isinstance(req, dict):
+                    errors.append("invalid Core Request")
+                    continue
                 actual.append([route, req.get("arguments")])
                 if not valid_request(req):
                     errors.append("invalid Core Request")
