@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from build import ROOT, build, sources
+from build import PIN, ROOT, build, sources
 from projection import Projection
 from example import SOURCE, example
 from member_paths import pointer, relative, resolve
@@ -48,7 +48,29 @@ class SetOne(unittest.TestCase):
 
     def test_operation_roots(self):
         ops = json.loads(self.files["operations.json"])
-        self.assertEqual(len(ops), 15)
+        core = {"show", "list", "create", "update", "delete"}
+        stdlib = {"query", "search", "graph", "count", "stale", "duplicates",
+                  "similar", "lint", "deleteMany", "reflect"}
+        verbs = core | {"graph"}
+        expected = ({f"core/{name}" for name in core}
+                    | {f"stdlib/{name}" for name in stdlib}
+                    | {f"stdlib/relationship/{name}" for name in verbs})
+        self.assertEqual(set(ops), expected)
+        self.assertEqual({k for k, op in ops.items() if "limits" in op},
+                         {"core/list", "stdlib/relationship/list"})
+        relationship = self.docs["stdlib"]["modules"]["relationship"]["operations"]
+        self.assertEqual(set(relationship), verbs)
+        self.assertEqual(relationship["list"]["limits"], {"type": "core.ListLimits"})
+        for verb in verbs:
+            op = ops[f"stdlib/relationship/{verb}"]
+            self.assertEqual(op["transport"], "Call")
+            self.assertEqual(op["packageAuthority"], self.docs["stdlib"]["authority"])
+            self.assertEqual(op["packageAuthority"]["rev"], PIN)
+            self.assertEqual(op["memberName"], f"relationship/{verb}")
+            self.assertEqual(op["memberPointer"], f"/body/members/relationship~1{verb}")
+            self.assertEqual(op["declaration"], f"stdlib.yaml#/modules/relationship/operations/{verb}")
+            self.assertEqual(relationship[verb]["$metadata"]["extern.cli"]["name"], f"link {verb}")
+            self.assertEqual(bool(relationship[verb].get("safe")), verb in {"graph", "show", "list"})
         self.assertEqual([k for k, op in ops.items() if op["transport"] == "GET"], ["core/show"])
         self.assertEqual(ops["stdlib/query"]["responseFormat"], ["json", "jsonl"])
         self.assertIn("core.ListLimits", ops["core/list"]["limitsClosure"])

@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`11d9190be2a077a8a384d5e45d38d2d071603c62`. It maps the package directory
+`348c1fa72b58878b9cb8e8d3ced91c73f0db790b`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `6fb79c7b8bca70a84a7efc8e694b47be0434c01d`.
+Resource. The Stdlib blob is `b90adc5d359364101b482db887d12f3c1fe8c649`.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -85,8 +85,12 @@ and arbitrary refinement compatibility are outside the schema check.
 The bridge encodes generic parents as refines plus arguments. This remains
 a draft convention.
 
-The current Stdlib has ten operations, including reflect and stale.
-Query, search and count use the addressed scope. Reject top-level scope
-even when null. Rebuild after the Core projections and the singular
-relationship tranche. Recheck closure
-and exercise live GET and Call independently before adoption.
+This source pin joins Stdlib 8868e438 with the Model member rule. The
+operation index includes five Core operations, ten Stdlib root operations
+and six relationship Calls. Both graph paths remain available. Core show
+uses GET and relationship/show uses Call. Both list declarations point to
+Core ListLimits. Resolve effective restrictions per installed operation.
+Relationship delete defaults to preview with cascade disabled.
+
+Run the archived b5527d73 tooling against its own inputs to reproduce
+the 15-operation profile. No provider switch is implied by either build.
