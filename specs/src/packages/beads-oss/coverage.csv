@@ -1,0 +1,213 @@
+command,batch,disposition,member,native_source,aliases,hidden,visible_flags,review
+bd provenance by-ref,A,draft,provenance/byRef,cmd/bd/provenance.go,,false,,Pilot
+bd provenance log,A,draft,provenance/log,cmd/bd/provenance.go,,false,kind,Pilot
+bd provenance record,A,draft,provenance/record,cmd/bd/provenance.go,,false,actor at issue kind payload ref ref-kind source,Pilot
+bd merge-slot acquire,B,draft,mergeSlot/acquire,cmd/bd/merge_slot.go,,false,holder wait,May write
+bd merge-slot check,B,draft,mergeSlot/check,cmd/bd/merge_slot.go,,false,,Read
+bd merge-slot create,B,draft,mergeSlot/create,cmd/bd/merge_slot.go,,false,,May write
+bd merge-slot release,B,draft,mergeSlot/release,cmd/bd/merge_slot.go,,false,holder,May write
+bd cook,C,mixed,,,,false,dry-run force mode persist prefix search-path var,Local formula path and search directories stay client-side. Persist via the eventual graph writer after local compilation.
+bd duplicate,C,draft,duplicate,cmd/bd/duplicate.go,,false,of,May write
+bd epic close-eligible,C,draft,epic/closeEligible,cmd/bd/epic.go,,false,dry-run reason,May write
+bd gate discover,C,draft,gate/discover,cmd/bd/gate_discover.go,,false,branch dry-run limit max-age,Server must have its own authorized GitHub integration
+bd gate resolve,C,draft,gate/resolve,cmd/bd/gate.go,,false,reason,May write
+bd gate show,C,draft,gate/show,cmd/bd/gate.go,,false,,Read
+bd graph check,C,draft,graph/check,cmd/bd/graph.go,,false,,Read
+bd human,C,client,,,,false,,Prints a command guide
+bd human dismiss,C,draft,human/dismiss,cmd/bd/human.go,,false,reason,Fold trailing reason words into reason
+bd human list,C,draft,human/list,cmd/bd/human.go,,false,status,Read
+bd human respond,C,draft,human/respond,cmd/bd/human.go,,false,file response stdin,Client reads --file or --stdin and sends response
+bd human stats,C,draft,human/stats,cmd/bd/human.go,,false,,Read
+bd label propagate,C,draft,label/propagate,cmd/bd/label.go,,false,,May write
+bd label rename,C,draft,label/rename,cmd/bd/label.go,,false,dry-run,May write
+bd mol bond,C,draft,mol/bond,cmd/bd/mol_bond.go,fart,false,as dry-run ephemeral pour ref type var,May write
+bd mol last-activity,C,draft,mol/lastActivity,cmd/bd/mol_last_activity.go,,false,,Read
+bd mol pour,C,draft,mol/pour,cmd/bd/pour.go,,false,assignee attach attach-type dry-run var,May write
+bd mol ready,C,draft,mol/ready,cmd/bd/mol_ready_gated.go,,false,gated,This command always selects gate-ready molecules
+bd mol seed,C,client,,,,false,var,Validates local formula resolution and variables without a store write
+bd mol show,C,draft,mol/show,cmd/bd/mol_show.go,,false,parallel,Read
+bd mol stale,C,draft,mol/stale,cmd/bd/mol_stale.go,,false,all blocking unassigned,Read
+bd mol wisp,C,alias,mol/wisp/create,,,false,dry-run root-only var,No ID prints help. A prototype selects create.
+bd mol wisp create,C,draft,mol/wisp/create,cmd/bd/wisp.go,,false,dry-run root-only var,May write
+bd mol wisp gc,C,draft,mol/wisp/gc,cmd/bd/wisp.go,,false,age all closed dry-run exclude-type force,May write
+bd mol wisp list,C,draft,mol/wisp/list,cmd/bd/wisp.go,,false,all type,Read
+bd rename,C,draft,rename,cmd/bd/rename.go,,false,,May write
+bd rename-prefix,C,draft,renamePrefix,cmd/bd/rename_prefix.go,,false,dry-run mint-only repair,May write
+bd ship,C,draft,ship,cmd/bd/ship.go,,false,dry-run force,May write
+bd supersede,C,draft,supersede,cmd/bd/duplicate.go,,false,with,May write
+bd swarm create,C,draft,swarm/create,cmd/bd/swarm.go,,false,coordinator force,May write
+bd swarm list,C,draft,swarm/list,cmd/bd/swarm.go,,false,,Read
+bd swarm status,C,draft,swarm/status,cmd/bd/swarm.go,,false,,Read
+bd swarm validate,C,draft,swarm/validate,cmd/bd/swarm.go,,false,verbose,Read
+bd todo,C,alias,todo/list,,,false,,Same operation with default list options
+bd todo add,C,draft,todo/add,cmd/bd/todo.go,,false,description priority,May write
+bd todo done,C,draft,todo/done,cmd/bd/todo.go,,false,reason,May write
+bd todo list,C,draft,todo/list,cmd/bd/todo.go,,false,all,Read
+bd ado projects,D,draft,synchronization/ado/projects,cmd/bd/ado.go,,false,,Read
+bd ado pull,D,draft,synchronization/ado/pull,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd ado push,D,draft,synchronization/ado/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd ado status,D,draft,synchronization/ado/status,cmd/bd/ado.go,,false,,Read
+bd ado sync,D,draft,synchronization/ado/sync,cmd/bd/ado.go,,false,area-path bootstrap-match dry-run issues iteration-path no-create parent prefer-ado prefer-local prefer-newer project pull-only push-only reconcile states types,May write
+bd github pull,D,draft,synchronization/github/pull,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd github push,D,draft,synchronization/github/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd github repos,D,draft,synchronization/github/repos,cmd/bd/github.go,,false,,Read
+bd github status,D,draft,synchronization/github/status,cmd/bd/github.go,,false,,Read
+bd github sync,D,draft,synchronization/github/sync,cmd/bd/github.go,,false,dry-run issues parent prefer-github prefer-local prefer-newer pull-only push-only,May write
+bd gitlab projects,D,draft,synchronization/gitlab/projects,cmd/bd/gitlab.go,,false,,Read
+bd gitlab pull,D,draft,synchronization/gitlab/pull,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd gitlab push,D,draft,synchronization/gitlab/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd gitlab status,D,draft,synchronization/gitlab/status,cmd/bd/gitlab.go,,false,,Read
+bd gitlab sync,D,draft,synchronization/gitlab/sync,cmd/bd/gitlab.go,,false,assignee dry-run exclude-type issues label milestone no-ephemeral parent prefer-gitlab prefer-local prefer-newer project pull-only push-only type,May write
+bd jira pull,D,draft,synchronization/jira/pull,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd jira push,D,draft,synchronization/jira/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd jira status,D,draft,synchronization/jira/status,cmd/bd/jira.go,,false,,Read
+bd jira sync,D,draft,synchronization/jira/sync,cmd/bd/jira.go,,false,create-only dry-run issues parent prefer-jira prefer-local project pull push state,May write
+bd linear pull,D,draft,synchronization/linear/pull,cmd/bd/sync_push_pull.go,,false,dry-run relations,May write
+bd linear push,D,draft,synchronization/linear/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd linear status,D,draft,synchronization/linear/status,cmd/bd/linear.go,,false,,Read
+bd linear sync,D,draft,synchronization/linear/sync,cmd/bd/linear.go,,false,create-only dry-run exclude-type include-ephemeral issues milestones no-wait parent prefer-linear prefer-local pull pull-if-stale push relations state team threshold type update-refs,May write
+bd linear teams,D,draft,synchronization/linear/teams,cmd/bd/linear.go,,false,,Read
+bd notion connect,D,draft,synchronization/notion/connect,cmd/bd/notion.go,,false,url,May write
+bd notion init,D,draft,synchronization/notion/init,cmd/bd/notion.go,,false,parent title,May write
+bd notion pull,D,draft,synchronization/notion/pull,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd notion push,D,draft,synchronization/notion/push,cmd/bd/sync_push_pull.go,,false,dry-run,May write
+bd notion status,D,draft,synchronization/notion/status,cmd/bd/notion.go,,false,,Read
+bd notion sync,D,draft,synchronization/notion/sync,cmd/bd/notion.go,,false,create-only dry-run issues parent prefer-local prefer-notion pull push state,May write
+bd admin cleanup,E,draft,admin/cleanup,cmd/bd/cleanup.go,,false,cascade dry-run ephemeral force older-than,May write
+bd admin compact,E,draft,admin/compact,cmd/bd/compact.go,,false,actor all analyze apply auto batch-size dolt dry-run force id limit stats summary tier workers,Read --summary on the client and send its contents as summaryText
+bd admin reset,E,host,,,,false,force,Removes local setup and restores client hooks
+bd backup init,E,draft,backup/init,cmd/bd/backup_dolt.go,add,false,,Allowlisted service destinations only
+bd backup remove,E,draft,backup/remove,cmd/bd/backup_dolt.go,rm,false,,May write
+bd backup restore,E,draft,backup/restore,cmd/bd/backup_restore.go,,false,force,Authorized service backup only
+bd backup status,E,draft,backup/status,cmd/bd/backup.go,,false,,Read
+bd backup sync,E,draft,backup/sync,cmd/bd/backup_dolt.go,,false,,May write
+bd branch,E,draft,branch,cmd/bd/branch.go,,false,,May write
+bd compact,E,draft,compact,cmd/bd/compact_dolt.go,,false,days dry-run force,May write
+bd conflicts list,E,draft,conflicts/list,cmd/bd/conflicts.go,,false,,Read
+bd conflicts resolve,E,draft,conflicts/resolve,cmd/bd/conflicts.go,,false,all conclude no-commit ours strategy table theirs,May write
+bd conflicts show,E,draft,conflicts/show,cmd/bd/conflicts.go,,false,all-fields table,Read
+bd diff,E,draft,diff,cmd/bd/diff.go,,false,,Read
+bd dolt clean-databases,E,host,,,,false,dry-run purge-dropped,Enumerates sibling databases outside the addressed scope
+bd dolt commit,E,draft,dolt/commit,cmd/bd/dolt.go,,false,message,May write
+bd dolt drop-database,E,host,,,,false,yes,Destroys a database through the host control plane
+bd dolt killall,E,host,,,,false,,Controls host processes across workspaces
+bd dolt pull,E,draft,dolt/pull,cmd/bd/dolt.go,,false,remote strategy,Fold optional positional remote into --remote before dispatch
+bd dolt push,E,draft,dolt/push,cmd/bd/dolt.go,,false,force no-adopt remote yes,Fold optional positional remote into --remote before dispatch
+bd dolt remote add,E,draft,dolt/remote/add,cmd/bd/dolt.go,,false,allow-git-origin,May write
+bd dolt remote list,E,draft,dolt/remote/list,cmd/bd/dolt.go,,false,,Read
+bd dolt remote remove,E,draft,dolt/remote/remove,cmd/bd/dolt.go,,false,,May write
+bd dolt remote reset-data,E,host,,,,false,yes,Clears remote store files and can restart a server
+bd dolt set,E,host,,,,false,update-config,Edits local metadata or config.yaml
+bd dolt show,E,host,,,,false,,Reads local connection metadata
+bd dolt start,E,host,,,,false,force,Starts a database before a service exists
+bd dolt status,E,host,,,,false,,Inspects local processes and connection settings
+bd dolt stop,E,host,,,,false,force,Stops the backing process
+bd dolt test,E,host,,,,false,,Tests a local connection profile
+bd events prune,E,draft,events/prune,cmd/bd/events.go,,false,before,May write
+bd federation add-peer,E,draft,federation/addPeer,cmd/bd/federation.go,,false,password sovereignty user,Password stays local. Only provider-managed credentials may be used.
+bd federation list-peers,E,draft,federation/listPeers,cmd/bd/federation.go,,false,,Read
+bd federation remove-peer,E,draft,federation/removePeer,cmd/bd/federation.go,,false,,May write
+bd federation status,E,draft,federation/status,cmd/bd/federation.go,,false,peer,Fetches from peers
+bd federation sync,E,draft,federation/sync,cmd/bd/federation.go,,false,peer strategy,May write
+bd flatten,E,draft,flatten,cmd/bd/flatten.go,,false,dry-run force,May write
+bd gc,E,draft,gc,cmd/bd/gc.go,,false,dry-run force full older-than skip-decay skip-dolt,May write
+bd migrate,E,host,,,,false,dry-run force inspect update-repo-id yes,Inspect and reconfigure workspace storage before connecting
+bd migrate from-proxied-server-to-server,E,host,,,,false,dry-run,Changes workspace server topology
+bd migrate from-proxied-server-to-shared-server,E,host,,,,false,dry-run,Changes workspace server topology
+bd migrate from-server-to-proxied-server,E,host,,,,false,dry-run idle-timeout,Changes workspace server topology
+bd migrate from-shared-server-to-proxied-server,E,host,,,,false,dry-run idle-timeout,Changes workspace server topology
+bd migrate hooks,E,host,,,,false,apply dry-run yes,Install or repair local Git hooks
+bd migrate issues,E,draft,migrate/issues,cmd/bd/migrate_issues.go,,false,dry-run from id ids-file include label priority status strict to type within-from-only yes,Client reads --ids-file into id. Require authorized repository identities.
+bd migrate legacy-sqlite,E,host,,,,false,output source-db,Offline conversion of legacy database files
+bd migrate schema,E,draft,migrate/schema,cmd/bd/migrate.go,,false,force,May write
+bd migrate sync,E,draft,migrate/sync,cmd/bd/migrate.go,,false,dry-run,May write
+bd migrate-issues,E,alias,migrate/issues,,,true,dry-run from id ids-file include label priority status strict to type within-from-only yes,Alternate root command for migrate issues
+bd migrate-personal,E,mixed,,,,false,yes,"Client discovers the personal workspace, then must use authorized export/import across scopes"
+bd prune,E,draft,prune,cmd/bd/prune.go,,false,dry-run force ignore-references older-than pattern retain-ids,May write
+bd repo add,E,draft,repo/add,cmd/bd/repo.go,,false,,May write
+bd repo list,E,draft,repo/list,cmd/bd/repo.go,,false,,Read
+bd repo remove,E,draft,repo/remove,cmd/bd/repo.go,,false,,May write
+bd repo sync,E,draft,repo/sync,cmd/bd/repo.go,,false,verbose,May write
+bd restore,E,draft,restore,cmd/bd/restore.go,,false,apply,Preview unless apply. The server must require an archived snapshot for writes.
+bd sql,E,draft,sql,cmd/bd/sql.go,,false,csv,Restricted review only. Keep CSV rendering in the client.
+bd sync,E,draft,sync,cmd/bd/sync.go,,false,attempts no-adopt remote yes,May write
+bd vc commit,E,draft,vc/commit,cmd/bd/vc.go,,false,message stdin,Client reads --stdin and sends message
+bd vc merge,E,draft,vc/merge,cmd/bd/vc.go,,false,strategy,May write
+bd vc status,E,draft,vc/status,cmd/bd/vc.go,,false,,Read
+bd asbuilt,F,protocol,,,,false,,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp call,F,protocol,,,,false,arg arguments,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp create,F,protocol,,,,false,authority id id-prefix idempotency-key metadata properties set-metadata set-property type,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp delete,F,protocol,,,,false,cascade dry-run force if-revision precondition,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp explain,F,protocol,,,,false,,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp get,F,protocol,,,show,false,expand include omit select,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp list,F,protocol,,,,false,cursor expand include limit omit select where,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp pull,F,protocol,,,,false,after,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp put,F,protocol,,,,false,authority if-absent if-revision metadata precondition properties set-metadata set-property type,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp revisions,F,protocol,,,,false,cursor expand include limit omit select,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp scope,F,protocol,,,,false,,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bdp update,F,protocol,,,patch,false,expect-metadata expect-property if-revision metadata patch patch-metadata patch-properties precondition properties replace-metadata replace-properties set-metadata set-property unset-metadata unset-property,"Existing discovery, generic package invocation, connection or wire primitive"
+bd call,F,protocol,,,,false,arg arguments output-mode,"Existing discovery, generic package invocation, connection or wire primitive"
+bd connect,F,protocol,,,,false,allow-plaintext bdp ca-file clear expect-project-id force protocol v0,"Existing discovery, generic package invocation, connection or wire primitive"
+bd package,F,protocol,,,,false,,"Existing discovery, generic package invocation, connection or wire primitive"
+bd pull,F,protocol,,,,false,after output-mode,"Existing discovery, generic package invocation, connection or wire primitive"
+bd reflect,F,protocol,,,,false,authority member-type output-mode,"Existing discovery, generic package invocation, connection or wire primitive"
+bd stdlib,F,protocol,,,,false,,"Existing discovery, generic package invocation, connection or wire primitive"
+bd bootstrap,G,host,,,,false,dry-run non-interactive yes,"Host lifecycle, bootstrap or workspace diagnosis"
+bd db-proxy-child,G,host,,,,true,backend config database dolt-bin external-host external-keep-alive external-port external-socket-path idle-timeout logpath port root rotate-logpath stop-epoch,"Host lifecycle, bootstrap or workspace diagnosis"
+bd doctor,G,host,,,,false,agent check check-health clean deep dry-run fix fix-child-parent interactive migration orchestrator orchestrator-duplicates-threshold output perf server verbose yes,"Host lifecycle, bootstrap or workspace diagnosis"
+bd init,G,host,,,,false,agents-file agents-profile agents-template backend contributor debug destroy-token discard-remote external force from-jsonl init-if-missing no-adopt non-interactive prefix proxied-server proxied-server-config-path proxied-server-external-host proxied-server-external-keep-alive proxied-server-external-port proxied-server-external-socket-path proxied-server-external-tls proxied-server-external-tls-ca-cert-path proxied-server-external-tls-cert-path proxied-server-external-tls-key-path proxied-server-external-tls-server-name proxied-server-external-tls-skip-verify proxied-server-external-user proxied-server-idle-timeout proxied-server-log-path proxied-server-port proxied-server-root-path quiet recreate-missing reinit-local remote role server server-host server-port server-socket server-tls server-user setup-exclude shared-server skip-agents skip-hooks stealth team team-server yes,"Host lifecycle, bootstrap or workspace diagnosis"
+bd serve,G,host,,,,false,addr allow-non-loopback allowed-host auth-token-file insecure-no-auth large-apply-ceiling protocol,"Host lifecycle, bootstrap or workspace diagnosis"
+bd completion bash,H,client,,,,false,no-descriptions,Local completion tooling
+bd completion fish,H,client,,,,false,no-descriptions,Local completion tooling
+bd completion powershell,H,client,,,,false,no-descriptions,Local completion tooling
+bd completion zsh,H,client,,,,false,no-descriptions,Local completion tooling
+bd formula convert,H,client,,,,false,all delete stdout,Local formula tooling
+bd formula list,H,client,,,,false,type,Local formula tooling
+bd formula schema,H,client,,,primitives,false,,Local formula tooling
+bd formula show,H,client,,,,false,,Local formula tooling
+bd help,H,client,,,,false,all doc docs-root list,Local help tooling
+bd hooks install,H,client,,,,false,beads chain force shared,Local hooks tooling
+bd hooks list,H,client,,,,false,,Local hooks tooling
+bd hooks run,H,client,,,,false,,Local hooks tooling
+bd hooks uninstall,H,client,,,,false,,Local hooks tooling
+bd metrics,H,client,,,,false,,Local metrics tooling
+bd metrics example,H,client,,,,false,,Local metrics tooling
+bd metrics off,H,client,,,,false,,Local metrics tooling
+bd metrics on,H,client,,,,false,,Local metrics tooling
+bd onboard,H,client,,,,false,,Local onboard tooling
+bd quickstart,H,client,,,,false,,Local quickstart tooling
+bd send-metrics,H,client,,,,true,,Local send-metrics tooling
+bd setup,H,client,,,,false,add check global list output print project remove stealth,Local setup tooling
+bd upgrade ack,H,client,,,,false,,Local upgrade tooling
+bd upgrade review,H,client,,,,false,,Local upgrade tooling
+bd upgrade status,H,client,,,,false,,Local upgrade tooling
+bd version,H,client,,,,false,,Local version tooling
+bd worktree create,H,client,,,,false,branch,Local worktree tooling
+bd worktree info,H,client,,,,false,,Local worktree tooling
+bd worktree list,H,client,,,,false,,Local worktree tooling
+bd worktree remove,H,client,,,,false,force merged-into,Local worktree tooling
+bd audit label,I,draft,audit/label,cmd/bd/audit.go,,false,label reason,May write
+bd audit record,I,draft,audit/record,cmd/bd/audit.go,,false,error exit-code issue-id kind model prompt response stdin tool-name,Parse --stdin locally. Require enabled service audit sink.
+bd codex-hook,I,client,,,,true,,Host integration or local tooling
+bd comments list,I,client,,,,false,,Intentional invalid spelling. Redirect user to bd comments ID.
+bd config apply,I,host,,,,false,dry-run,Applies local drift remedies including hooks and server startup
+bd config drift,I,host,,,,false,,"Inspects hooks, remote and local server settings"
+bd config set-many,I,draft,config/setMany,cmd/bd/config.go,,false,force-git-tracked,Server-only key=value pairs. Local Git policy belongs to the client.
+bd config show,I,draft,config/show,cmd/bd/config_show.go,,false,source,Service settings only. Combine with client origins locally.
+bd config validate,I,mixed,,,,false,,Validate local files and keys via authorized settings reads
+bd context,I,client,,,,false,,Compose repository and connection context locally
+bd create-form,I,other,core/create,,,false,output-mode parent,Local form drives the Core create operation
+bd cursor-hook,I,client,,,,true,,Host integration or local tooling
+bd dep,I,other,issue/dep/add,,,false,blocks no-cycle-check,Bare shorthand only. Issue owns dependencies.
+bd info,I,draft,info,cmd/bd/info.go,,false,schema thanks whats-new,"Thanks, release notes and local paths stay in the client"
+bd init-safety,I,client,,,,false,,Host integration or local tooling
+bd mail,I,client,,,,false,,Host integration or local tooling
+bd preflight,I,client,,,,false,check fix skip-lint,Host integration or local tooling
+bd rules audit,I,client,,,,false,path threshold,Host integration or local tooling
+bd rules compact,I,client,,,,false,auto dry-run force group path,Host integration or local tooling
+bd schema,I,client,,,,false,,Emits static JSON Schema without a database
+bd state list,I,draft,state/list,cmd/bd/state.go,,false,,Read
+bd statuses,I,draft,statuses,cmd/bd/statuses.go,,false,,Effective status vocabulary including custom categories
+bd where,I,client,,,,false,,Resolve active workspace locally
+bd orphans,proposed,draft,orphans,cmd/bd/orphans.go,,false,details fix label label-any,Client confirms --fix separately
+bd recompute-blocked,proposed,draft,recomputeBlocked,cmd/bd/recompute_blocked.go,,false,,Pilot

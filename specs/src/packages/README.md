@@ -1,7 +1,7 @@
 # `specs/src/packages/` — the bd packages
 
 Start with the [Protocol](../protocol.lumen.md) for resource state and HTTP.
-The two working drafts below use a manifest and a list of source files.
+The Core and Package drafts below use a manifest and a list of source files.
 The [current Core](../core/core.lumen.md) remains the release input until
 the package-aware build replaces the single-file generator.
 
@@ -9,6 +9,9 @@ the package-aware build replaces the single-file generator.
 |---|---|---|
 | Package | [Type system and reflection](package/package.lumen.md) | [Shared values](package/values.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+
+[Beads OSS](beads-oss/README.md) is a separate draft for the open-source product.
+Its [operation declarations](beads-oss/beads-oss.lumen.md) compile independently of the release bundles.
 
 ## Existing sources
 

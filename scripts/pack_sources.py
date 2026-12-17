@@ -34,7 +34,8 @@ ROOT = os.path.dirname(HERE)
 EXCLUDE = {"asbuilt", "batch"}
 # Draft manifests and all their listed sources stay outside the single-file
 # release pipeline until it can resolve package imports and file ownership.
-DRAFT_DIRECTORIES = {"core", "package"}
+# Beads OSS uses its own pinned package compiler during review.
+DRAFT_DIRECTORIES = {"beads-oss", "core", "package"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
