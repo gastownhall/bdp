@@ -376,6 +376,18 @@
       "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
     },
     {
+      "path": "conformance/v3/client/witness/test_cli_package.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI capture and dispatch controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_client_suite.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI fixture and evidence controls."
+    },
+    {
       "path": "packages/adapter-in-memory/src/index.test.ts",
       "runner": "vitest",
       "lane": "legacy",
