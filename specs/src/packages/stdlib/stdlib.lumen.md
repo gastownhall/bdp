@@ -7,7 +7,7 @@ extern.cli.mount: /
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph` and `count`, which extend core's primitive floor (`show` and `enumerate`).
+- **§2, the standard operations** — `query`, `search`, `graph`, `count` and the `relationship` module, which extend core's primitive floor (`show` and `enumerate`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -185,12 +185,18 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `search` | Ranked text search (lexical, semantic or hybrid) over bodies. |
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
+| `relationship/*` | Create, update, delete, show, list and traverse edges across resource types. |
 
 `exists` needs no op of its own: it is `count … > 0`. For multiple refs, clients aggregate individual Core `show` GETs in input order, preserving duplicates, revisions and individual misses. These reads share no snapshot guarantee.
 
-**How they are reached.** Each is an intrinsic operation (native, no stored implementation), named by its path in this package (`stdlib/query`, …). That name is not where it is called. An installed operation is called through core `call` at its path from the root, `/sys/packages/<binding>/<name>` ([[core.lumen#call]]): `<binding>` is the binding the package is installed under, `stdlib` unless the service rebinds it, and `<name>` is the member's `memberName` (`query`), which is its path without the package. So `query` is at `/sys/packages/stdlib/query` by default. There is no short `stdlib/<name>` address. A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
+**How they are reached.** Resolve the installed package binding, then look
+up the complete member name in its members map. Call the returned operation
+ID. A missing member is unavailable. Never construct an address from a
+display name or skip a missing binding by guessing a default route.
 
-**CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph` and `bd count` directly ([[core.lumen#discovery]]).
+**CLI.** The package mounts at the root of `bd`. The `extern.cli.name` hint
+places commands such as `bd query` and `bd link list` independently of
+their installed operation IDs.
 
 **Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, and `maxGraphDepth`.
 
@@ -549,6 +555,132 @@ It is the aggregate reduction of `query` and `enumerate`, and the op `issue` §2
 ###### [count-predicate] What `count` accepts
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
+
+### §2.6 Generic relationships
+
+A relationship is a resource with structural `source` and `target` endpoints.
+The six operations below apply to any installed relationship type. A
+dependency's meaning, such as which issue blocks another, belongs to Issue.
+
+Resolve the installed Stdlib binding and look up the exact package-relative
+member key, for example `relationship/create`. Invoke the installed operation
+ID returned by that binding. The qualified name `stdlib/relationship/create`
+is for display. Neither that name nor the CLI spelling determines a URL.
+All six members use Call, including the relationship-specific read. The
+intrinsic Core `show` remains a GET. The addressed store supplies the scope.
+
+#### Writes
+
+`create` accepts two endpoints and a relationship type. Its optional `body`
+contains only additional fields. Reject a non-object body or either endpoint
+field in it, even if the values agree. Build the complete body with the two
+original references before validating the type and dispatching the create.
+Preserve pins. The native Beads command resolves its default dependency type
+before sending the call. Other clients must supply a type too.
+
+`update` and `delete` address the edge itself. Reject a non-relationship
+target. Apply Core write semantics, including ownership, authorization,
+revision and state guards, idempotency and commit-time validation. An edit
+must leave a complete, valid relationship. Check endpoint types, uniqueness
+and cycle constraints against the resulting graph in the same transaction.
+Changing a relationship never retires its endpoints merely because they
+are endpoints.
+
+Deletion previews by default. Only explicit `dryRun: false` requests a
+commit. Cascade consent is independent. Apply Core deletion rules to the
+edge and its dependents. A preview mints no revision and grants no authority
+to bypass a guard on a later attempt.
+
+#### Reads
+
+`show` takes one reference and honors its revision. Verify that the
+selected resource is a relationship before projection. For `list`, start
+with relationships only, then apply Core list filtering, ordering, limit
+and projection in that order. Evaluate restrictions on this installed
+operation independently of Core list. Neither read follows the endpoints.
+
+`relationship/graph` shares the arguments, result, depth bounds and
+cycle rules of the existing [[stdlib.lumen#graph]] operation. Keep both
+addresses available during migration. An incomplete traversal cannot
+establish the absence of cycles.
+
+```lumen!
+module relationship {
+  ---: Create an edge between two resources.
+  ---extern.cli.name: "link create"
+  ---bdp.path: stdlib/relationship/create
+  operation create(
+    ---extern.cli.positional: 0
+    source: ref<any>,
+    ---extern.cli.positional: 1
+    target: ref<any>,
+    ---extern.cli.flag: type
+    type: PathString,
+    authority?: Authority | null,
+    body?: any,
+    metadata?: Metadata,
+    requestedId?: RequestedId
+  ) -> rep<rel<any, any>>
+
+  ---: Edit an existing edge under the supplied guards.
+  ---extern.cli.name: "link update"
+  ---bdp.path: stdlib/relationship/update
+  operation update(
+    ---extern.cli.positional: 0
+    target: unpinned<rel<any, any>>,
+    body?: Edit<any>,
+    metadata?: Edit<Metadata>,
+    ifRevision?: Rev,
+    precondition?: Filter
+  ) -> rep<rel<any, any>>
+
+  ---: Preview or commit deletion of one edge.
+  ---extern.cli.name: "link delete"
+  ---bdp.path: stdlib/relationship/delete
+  operation delete(
+    ---extern.cli.positional: 0
+    target: unpinned<rel<any, any>>,
+    ifRevision?: Rev,
+    precondition?: Filter,
+    cascade: bool = false,
+    dryRun: bool = true
+  ) -> DeleteResult
+
+  ---: Read one relationship at the requested revision.
+  ---extern.cli.name: "link show"
+  ---bdp.path: stdlib/relationship/show
+  fn show(
+    ---extern.cli.positional: 0
+    target: ref<rel<any, any>>,
+    select?: selector
+  ) -> ProjectedResource
+
+  ---: List matching relationships.
+  ---extern.cli.name: "link list"
+  ---extern.bdp.limits: core.ListLimits
+  ---bdp.path: stdlib/relationship/list
+  fn list(
+    where?: Filter,
+    sort?: [SortKey],
+    limit?: integer,
+    select?: selector
+  ) -> [ProjectedResource]
+
+  ---: Traverse relationships from one or more roots.
+  ---extern.cli.name: "link graph"
+  ---bdp.path: stdlib/relationship/graph
+  fn graph(
+    ---extern.cli.positional: 0
+    roots: [ ref<resource> ],
+    ---extern.cli.flag: edge-types
+    edgeTypes?: [ PathString ],
+    direction: "out" | "in" | "both" = "out",
+    ---extern.cli.short: d
+    depth: integer = 1,
+    select?: selector
+  ) -> Subgraph
+}
+```
 
 ## §3. Surface-coverage operations
 
