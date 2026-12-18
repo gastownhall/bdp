@@ -124,7 +124,7 @@ let defs;
 try {
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
-  const files = ["package", "core"].flatMap((name) => {
+  const files = ["model", "core"].flatMap((name) => {
     const root = `specs/src/packages/${name}`;
     const manifest = join(root, `${name}.lumen.md`);
     const header = read(manifest).split("---")[1];

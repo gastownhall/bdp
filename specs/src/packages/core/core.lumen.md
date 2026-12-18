@@ -5,7 +5,7 @@ implementation: partial
 package: core
 version: 0.2.3
 imports:
-  package: "^0.2"
+  model: "^0.2"
 files:
   - wire.lumen.md
 ---
@@ -15,11 +15,11 @@ files:
 [show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [Wire formats](wire.lumen.md)
 
 Core defines application data behavior. It imports the
-[type vocabulary](../package/package.lumen.md) and supplies the exact
+[type vocabulary](../model/model.lumen.md) and supplies the exact
 [wire formats](wire.lumen.md) for [Protocol](../../protocol.lumen.md).
 
 ```lumen!
-using package
+using model
 ```
 
 ## Graph and names
@@ -325,7 +325,7 @@ The guards apply only to the requested target.
 
 #### [write-guard-limits] Advertise each guard independently
 
-Update and delete each declare their own [operation limits](../package/package.lumen.md#operation-limits-install).
+Update and delete each declare their own [operation limits](../model/model.lumen.md#operation-limits).
 In a verified limits contract, false disables the corresponding guard.
 An omitted restriction permits it. An unversioned installation MUST
 publish `ifRevision: false`. A service unable to check a condition at

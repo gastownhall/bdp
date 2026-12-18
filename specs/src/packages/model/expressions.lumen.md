@@ -22,6 +22,10 @@ position. A field path is a nonempty list of exact property names relative
 to the current bead body. A literal wraps a JSON value so an object with a
 `kind` property cannot accidentally be executed.
 
+### LocalNode
+
+The operators available without traversing an edge.
+
 ```lumen!
 type LocalNode<E> is union {
   literal { value: any }
@@ -33,7 +37,13 @@ type LocalNode<E> is union {
   any { of: [E] }
   not { expr: E }
 }
+```
 
+### BeadExpression
+
+An expression restricted to one bead.
+
+```lumen!
 type BeadExpression is LocalNode<BeadExpression>
 ```
 
@@ -41,11 +51,21 @@ A graph predicate can mix local tests with traversal at any depth.
 The alternatives share a single internal `kind` tag. There is no
 additional wrapper around a local node in a graph.
 
+### Traversal
+
+A step to a neighbor along a relationship.
+
 ```lumen!
 type Traversal<E> is union {
   via { edge: TypeRef, direction: "out" | "in", where?: E }
 }
+```
 
+### GraphExpression
+
+An expression that permits traversal in child positions.
+
+```lumen!
 type GraphExpression is LocalNode<GraphExpression> | Traversal<GraphExpression>
 ```
 

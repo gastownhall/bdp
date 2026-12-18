@@ -29,7 +29,7 @@ function inputs(pkg) {
     "package: " +
     pkg +
     "\nversion: 0.2.3\n" +
-    (pkg === "core" ? 'imports:\n  package: "^0.2"\n' : "") +
+    (pkg === "core" ? 'imports:\n  model: "^0.2"\n' : "") +
     "files:\n";
   assert.ok(header.startsWith(prefix), `review split manifest ${pkg}`);
   const listed = header
@@ -73,7 +73,7 @@ function checkDownstream(dir, combined) {
 function contracts(dir, downstream) {
   const parts = [];
   const catalog = join(dir, "catalog.json");
-  const sources = [...inputs("package"), ...inputs("core")];
+  const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
   const packageAuthority = {
@@ -84,14 +84,14 @@ function contracts(dir, downstream) {
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
     hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
-    "4a6155cb8f7969a68632b0b4d6e249b003cc6443880177eb1f43a85ba3139326",
+    "bc93455dc391b5725c54c099f66efaaaf1a5b465705a1c474cc9d7532fd8f9f4",
     "review fixture revision against changed sources",
   );
   const attributes = new Map();
   for (const [index, file] of sources.entries()) {
     const input = join(dir, `${index}.lumen`);
     run("lumen-md-extract", "--attrs", "--markers", file, input);
-    const plain = read(input).replace(/^using package$/gm, "");
+    const plain = read(input).replace(/^using model$/gm, "");
     assert.doesNotMatch(plain, /^using /m);
     for (const [, name] of plain.matchAll(/^type (\w+)/gm)) {
       assert.ok(!declarations.has(name), `duplicate type ${name}`);
@@ -328,7 +328,7 @@ function exercise(schema) {
   ]);
   assert.deepEqual(made.arguments, { ...full, body: { title: "A" } });
   check("create", made.arguments);
-  const example = read(join(__dirname, "package.lumen.md")).split("### CLI examples")[1];
+  const example = read("specs/src/packages/model/model.lumen.md").split("### CLI examples")[1];
   const expectedUpdate = JSON.parse(example.split("```json\n")[1].split("```")[0]);
   const changed = command("update", [
     target.id,

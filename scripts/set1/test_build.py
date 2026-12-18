@@ -46,6 +46,19 @@ class SetOne(unittest.TestCase):
                          "query")
         self.assertEqual(set(self.docs["stdlib"]["operations"]), {"query", "search", "graph", "count"})
 
+    def test_model_chapters(self):
+        model = self.docs["model"]
+        self.assertEqual(set(self.docs["core"]["imports"]), {"model"})
+        self.assertIn("Package", model["beadTypes"])
+        body = self.files["model.package.md"].split("---\n", 2)[2]
+        for group in ("beadTypes", "beadSchemas"):
+            for name in model[group]:
+                self.assertEqual(body.count(f"\n### {name}\n"), 1, name)
+        self.assertIn("#### [member-path]", body)
+        self.assertIn("**Fields**", body.split("### Package\n")[1].split("\n### ")[0])
+        self.assertNotIn("published/package", body)
+        self.assertNotIn("```lumen!", body)
+
     def test_reading_editions(self):
         for key in ("core", "stdlib"):
             text = self.files[key + ".package.md"].split("---\n", 2)[2]

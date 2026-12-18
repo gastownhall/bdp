@@ -9,14 +9,14 @@ implementation: partial
 A reader starts at the package authority's Markdown document. A human
 can keep reading for examples and rationale. An installer needs only the
 initial YAML front matter and any explicitly referenced declarations.
-The [Lumen manifest](package.lumen.md) assembles the specification itself.
+The [Lumen manifest](model.lumen.md) assembles the specification itself.
 A package consumer needs no Lumen compiler.
 
 ## Publication layout
 
 The package authority points to the root Markdown document. A small
 package can put all declarations and prose there. For example, the
-[Package vocabulary](published/package.package.md) has only the unnamed
+[Model vocabulary](model.lumen.md) has only the unnamed
 root module. For a larger package, publish one document per module.
 A team may author one long literate source, aggregate many short sources
 or generate the declarations from another language. Source boundaries
@@ -216,7 +216,7 @@ For this example the full contract admits 1 through 100 hits. A present
 `maxHits` must be less than 100. A verified installation reporting
 `limitsFor: 1.2.0` and `limits: {maxHits: 25}` for package version 1.2.0
 accepts 25 and rejects 26. A value of 101 fits the field schema but
-violates the contract. See [Operation limits](package.lumen.md#operation-limits).
+violates the contract. See [Operation limits](model.lumen.md#operation-limits).
 
 #### [package-composition] Keep includes in the same namespace
 
@@ -245,7 +245,7 @@ from that argument. A separately declared enforced target requires a
 membership check.
 Never interpret a type-shaped object inside metadata or a literal.
 
-The Package vocabulary itself requires recursion. A record property in
+The Model vocabulary itself requires recursion. A record property in
 BeadSchema can contain another BeadSchema. Retain the named reference and
 check each finite child value. Blind expansion would never terminate.
 Reject alias cycles that consume no input, such as A naming B and B naming
@@ -337,10 +337,10 @@ the structured declarations before publication. Partial, simplified and
 deliberately invalid examples are allowed. Hand-authored examples may be
 linted separately. Example checking is never a condition of extraction.
 
-## Reading the published Package example
+## Reading the published Model example
 
 The root module defines the language used to describe installed packages.
-The [example](published/package.package.md) therefore declares Operation
+The [example](model.lumen.md) therefore declares Operation
 as a bead type and defines no callable operations of its own. In particular,
 `Signature.parameters` describes the ordered array a client sees at runtime.
 An author declares those parameters by name.

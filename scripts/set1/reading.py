@@ -1,4 +1,4 @@
-"""Publish the authored Core and Stdlib chapters beside the bound package data."""
+"""Publish the authored Model, Core and Stdlib chapters beside the bound package data."""
 import json
 import re
 
@@ -75,7 +75,7 @@ def tables(item, links):
 
 def publish(root, name, docs):
     members = {**docs[name].get("beadTypes", {}), **docs[name]["beadSchemas"],
-               **docs[name]["operations"]}
+               **docs[name].get("operations", {})}
     links = {symbol: ("" if pkg == name else f"{pkg}.package.md") + "#" + symbol.lower()
              for pkg, doc in docs.items() for group in ("beadTypes", "beadSchemas")
              for symbol in doc.get(group, {})}
@@ -83,7 +83,7 @@ def publish(root, name, docs):
 
     def render(match):
         block = match[1]
-        if block.strip() == "using package":
+        if block.strip() == "using model":
             return ""
         names = re.findall(r"^(?:(?:abstract|readonly) )?(?:operation|type) (\w+)", block, re.M)
         if len(names) != 1 or names[0] in seen:
@@ -96,18 +96,23 @@ def publish(root, name, docs):
         path = root / "specs/src/packages" / name / (stem + ".lumen.md")
         text = path.read_text().split("---\n", 2)[2].strip()
         text = re.sub(r"^```lumen!\n(.*?)^```$", render, text, flags=re.M | re.S)
-        # Model still publishes an index of declarations, without rule anchors.
-        text = text.replace("../package/package.lumen.md#operation-limits-install",
-                            "model.package.md#operation")
         for src, dest in (("../../protocol.lumen.md", "protocol.lumen.md"),
-                          ("../package/package.lumen.md", "model.package.md"),
+                          ("../model/model.lumen.md", "model.package.md"),
                           ("../core/core.lumen.md", "core.package.md"),
                           ("wire.lumen.md", "#core-wire-formats"),
                           ("core.lumen.md", "#core")):
             text = text.replace("](" + src, "](" + dest)
+        if name == "model":
+            for file, anchor in (("model", "model"), ("distribution", "publishing-a-package"),
+                                 ("values", "shared-values"), ("expressions", "expressions-over-beads-and-graphs")):
+                text = text.replace("](" + file + ".lumen.md#", "](#")
+                text = text.replace("](" + file + ".lumen.md)", "](#" + anchor + ")")
         return re.sub(r"\n{3,}", "\n\n", text)
 
     text = chapter(name)
+    if name == "model":
+        for stem in ("values", "expressions", "distribution"):
+            text += "\n\n" + chapter(stem)
     if name == "core":
         text += "\n\n" + chapter("wire")
     if seen != set(members):

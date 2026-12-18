@@ -1,9 +1,8 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages with the RC6 wire authority
-`3cba332cfb16603cc965bd49fcd5eb4846c8948c`. It maps the package directory
-to Model at publication, preserves the Package descriptor and imports
-Model from Core. Stdlib predates manifests. Its explicit compatibility
+`3cba332cfb16603cc965bd49fcd5eb4846c8948c`. Core imports Model directly.
+The Package descriptor describes installed bindings. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
 Resource.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
@@ -35,13 +34,20 @@ Keep RC5.1 replay at its original tooling and authority pins.
 
 ## Reading the outputs
 
+Open `model.package.md` for the complete vocabulary, expression and
+distribution chapters. Its front matter and `model.yaml` carry the same
+definitions. This replaces the standalone example publisher. The split
+checker retains its original synthetic installation IDs, including the
+local `package/Operation` path, for byte-for-byte fixture replay.
+
+
 - The manifest records ordered source hashes, engineering authorities,
   tooling and output hashes. These authorities are local fixture identities.
   No registry or installation is assumed. The Protocol source is copied.
 - Each package has a Markdown snapshot and matching YAML. Front matter
-  contains the contract projection. Core (including Wire) and Stdlib
+  contains the contract projection. Model, Core (including Wire) and Stdlib
   follow the [authoring guide](../../specs/authoring.md). Tables come from
-  the bound declarations. Model retains its heading index.
+  the bound declarations.
 - The manifest identifies the reviewed source bytes separately from the
   wire authority. `rc6-wire.json` preserves Core declaration order and the
   hashes of seven Set 1 artifacts and three split fixtures at `73342150`.
@@ -69,7 +75,7 @@ grades publication and resolution. Installation, atomic rollback, reflective
 IDs and provider effects need separate evidence.
 
 Operations may use nested modules. This projection restricts type declarations
-to the root. See [Model member paths](../../specs/src/packages/package/member-paths.md)
+to the root. See [Model member paths](../../specs/src/packages/model/model.lumen.md#nested-member-addresses)
 for the Set 1 rule included in the generated Model reading edition.
 Run `python3.11 -B scripts/set1/example.py` with the same environment for
 a synthetic archive module and an unrelated settings binding. The example uses minimal signatures to test names alone.

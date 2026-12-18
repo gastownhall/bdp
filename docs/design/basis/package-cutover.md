@@ -13,8 +13,8 @@ dependencies and Python 3. Supply a fresh output directory for each run.
 set -eu
 out=$(mktemp -d)
 node docs/design/basis/check.cjs
-node specs/src/packages/package/check-writes.cjs --downstream --emit "$out/first"
-node specs/src/packages/package/check-writes.cjs --emit "$out/second"
+node scripts/set1/check-writes.cjs --downstream --emit "$out/first"
+node scripts/set1/check-writes.cjs --emit "$out/second"
 diff -ru "$out/first" "$out/second"
 python3 -B scripts/check-generated.py
 ```

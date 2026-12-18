@@ -6,7 +6,7 @@ it introduces and find the requirements that a conformance test can cite.
 
 This guide defines the source layout and the Markdown a publisher should
 produce. It adds no wire fields or operations. The
-[package distribution rules](src/packages/package/distribution.lumen.md)
+[package distribution rules](src/packages/model/distribution.lumen.md)
 govern machine-readable package files.
 
 ## From source to publication

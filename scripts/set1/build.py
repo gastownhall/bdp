@@ -11,7 +11,7 @@ from lumen import ast, to_json
 from lumen.backends.bdp_source import read_package
 from lumen.bind import bind, load_package
 
-from member_paths import declarations, relative
+from member_paths import relative
 from projection import Projection
 from reading import publish
 
@@ -20,7 +20,7 @@ PIN = "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
 LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
 VERSION = "0.2.3"
 IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
-FILES = {"package": ["package", "values", "expressions", "distribution"],
+FILES = {"model": ["model", "values", "expressions", "distribution"],
          "core": ["core", "wire"], "stdlib": ["stdlib"]}
 
 
@@ -43,7 +43,7 @@ def unique(entries):
 
 def verify_inputs(hashes):
     # Pin editorial inputs separately. Reuse the authority only for identical wire bytes.
-    if digest(encode(hashes).encode()) != "723a0d04debc45c34fd2b9627beeaaa14ae35fe0b6df69cae6ccd03cc3822ccc":
+    if digest(encode(hashes).encode()) != "a9b6037346df711590ef418c1693f78456dd0532d681146d27129a2fed7bdb5d":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())
@@ -58,26 +58,25 @@ def sources(root):
     paths = [Path("specs/src/protocol.lumen.md")]
     for folder, stems in FILES.items():
         paths.extend(Path("specs/src/packages") / folder / (s + ".lumen.md") for s in stems)
-    paths.append(Path("specs/src/packages/package/member-paths.md"))
     return {str(p): digest((root / p).read_bytes()) for p in paths}
 
 
 def packages(root):
     base = root / "specs/src/packages"
-    model = (base / "package/package.lumen.md").resolve()
+    model = (base / "model/model.lumen.md").resolve()
 
     def resolve(_, key, requirement):
-        if key != "package" or requirement.package != "package":
+        if key != "model" or requirement.package != "model":
             raise ValueError(f"outside Set 1: {key}")
         return model
 
-    for folder in ("package", "core"):
+    for folder in ("model", "core"):
         header = yaml.safe_load((base / folder / f"{folder}.lumen.md").read_text().split("---\n")[1])
         if (header["files"] != [s + ".lumen.md" for s in FILES[folder][1:]]
                 or header["version"] != VERSION or header["package"] != folder):
             raise ValueError(f"review manifest for {folder}")
     core = load_package((base / "core/core.lumen.md").resolve(), resolve=resolve)
-    shared = core.imports["package"]
+    shared = core.imports["model"]
     # This Stdlib predates manifests. Make its entire ambient vocabulary explicit.
     names = unique(list(shared.root.exports.items()) + list(core.root.exports.items()))
     names["resource"] = names["Resource"]
@@ -311,17 +310,11 @@ def build(root):
     for k, doc in docs.items():
         bundle = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
         files[f"{k}.yaml"] = bundle
-        if k == "model":
-            headings = [f"## {relative(parts)}" for parts, _, _ in declarations(doc)]
-            text = ("# model vocabulary\n\nEngineering snapshot. See the pinned literate sources "
-                    "for behavioral requirements.\n\n" + "\n\n".join(headings) + "\n")
-        else:
-            text = publish(root, k, docs)
+        text = publish(root, k, docs)
         files[f"{k}.package.md"] = "---\n" + bundle + "---\n\n" + text
     for name, expected in lock["set1"].items():
         if digest(files[name].encode()) != expected:
             raise ValueError(f"RC6 wire artifact drift: {name}")
-    files["model.package.md"] += "\n" + (root / "specs/src/packages/package/member-paths.md").read_text()
     files["manifest.json"] = encode({
         "profile": "set1-engineering", "bdp": PIN, "lumen": LUMEN, "pyyaml": yaml.__version__,
         "graphs": {"closure.json": "specialized source dependencies including inheritance and type arguments",

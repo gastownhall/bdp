@@ -139,8 +139,8 @@ function installation(schema, installedId) {
 function frozenReceipts() {
   const ajv = new Ajv({ strict: false, validateFormats: false });
   for (const name of ["core", "stdlib", "issue", "memory", "ops", "proposed"])
-    ajv.addSchema(require(`../../../generated/schema/${name}.schema.json`));
-  const doc = require("../../../generated/schema/proposed.schema.json");
+    ajv.addSchema(require(`../../specs/generated/schema/${name}.schema.json`));
+  const doc = require("../../specs/generated/schema/proposed.schema.json");
   const validate = ajv.getSchema(`${doc.$id}#/$defs/UpdateOutcome`);
   const ref = { id: "work/42" };
   const blocked = [{ ref, status: "blocked", reason: "precondition-failed" }];

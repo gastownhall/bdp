@@ -7,11 +7,11 @@ implementation: partial
 # Core wire formats
 
 These declarations complete the [Protocol](../../protocol.lumen.md) contract.
-Use the shared values of the [type system](../package/package.lumen.md).
+Use the shared values of the [type system](../model/model.lumen.md).
 The five data operations are declared in [Core](core.lumen.md).
 
 ```lumen!
-using package
+using model
 ```
 
 ## Scopes and identifiers

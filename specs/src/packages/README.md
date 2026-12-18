@@ -7,7 +7,7 @@ the package-aware build replaces the single-file generator.
 
 | Working draft | Manifest | Additional source |
 |---|---|---|
-| Package | [Type system and reflection](package/package.lumen.md) | [Shared values](package/values.lumen.md) |
+| Model | [Type system and reflection](model/model.lumen.md) | [Shared values](model/values.lumen.md) · [Expressions](model/expressions.lumen.md) · [Distribution](model/distribution.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
 | beads-common | [Beads Common](beads-common/beads-common.lumen.md) | [Analysis](beads-common/analysis.lumen.md) |
 | stdlib-proposed | [Deferred operations](stdlib-proposed/stdlib-proposed.lumen.md) | [Relationships](stdlib-proposed/relationship.lumen.md) and [aliases](stdlib-proposed/alias.lumen.md), excluded from all builds |

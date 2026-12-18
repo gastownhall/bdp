@@ -2,7 +2,7 @@
 distribution: BDP
 status: draft
 implementation: partial
-package: package
+package: model
 version: 0.2.3
 files:
   - values.lumen.md
@@ -10,11 +10,11 @@ files:
   - distribution.lumen.md
 ---
 
-# Package
+# Model
 
-**Working draft** · [Published example](published/package.package.md) · [Bundled YAML](published/package.yaml) · [Shared values](values.lumen.md) · [Expressions](expressions.lumen.md) · [Distribution](distribution.lumen.md)
+[Shared values](values.lumen.md) · [Expressions](expressions.lumen.md) · [Distribution](distribution.lumen.md)
 
-This manifest builds the vocabulary used by a package reader. It includes
+Model defines beads, types, operation signatures and installed packages. It includes
 shared values and expression trees in the root namespace. A published
 package can be read without a Lumen implementation. Start with the
 [distribution example](distribution.lumen.md) to see what a publisher sends.
@@ -31,10 +31,18 @@ HTTP envelope.
 
 Names are resolved relative to the installed authority.
 
+### LocalName
+
+A single name segment matching `^[A-Za-z][A-Za-z0-9_-]*$`.
+
 ```lumen!
 ---jsonschema: { pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
 type LocalName is string
 ```
+
+### TypeRef
+
+A type path resolved relative to its defining authority.
 
 ```lumen!
 type TypeRef {
@@ -42,6 +50,10 @@ type TypeRef {
   type:       PathString
 }
 ```
+
+### Markdown
+
+A string containing Markdown prose.
 
 ```lumen!
 type Markdown is string
@@ -57,13 +69,25 @@ A reader MUST NOT infer type equality from matching unqualified names in differe
 
 A Bead has an open record body. Its descriptor is itself a Bead. BeadType describes these records.
 
+### Bead
+
+The root of the bead type hierarchy.
+
 ```lumen!
 type Bead {}
 ```
 
+### Content
+
+The base description for content resources.
+
 ```lumen!
 type Content {}
 ```
+
+### BeadType
+
+A descriptor for a bead body, its ancestry and its presentation.
 
 ```lumen!
 type BeadType is PackageMember {
@@ -75,6 +99,10 @@ type BeadType is PackageMember {
   computed supertypes: [ TypeRef ]
 }
 ```
+
+### BeadSchema
+
+The recursive language of value descriptions.
 
 ```lumen!
 type BeadSchema is union {
@@ -97,6 +125,10 @@ type BeadSchema is union {
     JsonType { jsonSchema: JsonSchemaSource, id?: string }
 }
 ```
+
+### JsonSchemaSource
+
+An inline schema or a URL identifying one.
 
 ```lumen!
 type JsonSchemaSource is union {
@@ -164,6 +196,10 @@ any property from the JSON representation.
 
 Installation binds a member to a local address. A callable advertises its signature and supported result formats.
 
+### PackageMember
+
+The identity and documentation common to installed members.
+
 ```lumen!
 type PackageMember is Bead {
   packageAuthority?: Authority
@@ -171,6 +207,10 @@ type PackageMember is Bead {
   about?:            Markdown
 }
 ```
+
+### Operation
+
+The signature and guarantees of a callable resource.
 
 ```lumen!
 type Operation is PackageMember {
@@ -188,6 +228,10 @@ type Operation is PackageMember {
 }
 ```
 
+### Signature
+
+The input declarations, possible results and return annotations.
+
 ```lumen!
 type Signature {
   parameters?: [ ParameterDeclaration ]
@@ -197,6 +241,10 @@ type Signature {
   creates?:    bool
 }
 ```
+
+### ParameterDeclaration
+
+One named input, including its schema and presence rule.
 
 ```lumen!
 type ParameterDeclaration {
@@ -373,11 +421,61 @@ discovery when offered. Compare the same revision and caller context.
 | Change limits concurrently with a Call | Observe one coherent contract per Call. Refresh stale descriptors. |
 | Denied point read, incomplete evidence or failed refresh | Mark dependent probes as not run. Invalid whole descriptors fail conformance. |
 
+## Nested member addresses
+
+This Set 1 Model rule resolves the open nested path question in
+`package-composition`. It extends `member-address` and `package-install`.
+It applies equally to authored and generated packages.
+
+### Requirements
+
+#### [member-path] Derive the relative member name
+
+After assembling includes and reopening modules, take the ordered module
+names from the unnamed root to the declaration, followed by its local
+name. Each segment MUST match `LocalName` exactly. Join segments with one
+literal slash. Compare case sensitively. Do not decode, normalize, split
+an authored segment or prepend the package name, import alias, local
+binding, CLI mount or command spelling. Reject invalid segments, ambiguous
+qualifiers and duplicate paths across declaration kinds before installation.
+A module and a declaration cannot occupy the same local name. A reopened
+module contributes to the same namespace.
+
+Use the resulting string unchanged as the installed descriptor's
+`memberName` and the corresponding key of `Package.members`. A module
+introduces a namespace only. Type references retain their language's
+qualified spelling. A producer carrying a legacy package-qualified
+`bdp.path` MUST check it equals the package name, a slash and this relative
+name. It cannot rename the member.
+
+#### [member-target] Resolve the installed address
+
+Read the exact key from the selected installation's complete binding map.
+Use the mapped local ID. Never derive an ID by joining a mount and a name.
+Reject duplicate target IDs for distinct members of the same installation.
+A missing or hidden binding gives no authority to guess an address.
+Check the descriptor's effective package authority and relative name.
+Keep import revisions separate from the current local invocation target.
+
+For example, a package may declare both `read` and `archive/read`.
+The module's operation has the relative name `archive/read`.
+A binding named `tools` may map the member to `actions/42`.
+
+In a JSON Pointer, escape each token independently, replacing `~` with
+`~0` and then `/` with `~1`. In an installed Package representation
+`/body/members/archive~1read/id` selects the ID. In the distribution
+`/modules/archive/operations/read` walks separate objects. The
+slash in the stored key remains literal.
+
 ## Installation
 
 An installation answers two different questions. Which authority defined
 this member? Which local ID can I use to read or call it here? Two scopes
 can install the same definition at different IDs.
+
+### Package
+
+The installed bindings for one package version.
 
 ```lumen!
 type Package is Bead {
