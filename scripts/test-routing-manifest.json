@@ -1670,6 +1670,12 @@
       "runner": "python",
       "lane": "artifact",
       "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/test_provider.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Read-only provider command against isolated loopback fixtures."
     }
   ]
 }

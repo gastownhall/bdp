@@ -1,0 +1,282 @@
+"""Run the installed console script or the checkout against a recording loopback peer."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+JSON = "application/json"
+LINES = "application/jsonl"
+
+
+class Peer(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        server = self.server
+        accept = self.headers["Accept"]
+        server.seen.append(
+            (self.command, self.path, accept, self.headers.get("Authorization"))
+        )
+        status, media, body, headers = server.fixture(
+            self.path[len(server.mount) :], accept
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", media)
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def problem(status, code):
+    doc = {
+        "status": status,
+        "title": "refused",
+        "code": code,
+        "type": "tag:bdp.dev,2026:problem/" + code,
+        "retry": "never",
+    }
+    return status, "application/problem+json", json.dumps(doc).encode(), {}
+
+
+class PublicCheck(unittest.TestCase):
+    def setUp(self):
+        self.peer = HTTPServer(("127.0.0.1", 0), Peer)
+        self.peer.seen = []
+        self.peer.mount = "/stores/my%20blog/"
+        self.peer.fixture = self.fixture
+        worker = threading.Thread(
+            target=self.peer.serve_forever, args=(0.02,), daemon=True
+        )
+        worker.start()
+        self.addCleanup(self.peer.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(self.peer.shutdown)
+        self.basis = {
+            "show": {},
+            "list": {"maxLimit": 1},
+            "types": {},
+            "operations": {},
+        }
+        self.rows = {"types": [], "operations": []}
+        self.overrides = {}
+
+    @property
+    def root(self):
+        return f"http://127.0.0.1:{self.peer.server_port}" + self.peer.mount
+
+    def fixture(self, path, accept):
+        if (path, accept) in self.overrides:
+            return self.overrides[path, accept]
+        headers = {"Vary": "Accept"}
+        caps = {
+            "id": {"id": "sys/capabilities"},
+            "type": "Capabilities",
+            "storageClass": "intrinsic",
+            "body": {
+                "scope": {
+                    "storageClasses": ["durable"],
+                    "revisionModel": "unversioned",
+                    "idModel": "reusable",
+                },
+                "basis": self.basis,
+            },
+        }
+        if not path:
+            value = {
+                "version": "0.2.3",
+                "base": self.root,
+                "links": {"serviceMeta": self.root + "sys/capabilities"},
+            }
+        elif path == "sys/capabilities":
+            value = caps
+            headers["Link"] = '<../>; rel="service", <doc>; rel="help"'
+        elif path.startswith("-/list?"):
+            value = [caps]
+        elif path[2:] in self.rows:
+            value = self.rows[path[2:]]
+        else:
+            return problem(404, "resource-not-found")
+        body = (
+            json.dumps(value)
+            if accept == JSON
+            else "".join(json.dumps(item) + "\n" for item in value)
+        )
+        return 200, accept, body.encode(), headers
+
+    def check(self, code=0, *, text=False):
+        script = os.environ.get("BDP_CHECK_BIN")
+        args = (
+            [script]
+            if script
+            else [
+                sys.executable,
+                "-c",
+                "from bdp_provider import main; raise SystemExit(main())",
+            ]
+        )
+        command = args + [self.root.rstrip("/")] + ([] if text else ["--json"])
+        out = subprocess.run(
+            command,
+            check=False,
+            cwd=None if script else Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(out.returncode, code, out.stdout + out.stderr)
+        self.assertNotIn("Traceback", out.stderr)
+        if text:
+            return out.stdout
+        report = json.loads(out.stdout)
+        self.assertEqual(report["exit"], code)
+        return report["results"]
+
+    def test_mounted(self):
+        rows = self.check()
+        self.assertEqual(sum(r["status"] == "pass" for r in rows), 8)
+        self.assertTrue(any("empty inventory" in r["detail"] for r in rows))
+        expected = [("", JSON), ("sys/capabilities", JSON)] + [
+            (path, media)
+            for path in ("-/list?limit=1", "-/types", "-/operations")
+            for media in (JSON, LINES)
+        ]
+        self.assertEqual(
+            self.peer.seen, [("GET", self.peer.mount + p, m, None) for p, m in expected]
+        )
+
+    def test_root(self):
+        self.peer.mount = "/"
+        self.rows["types"] = [
+            {
+                "type": "BeadType",
+                "id": {"id": "types/post"},
+                "body": {
+                    "memberName": "post",
+                    "bodySchema": {"kind": "scalar", "of": "string"},
+                    "supertypes": [],
+                },
+            }
+        ]
+        self.rows["operations"] = [
+            {
+                "type": "Operation",
+                "id": {"id": "commands/publish"},
+                "body": {"memberName": "publish", "signature": {}},
+            }
+        ]
+        self.assertIn("PASS", self.check(text=True))
+
+    def test_unsupported_and_denied(self):
+        del self.basis["operations"]
+        for media in (JSON, LINES):
+            self.overrides["-/operations", media] = problem(
+                501, "capability-not-supported"
+            )
+            self.overrides["-/types", media] = problem(403, "forbidden")
+        rows = self.check()
+        self.assertEqual(sum(r["status"] == "unsupported" for r in rows), 2)
+        self.assertEqual(sum("denied" in r["detail"] for r in rows), 2)
+
+    def test_advertised_but_missing(self):
+        self.overrides["-/types", JSON] = problem(501, "capability-not-supported")
+        self.assertIn("501", self.check(1, text=True))
+
+    def test_undeclared_success(self):
+        del self.basis["types"]
+        self.assertIn("absent from", self.check(1, text=True))
+
+    def test_no_redirect_or_foreign_link(self):
+        self.overrides["", JSON] = (302, JSON, b"", {"Location": "/elsewhere"})
+        self.overrides["sys/capabilities", JSON] = (
+            200,
+            JSON,
+            b'{"id":{},"body":{},"type":"private-content"}',
+            {"Link": '<https://outside.invalid/>; rel="service"'},
+        )
+        output = self.check(1, text=True)
+        self.assertIn("302", output)
+        self.assertIn("/id", output)
+        self.assertNotIn("private-content", output)
+        self.assertEqual(len(self.peer.seen), 8)
+        self.assertTrue(
+            all(p.startswith(self.peer.mount) for _, p, _, _ in self.peer.seen)
+        )
+
+    def test_bad_member_and_jsonl(self):
+        self.rows["operations"] = [
+            {"type": "Operation", "id": {"id": "ops/a"}, "body": {}}
+        ]
+        self.overrides["-/types", LINES] = (200, LINES, b"{}", {"Vary": "Accept"})
+        output = self.check(1, text=True)
+        self.assertIn("/0/body", output)
+        self.assertIn("LF", output)
+
+    def test_rate_limit(self):
+        self.overrides["", JSON] = problem(429, "rate-limited")
+        self.assertEqual(self.check(2)[0]["status"], "incomplete")
+        self.assertEqual(len(self.peer.seen), 1)
+
+    def test_wrong_service_link(self):
+        status, media, raw, headers = self.fixture("sys/capabilities", JSON)
+        headers["Link"] = '</>; rel="service"'
+        self.overrides["sys/capabilities", JSON] = (status, media, raw, headers)
+        self.assertIn('Link rel="service"', self.check(1, text=True))
+
+    def test_duplicate_and_out_of_order(self):
+        self.basis["list"]["maxLimit"] = 2
+        row = {"id": {"id": "a"}, "type": "post", "body": {"title": "example"}}
+        self.overrides["-/list?limit=2", JSON] = (
+            200,
+            JSON,
+            json.dumps([row, row]).encode(),
+            {"Vary": "Accept"},
+        )
+        self.overrides["-/list?limit=2", LINES] = (
+            200,
+            LINES,
+            (
+                json.dumps({**row, "id": {"id": "z"}}) + "\n" + json.dumps(row) + "\n"
+            ).encode(),
+            {"Vary": "Accept"},
+        )
+        output = self.check(1, text=True)
+        self.assertIn("duplicate local ID", output)
+        self.assertIn("ascending UTF-8", output)
+
+    def test_no_foreign_service_meta(self):
+        self.overrides["", JSON] = (
+            200,
+            JSON,
+            b'{"version":"0.2.3","links":{"serviceMeta":"https://example.invalid/sys/capabilities"}}',
+            {},
+        )
+        self.assertIn("serviceMeta", self.check(1, text=True))
+        self.assertEqual(len(self.peer.seen), 8)
+
+    def test_invalid_url(self):
+        import argparse
+
+        from bdp_provider import scope
+
+        for url in (
+            "ftp://example.test",
+            "https://a:pw@host/",
+            "http://host/?key=x",
+            "http://host/a/%2e%2e/",
+            "/local",
+            "https://host/#x",
+        ):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                scope(url)
+
+
+if __name__ == "__main__":
+    unittest.main()
