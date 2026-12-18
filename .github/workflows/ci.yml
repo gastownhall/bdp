@@ -68,9 +68,10 @@ jobs:
         run: |
           out=$(mktemp -d)
           node docs/design/basis/check.cjs
-          node specs/src/packages/package/check-writes.cjs --downstream --emit "$out/first"
-          node specs/src/packages/package/check-writes.cjs --emit "$out/second"
+          node scripts/set1/check-writes.cjs --downstream --emit "$out/first"
+          node scripts/set1/check-writes.cjs --emit "$out/second"
           diff -ru "$out/first" "$out/second"
+          node scripts/check-sync-trace.cjs "$out/first/split.schema.json"
       - name: Check every description fits a hover line
         run: python3 -B scripts/check-description-length.py
       - name: Check every member the source declares is in its generated schema

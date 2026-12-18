@@ -104,7 +104,7 @@ function checkWrites(validator) {
   assert.ok(!limits({ select: true }));
   const edit = schema("Edit");
   const example = JSON.parse(
-    read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
+    read(source).split("## update\n")[1].split("```json\n")[1].split("```")[0],
   );
   assert.ok(edit(example.body));
   assert.ok(edit(example.metadata));
@@ -124,7 +124,7 @@ let defs;
 try {
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
-  const files = ["package", "core"].flatMap((name) => {
+  const files = ["model", "core"].flatMap((name) => {
     const root = `specs/src/packages/${name}`;
     const manifest = join(root, `${name}.lumen.md`);
     const header = read(manifest).split("---")[1];
@@ -164,6 +164,10 @@ try {
   fields.responseFormat.items.$ref = "#/$defs/TransferFormat";
   // Pin the generic carrier exactly. A package-specific restriction schema
   // is checked at installation and must not leak into the portable Signature.
+  // Keyed retry support and intrinsically idempotent behavior are independent.
+  fields.idempotency = { type: "boolean" };
+  assert.deepEqual(original.Request.required, ["arguments", "idempotencyKey"]);
+  original.Request.required = ["arguments"];
   fields.limitsFor = { $ref: "#/$defs/SemVer" };
   fields.limits = {
     oneOf: [{ type: "object", properties: {}, additionalProperties: true }, { type: "null" }],
@@ -185,6 +189,8 @@ try {
   const aware = { ...base, limitsFor: "1.2.0" };
   for (const sample of [
     base,
+    { ...base, idempotent: false, idempotency: true },
+    { ...base, idempotent: true, idempotency: false },
     aware,
     { ...aware, limits: null },
     { ...aware, limits: {} },
@@ -193,6 +199,7 @@ try {
   ])
     assert.ok(operation(sample), JSON.stringify(operation.errors));
   for (const sample of [
+    { ...base, idempotency: "true" },
     { ...base, limitsFor: 1 },
     { ...aware, limits: false },
     { ...aware, limits: [] },
@@ -202,6 +209,20 @@ try {
     { ...base, responseFormat: ["json", "json"] },
   ])
     assert.ok(!operation(sample), JSON.stringify(sample));
+  const request = validator.getSchema("urn:bdp:split#/$defs/Request");
+  assert.ok(request({ arguments: {} }));
+  assert.ok(request({ arguments: {}, idempotencyKey: "legacy-opaque" }));
+  assert.ok(!request({ arguments: {}, idempotencyKey: null }));
+  assert.ok(!request({ idempotencyKey: "missing-args" }));
+  for (const name of ["UpdateLimits", "DeleteLimits"]) {
+    const guard = validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+    assert.ok(guard({}));
+    assert.ok(guard({ ifRevision: false, precondition: true }));
+    assert.ok(guard({ ifRevision: true, precondition: false }));
+    assert.ok(!guard({ ifRevision: 0 }));
+    assert.ok(!guard({ precondition: null }));
+    assert.ok(!guard({ unknown: true }));
+  }
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

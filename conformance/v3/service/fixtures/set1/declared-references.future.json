@@ -1,0 +1,11 @@
+{
+  "stage": "unscored-design-only",
+  "requires": "A pinned reference declaration, occurrence identity and cycle policy",
+  "cases": [
+    {"id":"positions","input":{"links":[{"id":"b"},{"id":"b"}]},"observe":["both source positions","remove only the second occurrence","first remains"]},
+    {"id":"revisions","input":{"links":[{"id":"b","rev":"$r1"},{"id":"b","rev":"$r2"}]},"observe":["seed two real revisions","retain distinct pins","read back both before and after a third edit"]},
+    {"id":"families","input":[["a","parent","b"],["b","requires","a"]],"observe":["check separate cycle families","repeat under one shared family","read back after refusal"]},
+    {"id":"soft","input":[["a","mentions","b"],["b","mentions","a"]],"observe":["permit both writes when configured soft","bounded traversal terminates","both bodies preserved"]},
+    {"id":"opposed","input":[["a","parent","b"],["b","parent","a"]],"observe":["synchronize two independent writers with distinct keys","one acyclic family","reject a cyclic final state","verify both histories and current graph"]}
+  ]
+}

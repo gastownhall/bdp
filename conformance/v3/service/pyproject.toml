@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bdp-provider-check"
+version = "0.1.0.dev1"
+description = "Read-only BDP RC6 provider checks"
+requires-python = ">=3.11"
+dependencies = ["jsonschema[format-nongpl]==4.25.1"]
+
+[project.scripts]
+bdp-check = "bdp_provider:main"
+
+[tool.setuptools]
+packages = ["bdp_provider", "bdp_provider.artifacts"]
+
+[tool.setuptools.package-dir]
+"bdp_provider.artifacts" = "fixtures/rc6"
+
+[tool.setuptools.package-data]
+"bdp_provider.artifacts" = ["set1.schema.json", "operations.json"]

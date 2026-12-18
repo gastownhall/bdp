@@ -1,160 +1,48 @@
 ---
+distribution: Beads Common
+status: experimental
+implementation: prototype
 extern.cli.mount: /
 ---
 
-# proposed: the operations bd's commands should call
+# Proposed operations awaiting package migration
 
-This temporary package collects the proposed operations for `stdlib`, `issue`, `memory` and `ops`. Each operation keeps its destination namespace.
+This temporary catalog contains only operations still awaiting migration.
+For the nine implemented RC6 operations, use the following sources.
 
-This is the Stage 2 working file (donnabox/beads#392). It sits beside `asbuilt.lumen.md` and lists every bd command that touches the store, with the asbuilt (v0) operations it calls today. Each command becomes ONE package operation: one command, one round trip.
+| Package | Operations |
+|---|---|
+| [Core](../core/core.lumen.md) | `create`, `update`, `delete`, `show`, `list` |
+| [Stdlib](../stdlib/stdlib.lumen.md) | `query`, `count`, `search`, `graph` |
 
-The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/beads#392 (`replay.py`, then `analyze.py`, then `gen_asdesired.py`). Every command shape gc and its packs issue (the served corpus), plus probes for the commands the corpus misses, was replayed over BDP against `bd serve`, and a proxy recorded each call. `getContext` is left out: it opens nearly every command, and its replacement is designed separately (see *Before the first operation*).
-
-## Ground rules (Donna, 2026-12-11)
-
-This file ships in 7 days, so the rules are ruthless:
-- **Everything goes in this file.** It holds the new definition of every operation and type this exercise touches, standard library and issue alike. `bdp-cli.lumen.md` holds the projection rules. Where things finally live is decided only after implementation proves this file out.
-- **The package files are directional, not binding.** `stdlib`, `issue` and the rest hold real design decisions but are somewhat speculative. Start from them and adjust. Sticking closer to asbuilt than to them is fine.
-- **No new primitives.**
-- **Generalize the bulk import.** The v0 surface came in as `*Issue*` operations. The main job is finding which ones are really generic (issue → resource). A generic operation is a standard-library `<verb>Resources` operation; one that needs issue meaning stays issue-specific (`issueReady`).
-- **Respect the five fine-tuned designs, and do them LAST:** `showResources` (was `showMany`, getMany), `listResources`, `deleteResources` (was `deleteMany`), `createResource` and `updateResource`. Create, get and update for Issue versus Resource is a hard problem; it is not front-loaded.
-- **Easy wins first, to prime the pump:** `count` and `show`. `query` is not an early one.
-- **Brianna owns the issue and dependency type hierarchy.** Start from `issue.lumen.md`'s types and copy them here; they are malleable.
+Core writes address one resource at a time. Clients aggregate individual
+GETs for multi-ID show. The separate `createGraph` mode still belongs to
+this draft. Issue-specific writes keep their own signatures and results.
+The earlier CLI measurements below describe the original command surface.
+The remaining operations will be partitioned separately.
 
 ## Open design work (Donna's review, 2026-12-12)
 
 Donna reviewed every operation outside `issue/` and left the questions below. The design questions are open; the clear ones were applied in place:
 - `duplicates`, `findDuplicates`, `edit` and `recomputeBlocked` moved to `issue`.
-- `stdlib/delete` now matches Core's `delete`, over several refs.
 - `graph`'s `--dot` and `--html` are printing-only.
 - stdlib's about text says resource, not issue.
 
 **Rule, from the review:** an operation in `stdlib` speaks of resources (or beads, where it is scoped to them), never issues. An about that still has to say "issue" is a sign the operation belongs in `issue`.
 
-1. **Which resources a generic read sees.** *Decided 2026-12-12:* nothing is hidden by default, and one flag brings back the old filters (*Lists show everything*). Still open from this item: **a bd command that is a preset over a generic read.** Several commands look like a generic read with a fixed filter:
-   - `bd types`: Donna would answer with the type refs, which is a `list` whose ids are prefixed `/sys/packages` and whose type is the type declaration's type;
-   - `bd memories`: a `search` over memories;
-   - `bd recall`: a `show` of one memory.
-
-   If the CLI can bind a command to a generic operation with preset arguments, these need no operations of their own.
-2. **create and update.** *Decided 2026-12-12:* a type registers its own create, update and delete; `stdlib`'s versions are generic and dispatch to them; at the CLI the type is the subcommand (*Type-owned writes*). The issue fields went into `issue/create` and `issue/update`, and the generic `body` and `set` are the open record behind `--properties`. Type-specific request metadata isn't needed (Donna, 2026-12-12).
-3. **What a write returns.** `memory/remember` returns `rep<Memory>`, where Donna expected `{ ref<Memory>, title, body, status }`. Should every operation that returns `rep<T>` answer with that kind of summary instead?
-4. **stdin, generically (G4).** Is there one generic way to read input from stdin, and should it use `call`'s argument structure? Today `extern.cli.source` fills one parameter from a file or stdin, per parameter. **Recommendation:** one generic form that reads the whole argument list from stdin in exactly the shape bd sends inside `call` (`{"arguments":[{"name":…,"value":…}]}`). Every operation would then take piped input without a hint, and a captured call replays verbatim. Per-parameter `source` stays for text fields like `--body-file`.
-5. **Second pass.**
+1. **Command shortcuts.** Can the CLI bind commands to package operations with preset arguments, such as searching memories or showing a single memory?
+2. **What a write returns.** `memory/remember` returns `rep<Memory>`, where Donna expected `{ ref<Memory>, title, body, status }`. Should every operation that returns `rep<T>` answer with that kind of summary instead?
+3. **stdin, generically (G4).** Is there one generic way to read input from stdin, and should it use `call`'s argument structure? Today `extern.cli.source` fills one parameter from a file or stdin, per parameter. **Recommendation:** one generic form that reads the whole argument list from stdin in exactly the shape bd sends inside `call` (`{"arguments":[{"name":…,"value":…}]}`). Every operation would then take piped input without a hint, and a captured call replays verbatim. Per-parameter `source` stays for text fields like `--body-file`.
+4. **Second pass.**
    - Dependencies versus generic relationships: `link`, `dep/*`, `children`, `orphans`, `relationships`. For `children`, parent/child either becomes a relationship on any resource, or it moves to `issue`. (`orphans` is something else, issues a commit names that are still open, and moved to `issue`.)
    - `export` and `import`: the Lumen-to-BDP projection has no JSONL output format.
    - `batch`, and `createGraph` once create is settled.
    - `lint`, which is ill-defined, though its signature is fine.
    - The data types.
 
-## Decided, 2026-12-12: type-owned writes, and lists show everything
-
-Donna's rulings, made with Chris on 2026-12-12. They answer *Open design work* items 1 and 2; what they leave open is at the end of this section.
-
-### Type-owned writes
-
-A type may name its own `create`, `update` and `delete` operations. That operation holds whatever the type needs on that write: an issue's close stamp and blocker checks, a plan's expansion into a graph of beads, and so on. The standard library stays generic, and the type's logic sits with the type.
-
-- **The type registers them.** A type declaration carries `bdp.create`, `bdp.update` and `bdp.delete` metadata, each naming an operation path. A subtype inherits its supertype's registrations and may replace one. A type with no registration for a verb uses the generic operation. `reflect` reports the registrations with the type, so a client finds the operation without knowing the package.
-  ```lumen
-  ---bdp.create: issue/create
-  ---bdp.update: issue/update
-  type Issue is Bead { … }
-  ```
-- **The registered operation does the write.** It is not a hook around the generic write: it does the write and its side effects in one transaction, and answers as the generic operation does (a `rep` for create, one outcome per ref for update and delete).
-- **It extends the generic signature.** A registered operation accepts every parameter of the generic operation, with the same meaning, and may add its own. A typed parameter sets the property of the same name (`title`, `priority`) exactly as the same member of `body` (create) or `set` (update) would; a parameter whose name differs from its property's names the property with `bdp.property`. Giving both the parameter and the member is `invalid-parameter`. A typed parameter's default applies only when neither it nor the member is given, so `bd create --properties '{"priority":1}'` does not collide with `--priority`'s default. So a caller that knows nothing about the type can always use the generic form.
-- **The service MUST implement the type's behavior.** A call to `stdlib/create`, `stdlib/update` or `stdlib/delete` for a type that registers that verb runs the registered operation, with the arguments unchanged. A client MAY send `stdlib/create` and the others for any type and still get the type's behavior. A client MAY also call the registered operation directly (`call`), which is how bd sends a typed command line.
-- **How the service dispatches several refs.** A ref's *effective* registration for a verb is its type's, else its nearest supertype's, else none.
-  - `stdlib/update` and `stdlib/delete` group the refs by effective registration and call each registered operation once, with `refs` cut to its group (in the order given) and every other argument unchanged. Refs with no registration get the generic write. The answer holds one outcome per ref, in the request's order, whatever the grouping, so refs of different types mix freely.
-  - Each ref is atomic on its own: its write and its side effects commit together or not at all. Nothing is atomic across refs; all-or-nothing is `batch`'s job.
-  - A registered operation, whether the service or a client calls it, handles a ref whose effective registration is itself. A ref of a subtype that replaced it is handed on to the replacement with the same arguments: a replacement accepts every parameter of the operation it replaces, so nothing is lost, and dispatch only moves to a more specific type, so it never loops. Any other ref's outcome is `failed`, with `invalid-parameter`.
-  - This is dispatch inside the service: the client sends one call and never fans out. bd sends `stdlib/update` and `stdlib/delete` for one ref as for many, so a single ref also gets its type's write; that replaces stdlib's *Single id or many* for update and delete.
-- **Core's primitives are unchanged.** A raw `create`, `patch` or `delete` stays a plain write. The type's invariants still hold it: a raw `patch` that would leave an issue `closed` without `closedAt` is refused (`[issue-closed-requires-closed-at]`, Donna's 2026-12-09 ruling, kept 2026-12-12). Whether Core's primitives should dispatch too would be a Core change and is not proposed here.
-- **What registers today:** `issue/issue` registers `issue/create` and `issue/update` (*Changes to existing types*). Nothing registers a delete yet (open question 3).
-
-### At the CLI: the type is the subcommand
-
-- **`bd create <type> …`** resolves `<type>` to a type, then takes the signature of that type's registered create as its flags and help: `bd create task --help` shows `issue/create`'s parameters. `<type>` is a type word (`task`, which is `issue/task`) or a type path. bd then calls the registered operation directly. For a type with no registered create, it calls `stdlib/create`, and `--properties` (a JSON object) is the body.
-- **`bd create …` with no type** uses the scope's `defaultType` (bdp-cli §6.2: a package ships no default type). bd's workspaces set it to `issue/task`, so `bd create "Fix the login bug" -p 1` works as it does today. A scope with no `defaultType` refuses a create with no type (`invalid-parameter`).
-- **A first argument is a type only when it names one.** If it names a type the scope knows, it is the type; anything else is the default type's first positional argument, the title. `--title`, or `--` before the title, forces a title that happens to be a type word (`bd create -- bug`).
-- **`bd update <ids> …`** takes the flags of the default type's registered update (`issue/update`). With only flags `stdlib/update` has (`--set`, `--unset`, `--if-revision`), bd sends `stdlib/update`, so each ref gets its own type's update. With a flag only `issue/update` has, bd sends `issue/update`, which answers `failed` for any ref that isn't an issue.
-  - **An empty value clears.** bd lowers an empty value (`--due ''`, `--defer ''`, `--parent ''`) to `unset` of that property, so a typed parameter never carries an empty string. For `parent`, `unset` removes the parent edge.
-  - **`--claim` and `--ttl` are `issue/update` parameters** (folded 2026-12-12), so `bd update a b --claim --priority 1` is one call: each issue is claimed and changed in one write.
-- **`bd delete <ids> …`** has only `stdlib/delete`'s flags, so it always sends `stdlib/delete`, for one id as for many, and each ref gets its own type's delete.
-- **The CLI hint is not in the vocabulary yet** (open question 5). Until it is, `issue/create` and `issue/update` carry hidden stand-in names (`create-issue`, `update-issue`), because two operations can't share a command and these have none of their own: `bd create` and `bd update` reach them through the type.
-
-### Lists show everything
-
-- **Nothing is hidden by default, on the wire or at the CLI.** Every list command (`bd list`, `query`, `count`, `search`, `stale`, `children`) answers every resource its `where` matches. Nothing is left out for its status, its type or being a template unless the caller asks. This changes bd's default: today `bd list` hides closed issues, templates, gates, infra types and wisps, and `bd query` hides closed issues.
-- **The old behavior is one flag away.** The type publishes the filter bd used to apply, as data, so the wire stays generic and the client puts it into `where`. One flag, the same on every list command, applies it. Its design is open (open question 1); the strawman:
-  - the type declares `extern.cli.defaultFilter`, a `QueryExpr`. For `issue/issue` it is: not closed, not a template, not a gate, not an infra type, not a wisp;
-  - `--default-filter` on any list command ANDs that filter into `where`. The filter comes from the type the command's filter flags come from (`extern.cli.filters.from`), or from the scope's `defaultType` on a command with no filter flags (`query`, `children`). Every list command takes `where`, `query` and `children` included, so the flag reaches them all;
-  - a workspace setting turns the flag on by default, for scripts that depend on the old output.
-- **`stdlib/query` loses `all`.** It lifted `query`'s hiding of closed issues; with nothing hidden there is nothing to lift. bd still accepts `--all` and the `--include-*` flags (`--include-templates`, `--include-gates`, `--include-infra`) on the list commands that had them. They are client switches, not parameters: each turns the default filter, or the part of it that it names, back off. With the filter off by default they change nothing, so old scripts keep working.
-- **`graph`'s `--all` and `--open`** are left to the dependency pass (*Open design work*, item 5).
-
-### One command, one round trip (#742)
-
-Donna, 2026-12-12: the rule binds this design, the Stage 2 work, and not bd's old v0 path, where `getContext` and the read-before-write come from. **Each bd command sends exactly one request to the service.** The one other read is the operation descriptor, and only when bd's cached copy is cold. The design meets the rule this way:
-
-- **No context call.** bd caches the descriptor (*Before the first operation*). Type words, the type registrations (*Type-owned writes*), the default filter and the filter flags all come from that cache, so `bd create bug …` and `--default-filter` cost no request of their own.
-- **No read before a write.** A guard travels with the write (`ifRevision`, `precondition`, `issue/update`'s `ifStatus` and `ifAssignee`), and the service refuses a write that fails it. bd never reads to check first.
-- **Many ids, one call.** Every command that takes several ids sends them all in one call: `show`, `update`, `delete`, `close`, `reopen`, `defer`, `label add`. The service dispatches per id (*Type-owned writes*); the client never fans out.
-- **A read gathers what it prints.** `stdlib/show` with `expand` answers the comments and dependents in the same call, in text mode as in `--json`, and `show --current` is answered by the service.
-- **A write answers what bd prints.** `create`, `close`, `priority`, `note` and the other issue writes answer the representation. `UpdateOutcome` now carries the resource after the change, as Core's `patch` answers it, so `bd update --json` needs no second read.
-- **Output follows the answer.** Where bd prints more today than the operation answers (the target's title after `label add`, `comment` or `tag`), bd prints what the answer holds rather than reading again. This settles gastownhall/bdp#813's group 3 ("may a command make a second read?") for this design: no.
-- **Modes stay one call.** `bd ready --claim` calls `issue/claim-next` instead of `issue/ready`, not as well as.
-
-**The one exception, open:** `bd edit` is interactive. It reads the value, opens the editor, and writes the result: a read before the human and a write after, guarded by `ifRevision`. `issue/edit` as declared can't carry the edited value (the council, 2026-12-12), so `bd edit` becomes a client workflow over `stdlib/show` and `issue/update`, at two requests. Still open item 8.
-
-### Facade names (#739)
-
-Donna, 2026-12-12: this design settles the names of the generic family, by bdp-cli §6.2's rule (the path's last segment is the name, and the package prefix qualifies): **`stdlib/show`, `stdlib/create`, `stdlib/update` and `stdlib/delete`**, each taking one ref or many. When this design lands, the rest follows:
-- stdlib's `showMany` and `deleteMany` take these paths;
-- bdp-cli's `getMany` and `deleteResource` (A-002, B.2–B.4) follow;
-- issue.lumen's promised `updateResource` and `createResource` follow;
-- the Core prose at L375–377 follows;
-- the catalogs regenerate.
-
-bd looks an operation up by package and name, never by bare name, because `create` and `update` exist in both `stdlib` and `issue`. That change is in donnabox/beads, into `stage2/bd-connect`.
-
-### How a service answers stdlib (interim, for bd serve and bdp serve)
-
-Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome playtests, so they must answer the same where the signatures leave room. These answers hold until a ruling replaces one. Shelly found them building bdp-rs's stdlib (2026-12-13).
-
-- **Paging and operation results.** Resume Core enumeration and revisions at the same URL with the returned cursor in `after`. Preserve the original read parameters. The list and query operations return arrays. A service assembling them from Core reads follows the pages needed to satisfy the request. `count` answers one number.
-- **`select` is applied by the service.** A stdlib answer may be assembled from several primitive reads, so the service applies Core's `selector` to each item itself, with Core's semantics. It MAY pass the selector down to a primitive read where the scope offers one. Refusing `select` is not conformant.
-- **`delete.dryRun` is false on the wire,** as on Core's `delete`. bd's preview-by-default is the CLI default (`extern.cli.default: true`), not a wire default.
-- **`delete.cascade` is accepted, and changes nothing yet.** No generic relationship makes one resource block another's delete until the dependency pass, so `retired` is just the target. `rev` is the tombstone's revision when the scope reports one, and absent otherwise.
-- **A `via` condition in a `where` is refused,** with `invalid-parameter`, until the dependency pass settles edges.
-- **`stdlib/create` refuses a `requestedId` under `sys/` or `bdp/`,** as Core's `create` does.
-- **A proxy forwards only the operations its scope declares.** When it composes an answer from upstream reads, it resumes each read at the upstream URL.
-- **Until the catalog exports type metadata (Still open 9), registrations and parameter-to-property pairs are the service's own data.** `issue` registers `issue/create` and `issue/update`, and no type registers a delete yet (Still open 3). The pairs are the ones `issue/create` and `issue/update` declare with `bdp.property` (`acceptance` and `acceptanceCriteria`, `estimate` and `estimatedMinutes`, `due` and `dueAt`, `defer` and `deferUntil`).
-- **A service answers only for a scope it is.** By Core's `Scope`, an absent or `null` scope is the scope the call was sent to, and so is the service's own scope URL. Any other BDP scope URL, `"uri"`, or a ref into another scope is one it forwards to if it can (*A proxy forwards only the operations its scope declares*), and otherwise refuses with `invalid-parameter`. It never answers for its own scope in place of the one named.
-- **Type membership follows `refines`, never the path.** A condition `is-type` with `match: "is-a"` asks whether the resource's type is the named type or one of its `supertypes`, as Core's `isType` says. `issue/issue` matches every `issue/task` and `issue/bug`, though neither path starts with `issue/issue`.
-- **Type paths are Core's:** each segment is the type's name kebab-cased (`Task` is `issue/task`, `ParentChild` is `issue/parent-child`), compared exactly, with no case folding on the wire. A hint that names a declared type in this source (`extern.cli.filters: { from: "issue/Issue" }`) names it as declared; that is a reference the generator resolves, not a wire path. bd's type words happen to be the same as the last segment; a CLI maps its own words to paths.
-- **A ref that names nothing**, sent to a type's own update or delete, is answered by that operation as `not-found` in its outcome, like any other missing ref.
-- **A refusal because of the issue's state is the operation's own failure, not 412.** Core's 412 means a guard the client sent has failed, and these requests sent none: closing a blocked issue, claiming a claimed one, writing a template or a pinned issue, overriding another actor's claim without `force`. An operation with a single target answers `call`'s 409 with `Reply.failure` carrying its failure code (`issue-blocked`, `already-claimed`). An operation that answers one outcome per ref makes it that ref's outcome: `blocked`, with `reason` carrying the same code. Where each operation declares its failure codes is gastownhall/bdp#638's ruling (with #672). A plain `put` or `patch` refused for the issue's state has no home yet; that is on #638 too.
-- **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and collects the matches. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
-
 ### Array arguments at the CLI
 
 Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so an `about` here never says "comma-separated" or "repeatable". A flag takes a comma-separated list in one argument (CSV quoting for a value with a comma), and a repeated flag appends: `--label a,b --label c` is `["a", "b", "c"]`. An array in the last positional slot takes the rest of the positional arguments, each argument one element and never split on commas: bd reads ids that way today, so `bd close "a,b"` is one ref.
-
-### Still open
-
-1. **The override flag.** Its name, and whether one filter per type is enough: today `list` and `query` hide different things, so one filter makes `bd query --default-filter` also hide templates and gates. Also the name of the setting that turns it on.
-2. **Generic `update` vs Core `patch`.** `stdlib/update` takes `set` and `unset` rather than Core's JSON Patch. That reads well at the CLI and in a registered operation's parameters, but it can't express an array edit. Decide whether it also takes `patch`.
-3. **Issue's delete.** bd's delete rewrites text references to a deleted issue (`[deleted:<id>]`) in other issues. Either `issue/issue` registers an `issue/delete` that keeps the rewrite, or the rewrite goes.
-4. **`createGraph`** becomes the registered create of a plan type once Rachel's batch design lands; it stays as `stdlib/createGraph` until then.
-5. **The CLI hint for type dispatch** (call it G5). Its spelling, to add to bdp-cli §6.1 and the callables generator together. The playtest `bd` and the corpus on donnabox/beads#392 learn it at the same time; until then their `create` and `update` cases still describe the pre-12-12 signatures.
-6. **Creating several issues from a file.** `issue/create`'s `file` (one issue per `##` heading) answers one `rep`, and a remote service can't read a client's file. It wants a bulk form that takes the parsed records and answers every result; that waits on Rachel's batch design, like `createGraph`.
-7. **Moves out of `stdlib`** the council found (2026-12-12): `show.current`, `graph`'s lifecycle flags, `link`'s `DependencyType`, `dep/relate`, `children`'s parent-child relation, `lint` and `types.sections`, export's and import's bd policies, and `search`'s sort names. Each is issue meaning in a generic operation. They go with the dependency pass, which settles which relationships are generic.
-8. **`bd edit` and the round-trip rule.** Two requests around the editor (*One command, one round trip*). Either that is accepted as the interactive exception, or `edit` goes.
-9. **Where type registrations live on the wire.** Today they're type metadata (`bdp.create`, `bdp.update`), which `reflect` would carry once the catalog exports type metadata (Rachel has that generator change). The alternative is a computed field on Core's `BeadType`, which is a Core change through Lydia. bdp-rs reads the metadata in the meantime.
-10. **The query language's contract.** `stdlib/query` takes `q` as text the service parses, with no grammar specified. Donna's original design was a DU that takes text or an AST. The same question about the old AST format comes up for batch. Deferred to a CATR (Donna, 2026-12-12).
-11. **Registered creates for `Gate` and `Event`.** `issue/gate/create` has its own command and parameters, and `bd create --type event` takes event-only flags. Either each type registers its own create (`bd create gate …`), or they stay as they are, beside `issue/create`.
-12. **`limit: 0`.** bd uses zero for “no limit” on several commands. How should these commands map that convention to each operation’s limit?
 
 ## How to read a section
 
@@ -182,16 +70,12 @@ One row per proposed operation: the bd command it serves, the asbuilt operations
 | `children` | `listIssues` | `stdlib/children` | — |
 | `comment` (`comments add`) | `addComment` | `stdlib/comment` | `issue/comment` |
 | `comments` | `getIssue` | `stdlib/comments` | — |
-| `count` | `countIssues` | `stdlib/count` | `stdlib/count` |
 | `create --graph` | `applyBatch`, `batchCreateIssues` | `stdlib/createGraph` | — |
-| `create <type>` (`new`) | — | `stdlib/create` | — |
-| `delete` | `deleteIssues` | `stdlib/delete` | `stdlib/deleteMany` |
 | `dep relate` | — | `stdlib/dep/relate` | — |
 | `dep unrelate` | — | `stdlib/dep/unrelate` | — |
 | `events export` | — | `stdlib/events/export` | — |
 | `events tail` | `listEvents`, `watchEvents` | `stdlib/events/tail` | — |
 | `export` | `listIssues`, `listDependencies`, `listMemories` | `stdlib/export` | — |
-| `graph` | `listDependencies` | `stdlib/graph` | `stdlib/graph` |
 | `history` | `getIssue` | `stdlib/history` | — |
 | `import` | — | `stdlib/import` | — |
 | `kv clear` | — | `stdlib/kv/clear` | — |
@@ -204,14 +88,9 @@ One row per proposed operation: the bd command it serves, the asbuilt operations
 | `label remove` | `updateIssue` | `stdlib/label/remove` | — |
 | `link` | — | `stdlib/link` | — |
 | `lint` | — | `stdlib/lint` | `stdlib/lint` |
-| `list` | `listIssues`, `listDependencies` | `stdlib/list` | — |
-| `query` | `queryIssues` | `stdlib/query` | `stdlib/query` |
-| `search` | `listIssues` | `stdlib/search` | `stdlib/search` |
-| `show` (`view`) | `getIssue`, `queryIssues` | `stdlib/show` | `stdlib/showMany` |
 | `stale` | — | `stdlib/stale` | `stdlib/stale` |
 | `tag` | — | `stdlib/tag` | — |
 | `types` | `listSettings` | `stdlib/types` | — |
-| `update` (generic flags only) | — | `stdlib/update` | — |
 | `versions` | — | `stdlib/versions` | — |
 | (hidden) | — | `stdlib/relationships` | — |
 | (hidden) | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet` | `issue/metadata/compare-and-set` |
@@ -270,68 +149,6 @@ One row per proposed operation: the bd command it serves, the asbuilt operations
 | `ping` | `health` | `ops/ping` | `ops/health` |
 
 <!-- command map: end -->
-
-### Scrub, 2026-12-11
-
-> **Open** — Brianna, for Donna. Done in this pass:
-> - **Added 13 operations** for commands bd already routes over BDP that the map lacked: `tag`, `label list-all`, `edit`, `versions`, `events export`, `kv get`/`set`/`clear`/`list` (stdlib), and `priority`, `q`, `note` (issue). Plus `createGraph` for `bd create --graph`, which the batch design owns.
-> - **Fixed `create` and `batch`.** `applyBatch` is `bd create --graph`'s call, so it moved to the `createGraph` row. `bd batch` calls no asbuilt operation; it sends `stdlib/batch`.
-> - **Sorted** each package's rows by command.
->
-> Still open:
-> 1. **One naming rule.** *Settled* by Donna's naming rule (2026-12-11): the path's last segment is the operation's name, and the signatures below follow it (`stdlib/show`, `issue/close`). What this item first said: paths and names disagree: `stdlib/showResources` matches its operation, but `issue/close` names `closeIssues` and `stdlib/relate` names `relateResources`. Proposal: the path's last segment IS the operation name (`issue/closeIssues`), so the map needs one column fewer and nothing drifts.
-> 2. **Generic or issue, three rows.** *Settled*: the map and signatures do what this proposed (`stdlib/children`, `stdlib/orphans`, `ops/recomputeBlocked`, `issue/purge`). `children` and `orphans` read parent-child, which is a relationship, so they move to `stdlib` with the relationships tranche. `recompute-blocked` and `purge` are maintenance; today's package puts `recompute` in `ops`. Proposal: `recompute-blocked` moves to `ops`, and `purge` (closed issues past retention) stays in `issue`. *Since then (2026-12-12): `recomputeBlocked` and `orphans` are in `issue`. `orphans` reads commit references to open issues, not parent-child.*
-> 3. **Rows the replay cut short.** `defer`, `undefer` and `unclaim` show only the `getIssue` lookup: their write never ran in the replay. `comments`, `label list`, `history` and `state` show `getIssue` because over v0 that read is the whole command.
-> 4. **`tag` vs `label add`.** Two commands, one write (`bd tag` is `label add` for one label, printed differently). Under "every command has an operation" both stay; they are the first pair aliasing would merge.
-> 5. **`versions` vs `history`.** Both read a resource's revisions; they differ in printing. Same as 4.
-
-## The three issue reads: `getIssue`, `queryIssues`, `listIssues`
-
-> **Open** — For discussion with Donna, 2026-12-11. Measured from the replay (run2) and read from asbuilt and bd's source.
-
-### What each one is
-
-| | `getIssue` | `queryIssues` | `listIssues` |
-|---|---|---|---|
-| **asks for** | one issue, by its exact id | issues matching a `bd query` expression | issues matching flat filters |
-| **takes** | `id`, plus `include_comments`, `include_dependents`, `brief_deps` | `q` (the expression text), `all`, `sort`, `reverse`, `limit` | 50 filter parameters, `sort` (`created` or `priority` only), `cursor`, `limit`, `brief` |
-| **answers** | `IssueDetails`: the issue with labels, dependencies, counts and its `revision` (the token a guarded write needs); comments and dependents only when asked | `QueryPage`: rows, no cursor | `IssuesPage`: rows with counts, and a cursor |
-| **what it can say that the others can't** | the full detail of one issue, and its revision | a disjunction (`type=bug OR label=urgent`) | the default exclusions `bd list` applies (closed, templates, gates, infra types) and keyset paging |
-
-### Which commands call each, and why
-
-- **`getIssue`: 35 commands.** In almost all of them it is a lookup before the real call: bd reads the issue to resolve its id or check it, then writes (`update`, `close`, `dep add`, and others). Rule A (2026-12-11) removes those lookups: a package operation takes the id as given. Where it IS the work, the command is a read of one issue: `show`, `history`, `label list`, `state`, `comments`. `defer`, `undefer` and `unclaim` make only the `getIssue` call in the replay; their write never happened there.
-- **`queryIssues`: 4 commands.** `bd query`, which is the language itself; `bd gate list` and `bd gate check`, which find gates with an expression; and `bd show --current` (below).
-- **`listIssues`: 5 commands.** `bd list`; `bd search` (its text goes in `q`); `bd children` (`parent=`); `bd export` (`--all`, paging through everything); `bd mol current`.
-
-### Why `bd show` sometimes calls `queryIssues`
-
-Only with `--current`, which shows "the issue I'm working on". bd works out which one that is before it shows anything (`issueops.FindCurrentIssue`):
-1. it asks `status=in_progress AND assignee=<me>`, limit 1, through `queryIssues`;
-2. if nothing comes back, it asks again with `status=hooked`;
-3. if still nothing, it falls back to the last issue this workspace touched, a local file;
-4. then it reads that issue with `getIssue`.
-
-"Me" is the actor bd works out locally (git user or `--actor`). So `--current` is really a second question, "which issue is current for this actor", asked before the show. Three ways it could go:
-- **(a) An issue operation answers it:** `issue/current(actor)` returns the current issue, or nothing. `bd show --current` becomes a mode of `show` that calls it. It is issue meaning (in progress, hooked, assignee), so it belongs in `issue`. The last-touched fallback stays in bd, and costs a second call only when the first finds nothing.
-- **(b) `showResources` takes a `where` instead of ids,** limit 1. That makes `show` a query, which blurs the two.
-- **(c) Leave it as two calls.** It breaks one command, one round trip.
-
-Brianna leans to (a).
-
-Two smaller findings from the same trace:
-- **Text-mode `bd show` makes three reads where `--json` makes one.** Text mode reads the issue, then its dependents, then its comments, each as a separate `getIssue`. JSON mode asks for all three in one `getIssue` with the include flags. With `stdlib/show`, both modes send one request, and dependents and comments are an `expand` (G3).
-- **`bd show a b c` makes one read per id.** `stdlib/show` takes all the ids at once.
-
-### What this means for the design
-
-- **`getIssue` → `stdlib/show`.** Ids from the positionals; `include_comments` and `include_dependents` become `expand`; `brief_deps` becomes a selector flag (G3: the client sends the whole selector; no named selector on the server). The revision comes with every Core resource, so the guarded-write token survives.
-- **`queryIssues` and `listIssues` ask the same question in two spellings.** Both are "a predicate, an order, a page". In BDP both send one `where`: bd parses the query language into it, or builds it from list's filter flags (G2). They differ only in defaults: `list` hides closed issues, templates, gates and infra types, and pages with a cursor; `query` hides closed issues unless `all` is set or the expression tests status or close time. **Asked of Donna, and ruled below (two operations, `stdlib/query` and `stdlib/list`):** are `queryResources` and `listResources` one operation, with `bd query` and `bd list` differing only in how bd builds `where`? `listResources` is one of the five fine-tuned designs, so this is asked, not assumed.
-- **`bd search`, `bd children` and `bd export` are `listIssues` calls in costume:** a text match, a parent filter, and "everything, paged". They stay as named operations while we bootstrap (*Recorded decisions*), and each lowers to the same read underneath.
-
-### Design jam: one read for `list` and `query`
-
-> **Ruled** — Donna, 2026-12-11. Two operations, `listResources` and `queryResources`: every top-level command needs an operation with a high-fidelity parameter and output projection, so their signatures differ as their commands do (until there is aliasing). A generalizing `eval` over list, query and count was sketched and dropped: "way too hard and YAGNI". The four commands get an automated 1:1 projection instead (*Full drafts*).
 
 ## Input for the batch design (for Donna and Rachel)
 
@@ -407,7 +224,7 @@ A line script parsed by bd: `close <id> [reason]`, `update <id> k=v...` (status,
 - **Batch design: Donna and Rachel hold the pen.** A wrapper's body, written with Lumen's call syntax, lowers to the mini-AST batch takes, so the one-line wrappers over a read or an update and batch are one design. Brianna and Donna work the breadth of this file.
 - **The convenience wrappers stay as top-level operations while we bootstrap.** `state`, `label list`, `comments`, `history`, `children` and the like are thin wrappers over a read, and we may not need them in the end. We keep them because the `bdp` reference client builds nearly all of its command tree by reflection against a service: a command appears only if an operation stands behind it. Donna and Rachel are looking for a better way to make a command appear.
 
-- **`stdlib` works for every bead and relationship type (Donna, 2026-12-12).** "stdlib/* need to work for ALL bead/relationship types. Period." This is the design exercise's job. Today `stdlib/create`, `stdlib/update` and `stdlib/link` take issue types, and every `where` takes its filters `from: "issue/issue"`: each is a place this file still has to make generic.
+- **`stdlib` works for every bead and relationship type (Donna, 2026-12-12).** "stdlib/* need to work for ALL bead/relationship types. Period." This is the design exercise's job. Today `core/create`, `core/update` and `stdlib/link` take issue types, and every `where` takes its filters `from: "issue/issue"`: each is a place this file still has to make generic.
 
 ## Generic or issue-specific: the categorization
 
@@ -419,15 +236,8 @@ The *becomes* column gives the operation's path under the naming rule (the path'
 
 | asbuilt | becomes | today's stdlib name |
 |---|---|---|
-| `queryIssues` | `stdlib/query` | `query` |
-| `countIssues` | `stdlib/count` | `count` |
-| `listIssues` | `stdlib/list` | (none yet) |
-| `batchGetIssues` | `stdlib/show` | `showMany` |
-| `deleteIssues` | `stdlib/delete` | `deleteMany` |
-| `listRelatedIssues` | `stdlib/graph` | `graph` |
 | `applyBatch`, `batchCreateIssues` | `stdlib/batch` (and `stdlib/createGraph` for `bd create --graph`) | `batch` |
 | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet`: metadata is on every resource | (filed under `issue` today) |
-| `createIssue`, `getIssue`, `updateIssue` | `stdlib/create`, `stdlib/show`, `stdlib/update` (Core `create`, `show`, `patch` as the fallback) | — |
 | `listEvents`, `watchEvents` | `stdlib/events/tail` (Core `GET /-/changes` beneath it) | — |
 | `getContext` | gone: the operation-signature read replaces it | — |
 
@@ -584,7 +394,7 @@ extern:
 > **Open** — First draft by Brianna, 2026-12-11, at Donna's ask: "a first draft of the entire design … We just need signatures right now." Typed the same day: every parameter and return type is declared (*Types the signatures name*), and the CI build checks it. Generated by `scripts/stage2-audit/draft_signatures.py` (donnabox/beads#392) from bd's pinned command tree, then hand rules applied; the fences have been hand-maintained since Donna's review of 2026-12-12. Operation bodies (the batch design) are out of scope here.
 
 **The naming rules** (ruled by Donna, 2026-12-11):
-- **The package prefix qualifies.** An operation is named by its path's last segment: `stdlib/show`, not `showResources`. Names are unique per folder, not per package (`stdlib/kv/set` and `ops/config/set` are both `set`); the path is the unique id.
+- Package paths qualify operation names. For example, `stdlib/history` names the operation `history`.
 - **Identifiers are camelCase and lower to the CLI word** by splitting before each capital: `issue/gate/addWaiter` is `bd gate add-waiter`. Acronyms are written as words (`getUrl`), so every identifier round-trips.
 - **Every package mounts at the root, so a path IS its bd command.** No operation declares `extern.cli.name`, except the hidden stand-ins for `issue/create` and `issue/update` (*Type-owned writes*); otherwise only aliases and modes name a command.
 - **The path comes from Lumen modules** (Donna, 2026-12-11). Each package is a top-level module and each folder a nested one. Every operation has its own heading and its own fence, and its dotted name places it: `operation issue.gate.addWaiter` is `addWaiter` in module `issue.gate` (donnabox/lumen#63: a dotted name is the module blocks it names, and a module may be reopened in any fence). So it is `issue.gate.addWaiter` in Lumen, `issue/gate/addWaiter` on the wire, and `bd gate add-waiter` at the CLI. No operation carries `bdp.path`. Two packages may share a CLI group: `stdlib.dep` (relate, unrelate) and `issue.dep` both mount under `bd dep`.
@@ -596,7 +406,6 @@ extern:
 - **One parameter, one meaning.** A flag that reads a parameter from a file is a `source` on that parameter, not a parameter of its own (G4: `close --reason-file` fills `reason`). Such a parameter keeps its own flag only when a `flag` hint says so (`--description` beside `--body-file`). A flag that also names a positional is a `flag` hint on the positional (`create --title`, `dep add --blocked-by`). A second spelling of one value is an `aliases` hint on the parameter (`--body` and `--message` for `--description`; gastownhall/bdp#891).
 - **Filter flags fold into one `where: QueryExpr`** on a read over a set (G2: `extern.cli.filters`). **Flags that change what comes back fold into one `select: selector`** (G3).
 - **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (changes), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`), and the flags that say where the CLI writes the answer (`export --output`).
-- **Every read in `stdlib` takes a `scope`**, as stdlib's own `query` and `count` do.
 
 <!-- Drafted by scripts/stage2-audit/draft_signatures.py (2026-12-11). Hand-maintained since Donna's review of 2026-12-12: edit here, and don't regenerate this section. -->
 
@@ -604,257 +413,14 @@ extern:
 
 Generic operations: nothing in them needs to know what an issue is.
 
-#### `stdlib/show`
+#### `UpdateOutcome`
 
-`bd show`. Also `bd view`.
-
-`current` is issue meaning, and it moves out of stdlib (*Still open* item 7). Until then, a scope that hosts the issue package answers it as described below. A scope without the issue package refuses it with `invalid-parameter` ("`current` needs the issue package"). bd's fallback to the last issue the workspace touched is local to bd, so a server never does it.
-
-```lumen!
----: Show resources.
----extern.cli.aliases: [ "/view" ]
-readonly operation stdlib.show(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: The ids, from the positional arguments and each `--id`.
-  ---extern.cli.positional: 0
-  ---extern.cli.flag: id
-  refs?: [ ref<any> ],
-
-  ---: "Show the caller's current issue instead: in progress and assigned to them, else hooked to them."
-  current?: bool,
-
-  ---: Read each resource as it was at this revision.
-  asOf?: Rev,
-
-  ---: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-)
-  -> ShowResult
-```
-
-##### `ShowResult`
-
-What `stdlib.show` answers: the resources it found and the refs it did not. One missing id does not fail the read.
-
-```lumen!
----: The resources found, in request order, and the refs that did not resolve.
-type stdlib.ShowResult = {
-  ---: The resolved resources, each tagged with the ref passed.
-  found: [ ShowHit ],
-
-  ---: "The refs that did not resolve: absent, or retired."
-  missing: [ MissingRef ]
-}
-```
-
-##### `MissingRef`
-
-```lumen!
----: One ref that did not resolve in the proposed `stdlib/show` result.
-type MissingRef {
-  ---: The ref that did not resolve.
-  ref:      ref<any>,
-
-  ---: True when the target is retired (a tombstone, unpinned 410).
-  retired?: bool
-}
-```
-
-##### `ShowHit`
-
-```lumen!
----: One resolved resource in a `show` answer.
-type stdlib.ShowHit = {
-  ---: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
-  ref: ref<any>,
-
-  ---: The resource, projected by `select`.
-  resource: ProjectedResource
-}
-```
-
-#### `stdlib/list`
-
-`bd list`.
-
-```lumen!
----: List resources.
-readonly operation stdlib.list(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  ---extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  ---: Sort keys, primary first.
-  sort?: [ SortKey ],
-
-  ---: The most resources in the reply.
-  ---extern.cli.short: n
-  ---extern.cli.default: 50
-  limit?: integer,
-
-  ---: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-)
-  -> [ProjectedResource]
-```
-
-#### `stdlib/query`
-
-`bd query`.
-
-```lumen!
----: Query resources using a simple query language.
-readonly operation stdlib.query(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: The expression, in the query language, as typed. The service parses it.
-  ---extern.cli.positional: 0
-  q: string,
-
-  ---: More conditions, ANDed with `q`. bd sends the default filter here (*Lists show everything*).
-  where?: QueryExpr,
-
-  ---: Sort keys, primary first.
-  sort?: [ SortKey ],
-
-  ---: The most resources in the reply.
-  ---extern.cli.short: n
-  ---extern.cli.default: 50
-  limit?: integer,
-
-
-  ---: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-)
-  -> [ProjectedResource]
-```
-
-#### `stdlib/count`
-
-`bd count`.
-
-```lumen!
----: Count resources matching filters.
-readonly operation stdlib.count(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  ---extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  ---: Group the count by the value at this field (`--by-*`).
-  groupBy?: FieldPath
-)
-  -> ResourceCount
-```
-
-##### `ResourceCount` and `CountGroup`
-
-What `stdlib.count` answers. Without `groupBy` there is only the total. With it, one group per distinct value at that field, and resources with no value there share one group whose `key` is absent. Interim answers, so that bd serve and bdp serve agree until `groupBy` is ruled (#810 gap 1):
-- `groupBy` is a Core `FieldPath`, root-addressed like every Core field path (`["body","status"]`).
-- The key is the JSON value at the path. An array value is one key, not one group per element.
-- Groups come in descending `count`, then by key in JSON order. `total` counts every match, so it equals the sum of the groups.
-
-```lumen!
----: How many resources match, in all and optionally per group.
-type stdlib.ResourceCount = {
-  ---: How many match.
-  total: integer,
-
-  ---: One entry per distinct value of `groupBy`; absent when the count is not grouped.
-  groups?: [ CountGroup ]
-}
-```
-
-```lumen!
----: One group in a grouped count.
-type stdlib.CountGroup = {
-  ---: The value at the `groupBy` field; absent for the resources that have none.
-  key?: any,
-
-  ---: How many resources have it.
-  count: integer
-}
-```
-
-#### `stdlib/create`
-
-`bd create`. Also `bd new`. Core's `create` ([[core.lumen#create]]), with the same parameters, plus the type's own create: where the type registers one, the service runs it (*Type-owned writes*). At the CLI the type is the subcommand, so `bd create task …` reaches `issue/create` and plain `bd create …` reaches the default type's create (*At the CLI: the type is the subcommand*).
-
-```lumen!
----: Create a resource of a type; a type that registers its own create gets that operation's behavior.
----extern.cli.aliases: [ "/new" ]
-operation stdlib.create(
-  ---: The scope to create the resource in.
-  scope: Scope,
-
-  ---: The type to create. At the CLI, the subcommand (`bd create task`), or the scope's default type.
-  ---extern.cli.positional: 0
-  type: PathString,
-
-  ---: The body that defines `type`; absent, the service resolves it from `type`.
-  authority?: Authority,
-
-  ---: The new resource's properties, in the type's shape (a JSON object at the CLI).
-  ---extern.cli.flag: properties
-  body?: any,
-
-  ---: The id to give the new resource; absent, the service mints one.
-  ---extern.cli.flag: id
-  requestedId?: RequestedId,
-
-  ---: An open sidecar the protocol does not interpret.
-  metadata?: Metadata,
-
-  ---: A replay key; a repeated create with the same key answers the first result.
-  idempotencyKey?: IdempotencyKey
-)
-  -> rep<any>
-```
-
-#### `stdlib/update`
-
-`bd update`. Changes one or more resources. Each ref runs its own type's registered update where there is one, and the generic write otherwise (*Type-owned writes*). At the CLI, `bd update` takes the default type's flags and sends `issue/update` when one of them is given (*At the CLI: the type is the subcommand*).
-
-```lumen!
----: Change one or more resources; each ref gets its own type's update.
-operation stdlib.update(
-  ---: The resources to change, from the positional arguments.
-  ---extern.cli.positional: 0
-  refs: [ ref<any> ],
-
-  ---: Properties to set, merged into each body (a JSON object at the CLI).
-  set?: any,
-
-  ---: Properties to remove, as root-addressed field paths (`["body","due"]`).
-  unset?: [ FieldPath ],
-
-  ---: Change only if the current revision is this one. Only with a single ref.
-  ifRevision?: Rev,
-
-  ---: Change only a resource that satisfies this filter; otherwise its outcome is `blocked`.
-  precondition?: Filter
-)
-  -> [ UpdateOutcome ]
-```
-
-The answer is one `UpdateOutcome` per ref, in the order given. It is best-effort, like `stdlib/delete`: a blocked or failed ref does not stop the others, so read each outcome's `status`. The call faults only for an error in the whole request (malformed input, or more refs than the scope's `maxBatch`). Carried over from gastownhall/bdp#820's `updateResources`.
-
-##### `UpdateOutcome`
-
-What `stdlib.update` answers for each id. An `updated` outcome carries the resource after the change, as Core's `patch` answers it, so a client prints it without a second read (*One command, one round trip*). `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
+The draft `issue/update` still returns one outcome per input reference.
 
 - `status` — `updated` (the change is applied, or it changed nothing and minted no revision), `not-found` (absent, or retired), `blocked` (a guard refused it: `ifRevision`, `precondition`, or a type's own guard such as `issue/update`'s `--if-status` and `--if-assignee`), or `failed` (the write faulted for this id, and `problem` says how).
 
 ```lumen!
----: What happened to one id in a `stdlib.update` call.
+---: What happened to one id in an issue update.
 type stdlib.UpdateOutcome = {
   ---: The id this outcome is for, as the caller passed it.
   ref: ref<any>,
@@ -865,7 +431,7 @@ type stdlib.UpdateOutcome = {
   ---: The id's revision after the call, when `updated`.
   rev?: Rev,
 
-  ---: The resource after the change, when `updated`, as Core's `patch` answers it.
+  ---: The resource after the change, when `updated`, as returned by Core update.
   resource?: rep<any>,
 
   ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
@@ -874,68 +440,6 @@ type stdlib.UpdateOutcome = {
   ---: The fault this id's write raised, when `failed`.
   problem?: Problem
 }
-```
-
-#### `stdlib/delete`
-
-`bd delete`. Core's `delete` ([[core.lumen#delete]]) over several refs: the same parameters, one `DeleteOutcome` per ref, best-effort. Each ref runs its own type's registered delete where there is one (*Type-owned writes*); none is registered yet. bd sends it for one id as for many. A ref whose delete faults is `failed`, with its `problem`, once `DeleteOutcome` has them (*Changes to existing types*); the call faults only for an error in the whole request. bd previews by default, so its `dryRun` defaults to true. bd's `--force` sends `dryRun: false`; that needs a negated-flag hint, which the CLI vocabulary doesn't have yet (*CLI attributes the projection lacks*).
-
-```lumen!
----: Delete one or more resources.
-operation stdlib.delete(
-  ---: The resources to retire, from the positional arguments.
-  ---extern.cli.positional: 0
-  ---extern.cli.source: { file: "from-file" }
-  refs: [ unpinned<any> ],
-
-  ---: Delete only if the current revision is this one. Only with a single ref.
-  ifRevision?: Rev,
-
-  ---: Delete only a resource that satisfies this filter; otherwise it is `blocked` (`precondition-failed`).
-  precondition?: Filter,
-
-  ---: Also retire the dependents that would otherwise block the delete.
-  cascade?: bool,
-
-  ---: Compute the outcome without committing anything.
-  ---extern.cli.default: true
-  dryRun?: bool
-)
-  -> [ DeleteOutcome ]
-```
-
-#### `stdlib/search`
-
-`bd search`.
-
-```lumen!
----: Search resources by text.
-readonly operation stdlib.search(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  ---extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  ---: The text to find in a title, or the start of an id.
-  ---extern.cli.positional: 0
-  ---extern.cli.flag: query
-  text?: text,
-
-  ---: "Limit results (default: 50)."
-  ---extern.cli.short: n
-  ---extern.cli.default: 50
-  limit?: integer,
-
-  ---: Invert the sort field's default direction; created, updated and closed sort newest first.
-  ---extern.cli.short: r
-  reverse?: bool,
-
-  ---: "Sort by field: priority, created, updated, closed, status, id, title, type, assignee."
-  sort?: [ SortKey ]
-)
-  -> [ProjectedResource]
 ```
 
 #### `stdlib/stale`
@@ -986,27 +490,20 @@ readonly operation stdlib.lint(
   -> [ LintResult ]
 ```
 
-#### `stdlib/graph`
+#### `LintResult`
 
-`bd graph`. `--dot` and `--html` choose how bd prints the subgraph, so they never reach the wire (G3, printing-only). `--all` and `--open` choose which resources it covers: *Open design work*, item 1.
+One resource's lint findings.
 
 ```lumen!
----: Display issue dependency graph.
-readonly operation stdlib.graph(
-  ---: Where to look.
-  scope: Scope,
+---: |
+  One resource's lint findings — the resource and its list of issues (missing sections, warnings).
+type LintResult {
+  ---: The resource checked.
+  resource: ref<resource>,
 
-  ---: The id.
-  ---extern.cli.positional: 0
-  ref?: ref<any>,
-
-  ---: Show graph for all open issues.
-  all?: bool,
-
-  ---: Show only open issues (filters out closed/deferred), forces compact layer format.
-  open?: bool
-)
-  -> Subgraph
+  ---: What is wrong, such as missing sections or warnings.
+  findings: [ string ]
+}
 ```
 
 #### `stdlib/history`
@@ -1348,7 +845,7 @@ Reached by `bd create --graph`.
 
 ```lumen!
 ---: "Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design."
----extern.cli.modeOf: { of: "stdlib/create", flag: "graph" }
+---extern.cli.modeOf: { of: "core/create", flag: "graph" }
 operation stdlib.createGraph(
   ---: "The plan: nodes and edges, joined by plan-local keys."
   ---extern.cli.source: { file: "graph" }
@@ -1676,11 +1173,11 @@ operation stdlib.metadata.compareAndSet(
 
 ### `issue`
 
-Operations that need issue meaning: the writes `issue/issue` registers, status and close, readiness, claims, blocking, gates, molecules, dependencies.
+Operations that depend on issue semantics.
 
 #### `issue/create`
 
-The create `issue/issue` registers (*Type-owned writes*): `bd create` for the default type, and `bd create <issue type>`. It has no command of its own: until the type-dispatch hint exists it carries a hidden stand-in name, `create-issue`, because two operations can't share the command `create`. It extends `stdlib/create`'s signature, so `stdlib/create` for an issue type passes its arguments here unchanged. `type` is a type path; the CLI's type words (`IssueType`, below) resolve to it.
+The issue-specific create signature retains domain options until the Issue package migration.
 
 ```lumen!
 ---: Create an issue (or several, from a markdown file); the create `issue/issue` registers.
@@ -1871,7 +1368,7 @@ type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "er
 
 #### `issue/update`
 
-The update `issue/issue` registers (*Type-owned writes*): `bd update` with any flag `stdlib/update` doesn't have. It extends `stdlib/update`'s signature, and answers `failed` for a ref that isn't an issue. It takes `claim` and `ttl` itself (folded from `issue/claim`, 2026-12-12), so a claim combines with other changes and with several ids. Like `issue/create`, it carries a hidden stand-in name (`update-issue`) until the type-dispatch hint exists.
+The issue-specific update accepts multiple targets and issue fields.
 
 ```lumen!
 ---: Update one or more issues; the update `issue/issue` registers.
@@ -3102,6 +2599,21 @@ operation issue.duplicates(
   -> [ DuplicateGroup ]
 ```
 
+#### `DuplicateGroup`
+
+A set of resources sharing identical content.
+
+```lumen!
+---: A set of resources sharing identical content.
+type DuplicateGroup {
+  ---: The duplicates.
+  members: [ ref<resource> ],
+
+  ---: Optionally, the shared content key.
+  contentKey?: string
+}
+```
+
 #### `issue/findDuplicates`
 
 `bd find-duplicates`. Also `bd find-dups`. In `issue`, with `duplicates`.
@@ -3134,6 +2646,27 @@ readonly operation issue.findDuplicates(
   threshold?: number
 )
   -> [ SimilarPair ]
+```
+
+#### `SimilarPair`
+
+One scored pair of similar resources.
+
+```lumen!
+---: One scored pair of similar resources.
+type SimilarPair {
+  ---: One resource of the pair.
+  a: ref<resource>,
+
+  ---: The other.
+  b: ref<resource>,
+
+  ---: How similar they are.
+  score: number,
+
+  ---: Optionally, why they were judged similar.
+  reason?: string
+}
 ```
 
 #### `issue/edit`
@@ -3423,7 +2956,7 @@ The answer gc reads is one map: each key to the id it got.
 
 ```lumen
 ---: Create resources and the relationships between them as one act, or none of them.
----extern.cli.modeOf: { of: "stdlib/createResource", flag: "graph" }
+---extern.cli.modeOf: { of: "core/create", flag: "graph" }
 ---bdp.path: stdlib/createGraph
 operation createGraph(
     ---extern.cli.source: { file: "graph" }
@@ -3460,11 +2993,12 @@ Input for the batch design (was: decisions for Donna):
 | declared in | types |
 |---|---|
 | Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
-| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `text` |
+| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `text` |
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
-| this file, new | `MissingRef`, `BatchItem`, `BatchResult` and the 33 other types beside their first use, in *The design* |
+| this file, compatibility | `DuplicateGroup`, `SimilarPair`, `LintResult` for the legacy catalog |
+| this file, new | `UpdateOutcome`, `BatchItem`, `BatchResult` and other types beside their first use |
 
 ### Changes to existing types
 
@@ -3477,389 +3011,7 @@ What this design wants in types the packages already declare. Each is a change t
 - **`issue.Issue` publishes its default filter** for the override flag, once that is designed (*Lists show everything*): not closed, not a template, not a gate, not an infra type, not a wisp.
 - **`issue.Issue` property filters (G2).** The filter flags `stdlib.list` folds into `where` are declared on the properties they test, as `extern.cli.filters` (*G2*). Declared: 22 filter flags; the ones still undeclared are listed under *What the report leaves open*.
 
-## How this file is checked
-
-`proposed` is a package source like the others: CI extracts it, generates its schema bundle and callables catalog, and fails on drift (`scripts/check-generated.py`). On top of that, three checks bear on the design:
-
-- **Every type is declared.** Each type a type names must resolve, or the schema bundle fails (an unresolved `$ref`). Each type a signature names must be a declared type too: `check-generated.py` reads every callables catalog and fails on a parameter or return type that no bundle declares. That check is new with this file, and it found one in the `memory` package: `remember`, `recall` and `forget` took a `key: Id`, and no `Id` exists. They now take a `ref<Memory>`.
-- **The CLI hints are consistent.** The callables generator (`scripts/lumen-to-callables.py`) refuses a duplicate path or command, a flag clash, a second stdin reader, a mode with a command of its own, a filter arm Core does not define, and a default that does not type-check against its parameter. It found one here: `find-duplicates --threshold` is a `number` but kept bd's default as the string `"0.5"`.
-- **The CLI projection matches bd.** `scripts/stage2-audit/projection_check.py` (donnabox/beads#392) computes the CLI the hints project, by bdp-cli §6.2, and sorts every one of bd's flags into kept, folded, left out (with why) or a named gap. It reads bd's pinned command tree, so it runs beside bd, not in this repository's CI. Until G5 is spelled, it hard-codes type dispatch (`create` and `update` reach `issue/create` and `issue/update`), so its rows for those commands assume *At the CLI: the type is the subcommand*. Its report, at the commit of this file:
-
-<!-- generated by scripts/stage2-audit/projection_check.py: begin -->
-
-Checked: 82 commands, 497 bd flags. 293 kept, 110 folded, 91 left out, 3 gap, 0 MISSING.
-
-| bd flags | how many |
-|---|---|
-| kept | 293 |
-| folded | 110 |
-| left out | 91 |
-| gap | 3 |
-| MISSING | 0 |
-
-**Missing: a bd flag the projection lost** (0).
-
-**Gaps: a second spelling no hint can say yet** (3):
-
-- `bd delete --force`: a second spelling of `dryRun, negated (no negated-flag hint yet)`
-- `bd create --description-file`: a second spelling of `description`
-- `bd update --description-file`: a second spelling of `description`
-
-**Short flags that clash: one short, two projected flags** (1):
-
-- `bd ready`: `-s` for `--sort`, `--status`
-
-**Short flags that differ** (5):
-
-- `bd import --input`: bd has `-i`, the projection none
-- `bd batch --file`: bd has `-f`, the projection none
-- `bd create --message`: bd has `-m`, the projection none
-- `bd update --message`: bd has `-m`, the projection none
-- `bd close --message`: bd has `-m`, the projection none
-
-**Positionals that differ** (1):
-
-- `bd import`: bd takes 1 (file|-), the projection 0 (none)
-
-**New: a projected flag bd does not have** (40):
-
-- `bd show --scope` (scope)
-- `bd show --select` (select)
-- `bd list --scope` (scope)
-- `bd list --select` (select)
-- `bd query --scope` (scope)
-- `bd query --where` (where)
-- `bd query --select` (select)
-- `bd count --scope` (scope)
-- `bd count --group-by` (groupBy)
-- `bd delete --precondition` (precondition)
-- `bd search --scope` (scope)
-- `bd stale --scope` (scope)
-- `bd lint --scope` (scope)
-- `bd graph --scope` (scope)
-- `bd history --scope` (scope)
-- `bd versions --scope` (scope)
-- `bd types --scope` (scope)
-- `bd comments --scope` (scope)
-- `bd children --scope` (scope)
-- `bd children --where` (where)
-- `bd export --scope` (scope)
-- `bd batch --atomic` (atomic)
-- `bd label list --scope` (scope)
-- `bd label list-all --scope` (scope)
-- `bd kv get --scope` (scope)
-- `bd kv set --scope` (scope)
-- `bd kv clear --scope` (scope)
-- `bd kv list --scope` (scope)
-- `bd events tail --scope` (scope)
-- `bd events export --scope` (scope)
-- `bd create --scope` (scope)
-- `bd create --authority` (authority)
-- `bd create --properties` (body)
-- `bd create --idempotency-key` (idempotencyKey)
-- `bd create --plan` (plan (mode: stdlib/createGraph))
-- `bd update --set` (set)
-- `bd update --unset` (unset)
-- `bd update --precondition` (precondition)
-- `bd ready --select` (select)
-- `bd find-duplicates --scope` (scope)
-
-**New filter flags: a declared filter (G2) bd does not offer on this command** (13):
-
-- `bd count` (9): `--spec`, `--external-ref`, `--external-contains`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd search` (11): `--title`, `--title-contains`, `--priority`, `--spec`, `--external-ref`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd stale` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd lint` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd export` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd ready` (20): `--title`, `--title-contains`, `--status`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd blocked` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd status` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd reclaim` (21): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd dep list` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd gate list` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd find-duplicates` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd orphans` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-
-<!-- projection: end -->
-
-What the report leaves open:
-- **A short flag on an alias or a file flag.** `-m` is bd's short for `--message`, an alias of `--description`, and a parameter has one `short`. `import -i` and `batch -f` name a `source.file` flag, and `source` has no `short`. Proposed: `short` beside each, checked by the same clash rule.
-- **A second file flag for one parameter.** `create --description-file` repeats `--body-file`. Proposed: `source.aliases`, or drop the second spelling.
-- **A positional that names a file.** `bd import <file>` takes the path as a positional; `source.file` is a flag only.
-- **`--scope`, `--select` and `--group-by` are new flags.** bd fills the scope from its workspace, so `--scope` would only ever override it. `--select` is the selector itself, beside the flags that build it (G3). `--group-by` is the one parameter bd spells as several `--by-*` flags.
-- **The folded flags that still need a declaration.** `issue.Issue`'s properties now declare 22 filter flags (G2), and the check reads them through `where`'s `filters.from`, so 52 of bd's flags moved from folded to kept. The 110 still folded are selectors (G3), `--by-*` and `--reverse`, and 33 filter flags no property declares yet: those that test something other than an `Issue` property (`--label`, `--label-any`, `--label-pattern`, `--label-regex`, `--exclude-label`, `--no-labels`, `--type`, `--exclude-type`, `--parent`, `--filter-parent`, `--no-parent`, `--created-after`, `--created-before`, `--updated-after`, `--updated-before`, `--has-metadata-key`, `--metadata-field`, `--mol-type`, `--wisp-type`, `--state`), shorthands for a condition (`--mine`, `--unassigned`, `--overdue`, `--ready`, `--no-pinned`, `--exclude-status`), the `--include-*` and `--all` scope widenings, and `--where` itself. Proposed next: labels, type, parent and the created/updated times, which need a home other than an `Issue` property.
-- **A declared filter applies to every command that takes `where`.** `filters.from` names a type, not a command, so all 22 flags reach the 14 operations whose `where` names `issue/issue`. `list` offers all of them, as bd does. For the other 13 bd offers fewer: `count` lacks 9, `search` 11, and `stale`, `find-duplicates`, `lint`, `orphans`, `export`, `ready`, `blocked`, `status`, `reclaim`, `dep list` and `gate list` 20 to 22 each (listed in the report). These are new flags, not lost ones. Open: accept the wider surface, or let a command's `where` hint name the subset it offers.
-
-## Full drafts
-
-> **Note** — Since the first-draft signatures (above), these sections keep their reasoning and their flag tables; their fences are illustrative and use the old names (`showResources` is now `stdlib/show`, `countResources` is `stdlib/count`, `addComment` is `stdlib/comment`). The signature of record is in *The design*.
-
-> **Open** — Drafts by Brianna, 2026-12-11, for Donna's review. The keyword follows the B2 ruling (lumen#49): `readonly operation` for a read, `operation` for a write. These fences are illustrative (```lumen, not ```lumen!), so the build does not read them; the signatures of record in *The design* are built and checked.
-
-### The first four: `show`, `list`, `query`, `count`
-
-> **Open** — Drafts by Brianna, 2026-12-11. Donna's target: an AUTOMATED 1:1 projection of `bd show|list|query|count` to `show|list|query|count`, where the hints alone say how every CLI flag and argument lowers to the operation's parameters. Each draft below lists every flag of its command and where it goes.
-
-Four hint kinds carry the lowering. Three are ruled (G2, G3, G4); the fourth is new here:
-- **filters (G2):** a flag that tests one property becomes one condition in `where`.
-- **selectors (G3):** a flag that changes what comes back sends a Core `selector`.
-- **source (G4):** a flag that reads a value from a file or stdin.
-- **New: what text output needs.** bd's text rendering reads data the JSON answer leaves out. That is why text `bd show` makes three reads and text `bd list` calls `listDependencies` (below). Proposal: a type-level hint, `extern.cli.textSelector`, the selector the client sends whenever it prints text. It is data the service handles (G3), asked for by the output mode instead of by a flag.
-
-```yaml
-# on BeadType issue/issue
-extern:
-  cli:
-    textSelector: { expand: [ "dependencies", "dependents", "comments" ] }
-```
-
-#### `showResources`: `bd show`
-
-What causes the `queryIssues` call: `--current`. bd first finds "my current issue" (in progress and assigned to me, else hooked to me, else the last issue this workspace touched), then shows it. The draft gives `show` a `current` parameter, so the service does the finding in the same request. The last-touched fallback is a file in bd's workspace, so it stays in bd: when `current` finds nothing, bd shows the last-touched id with a second call. That second call happens only in the fallback.
-
-```lumen
----: Show resources by id, or the caller's current one.
----extern.cli.name: "show"
----extern.cli.aliases: [ "view" ]
----bdp.path: stdlib/showResources
-readonly operation showResources(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: The ids. bd takes them from the positional arguments and from each `--id`.
-    ---extern.cli.positional: 0
-    ---extern.cli.flag: id
-    refs?: [ ref<any> ],
-
-    ---: |
-      Show the caller's current resource instead of `refs`: the one in progress and assigned to
-      the caller, else the one hooked to the caller. The caller is the request's actor.
-    ---extern.cli.flag: current
-    current?: bool,
-
-    ---: Read each resource as it was at this revision instead of now.
-    ---extern.cli.flag: as-of
-    asOf?: string,
-
-    ---: Projects each resource. The selector flags and the text selector send it.
-    select?: selector
-  )
-  ---: The resources found, in the order asked, and the refs that matched nothing.
-  -> ShowResult
-
----: What `showResources` answers: hits in order, and the misses apart.
-type ShowResult {
-  found: [ ProjectedResource ],
-  missing: [ ref<any> ]
-}
-```
-
-| bd flag | lowers to | how |
-|---|---|---|
-| `<id>...`, `--id` | `refs` | positional rest, plus the flag (both feed one parameter) |
-| `--current` | `current` | parameter; bd's last-touched fallback stays client-side |
-| `--as-of` | `asOf` | parameter |
-| `--include-comments` | `select: {expand: [comments]}` | selector (G3) |
-| `--include-dependents` | `select: {expand: [dependents]}` | selector (G3) |
-| `--refs` | `select: {expand: [referencedBy]}` | selector (G3) |
-| `--children` | `select: {expand: [children]}` | selector (G3) |
-| `--thread` | `select: {expand: [thread]}` | selector (G3) |
-| `--brief-deps` | `select: {omit: [the dependency rows' text]}` | selector (G3) |
-| `--no-relationships`, `--no-inbound`, `--no-outbound` | `select: {omit: [...]}` | selector (G3) |
-| `--head`, `--comments-tail` | a limit inside an expand | selector (G3, ruled); needs a selector that limits an expanded list |
-| `--watch` | read changes | not a parameter (G3) |
-| text output | `textSelector` | the new hint |
-| `--short`, `--long`, `--local-time`, `--output-mode` | — | printing only |
-
-#### `listResources`: `bd list`
-
-What causes the `listDependencies` call: text output. `bd list` prints a tree by default (`--tree` is on), and to draw it bd reads the outgoing dependency edges of every listed issue: to nest children under parents, order siblings, and mark blocked issues and gates. `--format` and `--pretty` read the same edges. With `textSelector`, the edges come back in the list's own answer, expanded on each resource, and the second call goes away.
-
-```lumen
----: The current resources in `scope` matching `where`, in `sort` order.
----extern.cli.name: "list"
----bdp.path: stdlib/listResources
-readonly operation listResources(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: |
-      Which resources. Absent lists every current resource. bd builds it from the filter
-      flags (G2) and the type's default hiding, joined with `all`.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Sort keys, primary first, as Core's `SortKey`.
-    ---extern.cli.flag: sort
-    sort?: [ SortKey ],
-
-    ---: Projects each resource. The selector flags and the text selector send it.
-    select?: selector,
-
-    ---: The most resources in the reply.
-    ---extern.cli.flag: limit
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer
-  )
-  ---: Matching resources in result order.
-  -> [ProjectedResource]
-```
-
-| bd flags | lower to | how |
-|---|---|---|
-| `--status`, `--type`, `--assignee`, `--priority`, `--id`, `--title`, `--external-ref`, `--mol-type`, `--wisp-type` | `compare` (`eq`, or `in` for a comma list) | G2 filter |
-| `--title-contains`, `--desc-contains`, `--notes-contains`, `--external-contains`, `--spec` (prefix) | `matches` | G2 filter |
-| `--priority-min/-max`, `--created-*`, `--updated-*`, `--closed-*`, `--defer-*`, `--due-*` | `compare` `ge` / `le` | G2 filter; bd normalizes dates, including relative ones (`+6h`) |
-| `--no-assignee`, `--empty-description`, `--deferred`, `--pinned`, `--no-pinned` | `missing` / `has` / `compare` | G2 filter |
-| `--exclude-type`, `--exclude-label` | `not` around `in` | G2 filter with `negate` (count's Decision 2) |
-| `--label`, `--label-any`, `--no-labels`, `--label-pattern`, `--label-regex`, `--parent`, `--no-parent` | a condition across a relationship (`via`) | waits on the issue type hierarchy |
-| `--metadata-field`, `--has-metadata-key` | a condition whose field comes from the value | open (count's table) |
-| `--where FIELD OP VALUE` | one `cond`, as written | a raw condition: the flag already speaks `where` |
-| `--overdue` | `due < now AND not closed` | G2 filter with a computed value: Decision 2 |
-| `--ready` | "no active blockers" | Decision 3 |
-| `--all`, `--include-gates`, `--include-infra`, `--include-templates`, `--include-ephemeral`, `--include-all-types` | lift parts of the default hiding | Decision 1 |
-| `--sort`, `--reverse` | `sort` | Decision 4 |
-| `--limit`, `--max-rows` | `limit`; `--max-rows` checks the count client-side | `0` maps to "no limit" |
-| `--cursor` | resume a Core read with `after` | not a parameter |
-| `--brief`, `--skip-labels`, `--include-comments` | `select` | selector (G3) |
-| text output (tree), `--format`, `--pretty`, `--deps` | `textSelector` (edges) | the new hint |
-| `--watch` | read changes | not a parameter (G3) |
-| `--offset` | — | gone: not portable |
-| `--flat`, `--tree`, `--long`, `--no-pager`, `--output-mode` | — | printing only |
-
-#### `queryResources`: `bd query`
-
-```lumen
----: The current resources matching a `bd query` expression.
----extern.cli.name: "query"
----bdp.path: stdlib/queryResources
-readonly operation queryResources(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: The expression, in the query language, as typed.
-    ---extern.cli.positional: 0
-    q: string,
-
-    ---: Include closed resources even when the expression does not test status or close time.
-    ---extern.cli.flag: all
-    ---extern.cli.short: a
-    all?: bool,
-
-    ---: Sort keys, primary first, as Core's `SortKey`.
-    ---extern.cli.flag: sort
-    sort?: [ SortKey ],
-
-    ---: The most resources in the reply.
-    ---extern.cli.flag: limit
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer
-  )
-  ---: Matching resources in result order.
-  -> [ProjectedResource]
-```
-
-| bd flag | lowers to | how |
-|---|---|---|
-| `<expression>` | `q` | positional, passed through as text |
-| `--all` | `all` | parameter |
-| `--sort`, `--reverse` | `sort` | Decision 4 |
-| `--limit` | `limit` | as `list` |
-| `--cursor` | resume a Core read with `after` | not a parameter |
-| `--offset` | — | gone: not portable |
-| `--long`, `--parse-only`, `--output-mode` | — | printing only; `--parse-only` needs bd's own parser |
-
-`q` is text, as in asbuilt: the service parses it. That is what makes the projection automatic: a positional string to a string parameter, and the `bdp` client needs no parser. bd keeps its parser only for `--parse-only`.
-
-#### `countResources`: `bd count`
-
-Drafted below, under `countResources`: `where` from the filter flags (the same G2 table as `list`), plus `groupBy` from `--by-*`.
-
-#### Decisions for Donna
-
-1. **Default hiding, declared on the type.** *Superseded 2026-12-12: nothing is hidden by default, and one flag applies the type's published filter (*Lists show everything*).* `bd list` hides closed issues, templates, gates, infra types and wisps unless a flag lifts each part. For the projection to be automatic, that has to be a hint, not bd code. Proposal: `extern.cli.defaultFilters` on Issue, a list of `{ where: QueryExpr, liftedBy: [flags] }`, which the client ANDs into `where` unless one of its lifting flags is set. `--all` lifts them all.
-2. **Filters with a computed value.** `--overdue` is `due < now`. Proposal: a G2 filter's value may be the token `now`, which the client fills in. Relative dates (`+6h`, `tomorrow`) are the same case.
-3. **`--ready` on `list`.** "No active blockers" is issue meaning, and `where` can't say it without a property that holds it. Proposal: Issue gains a derived, read-only property, `blocked: bool`, which the service computes (asbuilt's readiness query already does), so `--ready` is a G2 filter, `blocked eq false`. This is a type-hierarchy question, so it is Brianna's to settle with the Issue types.
-4. **Sort names.** `--sort priority` names a property. Proposal: a property hint `extern.cli.sortAs: "priority"` with a default direction, so `created`, `updated` and `closed` stay newest-first and `--reverse` flips it.
-5. **`showResources.current` is issue meaning in a generic operation.** "In progress" and "hooked" are issue statuses. Accept it for the bootstrap, as `ready`'s `claim` was accepted, or move `--current` to an issue operation that `show` calls as a mode (G1).
-
-### `countResources` (replaces `countIssues` and `stdlib/count`)
-
-How many resources match, and, when asked, how many fall in each group. It is generic: nothing in it needs to know what an issue is. `bd count` calls it.
-
-It starts from asbuilt `countIssues`, not from `stdlib/count`, in three ways:
-- **It can group.** asbuilt answers `{total, groups}`; `stdlib/count` answers a bare integer and cannot group. bd's `--by-*` flags need groups, so `groupBy` is back, as a field path rather than a closed list of names.
-- **`total` is not the sum of the groups.** A field that holds a list (labels, later) puts one resource in several groups. The service counts `total` once.
-- **The filters are one `where`, not 33 parameters.** bd turns its filter flags into a `QueryExpr` (G2: the flags come from the counted type's property hints). The service sees one predicate.
-
-```lumen
----: How many current resources in `scope` match `where`, and with `groupBy`, how many in each group.
----extern.cli.name: "count"
----bdp.path: stdlib/countResources
-readonly operation countResources(
-    ---: Where to count.
-    scope: Scope,
-
-    ---: |
-      Which resources to count. Absent counts every current resource in `scope`. bd builds it
-      from the counted type's filter flags (G2), so `bd count --status open` sends a `compare`.
-    ---extern.cli.flag: where
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: |
-      Group the count by the value at this field. Absent, the answer carries `total` only.
-    ---extern.cli.hidden: true
-    groupBy?: FieldPath
-  )
-  ---: The count.
-  -> ResourceCount
-
----: The size of a matching set, and its groups when `groupBy` asked for them.
-type ResourceCount {
-  ---: How many resources match. Never the sum of `groups`: a list field puts one resource in several groups.
-  total: integer,
-
-  ---: |
-    One entry per distinct value at `groupBy`, present exactly when `groupBy` was sent. A value
-    no matching resource holds is absent, not zero. A resource with no value at the field is
-    counted under `key: null`.
-  groups?: [ CountGroup ]
-}
-
----: One group of a grouped count.
-type CountGroup {
-  ---: The value at `groupBy`, as stored. bd names it as it always has (`P1`, `(unassigned)`).
-  key: any,
-  ---: How many matching resources hold it.
-  count: integer
-}
-```
-
-**How bd's flags reach it.** Every flag of `bd count` either builds `where`, picks `groupBy`, or only prints:
-
-| bd flags | reach the operation as | status |
-|---|---|---|
-| `--status`, `--priority`, `--type`, `--assignee`, `--id`, `--title` | a `compare` filter from an Issue property (G2) | ready |
-| `--title-contains`, `--desc-contains`, `--notes-contains` | a `matches` filter, substring | ready; bd's are case-insensitive and `matches` has no case option (Decision 3) |
-| `--priority-min`, `--priority-max`, `--created-*`, `--updated-*`, `--closed-*` | `compare` `ge` / `le` filters; bd normalizes the dates first | ready |
-| `--no-assignee`, `--empty-description` | a `missing` filter | ready |
-| `--exclude-status`, `--exclude-type` | `not` around an `in` filter | needs a negation hint on `CliFilter` (Decision 2) |
-| `--include-ephemeral`, `--include-infra` | bd's own default exclusions, lowered into `where`; the operation has no defaults | ready: bd already does this |
-| `--label`, `--label-any`, `--no-labels`, `--parent`, `--no-parent` | a filter across a relationship | waits on the issue type hierarchy (below) |
-| `--metadata-field`, `--has-metadata-key` | a filter whose field comes from the value (`key=value`) | open: a hint that takes the field from the value |
-| `--by-status`, `--by-priority`, `--by-type`, `--by-assignee` | `groupBy` with that property's path | needs a group-flag hint (Decision 1) |
-| `--by-label` | — | refused over BDP until labels are a field: bd already refuses it |
-| `--output-mode` | — | printing only (G3) |
-
-**bd today.** bd already sends `stdlib/count` with `where`, and already sends `groupBy` with a field path as a trial behind the setting `bdp.count-groupby`, reading `{total, groups: [{key, count}]}`. This draft makes the trial the design. The client change is dropping the setting.
-
-**Decisions for Donna:**
-1. **A group flag.** `groupBy` takes a field path, but bd spells it as one flag per property (`--by-status`). Proposal: a property hint `extern.cli.groupFlag: "by-status"` on the Issue properties that can group, read the way G2 reads filters. The alternative is a single `--group-by status` flag, which changes bd's surface.
-2. **Negated filters.** `--exclude-status a,b` is `not (status in [a, b])`. Proposal: `CliFilter` gains `negate: true`, so the flag is declared as a filter like the others.
-3. **Case.** bd's `--title-contains` ignores case. Proposal: `matches` with `using: "substring"` is case-insensitive for counting and querying alike; the other choice is a case option on `matches`, which is a Core change.
+## Remaining design notes
 
 ### `addComment` (replaces asbuilt `addComment` and `issue/comment`)
 
@@ -3906,7 +3058,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `listSettings`, `listIssues`
 - **Pattern:** B ×2
-- **Successor:** `stdlib/listResources`
+- **Successor:** `core/list`
 - **Calls today:**
   - `listSettings` → `listIssues` ×2
 
@@ -3943,30 +3095,6 @@ operation addComment(
 - **Successor:** `issue/comment`
 - **Calls today:**
   - `getIssue` → `addComment`
-
-### `bd create`
-
-- **Asbuilt ops called:** `getSetting`, `getIssue`, `createIssue`, `listSettings`, `applyBatch`
-- **Pattern:** B ×5, A+B ×3, A
-- **Successor:** `create`, `stdlib/batch`
-- **Calls today:**
-  - `getSetting` → `getSetting` → `createIssue` ×5
-  - `getSetting` → `getSetting` → `getIssue` → `createIssue`
-  - `getIssue` → `createIssue`
-  - `listSettings` → `getSetting` → `getSetting` → `getIssue` → `getIssue` → `getIssue` → `applyBatch`
-  - `listSettings` → `getSetting` → `getSetting` → `getIssue` → `getIssue` → `applyBatch`
-  - `createIssue`
-  - (no call) (exited 1)
-
-### `bd delete`
-
-- **Asbuilt ops called:** `getIssue`, `deleteIssues`
-- **Pattern:** A ×6
-- **Successor:** `stdlib/deleteMany`
-- **Calls today:**
-  - `getIssue` → `deleteIssues` ×3
-  - `getIssue` → `getIssue` → `deleteIssues` ×2
-  - `getIssue` → `deleteIssues` (exited 13)
 
 ### `bd dep add`
 
@@ -4007,7 +3135,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `listIssues`, `listDependencies`, `getIssue`, `getSetting`, `listMemories`
 - **Pattern:** workflow ×2
-- **Successor:** `stdlib/listResources`, `issue/dep/list`, `memory/memories`
+- **Successor:** `core/list`, `issue/dep/list`, `memory/memories`
 - **Calls today:**
   - `listIssues` → `listDependencies` → `getIssue` → `getSetting` → `getSetting` → `listMemories`
   - `listIssues` → `listDependencies` → `listDependencies` → `getIssue` → `getIssue` → `getIssue` → `getIssue` → `getIssue` → `getSetting` → `getSetting`
@@ -4037,14 +3165,6 @@ operation addComment(
 - **Calls today:**
   - `getIssue` → `createIssue`
 
-### `bd graph`
-
-- **Asbuilt ops called:** `getIssue`, `listDependencies`
-- **Pattern:** A
-- **Successor:** `issue/dep/list`
-- **Calls today:**
-  - `getIssue` → `listDependencies`
-
 ### `bd heartbeat`
 
 - **Asbuilt ops called:** `getIssue`, `heartbeatIssue`
@@ -4070,20 +3190,11 @@ operation addComment(
 - **Calls today:**
   - `getIssue` → `updateIssue`
 
-### `bd list`
-
-- **Asbuilt ops called:** `listSettings`, `listIssues`, `listDependencies`
-- **Pattern:** B ×26, workflow ×2
-- **Successor:** `stdlib/listResources`, `issue/dep/list`
-- **Calls today:**
-  - `listSettings` → `listIssues` ×26
-  - `listSettings` → `listIssues` → `listDependencies` ×2
-
 ### `bd mol burn`
 
 - **Asbuilt ops called:** `getIssue`, `listDependencies`, `deleteIssues`, `getSetting`
 - **Pattern:** workflow ×2
-- **Successor:** `issue/dep/list`, `stdlib/deleteMany`
+- **Successor:** `issue/dep/list`, `core/delete`
 - **Calls today:**
   - `getIssue` → `getIssue` → `getIssue` → `getIssue` → `listDependencies` → `listDependencies` → `deleteIssues`
   - `getIssue` → `getSetting` → `getSetting` (exited 1)
@@ -4092,7 +3203,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `listIssues`, `listDependencies`, `batchGetIssues`, `listRelatedIssues`, `getIssue`
 - **Pattern:** workflow ×3
-- **Successor:** `stdlib/listResources`, `issue/dep/list`, `stdlib/showMany`, `stdlib/graph`
+- **Successor:** `core/list`, `issue/dep/list`, `core/show`, `stdlib/graph`
 - **Calls today:**
   - `listIssues` → `listDependencies` → `listDependencies` → `batchGetIssues` → `batchGetIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listDependencies` → `batchGetIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listDependencies` ×2
   - `getIssue` → `batchGetIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listDependencies`
@@ -4109,7 +3220,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `getIssue`, `batchGetIssues`, `listRelatedIssues`
 - **Pattern:** workflow
-- **Successor:** `stdlib/showMany`, `stdlib/graph`
+- **Successor:** `core/show`, `stdlib/graph`
 - **Calls today:**
   - `getIssue` → `batchGetIssues` → `listRelatedIssues`
 
@@ -4117,7 +3228,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `getIssue`, `listDependencies`, `deleteIssues`, `createIssue`, `closeIssue`, `updateIssue`
 - **Pattern:** workflow ×2
-- **Successor:** `issue/dep/list`, `stdlib/deleteMany`, `create`, `issue/close`, `patch`
+- **Successor:** `issue/dep/list`, `core/delete`, `create`, `issue/close`, `patch`
 - **Calls today:**
   - `getIssue` → `getIssue` → `getIssue` → `getIssue` → `getIssue` → `getIssue` → `listDependencies` → `listDependencies` → `listDependencies` → `deleteIssues` → `createIssue` → `closeIssue` → `deleteIssues` → `closeIssue` → `updateIssue`
   - `getIssue` → `getIssue` → `getIssue` → `getIssue` → `listDependencies` → `listDependencies` → `deleteIssues` → `createIssue` → `closeIssue` → `deleteIssues` → `closeIssue` → `updateIssue`
@@ -4134,7 +3245,7 @@ operation addComment(
 
 - **Asbuilt ops called:** `listReadyWork`, `getIssue`, `batchGetIssues`, `listRelatedIssues`, `listDependencies`, `claimNextIssue`
 - **Pattern:** workflow
-- **Successor:** `issue/ready`, `stdlib/showMany`, `stdlib/graph`, `issue/dep/list`, `issue/claim-next`
+- **Successor:** `issue/ready`, `core/show`, `stdlib/graph`, `issue/dep/list`, `issue/claim-next`
 - **Calls today:**
   - `listReadyWork` ×11
   - `getIssue` → `batchGetIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listRelatedIssues` → `listDependencies`
@@ -4156,30 +3267,6 @@ operation addComment(
 - **Calls today:**
   - `getIssue` → `createIssue` → `updateIssue`
 
-### `bd show`
-
-- **Asbuilt ops called:** `getIssue`, `queryIssues`
-- **Pattern:** fan-out ×3, workflow
-- **Successor:** `stdlib/query`
-- **Calls today:**
-  - `getIssue` ×4
-  - `getIssue` → `getIssue` → `getIssue` → `getIssue`
-  - `queryIssues` → `getIssue`
-  - `getIssue` (exited 1)
-  - `getIssue` → `getIssue` → `getIssue`
-  - `getIssue` → `getIssue`
-
-### `bd update`
-
-- **Asbuilt ops called:** `getIssue`, `updateIssue`
-- **Pattern:** A ×29, workflow
-- **Successor:** `patch`
-- **Calls today:**
-  - `getIssue` → `updateIssue` ×23
-  - `getIssue` → `updateIssue` (exited 13) ×4
-  - `getIssue` → `updateIssue` (exited 1) ×2
-  - `getIssue` → `updateIssue` → `getIssue` → `updateIssue`
-
 ## 1:1 commands
 
 25 commands make exactly one asbuilt call.
@@ -4191,21 +3278,17 @@ operation addComment(
 | `bd config list` | `listSettings` | `ops/config/list` | 1 |
 | `bd config set` | `setSetting` | `ops/config/set` | 1 |
 | `bd config unset` | `unsetSetting` | `ops/config/unset` | 1 |
-| `bd count` | `countIssues` | `stdlib/count` | 3 |
 | `bd defer` | `getIssue` | `show` | 1 |
 | `bd dep cycles` | `listDependencyCycles` | `issue/dep/cycles` | 1 |
 | `bd forget` | `forgetMemory` | `memory/forget` | 1 |
-| `bd gate list` | `queryIssues` | `stdlib/query` | 2 |
 | `bd history` | `getIssue` | `show` | 1 (a run exited nonzero; its sequence may be cut short) |
 | `bd label list` | `getIssue` | `show` | 1 |
 | `bd memories` | `listMemories` | `memory/memories` | 1 |
 | `bd prime` | `listMemories` | `memory/memories` | 1 |
 | `bd purge` | `sweepIssues` | `issue/sweepIssues` | 2 |
-| `bd query` | `queryIssues` | `stdlib/query` | 6 |
 | `bd recall` | `getMemory` | `memory/recall` | 1 |
 | `bd reclaim` | `reclaimIssues` | `issue/reclaim` | 2 |
 | `bd remember` | `rememberMemory` | `memory/remember` | 1 |
-| `bd search` | `listIssues` | `stdlib/listResources` | 2 |
 | `bd state` | `getIssue` | `show` | 1 |
 | `bd status` | `getStats` | `issue/stats` | 3 |
 | `bd types` | `listSettings` | `ops/config/list` | 1 |

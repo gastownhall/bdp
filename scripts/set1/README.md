@@ -1,0 +1,127 @@
+# Set 1 offline engineering build
+
+This proof reads Protocol and the three source packages with the RC6 wire authority
+`3cba332cfb16603cc965bd49fcd5eb4846c8948c`. Core imports Model directly.
+The Package descriptor describes installed bindings. Stdlib predates manifests. Its explicit compatibility
+profile imports Model and Core and binds lowercase resource to Core
+Resource.
+Protocol stays outside packages. No generated catalogs or schemas are inputs.
+
+## Reproduce
+
+Use Python 3.11 with PyYAML 6.0.5, the BDP workspace Node dependencies
+and a clean checkout of donnabox/lumen at
+`93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0`. Set LUMEN to its absolute
+directory. From the BDP root run
+
+```sh
+set -eu
+export PYTHONPATH="$LUMEN/python"
+out=$(mktemp -d)
+python3.11 -B scripts/set1/test_build.py -v
+python3.11 -B scripts/set1/build.py "$out/first"
+python3.11 -B scripts/set1/build.py "$out/second"
+diff -ru "$out/first" "$out/second"
+node scripts/set1/check.cjs "$out/first"
+shasum -a 256 "$out/first/manifest.json"
+```
+
+The tests repeat the build from eight literate sources and the Model path companion. The builder
+checks their hashes and the Lumen Python sources before emitting. When
+changing inputs, review the pinned source list, digest, dependency profile
+and authority revisions together. The manifest identifies tooling by hash.
+Keep RC5.1 replay at its original tooling and authority pins.
+
+## Reading the outputs
+
+Open `model.package.md` for the complete vocabulary, expression and
+distribution chapters. Its front matter and `model.yaml` carry the same
+definitions. This replaces the standalone example publisher. The split
+checker retains its original synthetic installation IDs, including the
+local `package/Operation` path, for byte-for-byte fixture replay.
+
+
+- The manifest records ordered source hashes, engineering authorities,
+  tooling and output hashes. These authorities are local fixture identities.
+  No registry or installation is assumed. The Protocol source is copied.
+- Each package has a Markdown snapshot and matching YAML. Front matter
+  contains the contract projection. Model, Core (including Wire) and Stdlib
+  follow the [authoring guide](../../specs/authoring.md). Tables come from
+  the bound declarations.
+- The manifest identifies the reviewed source bytes separately from the
+  wire authority. `rc6-wire.json` preserves Core declaration order and the
+  hashes of seven Set 1 artifacts and three split fixtures. Relative to
+  `73342150`, only the `QueryExpr` description in `stdlib.yaml` changed
+  to remove a reference to the retired enumeration primitive (#988).
+  Both builders check their outputs against those hashes. A change to the
+  contract requires a new authority and a fresh comparison.
+- The operation index points to distribution declarations and into
+  set1.schema.json. It identifies GET for Core show and Call for the rest.
+  Resolve actual IDs from installed bindings. The index cannot prove that
+  a deployment supports an operation. Core list, update and delete each declare a limits type.
+  Actual restrictions and limitsFor belong to a verified installation.
+- closure.json gives specialized source dependencies, including inheritance
+  and documentary ref arguments. schema-refs.json records emitted schema
+  references after record flattening and argument erasure. For each role
+  (arguments, success or limits), Closure and SchemaClosure include the
+  role root. A schema reference outside the source closure fails the build.
+- Stdlib's CLI mount lives on the package. Command and flag annotations
+  live on declarations as $metadata under extern.cli. A default permits
+  omission. No validator inserts defaults. Legacy produces becomes
+  responseFormat. Model LocalNode retains isType, Core uses is-type.
+
+## Bounds and migration
+
+This is a producer for a fixed input profile. Vera's independent reader
+grades publication and resolution. Installation, atomic rollback, reflective
+IDs and provider effects need separate evidence.
+
+Operations may use nested modules. This projection restricts type declarations
+to the root. See [Model member paths](../../specs/src/packages/model/model.lumen.md#nested-member-addresses)
+for the Set 1 rule included in the generated Model reading edition.
+Run `python3.11 -B scripts/set1/example.py` with the same environment for
+a synthetic archive module and an unrelated settings binding. The example uses minimal signatures to test names alone.
+The relative member name is a single token under members in a JSON Pointer.
+The declaration pointer instead walks separate module objects.
+No CLI name participates in lookup. An explicit bdp.path must match the
+package-qualified path exactly. Bindings supply the actual local IDs.
+
+Schema keys with
+double underscores identify internal specializations and are never IDs.
+Retain recursive references through a field or array. Reject alias and
+union cycles without such a transition. Type arguments must be named,
+fully bound and match the arity of an explicitly supported constructor.
+The projection memoizes concrete applications, checks for name collisions
+and rejects expanding specializations. Unused generic templates stay in
+the distribution. The validator covers the known union arms of the pin.
+Open future arms, format validation, behavioral constraints, access control
+and arbitrary refinement compatibility are outside the schema check.
+The bridge encodes generic parents as refines plus arguments. This remains
+a draft convention.
+
+## RC6 boundary
+
+Set 1 includes the five Core operations and four Stdlib operations
+(`query`, `search`, `graph`, `count`). Beads Common owns `duplicates`,
+`similar`, `stale` and `lint` outside this build. Clients dispatch each
+deletion to its remote via Core delete. Discovery uses Protocol
+`GET /-/types` and `GET /-/operations`.
+Keep `stdlib/graph`. The [stdlib-proposed draft](../../specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md)
+owns the deferred relationship and alias operations. Do not read its
+sources, emit its contracts or advertise its members in this build.
+The nested addressing tests use synthetic declarations only.
+
+Archived tooling at `b5527d73` reproduces the earlier 15-operation profile.
+The experimental 21-operation snapshot at `e8dd2af1` is historical only.
+
+## Beads compatibility checks
+
+Run `python3.11 -B scripts/set1/test_beads_common.py -v` separately in a
+full checkout. It compares the four moved reads and their three result types
+with the pre-RC6 contract after qualifying imports. It checks module binding
+only. Lumen at the pinned revision rejects hyphenated manifest names.
+
+The RC4 Rust reflection checks use the Stdlib source and generated catalog
+from `7b0c7c0734efa3ad80bbf2b96a44ee873c0a245c` in
+`conformance/gate/tests/fixtures/pre-rc6`. They cover the old provider.
+RC6 discovery needs separate live evidence for both Protocol collections.

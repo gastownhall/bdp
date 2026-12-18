@@ -1,0 +1,589 @@
+{
+  "pin": "334454a4fbece71f7b3c6ec14532acecd91de4b7",
+  "hashes": {
+    "specs/src/packages/proposed/proposed.lumen.md": "a345fa869862692fd058191f1f64f73440783069ab739d0b13a506f9146ee40d",
+    "specs/generated/callables/proposed.callables.json": "ab8caeed92be930506c00b8668efbcde2696704d2031a412af27c3dfdbcddcc4",
+    "specs/generated/openapi/core.openapi.json": "4336fdd7ffb06c15fe852ca45dff5647f5b8c6ddbfcbe254d7d32277ae913db2",
+    "specs/generated/schema/core.schema.json": "2b6277a7bb1ee243525df6b03f480f78918b62f1ccf4576dc8d729dde457c715",
+    "specs/generated/schema/stdlib.schema.json": "61be66140205bde5d63b2ed9447cce7d81555f8fe859fc64aff3d2dcd3ce71ee",
+    "specs/generated/schema/proposed.schema.json": "350f0baad7fe19b2be33fbf4a07adf4b3912a2a9c5b75ee8d881420f767e9f16",
+    "specs/generated/schema/memory.schema.json": "61d67e78a8cc4def39b945990943e78c11aca816767af92b6008584fa00a8a76",
+    "specs/generated/schema/ops.schema.json": "1b7a670b78af8b9aae07bdec50de569458e0f19a5f0172d96cc9ed873f4489cb",
+    "specs/generated/schema/issue.schema.json": "85edbbbac4f1cd7a722cee96c83238e39e49e198c44a2673451e0fbc56f9ca2e"
+  },
+  "fixtures": {
+    "cases/issue-guard.json": "161486cde31dc60f9304ae46e911a8af49b9fb4b0bfe8673294dddfbdd8f4145",
+    "cases/issue-recovery.json": "aa8ba12863097005186c3210bfdf64ed726bcf4badaeadb8174d14315e588cb3",
+    "cases/issue-seed.json": "7909b646e431dd59077e5db7c97ce030e4b5466798029acaf32484ec32a1cf37",
+    "cases/profiles.json": "86d195e2919cbe215c3fd280385c98ef9d66c2514d2e8fed5b31dd0b3a14a0a6",
+    "cases/resource-seed.json": "1ccc4bea1e937522937dac4c8833db85e234c569eb220721a61cf543d0c00bde",
+    "cases/stdlib-guard.json": "9d94d713943948cdbff9149b069e27da4891cd06ebaeb8fdb8d608de6ecdba0b",
+    "cases/stdlib-preview.json": "d2534e5be5a0c259783d68964c22928a1238ead95e5901a64a62f55728cae052",
+    "cases/stdlib-race.json": "e0f6dfe10c96c0eef6d1db17284d3c135dcd6d996a300378c5a637b3d6c379c7",
+    "cases/stdlib-read.json": "f18d429e68d6959ac1f7eda5c99d1b73a2657c125e5c034082e1cff0516f0860",
+    "rc6-inventory.csv": "be06d776c394f7ab0158fe7718c66db20439136437bccb4f4276e0fd3f8c1393",
+    "vectors/fixtures.json": "7be5cfc11679bd3d4fff484153a9022310304afc28ba50e916c223a0111207c7",
+    "vectors/show.json": "a1f5efda9cad3aed588d05bcaf125910fc1d43a0f0c065b6063a3990d413951b"
+  },
+  "case_ids": {
+    "projected.bd": [
+      [
+        "help",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--help"
+        ]
+      ],
+      [
+        "omitted",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--colorName",
+          "rose quartz",
+          "--json"
+        ]
+      ],
+      [
+        "false",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--colorName",
+          "rose quartz",
+          "--sealed=false",
+          "--json"
+        ]
+      ],
+      [
+        "true",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--colorName",
+          "rose quartz",
+          "--sealed=true",
+          "--json"
+        ]
+      ],
+      [
+        "missing",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--json"
+        ]
+      ],
+      [
+        "unknown",
+        [
+          "package",
+          "flora",
+          "findPetal",
+          "--colorName",
+          "rose quartz",
+          "--bogus",
+          "--json"
+        ]
+      ],
+      [
+        "help",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--help"
+        ]
+      ],
+      [
+        "omitted",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--glazeCode",
+          "rose quartz",
+          "--json"
+        ]
+      ],
+      [
+        "false",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--glazeCode",
+          "rose quartz",
+          "--sealed=false",
+          "--json"
+        ]
+      ],
+      [
+        "true",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--glazeCode",
+          "rose quartz",
+          "--sealed=true",
+          "--json"
+        ]
+      ],
+      [
+        "missing",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--json"
+        ]
+      ],
+      [
+        "unknown",
+        [
+          "package",
+          "kiln",
+          "inspectTile",
+          "--glazeCode",
+          "rose quartz",
+          "--bogus",
+          "--json"
+        ]
+      ]
+    ],
+    "provider_catalog.bd": [
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": "operation"
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": false
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": 0
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "unlisted": true
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        [],
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {},
+        true
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {},
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null,
+          "limit": 1
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null,
+          "limit": false
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {},
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {
+          "scope": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {
+          "scope": null,
+          "refs": [
+            {
+              "id": "sys/packages/stdlib/show"
+            }
+          ],
+          "current": false
+        },
+        false
+      ]
+    ],
+    "corpus.bd": [
+      [
+        "issue-seed",
+        [
+          "seed",
+          "initial"
+        ]
+      ],
+      [
+        "stdlib-read",
+        [
+          "show"
+        ]
+      ],
+      [
+        "issue-guard",
+        [
+          "change",
+          "after",
+          "stale",
+          "staleSame",
+          "staleReplay",
+          "staleReplaySame",
+          "retry",
+          "retrySame"
+        ]
+      ],
+      [
+        "stdlib-preview",
+        [
+          "preview",
+          "previewSame"
+        ]
+      ],
+      [
+        "issue-recovery",
+        [
+          "lost",
+          "committed",
+          "intervening",
+          "later",
+          "recover",
+          "recoverySame"
+        ]
+      ]
+    ],
+    "projected.bdp": [
+      [
+        "help",
+        [
+          "reflected",
+          "find-petal",
+          "--help"
+        ]
+      ],
+      [
+        "omitted",
+        [
+          "reflected",
+          "find-petal",
+          "--color-name",
+          "rose quartz"
+        ]
+      ],
+      [
+        "false",
+        [
+          "reflected",
+          "find-petal",
+          "--color-name",
+          "rose quartz",
+          "--sealed=false"
+        ]
+      ],
+      [
+        "true",
+        [
+          "reflected",
+          "find-petal",
+          "--color-name",
+          "rose quartz",
+          "--sealed=true"
+        ]
+      ],
+      [
+        "missing",
+        [
+          "reflected",
+          "find-petal"
+        ]
+      ],
+      [
+        "unknown",
+        [
+          "reflected",
+          "find-petal",
+          "--color-name",
+          "rose quartz",
+          "--bogus"
+        ]
+      ],
+      [
+        "help",
+        [
+          "reflected",
+          "inspect-tile",
+          "--help"
+        ]
+      ],
+      [
+        "omitted",
+        [
+          "reflected",
+          "inspect-tile",
+          "--glaze-code",
+          "rose quartz"
+        ]
+      ],
+      [
+        "false",
+        [
+          "reflected",
+          "inspect-tile",
+          "--glaze-code",
+          "rose quartz",
+          "--sealed=false"
+        ]
+      ],
+      [
+        "true",
+        [
+          "reflected",
+          "inspect-tile",
+          "--glaze-code",
+          "rose quartz",
+          "--sealed=true"
+        ]
+      ],
+      [
+        "missing",
+        [
+          "reflected",
+          "inspect-tile"
+        ]
+      ],
+      [
+        "unknown",
+        [
+          "reflected",
+          "inspect-tile",
+          "--glaze-code",
+          "rose quartz",
+          "--bogus"
+        ]
+      ]
+    ],
+    "provider_catalog.bdp": [
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": "operation"
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": false
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "memberType": 0
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {
+          "unlisted": true
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        [],
+        false
+      ],
+      [
+        "/sys/packages/stdlib/reflect/-/call",
+        {},
+        true
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {},
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null,
+          "limit": 1
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/list/-/call",
+        {
+          "scope": null,
+          "limit": false
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {},
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {
+          "scope": null
+        },
+        false
+      ],
+      [
+        "/sys/packages/stdlib/show/-/call",
+        {
+          "scope": null,
+          "refs": [
+            {
+              "id": "sys/packages/stdlib/show"
+            }
+          ],
+          "current": false
+        },
+        false
+      ]
+    ],
+    "corpus.bdp": [
+      [
+        "resource-seed",
+        [
+          "seed",
+          "initial"
+        ]
+      ],
+      [
+        "stdlib-read",
+        [
+          "show"
+        ]
+      ],
+      [
+        "stdlib-guard",
+        [
+          "edit",
+          "current",
+          "preview",
+          "previewSame",
+          "stale",
+          "staleSame",
+          "commit",
+          "retired",
+          "oldPin"
+        ]
+      ],
+      [
+        "stdlib-race",
+        [
+          "raceSeed",
+          "raceStart",
+          "race",
+          "raceRetired",
+          "raceOriginal"
+        ]
+      ]
+    ],
+    "vectors.bd": [
+      [
+        "seed",
+        "initial",
+        "plant",
+        "other"
+      ],
+      [
+        "second",
+        "absent",
+        "first",
+        "mixed",
+        "reverse"
+      ]
+    ],
+    "vectors.bdp": [
+      [
+        "seed",
+        "initial",
+        "plant",
+        "other"
+      ],
+      [
+        "second",
+        "absent",
+        "first",
+        "mixed",
+        "reverse"
+      ]
+    ]
+  },
+  "staged_lumen": "71084a64b87b6f2343314ab474ce7e5a000c682a",
+  "type_bindings_sha256": "69294c2f3559d8ea660022b0375ba1c943f84c1a272e2c9389eee950a6febdb3"
+}

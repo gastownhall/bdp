@@ -1,0 +1,220 @@
+"""Closed-world type linker for the Set 1 engineering profile."""
+import re
+
+from member_paths import declarations, pointer, relative
+
+SCALARS = {"string": {"type": "string"}, "number": {"type": "number"},
+           "bool": {"type": "boolean"}, "null": {"type": "null"}, "any": {}}
+GENERICS = {"model.LocalNode", "model.Traversal", "core.ref", "core.pinned",
+            "core.unpinned", "core.rep", "core.rel", "core.Outcome", "core.Result", "core.Edit"}
+FACETS = ("default", "minimum", "multipleOf", "format", "pattern", "minItems", "uniqueItems")
+
+
+def closure(edges, roots):
+    found, todo = set(), list(roots)
+    while todo:
+        key = todo.pop()
+        if key not in found:
+            found.add(key)
+            todo.extend(edges[key])
+    return sorted(found)
+
+
+def schema_refs(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref":
+                if not value.startswith("#/$defs/"):
+                    raise ValueError(f"external schema reference {value}")
+                yield value[len("#/$defs/"):]
+            elif key not in ("const", "default"):
+                yield from schema_refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from schema_refs(value)
+
+
+def check_cycles(edges):
+    complete = set()
+
+    def visit(key, active):
+        if key in active:
+            raise ValueError(f"non-consuming cycle at {key}")
+        if key not in complete:
+            for target in edges[key]:
+                visit(target, active | {key})
+            complete.add(key)
+    for key in edges:
+        visit(key, set())
+
+
+def ref(name):
+    return {"$ref": "#/$defs/" + name}
+
+
+class Projection:
+    def __init__(self, docs):
+        self.docs = docs
+        self.types, self.defs, self.edges, self.direct = {}, {}, {}, {}
+        self.active = set()
+        for package, doc in docs.items():
+            for parts, group, item in declarations(doc):
+                if group != "operations":
+                    if len(parts) != 1:
+                        raise ValueError(f"nested type outside build profile: {relative(parts)}")
+                    self.types[package + "." + parts[0]] = item
+
+    def instance(self, package, node, env, owner, guarded):
+        name = node["type"]
+        args = node.get("arguments", [])
+        if name in env or name in SCALARS:
+            if args:
+                raise ValueError(f"unexpected type arguments on {name}")
+            key = env.get(name, name)
+        else:
+            if "." in name and name.split(".")[0] not in self.docs[package].get("imports", {}):
+                raise ValueError(f"undeclared import {name}")
+            target = name if "." in name else package + "." + name
+            if target not in self.types:
+                raise ValueError(f"unresolved type {target}")
+            # Arguments participate in source closure even when ref<T> erases T.
+            actual = []
+            for arg in args:
+                if set(arg) - {"type", "arguments"} or "type" not in arg:
+                    raise ValueError("only named type arguments supported")
+                actual.append(self.instance(package, arg, env, owner, True))
+            key = self.define(target, actual)
+        if key not in SCALARS:
+            self.edges[owner].add(key)
+            if not guarded:
+                self.direct[owner].add(key)
+        return key
+
+    def define(self, target, args):
+        node = self.types[target]
+        params = list(node.get("typeParameters", {}))
+        if len(args) != len(params):
+            raise ValueError(f"wrong arity for {target}")
+        if params and target not in GENERICS:
+            raise ValueError(f"unsupported generic {target}")
+        key = target + "".join("__" + a for a in args)
+        if key in self.defs:
+            if self.identity[key] != (target, args):
+                raise ValueError(f"specialization collision {key}")
+            return key
+        if target in self.active:
+            raise ValueError(f"expanding generic {target}")
+        self.active.add(target)
+        self.identity[key] = (target, args)
+        self.defs[key] = None
+        self.edges[key], self.direct[key] = set(args) - SCALARS.keys(), set()
+        result = self.schema(target.split(".")[0], node, dict(zip(params, args)), key)
+        if target == "model.AbsoluteUri":
+            result["pattern"] = "^[A-Za-z][A-Za-z0-9+.-]*:"
+        if target == "model.integer":
+            result["type"] = "integer"
+        if target in {"core.Created", "core.Updated", "core.Deleted", "core.CallEnter", "core.CallLeave"}:
+            name = target.split(".")[1]
+            result["properties"]["kind"] = {"const": re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()}
+            result.setdefault("required", []).append("kind")
+        self.defs[key] = result
+        self.active.remove(target)
+        return key
+
+    def parent(self, key):
+        seen = set()
+        while key not in seen:
+            seen.add(key)
+            value = self.defs.get(key)
+            if not value:
+                break
+            if value.get("type") == "object":
+                return value
+            if "$ref" not in value:
+                break
+            key = value["$ref"].split("/")[-1]
+        raise ValueError(f"cyclic or non-record parent {key}")
+
+    def schema(self, package, node, env, owner, guarded=False):
+        def lower(value, consumed=guarded):
+            return self.schema(package, value, env, owner, consumed)
+
+        if "properties" in node:
+            props, required = {}, []
+            if "refines" in node:
+                base = {"type": node["refines"], "arguments": node.get("arguments", [])}
+                parent = self.parent(self.instance(package, base, env, owner, False))
+                props.update(parent["properties"])
+                required.extend(parent.get("required", []))
+            for name, field in node["properties"].items():
+                if name in props and not (owner.startswith(("core.pinned__", "core.unpinned__"))
+                                          and name == "rev"):
+                    raise ValueError(f"unsupported refinement {owner}.{name}")
+                props[name] = lower(field, True)
+                if not field.get("optional") and name not in required:
+                    required.append(name)
+            extra = lower(node["additionalProperties"], True) if "additionalProperties" in node else False
+            result = {"type": "object", "properties": props, "additionalProperties": extra}
+            if required:
+                result["required"] = required
+        elif "arms" in node:
+            arms = []
+            for tag, item in node["arms"].items():
+                arm = lower(item)
+                arm["properties"]["kind"] = {"const": tag}
+                arm.setdefault("required", []).append("kind")
+                arms.append(arm)
+            result = {"oneOf": arms}
+        elif "anyOf" in node:
+            result = {"anyOf": [lower(v) for v in node["anyOf"]]}
+        elif "const" in node:
+            result = {"const": node["const"]}
+        elif node["type"] == "array":
+            result = {"type": "array", "items": lower(node["items"], True)}
+        else:
+            key = self.instance(package, node, env, owner, guarded)
+            result = dict(SCALARS[key]) if key in SCALARS else ref(key)
+        result.update((k, node[k]) for k in FACETS if k in node)
+        return result
+
+    def compile(self):
+        self.identity = {}
+        for target, node in self.types.items():
+            if not node.get("typeParameters"):
+                self.define(target, [])
+            elif target not in GENERICS:
+                raise ValueError(f"unsupported generic {target}")
+        operations = {}
+        for package, doc in self.docs.items():
+            for parts, group, op in declarations(doc):
+                if group != "operations":
+                    continue
+                name = relative(parts)
+                tokens = [t for module in parts[:-1] for t in ("modules", module)]
+                path = f"{package}/{name}"
+                entry = {"packageAuthority": doc["authority"], "memberName": name,
+                         "transport": "GET" if path == "core/show" else "Call",
+                         "responseFormat": op["responseFormat"],
+                         "memberPointer": pointer("body", "members", name),
+                         "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
+                roots = {"arguments": {"properties": op["parameters"]}, "success": op["success"]}
+                if "limits" in op:
+                    roots["limits"] = op["limits"]
+                for role, value in roots.items():
+                    key = ".".join((package, *parts, role))
+                    self.edges[key], self.direct[key] = set(), set()
+                    self.defs[key] = self.schema(package, value, {}, key)
+                    entry[role] = ref(key)["$ref"]
+                    entry[role + "Closure"] = closure(self.edges, [key])
+                operations[path] = entry
+        check_cycles(self.direct)
+        wire = {k: sorted(set(schema_refs(v))) for k, v in self.defs.items()}
+        for key, targets in wire.items():
+            if set(targets) - set(closure(self.edges, [key])):
+                raise ValueError(f"schema escapes source closure at {key}")
+        for entry in operations.values():
+            for role in ("arguments", "success", "limits"):
+                if role in entry:
+                    entry[role + "SchemaClosure"] = closure(wire, [entry[role].split("/")[-1]])
+        return ({"$schema": "https://json-schema.org/draft/2020-12/schema",
+                 "$defs": self.defs}, operations, {k: sorted(v) for k, v in self.edges.items()}, wire)

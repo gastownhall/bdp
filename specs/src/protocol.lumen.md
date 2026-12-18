@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: candidate
+implementation: partial
+---
+
 # BDP Protocol
 
 A scope exposes resources at HTTP addresses. Start at its base URL,
@@ -71,6 +77,7 @@ the requirements. Blocks marked **Open** describe unsettled choices.
   - [6.2 Export · `GET /-/export`](#s6-2)
   - [6.3 Import · `POST /-/import`](#s6-3)
   - [6.4 Snapshot consistency and change replay](#s6-4)
+  - [6.5 Incremental observations without a complete log](#s6-5)
 - [7 Capabilities and conformance](#s7)
   - [7.1 Mandatory behavior](#s7-1)
   - [7.2 Scope capabilities](#s7-2)
@@ -274,7 +281,7 @@ events use the terminal event name `reply` and have no implicit reconnect.
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
-| `Link` | Response | Next history window (`rel="next"`) |
+| `Link` | Response | Service root on resource reads (`rel="service"`), next history window (`rel="next"`) |
 | `Vary` | Response | Request headers affecting the representation |
 | `Cache-Control` | Response | Reuse policy |
 | `Retry-After` | Response | Suggested delay where retry is permitted |
@@ -322,6 +329,15 @@ Use `no-store` for history pages with expiring cursors, changes and calls.
 
 An ETag validates the selected response bytes or their semantic equivalent under HTTP validator rules. When the validator matches `If-None-Match` on an authorized GET, return 304 without a body. Evaluate access before exposing a validator.
 
+###### [validator-observation] Revalidate one observation
+
+On an unversioned scope a client MAY revalidate a whole point read
+with its ETag. Keep the same URL, authorization context and representation
+selection. A 304 reuses that observation. Without a validator, read again
+and compare the synchronized values. A validator change alone does not
+prove that a writable field changed. Neither an ETag nor a timestamp
+is a revision pin or an atomic write guard.
+
 ### 3.8  Authentication and authorization <a id="s3-8"></a>
 
 Authenticate the caller at the scope boundary. A request without
@@ -361,10 +377,25 @@ All reads use the shared [HTTP rules](#s3). An array on a streaming route descri
 Both discovery reads are available anonymously. Authorization still
 applies to resources, reflected declarations, change records and calls.
 
-The descriptor’s `base` identifies the scope root. Its `about` field tells
+When supplied, the descriptor’s `base` echoes the public scope root. Its `about` field tells
 callers what the scope is for. No query parameters are defined.
 
 ##### Requirements
+
+###### [discovery-scope-identity] Separate identity from location
+
+When present, `ServiceDescriptor.scope` identifies the logical scope by
+a stable absolute URI. Compare it exactly. The service MUST preserve it
+across base URL changes and MUST NOT reuse it for a different dataset.
+Omit it if continuity cannot be guaranteed. The `base` locates the
+service. An identity URI need not be fetchable. This discovery value does
+not change the allowed forms of a reference in [§1.1](#s1-1).
+
+An automated client resuming synchronization MUST verify the intended
+scope at a trusted endpoint before reusing its ID mappings. A changed
+or missing identity requires explicit rebinding. Equal scope IDs alone
+do not establish trust, an unchanged caller view or a shared change log.
+Keep local references local. Invocation still uses the addressed URL.
 
 ###### [service-descriptor-root] Start from the scope URL
 
@@ -386,6 +417,7 @@ with the scope’s reflected declarations and their HTTP bindings.
 ```json
 {
   "version": "1.0.0-example",
+  "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
   "base": "https://example.org/stores/a/",
   "links": {
@@ -403,6 +435,29 @@ exact revision. Return the whole representation unless the client sends
 A client can use the result’s `id` as a reference.
 
 ##### Requirements
+
+###### [show-service-link] Find the service from any resource URL
+
+Every 200 response to `GET /{id}` MUST include an HTTP `Link` with
+[relation `service`](https://www.iana.org/assignments/link-relations/).
+This includes pinned reads, selected representations, installed descriptors
+and `GET /sys/capabilities`. The link MUST resolve against the effective
+request URL to the public discovery URL for this resource, with its full
+mount prefix and trailing slash. There MUST be exactly one distinct
+service target. Other link relations may coexist. If discovery supplies
+`base`, it MUST identify that same root.
+
+For example, a response to `GET /stores/a/issues/42?revision=r7` includes
+
+```http
+Link: </stores/a/>; rel="service"
+```
+
+A reader can qualify the returned local ID `issues/42` with the resolved
+service URL. Preserve the request's pin when reconstructing the original
+reference. A resolved revision on a current read does not pin that request.
+The service link conveys location only. It grants no authority to forward
+credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 
@@ -628,6 +683,22 @@ or substitute a local resource with the same ID. Reject a foreign
 read or write target with `invalid-parameter`. To operate in another
 scope the client addresses that scope directly.
 
+###### [call-atomic-guard] Enforce a declared write condition at commit
+
+A write that accepts a current-value guard MUST check it atomically
+with the mutation, including on an unversioned scope. For Core update
+and delete, `precondition` compares the addressed live representation.
+A failed comparison during execution gives a 412 Reply fault with
+`precondition-failed` and no mutation. A matching value does not prove
+there was no intervening edit and reversal.
+
+If the service cannot enforce a requested guard, it MUST refuse before
+mutation with 501 `capability-not-supported`. Use the envelope determined
+by [dispatch](#s5-2). An upstream read followed by an unconditional write
+is insufficient when another writer can intervene. An adapter-local lock
+alone does not exclude direct writes to the backing service. A client
+MUST NOT silently drop a refused guard.
+
 ###### [call-credential-terminates] Keep credentials at the addressed service
 
 The service MUST NOT relay the caller’s credential to another service.
@@ -648,8 +719,8 @@ The caller sends only the names and values it binds.
 
 For example, a parameter `tags` of type `[string]` takes one array value.
 A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
-arguments, send `"arguments": {}`. The idempotency key is required in
-both cases. See the [complete request](#s5-5).
+arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
+[retry protection](#s5-8). See the [complete request](#s5-5).
 
 Provenance and metadata travel in the body. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
@@ -659,7 +730,9 @@ identity or service-set commit facts.
 
 ###### [call-input] Bind one JSON request
 
-The caller MUST supply an idempotency key and an `arguments` object.
+The caller MUST supply an `arguments` object. Omit `idempotencyKey`
+when retry protection is unnecessary. Reject an explicit null or any
+other non-string key with `400 malformed-request` before dispatch.
 Reject missing or non-object `arguments`, including the former array of
 name/value pairs, with `400 malformed-request`. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
@@ -824,26 +897,42 @@ success status at the start of a stream makes no atomicity claim.
 
 ###### [call-stream-retry] Protect effects across retries
 
-Reusing the same key for the same invocation must protect against
-duplicate effects. The protocol does not require keeping the delivered items.
-Result recovery belongs to the operation. A changed response preference
-alone cannot authorize a second write.
+A caller MAY supply an opaque string `idempotencyKey` on any Call.
+The operation descriptor advertises support through `idempotency`.
+If the service cannot honor a supplied key, refuse before dispatch
+with a bare 501 `capability-not-supported` Problem. Never ignore a key.
+Without a key the caller has no duplicate suppression guarantee.
 
-#### Result recovery
+For every accepted key the service MUST prevent duplicate effects for
+at least seven days (168 hours) from first acceptance, including across
+overlapping attempts, restarts and replicas. The service may retain
+protection longer. Bind the key to the authenticated caller within the
+addressed scope. Before the first effect, durably associate it with the
+operation binding, logical arguments and caller-supplied context. Compare
+decoded values. Object order and response preferences do not matter.
+Array order, omission versus null and changed caller context do. Refuse
+conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
+Reauthorize every attempt before exposing any saved result.
 
-> **Open** — [Replay responsibility](https://github.com/gastownhall/bdp/issues/681).
-> The proposed rule makes the scope responsible across replicas. Bind
-> a key to caller, scope, operation and logical arguments. Reordering
-> object properties or changing `Accept` preserves that binding. Changing
-> an array's order or replacing an omitted value with `null` can change it.
-> Authorize each attempt before exposing a saved result.
->
-> Consider a create whose reply was lost. If the service can recover
-> the result, it should return the original pinned reference even after
-> a later edit. Reusing the key for a different target should fail before
-> dispatch. Decide the conflict status and code, which context changes
-> matter, the retention guarantee, and how to report an in-flight call
-> or an effect whose original result cannot be recovered.
+###### [call-create-retry] Reconcile a lost reply
+
+A retry with an available completed result MUST return the original Reply,
+including the original call ID. For example, a later edit cannot change
+the representation returned for a retried create. Streamed items need
+not be retained. Never report a complete sequence if items are missing.
+If an effect is possible and the full result cannot be recovered, refuse
+the retry before dispatch with a bare 503 `temporarily-unavailable`.
+This describes only the retry. The earlier outcome remains unknown.
+A service may wait for an in-flight invocation to finish before replying.
+
+Before the first attempt, a retrying client MUST persist the key, logical
+request and first attempt time. Use the same key for retries and never
+reuse it for another invocation. Stop automatic retries before the
+seven-day window measured from the first attempt expires, allowing for
+delivery delay. If elapsed time is uncertain or the window has elapsed,
+reconcile the outcome before initiating any new write. An opaque key
+carries no expiry evidence once the service forgets it. Never substitute
+a new key just because an earlier outcome is unknown.
 
 ### 5.9  Invocation and the change log <a id="s5-9"></a>
 
@@ -1002,6 +1091,30 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 This procedure assumes the same source scope and visibility throughout.
 An export alone cannot promise that the log will retain the cut until
 the transfer finishes.
+
+### 6.5  Incremental observations without a complete log <a id="s6-5"></a>
+
+A client can synchronize selected current values without revision history.
+For a durable feed, use [the snapshot procedure](#s6-4) when available.
+Bind `after` to the same source log and visibility. Stop and establish a
+new baseline on expiry, loss of continuity or a change of endpoint that
+cannot prove continuity. An ordinal is local even when scope IDs match.
+Durably apply an event or record its pending work before advancing.
+A transaction token groups events but does not prove receipt of the
+complete transaction. This procedure alone promises no atomic replay.
+
+With only [List](#s4-3) and [Show](#s4-2), repeat live walks from the
+beginning to discover new IDs. Revalidate previously paired resources
+individually. Compare the fields owned by the mapping against the last
+confirmed observations at both ends. If both changed incompatibly,
+preserve both observations for resolution. For reusable IDs, require
+independent evidence of identity continuity before updating a pairing.
+
+An omission, 404, access failure or incomplete walk MUST NOT by itself
+cause a corresponding deletion. A 410 for a permanent ID establishes
+retirement there. Propagating it requires separate policy. A scan may
+miss intermediate edits. Never advance a change-log checkpoint from a
+list position, local clock or largest observed modification time.
 
 ## 7  Capabilities and conformance <a id="s7"></a>
 

@@ -1,5 +1,9 @@
 //! The stdlib `reflect` conformance lane (RC4) — a SEPARATE callables lane, NOT a tier-1 extension.
 //!
+//! RC6 replaces this operation with Protocol discovery. Keep the RC4 compatibility
+//! lane on the last pre-removal source and catalog at 7b0c7c07. Its results
+//! do not qualify RC6. Test current Stdlib membership separately below.
+//!
 //! WHY SEPARATE. `reflect` is a stdlib CALLABLE that rides core `call` with NO new wire (stdlib.lumen
 //! §3.6). It has no HTTP status of its own, so it is invisible to the tier-1 (op,status) denominator
 //! and to the core obligation ledger (which reads `core.lumen`). Folding it into tier-1 would break
@@ -9,7 +13,7 @@
 //!   SURFACE  — [`callable_denominator`] derives a member-shape row set from the generated
 //!              `stdlib.callables.json`, pinned by [`expected_reflect_surface`] (7 rows). This is
 //!              the analogue of core `denominator()`; a catalog drift reds [`surface_matches_pin`].
-//!   LEDGER   — `reflect`'s obligations, keyed by their stable REQUIREMENT IDs in the live literate
+//!   LEDGER   — `reflect`'s obligations, keyed by their stable REQUIREMENT IDs in the pre-RC6 literate
 //!              stdlib (`reflect-*`), registered in [`REFLECT_OBLIGATIONS`] and anchored by
 //!              [`obligations_are_anchored`]: a registered id that is renamed or removed in source
 //!              leaves the parsed id-set and REDS. The CASES (not the surface rows) witness the
@@ -24,18 +28,11 @@
 //! and the human `label` on each registration is authored HERE, not parsed. This replaced the frozen
 //! `/// normative:` text key and the 2026-12-07 fixture, both now deleted.
 //!
-//! THE BINDING (subject ⊨ source). For RC4 the catalog↔source binding is `check-generated.py`
-//! (the required `specification` CI job regenerates `stdlib.callables.json` from the literate stdlib
-//! and diff-fails on drift), so this lane reads the catalog without re-deriving the surface shape.
-//! The IN-GATE surface self-containment witness (a `fn reflect` signature parser cross-checked
-//! against the catalog — the analogue of core's `generated_catalog_matches_the_normative_source`) is
-//! DEFERRED to 0.2.4: as a second structural parser it is the phantom-divergence hazard core warns of
-//! (lib.rs §"a second, uncoordinated parse"), and it is redundant while `check-generated.py` stays a
-//! required gate. NOTE the id read below is NOT that hazard: it extracts requirement IDS only, with
-//! no signature parse and no divergence surface.
+//! The compatibility fixtures preserve both inputs together. RC6 generation and
+//! descriptor validation run separately in scripts/set1.
 //!
 //! SCOPE (whole-file id parse, counted backlog — Lydia's ruling 2026-12-06, now in id-space).
-//! [`stdlib_obligation_ledger`] parses the WHOLE live stdlib for its requirement ids
+//! [`stdlib_obligation_ledger`] parses the WHOLE pre-RC6 stdlib for its requirement ids
 //! ([`stdlib_requirement_ids`]) and partitions every id into REGISTERED — exactly the four
 //! `reflect-*` — and a visible counted BACKLOG (every other stdlib requirement: query/search/
 //! …/deleteMany). The backlog is REPORTED, not RC4-blocking; only the reflect registrations block
@@ -88,13 +85,13 @@ use std::collections::BTreeSet;
 
 /// The generated stdlib callables catalog — the SURFACE source (shape only).
 pub const STDLIB_CALLABLES: &str =
-    include_str!("../../../specs/generated/callables/stdlib.callables.json");
+    include_str!("../tests/fixtures/pre-rc6/stdlib.callables.json");
 
-/// The LIVE literate stdlib source — the authoritative requirement-ID set (gastownhall/bdp#785).
+/// The pre-RC6 literate stdlib source — the authoritative requirement-ID set (gastownhall/bdp#785).
 /// Its requirements are id'd Markdown sections (one `[id] Title` heading each under `Requirements`), the
 /// stable obligation identity that replaced the frozen `/// normative:` text key. Read for IDS only
 /// (not a structural signature re-parse), so no phantom-divergence hazard.
-pub const STDLIB_DOC: &str = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
+pub const STDLIB_DOC: &str = include_str!("../tests/fixtures/pre-rc6/stdlib.lumen.md");
 
 /// The row key for the stdlib callables lane — member-shape, NOT (op,status). A callable rides core
 /// `call` and has no wire status, so its surface is the catalog's declared member shape.
@@ -182,17 +179,21 @@ pub fn expected_reflect_surface() -> BTreeSet<CallableSurfaceId> {
     .collect()
 }
 
-/// Every requirement id declared in the LIVE literate stdlib (`STDLIB_DOC`). A requirement is a
+/// Every requirement id declared in the pre-RC6 literate stdlib (`STDLIB_DOC`). A requirement is a
 /// heading `[id] Title` one level below a `Requirements` heading (Donna 2026-12-10: requirements
 /// live on the Markdown side, one heading each, the id in brackets); the id is the stable
 /// obligation identity (#785). Fence-aware ON PURPOSE: a heading-shaped line inside a code fence is
 /// not a heading. A `Requirements` section ends at the next heading at its own level or above.
 /// Pure id extraction: NO signature re-parse.
 pub fn stdlib_requirement_ids() -> BTreeSet<String> {
+    requirement_ids(STDLIB_DOC)
+}
+
+fn requirement_ids(doc: &str) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     let mut in_fence = false;
     let mut req_level: Option<usize> = None;
-    for line in STDLIB_DOC.lines() {
+    for line in doc.lines() {
         // A fence may be indented (a list item's code block), so match it trimmed.
         if line.trim_start().starts_with("```") {
             in_fence = !in_fence;
@@ -225,7 +226,7 @@ pub fn stdlib_requirement_ids() -> BTreeSet<String> {
     ids
 }
 
-/// A reflect obligation, keyed by its stable requirement id in the live literate stdlib (#785).
+/// A reflect obligation, keyed by its stable requirement id in the pre-RC6 literate stdlib (#785).
 /// `label` is a human-readable one-line gloss authored HERE — NOT a parsed prose span (the source's
 /// fence↔prose placement is not uniform, so the id, not position, is the identity). `disposition`
 /// and `evidence` carry the same meaning as core's `Registration`.
@@ -318,9 +319,9 @@ pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[
 /// under the strict flip (0.2.4 full-tier).
 #[derive(Debug, Default)]
 pub struct StdlibLedger {
-    /// Declared in the live stdlib AND registered here — reflect's four, each with its disposition.
+    /// Declared in the pre-RC6 stdlib AND registered here — reflect's four, each with its disposition.
     pub registered: Vec<(String, Disposition)>,
-    /// Declared in the live stdlib, NOT registered — the counted backlog (every non-reflect stdlib
+    /// Declared in the pre-RC6 stdlib, NOT registered — the counted backlog (every non-reflect stdlib
     /// requirement, and any future un-triaged reflect id). Reported, not RC4-blocking.
     pub backlog: Vec<String>,
 }
@@ -357,7 +358,7 @@ pub fn surface_matches_pin() -> Result<(), String> {
     }
 }
 
-/// Every registered obligation id is DECLARED in the live stdlib (registered ⊆ parsed id-set). A
+/// Every registered obligation id is DECLARED in the pre-RC6 stdlib (registered ⊆ parsed id-set). A
 /// reflect requirement renamed or removed in source drops its id from the parsed set and reds here —
 /// the counted gate that makes the registration source-bound.
 pub fn obligations_are_anchored() -> Result<(), String> {
@@ -457,7 +458,42 @@ pub fn check_cases_ran(ran_ok: &BTreeSet<String>) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// The live literate stdlib declares exactly the current requirement-ID set, and the four
+    #[test]
+    fn rc6_stdlib_retains_only_portable_reads() {
+        let current = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
+        let ids = requirement_ids(current);
+        // These rules were inline prose before the RC6 editorial pass.
+        let scoped: BTreeSet<String> = [
+            "query-delivery",
+            "query-order",
+            "queryexpr-conditions",
+            "stdlib-addressed-scope",
+            "stdlib-binding",
+            "stdlib-faults",
+            "subgraph-membership",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let legacy = stdlib_requirement_ids();
+        assert_eq!(ids.difference(&legacy).cloned().collect::<BTreeSet<_>>(), scoped);
+        assert_eq!(ids.intersection(&legacy).count(), 27, "review RC6 Stdlib requirement changes");
+        assert!(REFLECT_OBLIGATIONS.iter().all(|r| !ids.contains(r.id)));
+        let catalog: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../specs/generated/callables/stdlib.callables.json"
+        ))
+        .unwrap();
+        let mut paths: Vec<_> = catalog["callables"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["path"].as_str().unwrap())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(paths, ["stdlib/count", "stdlib/graph", "stdlib/query", "stdlib/search"]);
+    }
+
+    /// The pre-RC6 literate stdlib declares exactly the current requirement-ID set, and the four
     /// `reflect-*` ids (the #700 split of the old `:457`/`:458`) are among them. A pack that
     /// adds or drops a requirement reds this count pin — a new MUST needs triage, not a
     /// silent pass. Fence-aware: a heading-shaped line inside a code fence is not counted.
@@ -488,7 +524,7 @@ mod tests {
         assert_eq!(expected_reflect_surface().len(), 6);
     }
 
-    /// All four registered obligation ids are declared in the live stdlib (the id-anchor; rename or
+    /// All four registered obligation ids are declared in the pre-RC6 stdlib (the id-anchor; rename or
     /// removal ⇒ red).
     #[test]
     fn all_reflect_obligation_ids_are_source_anchored() {

@@ -1,0 +1,9 @@
+{
+  "remote": "gastownhall/bdp",
+  "tag": "bdp-core-0.2.3-rc4",
+  "commit": "ae2c501e22a4f38270dc1329f2e6926dd5fc6ea6",
+  "catalogs": {
+    "schema": "specs/generated/schema/core.schema.json",
+    "openapi": "specs/generated/openapi/core.openapi.json"
+  }
+}
