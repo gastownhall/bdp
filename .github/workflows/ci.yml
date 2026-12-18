@@ -72,6 +72,12 @@ jobs:
           node scripts/set1/check-writes.cjs --emit "$out/second"
           diff -ru "$out/first" "$out/second"
           node scripts/check-sync-trace.cjs "$out/first/split.schema.json"
+      - name: Compile operation twice and check all five named examples
+        run: |
+          out=$(mktemp -d)
+          node scripts/operation/check.cjs "$out/first.json"
+          node scripts/operation/check.cjs "$out/second.json"
+          cmp "$out/first.json" "$out/second.json"
       - name: Check every description fits a hover line
         run: python3 -B scripts/check-description-length.py
       - name: Check every member the source declares is in its generated schema

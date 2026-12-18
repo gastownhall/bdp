@@ -5,12 +5,13 @@ implementation: partial
 package: operation
 version: 0.2.3
 imports:
-  model: "0.2.3"
+  model: "^0.2"
+  core: "^0.2"
 ---
 
 # operation
 
-**Working draft** · [Shared vocabulary](../model/model.lumen.md) · [Examples](examples.lumen.md)
+[Model](../model/model.lumen.md) · [Core references](../core/wire.lumen.md#ref) · [Examples](examples.lumen.md) · [Tests](../../../../scripts/operation/README.md)
 
 A caller can send a computation to the scope that owns the data. For
 example, a caller can read a resource, use its revision in a guarded
@@ -22,8 +23,23 @@ trees. A scope offering this package exposes the five installed members
 through discovery. The names below identify members relative to the
 package authority. Examples use one possible local installation path.
 
+| Member | Computation | Result |
+|---|---|---|
+| `eval` | Evaluate a pure expression | Its value |
+| `exec` | Run a sequence of named calls | The block result or null |
+| `lambda` | Bind a signature to an expression or block | A private, callable Operation reference |
+| `cond` | Evaluate a boolean and run one branch | The selected result or null |
+| `map` | Evaluate an array and apply a body to each item | An ordered array of results |
+
+For example, to run three calls when `x < y` and a different three
+otherwise, pass a `lessThan` expression as `test` and a block for each
+branch of `cond`. Put the calls in each block's `steps` in execution
+order. Give a step a label only if its result is needed. A block can
+return all three results together using `record` or `list`.
+
 ```lumen!
 using model
+using core
 
 ---bdp.path: operation/eval
 fn eval(expr: Expression, args?: Bindings) -> any

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
+const source = join(__dirname, "../../specs/src/packages/operation");
 const dir = fs.mkdtempSync(join(tmpdir(), "operation-"));
 const read = (p) => fs.readFileSync(p, "utf8");
 const run = (tool, ...args) => execFileSync("python3", ["-B", `scripts/${tool}.py`, ...args]);
@@ -15,12 +16,12 @@ function extract(file) {
 }
 
 function compile() {
-  const base = join(__dirname, "../model");
+  const base = join(source, "../model");
   const manifest = read(join(base, "model.lumen.md")).split("---\n")[1];
   const files = Array.from(manifest.matchAll(/^ {2}- (\w+\.lumen\.md)$/gm), (m) => m[1]);
   assert.ok(files.includes("values.lumen.md"));
   const sources = [...files, "model.lumen.md"].map((f) => read(extract(join(base, f))));
-  const input = extract(join(__dirname, "operation.lumen.md"));
+  const input = extract(join(source, "operation.lumen.md"));
   const catalog = join(dir, "catalog.json");
   run("lumen-to-callables", input, catalog);
   const { callables } = JSON.parse(read(catalog));
@@ -28,9 +29,28 @@ function compile() {
     callables.map((op) => op.path).sort(),
     ["cond", "eval", "exec", "lambda", "map"].map((op) => `operation/${op}`),
   );
-  sources.push(read(input).replace(/^using model$/gm, ""));
+  // The legacy extractor lowers ref<T> directly to Model.ResourceRef.
+  // Verify the imported Core alias before relying on that equivalence.
+  assert.match(
+    read(extract(join(source, "../core/wire.lumen.md"))),
+    /^type ref<T> is ResourceRef$/m,
+  );
+  assert.match(read(join(source, "operation.lumen.md")), /^using model\nusing core$/m);
+  sources.push(read(input));
+  const signatures = {
+    eval: ["expr", "args?"],
+    exec: ["body", "args?"],
+    lambda: ["signature", "body"],
+    cond: ["test", "then", "else?", "args?"],
+    map: ["items", "apply", "item?", "args?"],
+  };
   for (const op of callables) {
     const name = op.operation;
+    assert.deepEqual(
+      op.parameters.map((p) => p.name + (p.required ? "" : "?")),
+      signatures[name],
+    );
+    assert.equal(op.safe, name === "eval");
     const fields = op.parameters.map((p) => `${p.name + (p.required ? "" : "?")}: ${p.type}`);
     sources.push(`type Args_${name} { ${fields.join(", ")} }`);
     sources.push(`type Success_${name} is ${op.returns}`);
@@ -64,7 +84,7 @@ function compile() {
 }
 
 function check(bundle) {
-  const examples = read(join(__dirname, "examples.lumen.md"));
+  const examples = read(join(source, "examples.lumen.md"));
   const inputs = new Map();
   for (const [, name, sample] of examples.matchAll(/^## (\w+)\n[^#]*?```json\n([\s\S]*?)\n```/gm)) {
     inputs.set(name, JSON.parse(sample));
@@ -88,7 +108,7 @@ function check(bundle) {
   validate("Success_exec", { seen: [false, null] });
   validate("Success_lambda", { id: "transient/17" });
   validate("Success_cond", null);
-  validate("Success_map", [false, null, false, 0]);
+  validate("Success_map", inputs.get("map").items.value);
   validate("Success_map", null, false);
   validate("Args_lambda", { signature: {}, body: { kind: "block", body: { steps: [] } } });
   validate("Args_lambda", { ...inputs.get("lambda"), memberName: "publish" }, false);
@@ -104,6 +124,12 @@ function check(bundle) {
   validate("Expression", { kind: "call", op: { id: "f" }, arguments: { x: false } }, false);
   validate("CallExpression", { op: { id: "f" }, arguments: { x: null } }, false);
   validate("Expression", { kind: "literal", value: { kind: "bindingRef" } });
+  validate("Args_lambda", { ...inputs.get("lambda"), memberName: "publish" }, false);
+  validate("Args_lambda", { ...inputs.get("lambda"), packageAuthority: { id: "x" } }, false);
+  validate("Args_lambda", { ...inputs.get("lambda"), body: inputs.get("map").apply });
+  validate("Args_cond", { ...inputs.get("cond"), test: false }, false);
+  validate("Args_map", { ...inputs.get("map"), items: [] }, false);
+  validate("Args_eval", { ...inputs.get("eval"), args: { "not a name": true } }, false);
   console.log(
     "operation passed five named input and result pairs, examples and structural controls",
   );

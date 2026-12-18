@@ -107,8 +107,8 @@ The last item is ordinary data that happens to look like an expression.
 
 ## Verification
 
-From the repository root, run `node specs/src/packages/operation/check.cjs`
+From the repository root, run `node scripts/operation/check.cjs`
 with the workspace dependencies installed. An optional argument names a
 fresh file for the combined JSON Schema bundle. The check validates the
-examples and negative cases against the declarations. Executing the
-examples also checks ordering, laziness and settlement.
+examples and negative cases against the declarations. For a live replay use the [provider check](../../../../scripts/operation/README.md).
+It executes the five inputs above on a disposable local scope.
