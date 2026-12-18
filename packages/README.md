@@ -7,9 +7,7 @@ Everything layers over `@bdp/protocol`, and the layering is machine-enforced by 
 - **`protocol/`** (`@bdp/protocol`) — the base layer; the shared wire/protocol types. No internal dependencies.
 - **`config/`** (`@bdp/config`) — configuration, over `protocol`.
 - **`client/`** (`@bdp/client`) — the protocol client, over `protocol`.
-- **`server/`** (`@bdp/server`) — the service side, over `protocol`.
 - **`conformance/`** (`@bdp/conformance`) — conformance primitives, over `protocol`.
 - **`bd-domain/`** (`@bdp/bd-domain`) — domain layer, over `client` + `protocol`.
-- **`adapter-in-memory/`** (`@bdp/adapter-in-memory`) — an in-memory service adapter, over `protocol` + `server`.
 
 Built and tested from the repository root: `pnpm install --frozen-lockfile`, then `pnpm test`. Adding a cross-package dependency requires updating the boundary map in `check-dependency-boundaries.mjs`, or CI fails.

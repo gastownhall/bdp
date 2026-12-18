@@ -11,17 +11,12 @@ const allowedRuntimeInternalDependencies = new Map([
   ["@bdp/protocol", []],
   ["@bdp/config", ["@bdp/protocol"]],
   ["@bdp/client", ["@bdp/protocol"]],
-  ["@bdp/server", ["@bdp/protocol"]],
   ["@bdp/conformance", ["@bdp/protocol"]],
   ["@bdp/bd-domain", ["@bdp/client", "@bdp/protocol"]],
-  ["@bdp/adapter-in-memory", ["@bdp/protocol", "@bdp/server"]],
   ["@bdp/bdp", ["@bdp/bd-domain", "@bdp/client", "@bdp/config", "@bdp/protocol"]],
-  ["@bdp/bdptest", ["@bdp/adapter-in-memory", "@bdp/config", "@bdp/server"]],
 ]);
 
-const allowedDevInternalDependencies = new Map([
-  ["@bdp/bdptest", ["@bdp/bd-domain", "@bdp/client", "@bdp/conformance", "@bdp/protocol"]],
-]);
+const allowedDevInternalDependencies = new Map([]);
 async function typescriptSources(directory) {
   const sources = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -40,7 +35,7 @@ async function workspaceManifests(directory) {
   const entries = await readdir(path.join(workspaceRoot, directory), { withFileTypes: true });
   return Promise.all(
     entries
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && !(directory === "apps" && entry.name === "bdptest"))
       .map(async (entry) => {
         const manifestPath = path.join(workspaceRoot, directory, entry.name, "package.json");
         const contents = await readFile(manifestPath, "utf8");

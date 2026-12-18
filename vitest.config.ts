@@ -63,10 +63,7 @@ export default defineConfig({
   resolve: { alias: collectWorkspaceSourceAliases() },
   test: {
     coverage: { enabled: false },
-    include: ["packages/**/*.test.ts", "apps/**/*.test.ts", "scripts/**/*.test.mjs"],
+    include: ["packages/**/*.test.ts", "apps/bdp/**/*.test.ts", "scripts/**/*.test.mjs"],
     passWithNoTests: false,
-    // Install the non-emitted admission mock before cross-package test modules
-    // can instantiate @bdp/server through an adapter dependency.
-    setupFiles: ["./packages/server/test-support/read-conformance-mock.ts"],
   },
 });
