@@ -34,6 +34,22 @@ function choose(offers, accept) {
   return selected;
 }
 
+function inline(value, fallback) {
+  const text = value?.trim().replace(/\s+/gu, " ") || fallback;
+  return text.replace(/[\\`*_[\]()<>!#~|&]/gu, "\\$&");
+}
+
+function featureLines(basis) {
+  return Object.entries(basis).map(([name, options]) => {
+    const label = name[0].toUpperCase() + name.slice(1);
+    const details = [];
+    if (Object.hasOwn(options, "maxLimit")) details.push(`up to ${options.maxLimit} per page`);
+    if (Object.hasOwn(options, "sse"))
+      details.push(options.sse ? "SSE supported" : "SSE unsupported");
+    return `- ${label}${details.length ? ` (${details.join(", ")})` : ""}`;
+  });
+}
+
 function index(title, base, members) {
   const entries = new Map();
   for (const { id, name, about, visible, installed } of members) {
@@ -44,7 +60,9 @@ function index(title, base, members) {
       .join("/");
     const url = new URL(base);
     url.pathname += path;
-    entries.set(id, `- [${name}](${url.href}) — ${about}`);
+    const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
+    const summary = inline(about, title === "Types" ? "Installed type" : "Installed operation");
+    entries.set(id, `- [${inline(name, id)}](${href}) — ${summary}`);
   }
   return (
     `# ${title}\n\n` +
@@ -66,11 +84,15 @@ module.exports = (protocol) => {
     assert.ok(overview.includes(`](${root.base}-/${name})`));
   }
   const features = example("s7-1");
-  for (const [name, options] of Object.entries(caps.basis)) {
-    const line = features.split("\n").find((s) => s.toLowerCase().startsWith(`- ${name}`));
-    assert.ok(line, name);
-    if (options.maxLimit) assert.ok(line.includes(String(options.maxLimit)));
-  }
+  assert.deepEqual(
+    features.split("\n").filter((s) => s.startsWith("- ")),
+    featureLines(caps.basis),
+  );
+  assert.deepEqual(featureLines({ changes: { sse: false }, list: {} }), [
+    "- Changes (SSE unsupported)",
+    "- List",
+  ]);
+  assert.deepEqual(featureLines({ list: {} }), ["- List"]);
   assert.doesNotMatch(features, /export|import/i);
   const headers = example("s4-1", "http").split("\n");
   assert.ok(headers.includes("Content-Type: text/markdown; charset=utf-8"));
@@ -117,6 +139,20 @@ module.exports = (protocol) => {
   );
   assert.equal(index("Types", root.base, [hidden]), example("s4-6"));
   assert.equal(index("Operations", root.base, []), "# Operations\n\nNo operations are visible.");
+  const unnamed = { id: "items/(42)", visible: true, installed: true };
+  assert.equal(
+    index("Types", root.base, [unnamed]),
+    "# Types\n\n- [items/\\(42\\)](https://example.org/stores/a/items/%2842%29) — Installed type",
+  );
+  assert.equal(
+    index("Operations", root.base, [{ ...member, name: " ", about: "\n" }]),
+    "# Operations\n\n- [actions/42](https://example.org/stores/a/actions/42) — Installed operation",
+  );
+  const rich = { ...member, name: "go](other)\n# More", about: "*Now*\r\n[extra](here) <b>" };
+  assert.equal(
+    index("Operations", root.base, [rich]),
+    "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/actions/42) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
+  );
   const twin = { ...member, id: "sys/packages/team/-/rename" };
   assert.equal(
     index("Operations", root.base, [member, twin]),
