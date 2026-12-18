@@ -54,7 +54,10 @@ class SetOne(unittest.TestCase):
         expected = ({f"core/{name}" for name in core}
                     | {f"stdlib/{name}" for name in stdlib})
         self.assertEqual(set(ops), expected)
-        self.assertEqual({k for k, op in ops.items() if "limits" in op}, {"core/list"})
+        self.assertEqual({k for k, op in ops.items() if "limits" in op},
+                         {"core/list", "core/update", "core/delete"})
+        for verb in ("update", "delete"):
+            self.assertIn(f"core.{verb.title()}Limits", ops[f"core/{verb}"]["limitsClosure"])
         for op in ops.values():
             self.assertEqual(op["packageAuthority"]["rev"], PIN)
         manifest = json.loads(self.files["manifest.json"])

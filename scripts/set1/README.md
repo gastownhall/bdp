@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`d6cdf742e234ef0fd34c10f284555bd659d91f15`. It maps the package directory
+`5baf4c29815150d8900724c72c9cb1458f3fd232`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `b4f123170544337ba01ec4bef616c956a063c030`.
+Resource. The Stdlib blob is `dcd91ba76c4bb671ab4d974711527be0829661f7`.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -44,7 +44,7 @@ Keep RC5.1 replay at its original tooling and authority pins.
 - The operation index points to distribution declarations and into
   set1.schema.json. It identifies GET for Core show and Call for the rest.
   Resolve actual IDs from installed bindings. The index cannot prove that
-  a deployment supports an operation. Core list declares a limits type.
+  a deployment supports an operation. Core list, update and delete each declare a limits type.
   Actual restrictions and limitsFor belong to a verified installation.
 - closure.json gives specialized source dependencies, including inheritance
   and documentary ref arguments. schema-refs.json records emitted schema

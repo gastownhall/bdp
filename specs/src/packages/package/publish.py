@@ -168,6 +168,10 @@ def render(source, entries):
             return match[0]
         return "\n\n".join(section(name) for name in re.findall(r"^type (\w+)", match[3], re.M))
 
+    # A chapter's editorial front matter belongs to its source file.
+    if source.startswith("---\n"):
+        _, _, source = source.split("---\n", 2)
+        source = source.lstrip("\n")
     text = FENCE.sub(block, source)
     # Only the first heading of each source is a chapter title.
     text = re.sub(r"^# ", "## ", text, count=1)

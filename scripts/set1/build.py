@@ -15,7 +15,7 @@ from member_paths import declarations, relative
 from projection import Projection
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "d6cdf742e234ef0fd34c10f284555bd659d91f15"
+PIN = "5baf4c29815150d8900724c72c9cb1458f3fd232"
 LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
 VERSION = "0.2.3"
 IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
@@ -42,7 +42,7 @@ def unique(entries):
 
 def verify_inputs(hashes):
     # The authority revision is immutable. A new source set needs its own pin.
-    if digest(encode(hashes).encode()) != "94fac695c6942fbbd93dd52f1976729536585cd209491ab235f26c293df3c91e":
+    if digest(encode(hashes).encode()) != "4e5c9044927411f2ed5e728caf8870a3564b335819fa371b82a4a50ed3bb64fb":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())
@@ -81,7 +81,10 @@ def packages(root):
     names = unique(list(shared.root.exports.items()) + list(core.root.exports.items()))
     names["resource"] = names["Resource"]
     text = (base / "stdlib/stdlib.lumen.md").read_text()
-    if yaml.safe_load(text.split("---\n")[1]) != {"extern.cli.mount": "/"}:
+    if yaml.safe_load(text.split("---\n")[1]) != {
+        "distribution": "BDP", "status": "draft", "implementation": "partial",
+        "extern.cli.mount": "/",
+    }:
         raise ValueError("review Stdlib import profile")
     stdlib = bind({"stdlib.lumen.md": read_package(text)}, package="stdlib",
                   imports={"core": core, "model": shared}, imported_names=names)
