@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Current Core / ordinary Write provider kit
 
 This is a repository-contained, public-HTTP **vertical slice**, not complete

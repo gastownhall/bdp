@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Shadow test routes
 
 These routes are an additive PR1 experiment based on candidate `c1a89eb0c2fe207ee56d80345a863d2e184c1d1f`. They do not replace `pnpm test`, replace required suites or change timeouts, retire tests, qualify an arbitrary provider, or establish the five-minute target/ten-minute maximum. Existing full target-suite CI remains broader and authoritative. No Go/Beads product pin or production admission/evidence rule changes here.

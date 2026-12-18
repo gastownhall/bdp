@@ -964,7 +964,7 @@
       "declaration": {
         "name": "bdptest-fixture-literal-v1",
         "numberModel": "not-content-derived",
-        "source": "packages/adapter-in-memory/README.md",
+        "source": "packages/conformance/fixtures/reference-revisions.md",
         "description": "bdptest-fixture-literal-v1 uses fixture-authored opaque revision strings. It does not derive revisions from properties or any numeric serialization. The packaged reference fixture and its portable realization carry the same literal revisions. The conditional content-derived numeric-revision obligation is not applicable to this discipline."
       },
       "input": {

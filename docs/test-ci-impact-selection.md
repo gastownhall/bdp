@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Shadow CI impact selection
 
 `scripts/ci-impact-selection.mjs` emits a deterministic review input for the

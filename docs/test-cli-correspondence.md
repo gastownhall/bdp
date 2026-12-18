@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # CLI flag correspondence
 
 `node --test scripts/cli-spec-correspondence.node-test.mjs` checks the authored

@@ -5,13 +5,12 @@ takes writes has its own [read/write profile](v02-read-write-provider-kit.md)):
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
 node scripts/current-provider-kit.mjs --spec v0.2 --profile read-only \
   --scope https://provider.example/ --allow-refusal-probes
 node --test scripts/wire-discrimination.node-test.mjs
 ```
 
-The default entry point retains its existing v0.1 behavior when `--spec` is absent.
+The historical command name now dispatches to the v0.2 provider kit.
 The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source in
 `specs/src/packages/stdlib/stdlib.lumen.md`. It uses structured
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,

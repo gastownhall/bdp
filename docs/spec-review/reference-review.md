@@ -27,7 +27,7 @@ profile/CLI qualification or claim that all wire admission stayed unchanged.
 
 The index2 permission above belongs to that recorded candidate. It is superseded
 for the current private interpreter by index3; see the
-[URI security transition](../../packages/server/test-support/uri-security-transition.md).
+[URI security transition](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/packages/server/test-support/uri-security-transition.md).
 
 The review repair passes111 tests across5 affected files plus typecheck. Original
 failures and the initial reservation implementation remain in Git/log history.
