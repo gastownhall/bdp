@@ -47,7 +47,7 @@ readonly operation query(
   ) -> [ProjectedResource]
   /// returns.description: Matching resources in order.
 
-/// description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
+/// description: A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.
 type QueryExpr is union {
   /// description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
