@@ -57,3 +57,7 @@ with `descriptor` and `operations`, and one file per member such as
 or credentials. Use synthetic records only. The checker tests one successful
 exchange per operation, not authentication, crash recovery or actual side
 effects. Verify those against the backing stores separately.
+
+For the older incremental captures from authority `7d581486`, use the
+checker and sources at `73a11630`. Those captures predate explicit
+keyed-retry discovery. Keep their original identity when replaying them.
