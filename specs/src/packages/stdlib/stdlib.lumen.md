@@ -229,7 +229,7 @@ type QueryExpr is union {
   not  { expr: QueryExpr }
   ---: A leaf — one base field condition ([[core.lumen#listCondition]]).
   cond { condition: listCondition }
-  ---: Traverse a relationship and match on the far end.
+  ---: Follow a declared reference and test the other endpoint.
   via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 ```
@@ -379,7 +379,7 @@ Scores order one response. They are not comparable across calls or services.
 Traverse declared references from the roots. Follow owner to target for `out`, the reverse for `in`, or both. Limit hops by `depth`. Both `via.edge` and `edgeTypes` select declared property paths. Refuse unsupported paths.
 
 ```lumen!
----: Traverse relationships from one or more roots into a `Subgraph`.
+---: Follow declared references from one or more roots into a `Subgraph`.
 ---extern.cli.name: "graph"
 ---bdp.path: stdlib/graph
 readonly operation graph(

@@ -109,7 +109,7 @@ operations:
 ---
 # Tickets
 
-A ticket can block another ticket. Renaming either preserves the edge.
+A ticket can reference another ticket through `blocks`. Changing either title preserves the reference.
 ````
 
 ## Reading a package
@@ -309,9 +309,9 @@ Change the ticket title.
 
 ### Requirements
 
-#### [rename-preserves-edges] Preserve relationships
+#### [rename-preserves-edges] Preserve ticket references
 
-Renaming a ticket MUST preserve all its incident relationships.
+Changing a ticket title MUST preserve its `blocks` reference and all references to that ticket.
 ```
 
 Keep structural constraints in the schema. Where supported, a `where`

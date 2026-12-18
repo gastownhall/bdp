@@ -224,7 +224,7 @@ type Memory is Bead {
 ```
 
 For `{"title":"Migration policy","text":"Keep the original.","status":"ratified"}`
-the projected document is
+this example includes `status` in front matter.
 
 ```markdown
 ---
@@ -249,20 +249,27 @@ complete effective record before publishing the descriptor.
 
 #### [markdown-projection] Render the visible body
 
-When rendering a bead as Markdown, start with its readable body properties.
+[Protocol Show](../../protocol.lumen.md#s4-2) selects Markdown by default
+when a bead GET omits `Accept`. Use the effective presentation selectors
+for the requested revision. Start with only the body properties still
+visible after authorization and any requested selection.
 Move a nonempty selected title to one ATX level-one heading. Replace each
 run of line breaks with one space and backslash-escape ASCII punctuation
 so the title renders literally. Move a string selected as body after the
 heading, preserving its Markdown verbatim. Separate heading and body by
 one blank line when both have text. Omit missing parts.
 
-Emit the remaining properties directly in YAML front matter between
-`---` lines, including explicit nulls and empty titles. A single-line JSON
-object is valid here. Use `{}` when empty. Never promote metadata or
+Write front matter as a flat mapping between `---` lines. Keep the
+original property names and values, including explicit nulls and empty
+titles. Omit properties moved to the heading or body. A single-line JSON
+object is valid YAML here. Use `{}` when empty. Never promote metadata or
 envelope fields. Never parse delimiters inside the text as front matter.
-Rendering MUST respect field visibility and leave the original JSON intact.
-CLI views MAY reuse either selector. This projection changes no media
-negotiation defaults and is not a write format.
+
+> **Open** — Should front matter include unannotated properties by default?
+
+Rendering MUST leave the original JSON intact. CLI views MAY reuse either
+selector. Markdown is a read-only projection. To read the whole envelope,
+send `Accept: application/json` without `select`.
 
 ## Installed members
 
@@ -332,8 +339,8 @@ type ParameterDeclaration {
 
 #### [member-address] Preserve installed identity
 
-Every served installed descriptor MUST include the effective
-`body.packageAuthority` and `body.memberName` on both point reads and
+Every whole installed descriptor MUST include the effective
+`body.packageAuthority` and `body.memberName` on both JSON point reads and
 discovery. If the author omitted the authority, supply it from the defining
 installation. A local binding can change the address without renaming the member.
 A package can use a hierarchical path such as `issue/bug`. Only the
@@ -420,13 +427,14 @@ intact. A concurrent invocation MUST use one consistent state.
 
 #### [operation-limits-read] Verify before inferring support
 
-Return the same whole representation on point GET/show, in operations
-discovery when offered, and through reflection for the same scope, caller
-and installed revision. Preserve omission versus null. No separate
+For the same scope, caller and installed revision, a JSON GET without
+`select`, operations discovery when offered, and reflection MUST return
+the same whole representation. Preserve omission versus null. No separate
 operation limits catalog is required in `sys/capabilities`.
 
 A client can rely on the assertion only from a successful, current,
-unprojected whole read from the addressed service. Verify the defining
+unprojected whole read from the addressed service. A Markdown rendering
+cannot establish limits support. Verify the defining
 identity above, the matching declaration and signature, and the effective
 values. A trusted offline copy suffices. Clients need not read a hidden
 membership map or follow untrusted authority URLs. Reuse verified immutable
@@ -478,8 +486,10 @@ guard, retry through a fallback or change an existing replay outcome.
 ### Conformance cases
 
 Use an operation with one optional restriction and two services that assign
-it the same local ID. Run each whole-read case through point GET and through
-discovery when offered. Compare the same revision and caller context.
+it the same local ID. For each whole read, send a point GET with
+`Accept: application/json` and no `select`. Compare discovery when offered
+at the same revision and caller context. Repeat without `Accept` and verify
+that the Markdown response alone leaves support unknown.
 
 | Probe | Expected result |
 | --- | --- |
@@ -610,7 +620,8 @@ callables. Apply visibility before enumeration. Include each visible
 installed ID once in its collection. Transient operations remain
 individually readable while callable and stay out of both collections.
 
-Return the whole representation. Preserve the effective member identity,
+Discovery and point GETs with `Accept: application/json` and no `select`
+MUST return the whole representation. Preserve the effective member identity,
 body, descriptions, property and parameter order, return metadata,
 unknown tool annotations and the representation's own metadata separately.
 The package authority identifies the defining package. The envelope
@@ -619,8 +630,8 @@ Use the operation's installed ID for invocation.
 
 ### Acceptance examples
 
-- Install `ticket` and `rename` at unrelated IDs. Reading the binding
-  for `rename` and finding it by operation discovery yield the same
+- Install `ticket` and `rename` at unrelated IDs. Reading the bound
+  `rename` descriptor as JSON and finding it by operation discovery yield the same
   signature and metadata at the same revision. Omit the member authority
   in the source and verify both responses carry the package authority.
 - Reject member addresses with a foreign scope or revision. Accept a

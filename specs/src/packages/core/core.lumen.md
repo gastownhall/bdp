@@ -129,7 +129,7 @@ Resolve the target scope at the client. Use `target.id` as the resource
 path and, when pinned, send `target.rev` as `revision`. For example,
 `{"id":"issues/42","rev":"r7"}` reads `GET /issues/42?revision=r7`.
 When supplied, encode `select` once as a UTF-8 JSON query value on that
-same GET. The response is the resource itself, whole by default.
+same GET. Without `select`, the JSON response is the whole resource.
 [Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
 representation. A 304 reuses the matching cached result.
 

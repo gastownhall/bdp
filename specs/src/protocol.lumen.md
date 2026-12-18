@@ -673,7 +673,7 @@ Include each visible installed operation once per installed ID as a whole repres
 
 #### Example
 
-An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). The descriptor itself is readable at `GET /demo/matches`.
+An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). Read the whole descriptor with `GET /demo/matches` and `Accept: application/json`. Omitting `Accept` returns its Markdown projection.
 
 ## 5  Invocation <a id="s5"></a>
 
