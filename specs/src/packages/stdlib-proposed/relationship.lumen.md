@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: proposed
+implementation: none
+---
+
 # Relationship operations
 
 A relationship is a resource with structural `source` and `target` endpoints.

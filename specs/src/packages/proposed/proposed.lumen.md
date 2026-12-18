@@ -1,4 +1,7 @@
 ---
+distribution: Beads Common
+status: experimental
+implementation: prototype
 extern.cli.mount: /
 ---
 

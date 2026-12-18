@@ -409,6 +409,9 @@ beadTypes:
       idempotent:
         type: bool
         optional: true
+      idempotency:
+        type: bool
+        optional: true
       atomic:
         type: bool
         optional: true

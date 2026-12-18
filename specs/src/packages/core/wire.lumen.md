@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: candidate
+implementation: partial
+---
+
 # Core wire formats
 
 These declarations complete the [Protocol](../../protocol.lumen.md) contract.
@@ -247,7 +253,7 @@ type Request {
   causedBy?:      Cause,
   calledBy?:      CallId,
   provenance?:    CallerProvenance,
-  idempotencyKey: IdempotencyKey,
+  idempotencyKey?: IdempotencyKey,
   metadata?:      Metadata
 }
 ```

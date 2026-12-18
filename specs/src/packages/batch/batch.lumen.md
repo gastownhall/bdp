@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: draft
+implementation: none
+---
+
 # batch — calls that run as one request
 
 **In development, kept apart.** This package specifies `batch/run`, the REPLACEMENT for

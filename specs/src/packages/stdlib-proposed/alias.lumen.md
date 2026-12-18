@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: proposed
+implementation: none
+---
+
 # Alias operations
 
 An alias binds a local name to a resource reference. These operations act

@@ -1,3 +1,9 @@
+---
+distribution: Beads Common
+status: draft
+implementation: partial
+---
+
 # v0 — the beads v0 HTTP surface as Lumen
 
 *Source:* bd serve HTTP API (OpenAPI 3.0.3, info.version 0.1.0). Spec: `gastownhall/beads @ c9d5848a9`, `openapi.v0.yaml` sha256 `f0619771`.

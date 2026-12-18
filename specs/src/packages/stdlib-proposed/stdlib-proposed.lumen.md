@@ -1,4 +1,7 @@
 ---
+distribution: BDP
+status: proposed
+implementation: none
 package: stdlib-proposed
 version: 0.2.3-draft.1
 extern.cli.mount: /
