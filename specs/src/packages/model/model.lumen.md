@@ -224,7 +224,7 @@ type Memory is Bead {
 ```
 
 For `{"title":"Migration policy","text":"Keep the original.","status":"ratified"}`
-this example includes `status` in front matter.
+the unannotated `status` appears only in front matter.
 
 ```markdown
 ---
@@ -259,13 +259,15 @@ so the title renders literally. Move a string selected as body after the
 heading, preserving its Markdown verbatim. Separate heading and body by
 one blank line when both have text. Omit missing parts.
 
-Write front matter as a flat mapping between `---` lines. Keep the
-original property names and values, including explicit nulls and empty
-titles. Omit properties moved to the heading or body. A single-line JSON
+Every visible property that remains after moving the title and body
+MUST appear only in YAML front matter. If neither selector is defined,
+the document consists entirely of front matter. Never infer a heading
+or body from a property’s name or length.
+
+Write a flat mapping between `---` lines. Preserve original property names
+and values, including explicit nulls and empty titles. A single-line JSON
 object is valid YAML here. Use `{}` when empty. Never promote metadata or
 envelope fields. Never parse delimiters inside the text as front matter.
-
-> **Open** — Should front matter include unannotated properties by default?
 
 Rendering MUST leave the original JSON intact. CLI views MAY reuse either
 selector. Markdown is a read-only projection. To read the whole envelope,
