@@ -1,0 +1,832 @@
+diff --git a/specs/src/packages/core/core.lumen.md b/specs/src/packages/core/core.lumen.md
+index 5fd2b6bd3916e0beb1111d8e12b1617486a7e9e6..863405b08bf62b680af16b413589476ccf840a41 100644
+--- a/specs/src/packages/core/core.lumen.md
++++ b/specs/src/packages/core/core.lumen.md
+@@ -24,45 +24,9 @@ using model
+
+ ## Graph and names
+
+-Relationships connect resources. Aliases provide alternate names within a scope.
+-
+-### rel
+-
+-A relationship connects its source to its target. Each endpoint refers to a resource.
+-
+-```lumen!
+-type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
+-```
+-
+-### RelationshipType
+-
+-A relationship type declares the permitted endpoints and the constraints on edges of that type.
+-
+-```lumen!
+-type RelationshipType is BeadType {
+-  source?:               TypeRef
+-  target?:               TypeRef
+-  referentialIntegrity?: "cascade" | "dangle"
+-  unique?:               bool
+-  acyclic?:              bool
+-  symmetric?:            bool
+-  reflexive?:            bool
+-}
+-```
+-
+-#### Requirements
+-
+-##### [relationship-identity] Use structural endpoints
+-
+-The service MUST enforce endpoint types and relationship constraints on every write path. A unique edge is keyed by the declaring type, source and target. A subtype inheriting that declaration shares its key. Without uniqueness, distinct edges can have the same endpoints.
+-
+-##### [relationship-lifetime] Apply deletion policy to edges
+-
+-Deleting an endpoint MUST apply the relationship type’s cascade or dangle policy to incident edges. Neither arbitrary references nor the spelling of an ID create a cascade.
+-
+-##### [relationship-constraints] Enforce graph constraints
+-
+-An acyclic type MUST reject cycles, including self-edges. A symmetric type relates both directions. Enforce uniqueness at the declaring type as specified in [structural endpoints](#graph-and-names). Graph validation and the mutation must agree at commit.
++Each stored Ref occurrence connects its owner to its target. A connection
++with independent history is a bead with ordinary reference properties.
++Aliases provide alternate names within a scope.
+
+ ### Alias
+
+@@ -497,9 +461,8 @@ A type change produces one successor revision on a versioned store.
+
+ The type parameter of `ref<T>` expresses intent. It creates no automatic
+ constraint on the referent. Do not infer an enforced schema constraint
+-(`Ref.to`) from that notation alone. An explicit schema target or relationship
+-declaration can require enforcement. Preserve incident relationships on update.
+-Reject an edit that violates enforced reference or endpoint constraints.
++(`Ref.to`) from that notation alone. Preserve incoming references.
++Reject changes violating target constraints or inherited type rules.
+ Update never cascades.
+
+ #### [write-edit] Apply independent edits
+@@ -588,17 +551,16 @@ type DeleteResult {
+
+ #### [write-delete] Apply graph policy once per resource
+
+-Both flags default to false. Start with the live target. At either endpoint
+-of a relationship, apply its declared `referentialIntegrity` policy,
+-inherited from its parent and defaulting to `dangle` at the root.
+-With `cascade`, add the relationship itself to the set of dependents.
+-With `dangle`, leave it in place. Never traverse to the opposite endpoint
+-merely because it is connected. Relationships can themselves be endpoints.
+-Repeat until no new dependent remains, deduplicating by scope and ID.
+-Neither ID prefixes nor ordinary references imply dependency.
++Both flags default to false. Start with the live target. For each incoming
++local unpinned reference, apply the Ref schema's `onDelete` policy.
++With `cascade`, add the owner to the retirement set. With `dangle`
++(the default), leave it in place. Never delete a sibling target through
++the owner. Historical pins and foreign references never cascade.
++Repeat to a fixed point by scope and ID. Validate the surviving state,
++including any required resolution. Reject an invalid result.
+
+ Include each resource to be retired once in `affected`,
+-including the root and retiring relationships. Preview references are
++including the root and retiring owners. Preview references are
+ unpinned. For committed deletes return tombstone pins on versioned
+ stores and unpinned references otherwise. Set `cascadeRequired` exactly
+ when the set contains a resource besides the root.
+diff --git a/specs/src/packages/issue/issue.lumen.md b/specs/src/packages/issue/issue.lumen.md
+index 7809d3ec685113bf82ae9d3517dba7a071ad849c..6405fdae4de735bd3a94d659a021076a77eaf0f2 100644
+--- a/specs/src/packages/issue/issue.lumen.md
++++ b/specs/src/packages/issue/issue.lumen.md
+@@ -497,11 +497,13 @@ Both stay rev-neutral to the issue: writing one never advances the issue's revis
+
+ A relationship from an Issue, carried as a first-class edge resource with its own identity, revision history and provenance. It is abstract: only the concrete subtypes below are instantiated.
+
+-Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.
++Dependency owns a shared source and target key across all subtypes. ID derivation is a separate Issue policy.
+
+ ```lumen!
+ ---: Dependency — a relationship FROM an Issue, carried as a first-class edge resource.
+-abstract type Dependency is unique rel<Issue, resource> {
++abstract type Dependency is Bead {
++  source: ref<Issue>,
++  target: ref<resource>,
+   ---: |
+     Computed: the create actor, projected from provenance (as `Issue.createdBy`); never authored.
+   computed createdBy: text,
+@@ -513,7 +515,7 @@ abstract type Dependency is unique rel<Issue, resource> {
+
+ `createdBy` and `threadId` are ordinary body properties, not a second-class metadata bag.
+
+-**One edge per pair.** `unique` keys the edge by its natural key `(source, target)`: there is at most ONE Dependency between a given pair, whatever its type. Its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge. There is no in-place retype; changing a type is remove and re-add.
++**One edge per pair.** Enforce the inherited unique key across Dependency. Issue assigns a deterministic ID from the normalized pair.
+
+ ##### Requirements
+
+@@ -543,7 +545,7 @@ Both ready-affecting endpoints are Issues, so the subtree narrows to Issue→Iss
+ - `WaitsFor` is hard-blocking, but a *mutual* wait is legitimate fanout-gate semantics, not a deadlock, so it is not acyclic.
+ - `ParentChild` is acyclic but not hard-blocking.
+
+-So `acyclic` sits on neither `ReadyAffecting` nor `HardBlocking`; it is stated per concrete type. This is the genuine cross-cutting-capability case: a marker that does not fit the single-inheritance path, unlike the nesting ones above. Under the `acyclic` rule the keyword restipulates the rel (`acyclic rel<Issue, Issue>`); `unique` is inherited from `Dependency`, and the restipulation keeps it.
++Declare one acyclic rule on Dependency from source to target selecting exactly Blocks, ConditionalBlocks and ParentChild. Mixed cycles count.
+
+ #### `ReadyAffecting`
+
+@@ -553,13 +555,10 @@ ReadyAffecting — an edge that affects an issue's ready-work status; both endpo
+
+ ```lumen!
+ ---: ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues.
+----referential-integrity: cascade
+-abstract type ReadyAffecting is Dependency rel<Issue, Issue> {}
++abstract type ReadyAffecting is Dependency {}
+ ```
+
+-It carries `referential-integrity: cascade` ([[core.lumen#rel]]), inherited by `HardBlocking`, `Blocks`, `ConditionalBlocks`, `WaitsFor` and `ParentChild`. The rest of the `Dependency` tree keeps the default `dangle`.
+-
+-> **Open** — whether a refinement may narrow a parent rel's endpoints is a Lumen question. The intent is the conformance list `is Dependency rel<Issue, Issue>`.
++The effective ReadyAffecting schema requires both targets to be Issues and sets onDelete to cascade on both references. Other dependencies default to dangle.
+
+ ##### Requirements
+
+@@ -591,7 +590,7 @@ Blocks — the default hard dependency: the SOURCE depends on the TARGET. `a Blo
+ ```lumen!
+ ---: |
+   Blocks — the default hard dependency: the SOURCE depends on the TARGET.
+-type Blocks is HardBlocking, acyclic rel<Issue, Issue> {}
++type Blocks is HardBlocking {}
+ ```
+
+ It matches native `bd dep add <source> <target>`: the source is the blocked, dependent issue (`issue_id`), and the target is what it depends on (`depends_on_id`). It is acyclic, because a cycle is a deadlock.
+@@ -600,7 +599,7 @@ It matches native `bd dep add <source> <target>`: the source is the blocked, dep
+
+ ###### [blocks-acyclic] `Blocks` is acyclic and stays unique
+
+-`acyclic` restipulates `rel<Issue, Issue>`; `unique` is inherited and preserved.
++Apply both inherited rules.
+
+ #### `ConditionalBlocks`
+
+@@ -608,7 +607,7 @@ A conditional block: "B runs only if A fails". It is acyclic.
+
+ ```lumen!
+ ---: ConditionalBlocks — "B runs only if A fails"; a conditional block. ACYCLIC.
+-type ConditionalBlocks is HardBlocking, acyclic rel<Issue, Issue> {}
++type ConditionalBlocks is HardBlocking {}
+ ```
+
+ #### `WaitsFor`
+@@ -632,14 +631,14 @@ ParentChild — hierarchy: `source` is the parent of `target`. Ready-affecting a
+ ```lumen!
+ ---: |
+   ParentChild — hierarchy: `source` is the parent of `target`.
+-type ParentChild is ReadyAffecting, acyclic rel<Issue, Issue> {}
++type ParentChild is ReadyAffecting {}
+ ```
+
+ ##### Requirements
+
+ ###### [parent-child-acyclic] `ParentChild` is acyclic
+
+-`acyclic` restipulates `rel<Issue, Issue>`.
++Check ParentChild together with the two blocking types.
+
+ ### §1.4 The remaining dependency types
+
+diff --git a/specs/src/packages/memory/memory.lumen.md b/specs/src/packages/memory/memory.lumen.md
+index dbbc7d1d6d40960544b8fd630e556c824354a9fe..776af95f2b18247da7d6fdb8b40b5fddc45f46f0 100644
+--- a/specs/src/packages/memory/memory.lumen.md
++++ b/specs/src/packages/memory/memory.lumen.md
+@@ -24,20 +24,20 @@ Each declaration follows one layout: a heading naming it; a sentence or two of p
+
+ This is a **port** of the preview-3 Memory pack (the end-of-lifed "v0.1") onto the 0.2.3 model.
+
+-The biggest change is how relationships are written. Preview 3 wrote them in a markdown link/edge language. Here they are first-class **relationship resources** (`rel<F, T>`, from core). That is the same construct the `issue` package uses for `Dependency`. It is **not** the obsolete graph-mode edge model.
++Each connection that needs provenance is an ordinary bead with named references.
+
+ ## Source of authority
+
+ [[memory-cli.md]] is the design intent for **what** relationships exist and what they mean: their endpoints, ownership, cardinality and acyclicity.
+
+-It is **not** the authority for the command surface. Its generic link-creation CLI (`bd link create --type …`, and the `bd memory …` facades over it) is superseded. A `rel<F, T>` relationship is a resource, so §2 follows the 0.2.3 resource model and the `issue` pattern instead. A relationship is created, deleted and read with the core primitives and the package commands below. That is exactly how `issue` creates a `Dependency` through `addDependency` and `create`, never through a generic link-create CLI.
++The historical link CLI is background only.
+
+ ## Design principles
+
+ The package is shaped by four principles, shared with `issue`:
+
+ 1. **Model before commands.** §1 models Memories and their relationships completely. §2's commands are a thin surface over that model, never the reverse.
+-2. **Relationships are resources.** A relationship between two beads is a `rel<F, T>`: a bead with its own identity, revision history and provenance (core `rel`). The five Memory relationships (References, SupersededBy, Requires, Subrequirement, SubjectTo) are concrete relationship types. The §2.B commands create them over core `create`, and the §2.C reads traverse them. A bare `ref<T>` in a body field is data, not a relationship.
++2. **Connections have history.** Each connection bead owns its source and target references.
+ 3. **Links have their own revisions.** Creating or deleting a link leaves both endpoint revisions unchanged, regardless of ownership. Preview 3's at-most-one pointers (`supersededBy`, `subrequirementOf`) become **computed** reverse-lookup projections of the owning links. They are never authored fields, and reading them never changes a revision.
+ 4. **Compatibility by rendering.** The familiar `bd memory …` names render over this model. Output format is the separate `--output-format` option, never part of a command's meaning, so no signature here mentions it.
+
+@@ -91,7 +91,7 @@ type Memory is Bead {
+
+ ###### [memory-no-relationship-fields] A Memory holds no relationship fields
+
+-A Memory holds no relationship fields. Its context pointers, its replacement and (for the Constraint subtypes) its obligations are `rel<F, T>` links (§1.3), not fields here. `createdAt`, `revision` and provenance live on the core envelope, not in the body.
++Memory stores no inverse fields. Find connections through their stored references.
+
+ ### §1.2 The Constraint family
+
+@@ -143,7 +143,7 @@ type Specification is Constraint {}
+
+ ### §1.3 The relationship links
+
+-Five concrete relationship types, each a `rel<F, T>` resource. Every link is a bead with its own identity, revision history and provenance, and its `source` and `target` are structural.
++Five concrete bead types represent connections. Each has independent history.
+
+ A link carries **no named content**. It is a pure structural edge, read by identity and provenance (`bd show`). Re-typing a link deletes the old link and creates a new one. Neither operation changes either endpoint’s revision. No link write accepts a source-revision guard. Deleting a link leaves a tombstone.
+
+@@ -163,7 +163,7 @@ References — a context pointer linking a Memory and any resource, the Memory o
+
+ ```lumen!
+ ---: References — a context pointer linking a Memory and any resource, the Memory on EITHER end.
+-type References is rel<resource, resource> {}
++type References is Bead { source: ref<resource>, target: ref<resource> }
+ ```
+
+ The Memory can be on either end.
+@@ -172,7 +172,7 @@ The Memory can be on either end.
+
+ ###### [references-endpoints] At least one end is a Memory
+
+-A reference is `rel<Memory, resource> | rel<resource, Memory>`: at least one endpoint is a Memory, and the other may be any resource, with the Memory on either side. The structural parent is the widest `rel<resource, resource>`. The writer enforces the one-end-a-Memory restriction, because the signature cannot narrow to it.
++At least one endpoint must be a Memory. Enforce this on all write paths.
+
+ ###### [references-parallel-and-cycles] Parallel references and cycles are allowed
+
+@@ -193,7 +193,7 @@ Normative succession: the old Memory (source) has been replaced by the new one (
+ ```lumen!
+ ---: |
+   SupersededBy — normative succession: OLD (source) has been replaced by NEW (target).
+-type SupersededBy is acyclic rel<Memory, Memory> {}
++type SupersededBy is Bead { source: ref<Memory>, target: ref<Memory> }
+ ```
+
+ The old Memory owns the link. Recording succession leaves both revisions unchanged. The two endpoints are distinct Memories.
+@@ -202,7 +202,7 @@ The old Memory owns the link. Recording succession leaves both revisions unchang
+
+ ###### [superseded-by-acyclic] The replacement graph is acyclic
+
+-The replacement graph is acyclic.
++Require a unique source and an acyclic projection from source to target.
+
+ ###### [superseded-by-no-side-effects] Superseding changes nothing else
+
+@@ -216,7 +216,7 @@ Requires — a necessary-dependency Link between two Constraints: SOURCE's oblig
+
+ ```lumen!
+ ---: Requires — a necessary-dependency Link between two Constraints.
+-type Requires is rel<Constraint, Constraint> {}
++type Requires is Bead { source: ref<Constraint>, target: ref<Constraint> }
+ ```
+
+ Stating the dependency neither executes either Constraint nor proves it is satisfied.
+@@ -240,12 +240,12 @@ Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested
+ ```lumen!
+ ---: |
+   Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested arbitrarily deep.
+-type Subrequirement is Requires, acyclic rel<Constraint, Constraint> {}
++type Subrequirement is Requires {}
+ ```
+
+ It refines `Requires`, since a subrequirement is a necessary dependency, and it matches a `Specification` nesting its `Requirement`s and `Scenario`s.
+
+-The declaration restates `acyclic rel<Constraint, Constraint>` alongside `is Requires`, because acyclicity is the part `Requires` does not have.
++Only Subrequirement adds acyclicity and a unique target. Requires permits cycles.
+
+ ##### Requirements
+
+@@ -265,7 +265,7 @@ SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (tar
+
+ ```lumen!
+ ---: SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (target).
+-type SubjectTo is rel<Bead, Constraint> {}
++type SubjectTo is Bead { source: ref<Bead>, target: ref<Constraint> }
+ ```
+
+ ##### Requirements
+@@ -427,7 +427,7 @@ type SubjectToError is
+
+ ### §2.B Relationship-creating commands
+
+-Each command creates one concrete relationship resource through core `create`, and enforces that type's rules: endpoint eligibility, self-links, cardinality and acyclicity. It returns the created `rep<X>` or a domain refusal. This is `issue`'s `addDependency` pattern, a package command over a `rel` resource, not a facade over a generic link-create CLI. Each takes its two endpoints as positional arguments.
++Each command uses Core create with two positional endpoints and returns the created representation or a domain refusal. Enforce endpoint, self-link, cardinality and cycle rules on every write path.
+
+ #### `createReference`
+
+diff --git a/specs/src/packages/model/distribution.lumen.md b/specs/src/packages/model/distribution.lumen.md
+index cfa36fcde1affda573920335c8249674c6000418..ed1978b9d0ec607e81c1c72be869b93a1d0c36c2 100644
+--- a/specs/src/packages/model/distribution.lumen.md
++++ b/specs/src/packages/model/distribution.lumen.md
+@@ -86,10 +86,13 @@ beadTypes:
+     properties:
+       title:
+         type: Title
+-relationshipTypes:
+   blocks:
+-    source: ticket
+-    target: ticket
++    properties:
++      source: {type: ref, arguments: [{type: ticket}]}
++      target: {type: ref, arguments: [{type: ticket}]}
++    constraints:
++      - {kind: unique, fields: [source, target]}
++      - {kind: acyclic, from: source, to: target}
+ operations:
+   rename:
+     about: Change the title and return its new value.
+@@ -120,7 +123,7 @@ A ticket can block another ticket. Renaming either preserves the edge.
+ Read the initial mapping between unindented `---` lines. Use string
+ keys and JSON values. Reject duplicate keys. No heading, link, example,
+ embedded fence or transclusion in the prose contributes a declaration.
+-The root is an unnamed module. Each module can declare the four mappings
++The root is an unnamed module. Each module can declare the three mappings
+ below and a `modules` mapping of child names to modules. Any may be
+ omitted. Supply at least one declaration anywhere in the assembled tree.
+ The key names the declaration. Preserve declaration order for presentation
+@@ -130,9 +133,12 @@ and bind by exact name.
+ | --- | --- | --- |
+ | `beadSchemas` | Value schema | Resolve by name |
+ | `beadTypes` | BeadType declaration | One type descriptor |
+-| `relationshipTypes` | BeadType with Core endpoint and integrity declarations | One specialized type descriptor |
+ | `operations` | Operation including its Signature | One callable descriptor |
+
++Carry `constraints` on bead types unchanged into TypeConstraint entries.
++A schema with `where` wraps the remaining schema in Constrained with
++that BeadExpression as predicate. Carry `onDelete` only on Ref.
++Reject the retired `relationshipTypes` group.
+ Use `package` and `version` as the installed name and version.
+ Bind `authority` at installation if the document omits it. Derive computed
+ supertypes after binding. Do not accept an author's computed chain.
+diff --git a/specs/src/packages/model/expressions.lumen.md b/specs/src/packages/model/expressions.lumen.md
+index c269f0d9e80758eda28ae583816274aaa21a9959..1d12190792b4f4f5c429c36219ffe02abe932e33 100644
+--- a/specs/src/packages/model/expressions.lumen.md
++++ b/specs/src/packages/model/expressions.lumen.md
+@@ -28,6 +28,7 @@ The operators available without traversing an edge.
+
+ ```lumen!
+ type LocalNode<E> is union {
++  value {}
+   literal { value: any }
+   field { path: [string] }
+   has { path: [string] }
+@@ -51,13 +52,23 @@ A graph predicate can mix local tests with traversal at any depth.
+ The alternatives share a single internal `kind` tag. There is no
+ additional wrapper around a local node in a graph.
+
++### ReferencePath
++
++A stored property defines the direction from owner to referenced resource.
++Resolve the owner type and nonempty property path before evaluation.
++Collection steps expand each occurrence.
++
++```lumen!
++type ReferencePath { owner: TypeRef, path: [string] }
++```
++
+ ### Traversal
+
+-A step to a neighbor along a relationship.
++Test a neighbor along a selected reference path.
+
+ ```lumen!
+ type Traversal<E> is union {
+-  via { edge: TypeRef, direction: "out" | "in", where?: E }
++  via { property: ReferencePath, direction: "out" | "in", where?: E }
+ }
+ ```
+
+@@ -75,7 +86,7 @@ type GraphExpression is LocalNode<GraphExpression> | Traversal<GraphExpression>
+
+ #### [expression-check] Check before evaluating
+
+-Check every branch, including unreachable branches, against the root
++The value node yields the entire current input. Check every branch, including unreachable branches, against the root
+ body schema. Reject an unknown node, invalid path, incompatible operands
+ or a nonboolean predicate root. A path through an optional property is
+ legal. A type guard may narrow the input to later conjuncts. Resolve type
+@@ -102,9 +113,9 @@ lowerings rather than replacing a condition with a weaker one.
+
+ #### [expression-traversal] Change the current bead for one step
+
+-Resolve the relationship type before evaluating. Outgoing traversal starts
+-at the source and incoming traversal at the target. Check `where` against
+-the far endpoint type. A traversal holds if at least one visible edge
++Outgoing traversal resolves the stored address including rev. Incoming
++traversal selects current owners referring to the subject by scope and ID
++across pins. Check `where` on the neighbor. A match requires a visible edge that
+ reaches a visible bead that satisfies the predicate, which defaults to
+ true. Evaluate against one read snapshot. No visible neighbor means false.
+ An evaluation failure or exhausted budget MUST NOT become a negative match.
+@@ -123,7 +134,7 @@ following graph predicate. Reject this tree as a BeadExpression even
+ though the root is a local operator.
+
+ ```json
+-{"kind":"not","expr":{"kind":"via","edge":{"type":"blocks"},"direction":"out","where":{"kind":"has","path":["owner"]}}}
++{"kind":"not","expr":{"kind":"via","property":{"owner":{"type":"ticket"},"path":["assignee"]},"direction":"out","where":{"kind":"has","path":["name"]}}}
+ ```
+
+ A legacy query adapter must account for the old root-relative paths and
+diff --git a/specs/src/packages/model/model.lumen.md b/specs/src/packages/model/model.lumen.md
+index ac5fdfc3ea198049fd20b6a9930b1f0d8856bb0b..d950239c7105f3ddcd1fca192e7cc6372e2090a4 100644
+--- a/specs/src/packages/model/model.lumen.md
++++ b/specs/src/packages/model/model.lumen.md
+@@ -94,12 +94,25 @@ type BeadType is PackageMember {
+   refines?:       TypeRef
+   abstract?:      bool
+   bodySchema:     BeadSchema
++  constraints?:   [TypeConstraint]
+   titleProperty?: LocalName
+   bodyProperty?:  LocalName
+   computed supertypes: [ TypeRef ]
+ }
+ ```
+
++### TypeConstraint
++
++A rule over the live extent of the declaring bead type. Encode the
++union using the kind tags `unique` and `acyclic`.
++
++```lumen!
++type TypeConstraint is union {
++    Unique { fields: [LocalName] }
++    Acyclic { from?: LocalName, to: LocalName, types?: [TypeRef] }
++}
++```
++
+ ### BeadSchema
+
+ The recursive language of value descriptions.
+@@ -121,7 +134,8 @@ type BeadSchema is union {
+     Union   { options: [ BeadSchema ] }
+     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+     Set     { element: BeadSchema, on?: [ LocalName ] }
+-    Ref     { to?: TypeRef }
++    Ref     { to?: TypeRef, onDelete?: "cascade" | "dangle" }
++    Constrained { base: BeadSchema, predicate: BeadExpression }
+     JsonType { jsonSchema: JsonSchemaSource, id?: string }
+ }
+ ```
+@@ -164,6 +178,7 @@ property. Absence belongs to a record or parameter list. Null is a value.
+ | `array` | An ordered array of conforming elements |
+ | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
+ | `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
++| `constrained` | A base value satisfying its local predicate |
+ | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
+
+ Reject duplicate property names, empty unions, empty DUs, duplicate or missing DU tags,
+@@ -176,12 +191,49 @@ that limitation. It MUST NOT silently substitute `any`.
+
+ #### [type-refinement] Resolve the effective record
+
+-A concrete bead body MUST be a record. An open parent admits additional
++A concrete bead body MUST be a record after unwrapping local predicates. An open parent admits additional
+ properties. A refinement may narrow accepted values and make optional
+ properties required. It MUST preserve every inherited requirement and
+ access restriction. Reject instantiation of an abstract type. Report
+-supertypes nearest parent first, excluding self. A relationship specializes
+-this same descriptor with the [Core endpoint rules](../core/core.lumen.md).
++supertypes nearest parent first, excluding self. Apply inherited type
++constraints to the same extent as the original declaration.
++
++#### [schema-where] Check one candidate
++
++Check the base schema first. Bind `value` to that candidate, including a
++scalar or collection. A field path starts inside it, so the path ["value"]
++reads a property of that name. Require a pure boolean predicate, checked
++at installation. False rejects the candidate. Reject traversal, implicit
++resolution, computed inputs and ambient reads. Missing optional properties
++skip their own schema. Errors never satisfy a constraint.
++
++#### [type-key] Reserve a key across beads
++
++For `unique`, require one or more distinct required stored scalar or Ref
++fields. Compare the ordered tuple within one scope across all live instances
++of the declaring type and its descendants. Use scalar equality and normalized
++(scope, id) for references. Preserve rev in storage and resolution. Reject
++duplicate tuples even under different subtypes. The key does not allocate IDs.
++
++#### [type-dag] Check a named projection
++
++For each `acyclic` rule independently, take all live instances in that
++extent. An optional nonempty list of distinct concrete descendant types
++restricts it to exact matches. Require a stored scalar Ref for each named
++endpoint. Missing optional endpoints contribute no arc. Reject nullable,
++computed or collection endpoints. Draw one arc from the owner (or the
++named `from` reference) to `to`. Require locally resolvable endpoints,
++including any selected revision. Foreign vertices are unsupported. Compare vertices by (scope, id), ignoring
++rev. Reject self loops and directed cycles of any length across the union
++of selected types. Parallel arcs alone are legal.
++
++#### [type-commit] Validate the resulting graph
++
++Validate definitions and existing data before activation. Check the final
++state atomically on every write path including imports, replacements and
++merges. Serialize conflicting writes or revalidate before commit. A failure
++leaves data and indexes unchanged. Use the full extent regardless of caller
++visibility, without disclosing hidden witnesses. Refuse unsupported rules.
+
+ #### [type-presentation] Identify the title and primary text
+
+@@ -533,7 +585,7 @@ readable and discoverable where offered.
+ #### [package-reflection] Read the whole member
+
+ Use the installed member ID for a point read. Where offered,
+-[types](../../protocol.lumen.md#s4-6) includes relationship descriptors
++[types](../../protocol.lumen.md#s4-6) includes installed bead types
+ and [operations](../../protocol.lumen.md#s4-7) includes installed
+ callables. Apply visibility before enumeration. Include each visible
+ installed ID once in its collection. Transient operations remain
+diff --git a/specs/src/packages/stdlib-proposed/relationship.lumen.md b/specs/src/packages/stdlib-proposed/relationship.lumen.md
+deleted file mode 100644
+index 35f270d221023d95794bd47b91e7d2b45fdc48e8..0000000000000000000000000000000000000000
+--- a/specs/src/packages/stdlib-proposed/relationship.lumen.md
++++ /dev/null
+@@ -1,135 +0,0 @@
+----
+-distribution: BDP
+-status: proposed
+-implementation: none
+----
+-
+-# Relationship operations
+-
+-A relationship is a resource with structural `source` and `target` endpoints.
+-The six operations below apply to any installed relationship type. A
+-dependency's meaning, such as which issue blocks another, belongs to Issue.
+-
+-Resolve the installed `stdlib-proposed` binding and look up the exact package-relative
+-member key, for example `relationship/create`. Invoke the installed operation
+-ID returned by that binding. The qualified name `stdlib-proposed/relationship/create`
+-is for display. Neither that name nor the CLI spelling determines a URL.
+-All six members use Call, including the relationship-specific read. The
+-intrinsic Core `show` remains a GET. The addressed store supplies the scope.
+-
+-## Writes
+-
+-`create` accepts two endpoints and a relationship type. Its optional `body`
+-contains only additional fields. Reject a non-object body or either endpoint
+-field in it, even if the values agree. Build the complete body with the two
+-original references before validating the type and dispatching the create.
+-Preserve pins. The native Beads command resolves its default dependency type
+-before sending the call. Other clients must supply a type too.
+-
+-`update` and `delete` address the edge itself. Reject a non-relationship
+-target. Apply Core write semantics, including ownership, authorization,
+-revision and state guards, idempotency and commit-time validation. An edit
+-must leave a complete, valid relationship. Check endpoint types, uniqueness
+-and cycle constraints against the resulting graph in the same transaction.
+-Changing a relationship never retires its endpoints merely because they
+-are endpoints.
+-
+-Deletion previews by default. Only explicit `dryRun: false` requests a
+-commit. Cascade consent is independent. Apply Core deletion rules to the
+-edge and its dependents. A preview mints no revision and grants no authority
+-to bypass a guard on a later attempt.
+-
+-## Reads
+-
+-`show` takes one reference and honors its revision. Verify that the
+-selected resource is a relationship before projection. For `list`, start
+-with relationships only, then apply Core list filtering, ordering, limit
+-and projection in that order. Evaluate restrictions on this installed
+-operation independently of Core list. Neither read follows the endpoints.
+-
+-`relationship/graph` shares the arguments, result, depth bounds and
+-cycle rules of the existing [Stdlib graph](../stdlib/stdlib.lumen.md#graph) operation. Keep both
+-addresses available during migration. An incomplete traversal cannot
+-establish the absence of cycles.
+-
+-```lumen!
+-using model
+-using core
+-using stdlib
+-
+-module relationship {
+-  ---: Create an edge between two resources.
+-  ---extern.cli.name: "link create"
+-  ---bdp.path: stdlib-proposed/relationship/create
+-  operation create(
+-    ---extern.cli.positional: 0
+-    source: ref<any>,
+-    ---extern.cli.positional: 1
+-    target: ref<any>,
+-    ---extern.cli.flag: type
+-    type: PathString,
+-    authority?: Authority | null,
+-    body?: any,
+-    metadata?: Metadata,
+-    requestedId?: RequestedId
+-  ) -> rep<rel<any, any>>
+-
+-  ---: Edit an existing edge under the supplied guards.
+-  ---extern.cli.name: "link update"
+-  ---bdp.path: stdlib-proposed/relationship/update
+-  operation update(
+-    ---extern.cli.positional: 0
+-    target: unpinned<rel<any, any>>,
+-    body?: Edit<any>,
+-    metadata?: Edit<Metadata>,
+-    ifRevision?: Rev,
+-    precondition?: Filter
+-  ) -> rep<rel<any, any>>
+-
+-  ---: Preview or commit deletion of one edge.
+-  ---extern.cli.name: "link delete"
+-  ---bdp.path: stdlib-proposed/relationship/delete
+-  operation delete(
+-    ---extern.cli.positional: 0
+-    target: unpinned<rel<any, any>>,
+-    ifRevision?: Rev,
+-    precondition?: Filter,
+-    cascade: bool = false,
+-    dryRun: bool = true
+-  ) -> DeleteResult
+-
+-  ---: Read one relationship at the requested revision.
+-  ---extern.cli.name: "link show"
+-  ---bdp.path: stdlib-proposed/relationship/show
+-  fn show(
+-    ---extern.cli.positional: 0
+-    target: ref<rel<any, any>>,
+-    select?: selector
+-  ) -> ProjectedResource
+-
+-  ---: List matching relationships.
+-  ---extern.cli.name: "link list"
+-  ---extern.bdp.limits: core.ListLimits
+-  ---bdp.path: stdlib-proposed/relationship/list
+-  fn list(
+-    where?: Filter,
+-    sort?: [SortKey],
+-    limit?: integer,
+-    select?: selector
+-  ) -> [ProjectedResource]
+-
+-  ---: Traverse relationships from one or more roots.
+-  ---extern.cli.name: "link graph"
+-  ---bdp.path: stdlib-proposed/relationship/graph
+-  fn graph(
+-    ---extern.cli.positional: 0
+-    roots: [ ref<Resource> ],
+-    ---extern.cli.flag: edge-types
+-    edgeTypes?: [ PathString ],
+-    direction: "out" | "in" | "both" = "out",
+-    ---extern.cli.short: d
+-    depth: integer = 1,
+-    select?: selector
+-  ) -> Subgraph
+-}
+-```
+diff --git a/specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md b/specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md
+index 53b44d05646b5d7bafc53b780340e09104feec37..029415a1568b18628a85d4fa8fd28e417c59791f 100644
+--- a/specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md
++++ b/specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md
+@@ -6,25 +6,22 @@ package: stdlib-proposed
+ version: 0.2.3-draft.1
+ extern.cli.mount: /
+ imports:
+-  model: {package: package, version: "0.2.3"}
++  model: "0.2.3"
+   core: "0.2.3"
+   stdlib: "0.2.3"
+ files:
+-  - relationship.lumen.md
+   - alias.lumen.md
+ ---
+
+ # Proposed standard library operations
+
+-This source-only package targets RC7 and holds [relationship operations](relationship.lumen.md)
+-and [alias operations](alias.lumen.md). It is excluded from RC6, Set 1
++This package holds [alias operations](alias.lumen.md). It is excluded from RC6, Set 1
+ generation, installation and discovery. Keep RC6 clients and providers independent of this package.
+ The existing Stdlib `graph` remains available on its own terms.
+
+-Both modules use the addressed scope. Resolve each relative member name
++Aliases use the addressed scope. Resolve each relative member name
+ through the installed package's binding map before Call. A CLI spelling
+-does not identify a service route. The Model import uses the current
+-source package name until the source rename lands.
++does not identify a service route.
+
+ ## Before inclusion
+
+@@ -34,7 +31,5 @@ descriptors and enforce the same authorization, revision, validation and
+ transaction rules as Core. Test the native and projected clients against
+ the same service with a renamed binding and unrelated operation IDs.
+
+-Exercise all six relationship members, including malformed bodies, pinned
+-reads, guarded edits, preview versus commit and graph constraints. Verify
+-alias collision, single-hop lookup and target survival after removal. A
++Verify alias collision, single-hop lookup and target survival after removal. A
+ partial service implementation does not qualify this package for inclusion.
+diff --git a/specs/src/packages/stdlib/stdlib.lumen.md b/specs/src/packages/stdlib/stdlib.lumen.md
+index 175878ed9c2bf6742ccbad08c57e68d0469aeca5..58aa9eb921bf215ebfc08e94f84e2980eb78263b 100644
+--- a/specs/src/packages/stdlib/stdlib.lumen.md
++++ b/specs/src/packages/stdlib/stdlib.lumen.md
+@@ -55,7 +55,7 @@ The Annotation has its own identity, revision history and provenance. Its own re
+
+ ##### [annotation-soft-target] The target is a soft reference
+
+-`target` is a soft reference ([[core.lumen#rel]]): a plain `ref<resource>` body property, not the structural `source`/`target` of a `rel<>`. It tolerates a retired target and resolves to the target's tombstone. An Annotation never cascades or restricts its target's retirement.
++`target` is a soft reference. Deletion leaves the annotation and its stored address intact.
+
+ ##### [annotation-computed-projection] A target sees its annotations by reverse lookup
+
+@@ -127,19 +127,18 @@ type Label is Annotation {
+ }
+ ```
+
+-**Why the key is not `unique`.** The key is a natural-key constraint on a **resource**, not `unique` on a rel. `unique rel<F, T>` keys on a rel's natural key (the type that declares `unique`, `source`, `target`) and excludes ordinary body fields ([[core.lumen#rel]]). Label is not a rel, and `name` is a value, not a resource endpoint, so a rel's `unique` cannot express this key. The resource itself has to carry the key, over one ref property (`target`) and one value property (`name`).
+-
+-**The 0.2.4 plan.** Core will gain a resource natural-key modifier, the resource analogue of rel `unique`. It derives the id deterministically from a declared key tuple, which may mix ref and value properties (for example `unique(target, name)`). That makes the key a core invariant and restores the replica guarantee. The key tuple is written explicitly here so the 0.2.4 switch is mechanical: the 0.2.3 package-layer guard simply retires once core carries the key.
++Use a Label type key on (target, name). Key equality does not assign an ID.
+
+ #### Requirements
+
+ ##### [label-key-upsert] Adding an existing label upserts
+
+-Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from the type that declares it, `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
++Adding a label with an existing key MUST upsert the existing Label.
+
+-##### [label-replica-gap] No same-key replica guarantee in 0.2.3
++##### [label-replica-gap] Reconcile concurrent adds
+
+-Because the id is not derived from the key, 0.2.3 does NOT get the guarantee that rel `unique` gives `Dependency`, that the same key always resolves to one id. Concurrent adds of the same key on separate replicas may briefly produce two ids, which a later reconcile collapses.
++Concurrent adds on disconnected replicas can allocate distinct IDs. Resolve
++the conflict before publishing a merged extent.
+
+ ## Calling Stdlib
+
+@@ -229,8 +228,8 @@ type QueryExpr is union {
+   not  { expr: QueryExpr }
+   ---: A leaf — one base field condition ([[core.lumen#listCondition]]).
+   cond { condition: listCondition }
+-  ---: Traverse a relationship and match on the far end.
+-  via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
++  ---: Follow a stored reference and test the neighbor.
++  via  { property: ReferencePath, direction: "out" | "in" = "out", where?: QueryExpr }
+ }
+ ```
+
+@@ -238,7 +237,7 @@ type QueryExpr is union {
+
+ ##### [queryexpr-wire-encoding] How a `QueryExpr` is encoded
+
+-A `QueryExpr` is internally tagged with a `kind` discriminator, the convention of [[core.lumen#Outcome]] and [[core.lumen#listCondition]]: `{"kind":"all","of":[…]}`, `{"kind":"any","of":[…]}`, `{"kind":"not","expr":…}`, `{"kind":"cond","condition":<listCondition>}`, `{"kind":"via","edge":…,"direction":"out"|"in","where"?:…}`. `cond.condition` carries a core `listCondition` verbatim, in the same kind-tagged, root-addressed `FieldPath` array encoding. So a flat `where: Filter` [c₁, c₂] is exactly `{"kind":"all","of":[{"kind":"cond","condition":c₁},{"kind":"cond","condition":c₂}]}`.
++A QueryExpr uses internal kind tags. The via arm uses Model reference traversal. The cond arm retains the root-relative Core condition.
+
+ ##### [queryexpr-conditions] Evaluate conditions on the selected resource
+
+@@ -368,10 +367,10 @@ Scores order one response. They are not comparable across calls or services.
+
+ ## graph
+
+-Traverse relationships from one or more roots into a `Subgraph`. `edgeTypes` restricts which `rel<>` types to follow (type-path prefix; absent = all); `direction` follows `source→target` (`out`), `target→source` (`in`), or `both`; `depth` caps the hops. The generic form of issue.lumen's `getDependencyTree`, over any `rel<>`.
++Traverse stored references. Omitted properties follow all visible reference paths. Each occurrence counts as one hop. A dependency bead between issues takes two hops.
+
+ ```lumen!
+----: Traverse relationships from one or more roots into a `Subgraph`.
++---: Traverse references from one or more roots into a Subgraph.
+ ---extern.cli.name: "graph"
+ ---bdp.path: stdlib/graph
+ readonly operation graph(
+@@ -379,9 +378,9 @@ readonly operation graph(
+     ---extern.cli.positional: 0
+     roots:      [ ref<resource> ],
+
+-    ---: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+-    ---extern.cli.flag: edge-types
+-    edgeTypes?: [ PathString ],
++    ---: Restrict to the given reference properties.
++    ---extern.cli.flag: properties
++    properties?: [ ReferencePath ],
+
+     ---: |
+       `out` follows source to target (the default), `in` follows target to source, and `both`
+@@ -419,21 +418,18 @@ type GraphNode {
+
+ ### GraphEdge
+
+-The edge and both endpoints let clients draw the graph without rereading each relationship.
++A source revision and a JSON Pointer into its body identify one reference occurrence, including an array index. Keep repeated targets distinct.
+
+ ```lumen!
+----: One relationship traversed — the edge resource itself and its endpoints.
++---: One stored reference occurrence.
+ type GraphEdge {
+-  ---: The edge resource.
+-  edge:   ref<rel<any, any>>,
+-
+-  ---: Its type path.
+-  type:   PathString,
++  ---: JSON Pointer from the body root.
++  pointer: string,
+
+-  ---: Its source endpoint.
++  ---: Owner pinned to the traversed revision.
+   source: ref<resource>,
+
+-  ---: Its target endpoint.
++  ---: Exact stored reference, including any pin.
+   target: ref<resource>
+ }
+ ```

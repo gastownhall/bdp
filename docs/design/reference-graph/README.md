@@ -15,6 +15,9 @@ properties with inferred types. **Proposals for review** include the
 path grammar, enforcement rules and wire migration below. The
 [implementation notes](storage.md) describe a separate OSS experiment.
 
+Start with the [descriptor experiment](constraints.md) for the proposed
+Model source changes, fixture format and reproducible build.
+
 ## A tutorial in two types
 
 ```lumen
@@ -50,6 +53,7 @@ for people and angle brackets for unordered bags.
 
 ```lumen
 login.assignee                       // ref<Person> pointing to Alice
+ref(login.assignee).id               // stored identity
 login.assignee.name                  // "Alice"
 issues where open and assignee.active // {i1, i2, i4}
 ```
@@ -241,8 +245,8 @@ type References is Bead {
 }
 
 type SupersededBy is Bead {
-    previous: ref<Memory>,
-    replacement: ref<Memory>
+    source: ref<Memory>,
+    target: ref<Memory>
 }
 ```
 
@@ -252,12 +256,12 @@ On Memory, declare these navigations.
 computed references = unique inverse(References.source).target
 computed referencedBy = unique inverse(References.target).source
 acyclic computed successors =
-    unique inverse(SupersededBy.previous).replacement
+    unique inverse(SupersededBy.source).target
 ```
 
 ```lumen
 memories where not (any successors)
-memories where any references where it is Issue
+memories where any references where value is Issue
 memory -> successors#1..
 ```
 
@@ -289,17 +293,20 @@ that cannot implement a traversal must reject it without dropping a
 predicate. Authoritative package definitions carry type-checked
 expressions and constraints independently of the Lumen source.
 
-## Decisions still needed
+## Alignment with Lumen
 
-1. Final spelling of inverse, wildcard, closure and named binders.
-2. How inverse lookup on a pinned subject treats floating references
-   and references pinned to another revision. Keep these distinct in storage.
-3. Which computed members may be added across package boundaries and how
-   clients discover them.
-4. Result ordering for projection over an array root, and handling of
-   missing optional values during projection.
-5. The versioned wire encoding, provider capability checks and migration
-   of existing relationship descriptors.
+[Lumen #111](https://github.com/donnabox/lumen/pull/111) defines the
+expression choices. `value <- Issue.assignee` and `inverse(Issue.assignee)`
+find current owners by scope and ID across pins. Forward reads respect
+each stored pin. Projection flattens one level, preserving array order
+for array receivers with scalar or array members. Other collections
+produce bags. Bare `value` is the subject and `value.value` reads its field.
+
+Still open for BDP are cross-package computed members, the complete
+lowering of paths, provider capability negotiation and migration of
+existing descriptors. The SchedulingDependency hierarchy above is a
+teaching example. The [Issue draft](constraints.md) preserves the
+existing hierarchy and selects the three participating concrete types.
 
 Run `python3 docs/design/reference-graph/examples.py` for the worked
 results and graph counterexamples. This checks the proposed semantics
