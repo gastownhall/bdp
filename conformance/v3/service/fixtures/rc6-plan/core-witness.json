@@ -1,0 +1,642 @@
+{
+  "cases": [
+    {
+      "id": "show-pin",
+      "operation": "show",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Versioned. Retained work/42 r7 type note body {\"xs\":[1,2,3],\"y\":4}, current xs differs. Selection supported."
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/work/42?revision=r7&select=%7B%22include%22%3A%5B%22%2Fbody%2Fxs%22%5D%2C%22omit%22%3A%5B%22%2Fbody%2Fxs%2F1%22%5D%7D",
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "result": "Direct projection with id.id work/42, id.rev r7, type note and body {\"xs\":[1,3]}."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:147-166",
+        "src/protocol.lumen.md:159-161",
+        "src/protocol.lumen.md:398-409"
+      ]
+    },
+    {
+      "id": "show-retired",
+      "operation": "show",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Permanent retired work/42."
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/work/42",
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "result": "Bare Problem, status 410."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:147-161",
+        "src/protocol.lumen.md:287-310",
+        "src/protocol.lumen.md:398-409"
+      ]
+    },
+    {
+      "id": "show-call",
+      "operation": "show",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core show installed at core/show, JSON supported, key unused.",
+        "Core Show path known. Live work/42."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/show/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "work/42"
+            }
+          },
+          "idempotencyKey": "show-call"
+        }
+      },
+      "expect": {
+        "result": "Bare Problem before dispatch. No invocation."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:147-153",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296"
+      ]
+    },
+    {
+      "id": "list-sort",
+      "operation": "list",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core list installed at core/list, JSON supported, key unused.",
+        "compare, sort, selector and limit 1 allowed. Only matching live notes A,B have body.open true and body.rank 2,1 respectively. Live C closed rank 0, retired D open rank 0."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/list/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "where": [
+              {
+                "kind": "compare",
+                "field": [
+                  "body",
+                  "open"
+                ],
+                "op": "eq",
+                "value": true
+              }
+            ],
+            "sort": [
+              {
+                "field": [
+                  "body",
+                  "rank"
+                ]
+              }
+            ],
+            "limit": 1,
+            "select": {
+              "include": [
+                "/body/open"
+              ]
+            }
+          },
+          "idempotencyKey": "list-sort"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "One-element array containing B with id, type note and body {\"open\":true} only within body."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:101-135",
+        "src/packages/core/core.lumen.md:191-226",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296"
+      ]
+    },
+    {
+      "id": "list-nested",
+      "operation": "list",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core list installed at core/list, JSON supported, key unused.",
+        "Installed conditions [\"not\"], no visible candidates."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/list/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "where": [
+              {
+                "kind": "not",
+                "condition": {
+                  "kind": "has",
+                  "field": [
+                    "body",
+                    "x"
+                  ]
+                }
+              }
+            ]
+          },
+          "idempotencyKey": "list-nested"
+        }
+      },
+      "expect": {
+        "code": "invalid-parameter",
+        "effects": "No resource changes. Bare Problem before dispatch or Reply fault after dispatch, Problem.status equals HTTP status."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:113-124",
+        "src/packages/core/core.lumen.md:213-221",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296"
+      ]
+    },
+    {
+      "id": "list-all",
+      "operation": "list",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core list installed at core/list, JSON supported, key unused.",
+        "Installed maxLimit 1 and two visible live resources."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/list/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "limit": 0
+          },
+          "idempotencyKey": "list-all"
+        }
+      },
+      "expect": {
+        "code": "limit-exceeded",
+        "effects": "No resource changes. Bare Problem before dispatch or Reply fault after dispatch, Problem.status equals HTTP status."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:198-226",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296"
+      ]
+    },
+    {
+      "id": "create-exact",
+      "operation": "create",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core create installed at core/create, JSON supported, key unused.",
+        "Available work/42, informal notes permitted, generic handling."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/create/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "type": "note",
+            "authority": null,
+            "body": {
+              "x": 1
+            },
+            "requestedId": {
+              "kind": "exact",
+              "value": "work/42"
+            }
+          },
+          "idempotencyKey": "create-exact"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "Commit work/42 with informal type note, body {\"x\":1}. Return resulting rep including managed fields and resolved revision if versioned."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:282-291",
+        "src/packages/core/core.lumen.md:363-376",
+        "src/protocol.lumen.md:141-143",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "create-retired",
+      "operation": "create",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core create installed at core/create, JSON supported, key unused.",
+        "Permanent retired work/42, otherwise permitted informal note."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/create/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "type": "note",
+            "authority": null,
+            "body": {
+              "x": 1
+            },
+            "requestedId": {
+              "kind": "exact",
+              "value": "work/42"
+            }
+          },
+          "idempotencyKey": "create-retired"
+        }
+      },
+      "expect": {
+        "result": "Refusal, no revival or history change."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:363-376",
+        "src/packages/core/core.lumen.md:425-438",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "update-edits",
+      "operation": "update",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core update installed at core/update, JSON supported, key unused.",
+        "Generic live informal note work/42 with body {\"keep\":1,\"settings\":{\"old\":true}} and metadata {\"draft\":true,\"x\":1}."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/update/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "work/42"
+            },
+            "body": {
+              "kind": "merge",
+              "value": {
+                "settings": {
+                  "theme": "dark"
+                },
+                "n": null
+              }
+            },
+            "metadata": {
+              "kind": "jsonpatch",
+              "operations": [
+                {
+                  "op": "remove",
+                  "path": "/draft"
+                }
+              ]
+            }
+          },
+          "idempotencyKey": "update-edits"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "Commit and return full rep, type note, body {\"keep\":1,\"settings\":{\"theme\":\"dark\"},\"n\":null}, metadata {\"x\":1}. New revision if versioned."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:378-423",
+        "src/protocol.lumen.md:141-143",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "update-rollback",
+      "operation": "update",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core update installed at core/update, JSON supported, key unused.",
+        "Generic live informal note work/42 with body {\"keep\":1,\"settings\":{\"old\":true}} and metadata {\"draft\":true,\"x\":1}."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/update/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "work/42"
+            },
+            "body": {
+              "kind": "merge",
+              "value": {
+                "settings": {
+                  "theme": "dark"
+                },
+                "n": null
+              }
+            },
+            "metadata": {
+              "kind": "jsonpatch",
+              "operations": [
+                {
+                  "op": "remove",
+                  "path": "/draft"
+                },
+                {
+                  "op": "remove",
+                  "path": "/missing"
+                }
+              ]
+            }
+          },
+          "idempotencyKey": "update-rollback"
+        }
+      },
+      "expect": {
+        "result": "Refuse, preserve entire original body, metadata and any revision."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:393-412",
+        "src/packages/core/core.lumen.md:516-517",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "update-guards",
+      "operation": "update",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core update installed at core/update, JSON supported, key unused.",
+        "Generic live informal note work/42 with body {\"keep\":1,\"settings\":{\"old\":true}} and metadata {\"draft\":true,\"x\":1}. Versioned head r8, r7 stale. Guard compare supported."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/update/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "work/42"
+            },
+            "ifRevision": "r7",
+            "precondition": [
+              {
+                "kind": "compare",
+                "field": [
+                  "body",
+                  "keep"
+                ],
+                "op": "eq",
+                "value": 2
+              }
+            ],
+            "body": {
+              "kind": "replace",
+              "value": {}
+            }
+          },
+          "idempotencyKey": "update-guards"
+        }
+      },
+      "expect": {
+        "code": "revision-mismatch",
+        "effects": "No resource changes. Bare Problem before dispatch or Reply fault after dispatch, Problem.status equals HTTP status."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:198-205",
+        "src/packages/core/core.lumen.md:265-274",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "update-revive",
+      "operation": "update",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core update installed at core/update, JSON supported, key unused.",
+        "Versioned work/42 retired at r9 with previous body {\"old\":true} and metadata {\"draft\":true}. Generic informal notes permitted."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/update/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "work/42"
+            },
+            "type": "note",
+            "authority": null,
+            "upsert": true,
+            "body": {
+              "kind": "merge",
+              "value": {
+                "fresh": true
+              }
+            }
+          },
+          "idempotencyKey": "update-revive"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "Revive same identity via create behavior. New live note body {\"fresh\":true}, no draft metadata, history continues. GET /work/42?revision=r9 still reads tombstone."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:425-438",
+        "src/packages/core/wire.lumen.md:42-45",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "delete-preview",
+      "operation": "delete",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core delete installed at core/delete, JSON supported, key unused.",
+        "Live A,B and only incident relationships E(A,B) cascade and D(A,B) dangle. All deletions and disclosures allowed within limits."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/delete/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "A"
+            },
+            "dryRun": true
+          },
+          "idempotencyKey": "delete-preview"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "dryRun true, cascadeRequired true, affected exactly A,E once each unpinned, no effects or revision allocation."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:440-486",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "delete-refuse",
+      "operation": "delete",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core delete installed at core/delete, JSON supported, key unused.",
+        "Live A,B and only incident relationships E(A,B) cascade and D(A,B) dangle. All deletions and disclosures allowed within limits."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/delete/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "A"
+            }
+          },
+          "idempotencyKey": "delete-refuse"
+        }
+      },
+      "expect": {
+        "code": "referential-integrity",
+        "effects": "No resource changes. Bare Problem before dispatch or Reply fault after dispatch, Problem.status equals HTTP status."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:440-486",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    },
+    {
+      "id": "delete-commit",
+      "operation": "delete",
+      "requires": [
+        "Independent authorized fixture at addressed scope with no concurrent changes.",
+        "Call enabled, Core delete installed at core/delete, JSON supported, key unused.",
+        "Live A,B and only incident relationships E(A,B) cascade and D(A,B) dangle. All deletions and disclosures allowed within limits."
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/core/delete/-/call",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "arguments": {
+            "target": {
+              "id": "A"
+            },
+            "cascade": true
+          },
+          "idempotencyKey": "delete-commit"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "reply": "cause and callId, outcome.kind=success, no Location",
+        "value": "dryRun false, cascadeRequired true, affected A,E once each with tombstone pins if versioned, unpinned otherwise. Retire both atomically, preserve B,D."
+      },
+      "sources": [
+        "src/packages/core/core.lumen.md:440-486",
+        "src/protocol.lumen.md:603-670",
+        "src/protocol.lumen.md:677-709",
+        "src/packages/core/wire.lumen.md:242-296",
+        "src/packages/core/core.lumen.md:228-274"
+      ]
+    }
+  ],
+  "questions": [
+    "Which status and Problem code apply to attempted Show Call, occupied or retired exact creation, and inapplicable patches? Core specifies refusal without a complete mapping.",
+    "Which semantic checks occur before dispatch versus in execution, especially ListLimits and write guards? Protocol §§5.2–5.4 determine the envelope by phase.",
+    "Is RequestedId kind/value final? Core lines 372–375 call it provisional.",
+    "How are heterogeneous or missing sort keys ordered? Core lines 207–211 leave ties and default order to the service."
+  ]
+}

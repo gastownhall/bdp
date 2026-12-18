@@ -1,0 +1,36 @@
+{
+  "source": "b52fd77d10d19a0115e2d83ad36012e9c4c2a300",
+  "fixtureAuthority": {
+    "scope": "uri",
+    "id": "https://pkg.gastownhall.dev/core",
+    "rev": "71e0cc743517af5233f83bbafad309e82c92ad11"
+  },
+  "sha256": {
+    "protocol": "5affab4a20e04e7bc89c5450395216ec0d74d17b21460796fc773f35f951727a",
+    "packages/core/core": "73941253139c860fab7c2e911b3083f33850a67498a3e3ac01074b9d2359358f",
+    "packages/core/wire": "1dc793471e4c08f9d7afa147b6b507cc3470c97bd1b0574f20f6d08e36dfb65c",
+    "packages/package/package": "fa9603938b21cf8994a6537f8aa1c179611006d54ab05fbb06a24ab657e6bee7",
+    "packages/package/expressions": "59d47c37dd932449d14f2c1d993c516402b65342c840e81943c0c474fbbfcdb5",
+    "packages/package/distribution": "3c3adef01bcd5f17b644e778b34172579e498476ddcb2412a8f285a7471e2df7",
+    "packages/package/values": "613a972b10486b1da4211e165a4a4b23551429205845448c2a0c6b88ffc1f260",
+    "packages/stdlib/stdlib": "3059ac3990b07a561a65908a0d5fba0a780ed3fa2ec17cf7a5b3c43e08141f79"
+  },
+  "members": {
+    "show": {
+      "transport": "GET"
+    },
+    "list": {
+      "transport": "Call",
+      "limitsFor": "0.2.3"
+    },
+    "create": {
+      "transport": "Call"
+    },
+    "update": {
+      "transport": "Call"
+    },
+    "delete": {
+      "transport": "Call"
+    }
+  }
+}

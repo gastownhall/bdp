@@ -1,0 +1,21 @@
+[
+  {
+    "id": "seed",
+    "call": "issue/create",
+    "args": {
+      "scope": null,
+      "title": "V3 sample",
+      "assignee": "alex"
+    },
+    "stop": true
+  },
+  {
+    "id": "initial",
+    "get": "$seed/id/id",
+    "eq": {
+      "/body/title": "V3 sample",
+      "/body/assignee": "alex"
+    },
+    "stop": true
+  }
+]

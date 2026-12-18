@@ -1,0 +1,71 @@
+[
+  {
+    "id": "raceSeed",
+    "put": "racer",
+    "data": {
+      "type": "sample",
+      "body": {
+        "title": "Race"
+      }
+    },
+    "stop": true
+  },
+  {
+    "id": "raceStart",
+    "get": "racer",
+    "eq": {
+      "/body/title": "Race"
+    },
+    "stop": true
+  },
+  {
+    "id": "race",
+    "call": "stdlib/delete",
+    "args": {
+      "refs": [
+        {
+          "id": "$raceStart/id/id"
+        }
+      ],
+      "ifRevision": "$raceStart/id/rev",
+      "dryRun": false,
+      "cascade": false
+    },
+    "size": {
+      "": 1
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$raceStart/id/id"
+      }
+    },
+    "schema": {
+      "/0": "stdlib.DeleteOutcome"
+    },
+    "race": {
+      "path": "/0/status",
+      "winner": "deleted",
+      "losers": [
+        "not-found",
+        "blocked"
+      ]
+    }
+  },
+  {
+    "id": "raceRetired",
+    "get": "racer",
+    "status": 410,
+    "eq": {
+      "/code": "resource-erased",
+      "/revision": "$race/0/rev"
+    }
+  },
+  {
+    "id": "raceOriginal",
+    "get": "racer",
+    "revision": "$raceStart/id/rev",
+    "eq": {
+      "": "$raceStart"
+    }
+  }
+]

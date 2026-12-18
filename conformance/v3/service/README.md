@@ -1,0 +1,98 @@
+# Service conformance
+
+Use this directory to maintain V3 service cases. The default checks run
+against fixtures and a Python loopback server. They need Git, Python 3.11
+and a checkout with history. No product server, compiler, database or
+credentials are needed for these checks.
+
+## Reproduce
+
+From the root of a full public BDP clone, fetch the exact public RC6
+source snapshot if it is absent. This also brings in the earlier Stdlib
+source used in one regression test. Keep this checkout available because
+the witnesses compare inputs to Git objects by commit.
+
+```sh
+git fetch origin 57f0fbefa703bc54e99109b379be9ee2859a0dbf
+cd conformance/v3/service
+tmp=$(mktemp -d)
+python3.11 -m venv "$tmp/env"
+. "$tmp/env/bin/activate"
+python -m pip install -r requirements.txt
+export V3_CORE_PROFILE=named
+python -m unittest discover -s witness -t .
+python -m witness.rc6_reads fixtures/rc6
+```
+
+Expect 80 unit tests and an offline report with 137 definitions, five
+Core operations and four Stdlib reads. The report checks schema bindings
+and the omitted, null and foreign scope argument variants. It does not
+contact a provider. Missing Git objects are errors. For a standalone copy
+set `V3_BDP_REPO` to a full BDP clone containing the pinned commits.
+
+## What the cases mean
+
+| Location | Purpose |
+| --- | --- |
+| [witness](witness/) | Independent request, observation and grading code |
+| [subject](subject/) | Disposable loopback peer for earlier Core profiles |
+| [fixtures/rc6](fixtures/rc6/manifest.json) | Prebuilt inputs from [the public RC6 build](https://github.com/gastownhall/bdp/tree/57f0fbefa703bc54e99109b379be9ee2859a0dbf/scripts/set1) |
+| [fixtures/set1](fixtures/set1/) | Model binding pairs, read expectations and identity controls |
+| [fixtures/rc6-plan](fixtures/rc6-plan/) | Earlier design inventory and candidate vectors, outside execution totals |
+| [fixtures/stdlib](fixtures/stdlib/manifest.json) | Fourteen specification-derived cases for the earlier proposed package |
+| [cases](cases/) and [vectors](vectors/) | Stateful scenarios and local input expansion |
+| [fixtures/blocks](fixtures/blocks/) | Ordered evaluation and aggregation examples |
+| [fixtures/regression](fixtures/regression/) | Reduced examples, expected IDs and synthetic failure shapes used by unit tests |
+
+The RC6 snapshot is test data. Its manifest SHA-256 is
+`ffe88c925bb27c6fea20246383f27ad609c5f91cc6bb3601a130467fcef00679`.
+The build source is `57f0fbef`. Its wire authorities retain `3cba332c`.
+The reader verifies hashes of source, tooling and payloads independently.
+Regeneration uses the upstream build instructions. Keep generated editions
+byte-identical to their manifest. Do not edit them as specifications.
+
+The named sequence profile and the historical 90-path inventory use
+`334454a4`. The earlier candidate profile uses `5b19f782`. Their scores
+cannot be combined with RC6. For additional harness checks run
+
+```sh
+python -m witness.sequence_ledger > "$tmp/ledger.json"
+python check_sequence_mutations.py
+python -m witness.test_ledger_guards
+python -m witness.test_ratchet
+```
+
+The named ledger exercises 51 of 149 historical Core headings, leaving
+98 uncovered. The mutation check deliberately changes isolated copies
+of the peer and requires the sequence tests to catch all 32 mutations.
+The repository's artifact shadow route also runs the individual test files.
+
+## Optional local integrations
+
+These commands **create, update and delete data** on disposable loopback
+stores. Use only trusted local executables. They are separate from the
+unit tests. Do not point them at a deployment. Run individually from this
+directory with the environment above and absolute binary paths.
+
+```sh
+python -m witness.identity_matrix "$BDP" fixtures/rc6
+python -m witness.beads_rc6 "$BD" fixtures/rc6
+```
+
+- The identity matrix needs the matching Rust executable pinned in
+  [identity_matrix.py](witness/identity_matrix.py) and PostgreSQL tools
+  including initdb and pg_ctl on PATH. Run as a non-root user. Each
+  versioned store has 82 checks. Four additional in-process replay cases
+  run on each of memory, filesystem and PostgreSQL. No restart is tested.
+- The Beads replay needs a matching binary listed in
+  [beads_rc6.py](witness/beads_rc6.py) and Dolt on PATH. Empty, five and
+  nine-operation profiles are distinct. Discovery is GET-only. An empty
+  type collection demonstrates framing only.
+- Historical comparison tools, including run_rc6.py, require their own
+  exact builds. No third-party executables are bundled. Missing builds
+  leave live checks untested. Never substitute the latest release or
+  weaken a digest check to obtain a pass.
+
+Keep captured output outside the source tree. Review new case inputs
+and expected values against a pinned public contract before observing
+a provider. Keep open semantics and future rules out of pass totals.
