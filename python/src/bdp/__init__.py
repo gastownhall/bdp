@@ -133,7 +133,7 @@ class Client:
             request["idempotencyKey"] = key
         return self._exchange(route(operation) + "/-/call", request)
 
-    def catalog(self):
+    def catalog(self, *, allow_legacy=True):
         if self.discover().get("version") != "0.2.3":
             raise ProtocolError("expected BDP 0.2.3")
         caps = self.show("sys/capabilities")["body"]
@@ -142,6 +142,10 @@ class Client:
             if "operations" not in caps["basis"]:
                 raise ProtocolError("operation discovery unavailable")
             return self.operations()
+        if not allow_legacy:
+            raise ProtocolError(
+                "root commands require GET discovery. Try reflected --help"
+            )
         if "call" in caps.get("core", {}):
             return self.call("sys/packages/stdlib/reflect", {}, key=uuid.uuid4().hex)
         raise ProtocolError("unknown capabilities profile")

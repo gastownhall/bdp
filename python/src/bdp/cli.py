@@ -10,6 +10,10 @@ from pathlib import Path
 
 from . import Client, ProtocolError, Settlement, encode
 
+CORE = "https://pkg.gastownhall.dev/core"
+STDLIB = "https://pkg.gastownhall.dev/stdlib"
+USAGE = "usage: bdp-python [--scope URL] [reflected] COMMAND [--json]"
+
 
 def hints(obj):
     return obj.get("metadata", {}).get("extern", {}).get("cli", {})
@@ -166,13 +170,18 @@ def bind(params, tokens):
     return values
 
 
-def project(client, tokens):
+def project(client, tokens, *, reflected=False):
     commands = {}
     modes = {}
-    for row in client.catalog():
+    for row in client.catalog(allow_legacy=reflected):
         body = row["body"]
         h = hints(row) or hints(body)
         member = body["memberName"]
+        if not reflected:
+            # Root words are package-relative. Keep the installed ID for dispatch.
+            if body.get("packageAuthority", {}).get("id") not in (CORE, STDLIB):
+                continue
+            h = {}
         if "modeOf" in h:
             mode = h["modeOf"]
             choices = modes.setdefault(mode["of"], {})
@@ -220,7 +229,7 @@ def project(client, tokens):
     args = bind(row["body"]["signature"].get("parameters", []), args)
     body = row["body"]
     if (
-        body.get("packageAuthority", {}).get("id") == "https://pkg.gastownhall.dev/core"
+        body.get("packageAuthority", {}).get("id") == CORE
         and body["memberName"] == "show"
     ):
         ref = args["target"]
@@ -239,18 +248,25 @@ def main():
     argv = sys.argv[1:]
     try:
         url = os.getenv("BDP_SCOPE")
-        if argv in ([], ["--help"]):
-            print("usage: bdp-python --scope URL reflected COMMAND [--json]")
-            return 0
         if argv[:1] == ["--scope"]:
-            url = argv[1]
-            argv = argv[2:]
-        if not url or argv[:1] != ["reflected"]:
-            raise ValueError("usage: bdp-python --scope URL reflected COMMAND [--json]")
+            if len(argv) < 2:
+                raise ValueError(USAGE)
+            url, argv = argv[1], argv[2:]
+        if not url:
+            if not argv or argv == ["--help"]:
+                print(USAGE)
+                print(
+                    "Core and Stdlib commands are available at the root of a connected scope."
+                )
+                return 0
+            raise ValueError(USAGE)
+        reflected = argv[:1] == ["reflected"]
+        if reflected:
+            argv = argv[1:]
         # Preserve flag values verbatim. JSON is already the default.
-        if argv[-1] == "--json":
+        if argv[-1:] == ["--json"]:
             argv.pop()
-        project(Client(url), argv[1:])
+        project(Client(url), argv, reflected=reflected)
         return 0
     except Settlement as exc:
         print(encode(exc.body))

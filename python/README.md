@@ -9,14 +9,20 @@ From the repository root, install into an activated virtual environment.
 ```sh
 python -m pip install ./python
 export BDP_SCOPE=https://example.org/stores/demo/
-bdp-python reflected --help
-bdp-python reflected core show sys/capabilities
-bdp-python reflected core list --limit 1 --json
+bdp-python --help
+bdp-python show sys/capabilities
+bdp-python list --limit 1 --json
+bdp-python count
 ```
 
-Replace the URL with the scope root, including its mount. The command
-names come from the installation. Check its help before invoking an
-operation. Reflected commands can mutate data. Only use a service you
+Replace the URL with the scope root, including its mount. Core and Stdlib
+commands appear directly at the CLI root. For example, the descriptor for
+`show` stays at `sys/packages/core/show`, and `show ID` reads `GET /ID`.
+`count` sends a Call to the installed Stdlib count ID. Use
+`bdp-python reflected --help` for other packages, advertised aliases
+and legacy scopes.
+
+Commands can mutate data. Check command help first. Only use a service you
 trust to define options, defaults and file or piped input sources.
 
 ## Library

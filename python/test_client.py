@@ -106,6 +106,102 @@ class Mounted(unittest.TestCase):
                 self.client.call(path, {})
         self.assertFalse(self.events)
 
+    def invoke(self, *words, status=0):
+        out = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["bdp-python", *words]),
+            patch.dict(os.environ, BDP_SCOPE=self.url),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
+            self.assertEqual(main(), status, out.getvalue())
+        return out.getvalue()
+
+    def install(self, package, name, ident=None):
+        row = {
+            "id": {"id": ident or f"sys/packages/{package}/{name}"},
+            "metadata": {"extern": {"cli": {"name": f"{package} {name}"}}},
+            "body": {
+                "packageAuthority": {
+                    "scope": "uri",
+                    "id": f"https://pkg.gastownhall.dev/{package}",
+                    "rev": "v1",
+                },
+                "memberName": name,
+                "signature": {"parameters": []},
+            },
+        }
+        self.responses["/store/-/operations"][1].append(row)
+        return row
+
+    def test_root_help(self):
+        names = [
+            "show",
+            "list",
+            "create",
+            "update",
+            "delete",
+            "query",
+            "search",
+            "graph",
+            "count",
+        ]
+        for name in names[:5]:
+            self.install("core", name)
+        for name in names[5:]:
+            self.install("stdlib", name)
+        self.install("other", "show")
+        self.install("other", "publish")
+        self.assertEqual(self.invoke("--help").splitlines(), sorted(names))
+        self.assertIn("core/show", self.invoke("show", "--help"))
+        self.assertIn("other publish", self.invoke("reflected", "--help"))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_calls_keep_installed_ids(self):
+        for package, name, ident in (
+            ("core", "list", "sys/packages/core/list"),
+            ("stdlib", "count", "sys/packages/stdlib/count"),
+            ("stdlib", "query", "actions/42"),
+        ):
+            self.install(package, name, ident)
+            path = "/store/" + ident + "/-/call"
+            self.responses[path] = (
+                200,
+                {
+                    "cause": "c",
+                    "callId": "id",
+                    "outcome": {"kind": "success", "value": 0},
+                },
+            )
+            for words in [(name,), ("reflected", package, name)]:
+                self.assertEqual(
+                    self.invoke("--scope", self.url, *words, "--json").strip(), "0"
+                )
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_root_ambiguity(self):
+        self.install("core", "list")
+        self.install("core", "list", "other/list")
+        self.assertIn("ambiguous", self.invoke("list", status=2))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_show(self):
+        row = self.install("core", "show")
+        row["body"]["signature"]["parameters"] = [
+            {
+                "name": "target",
+                "type": {"kind": "ref"},
+                "required": True,
+                "metadata": {"extern": {"cli": {"positional": 0}}},
+            }
+        ]
+        self.responses["/store/item"] = (200, {"id": {"id": "item"}})
+        self.assertEqual(
+            json.loads(self.invoke("show", "item")), {"id": {"id": "item"}}
+        )
+        self.assertEqual(self.events[-1], ("GET", "/store/item", None))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
     def test_show_is_intrinsic(self):
         self.responses["/store/-/operations"] = (
             200,
