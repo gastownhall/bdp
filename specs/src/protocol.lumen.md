@@ -240,14 +240,16 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
+| Markdown | `text/markdown` | A bead read through [Show](#s4-2) |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
 
-Use the most specific matching media range to determine each offer’s
+When `Accept` is present, use the most specific matching media range to determine each offer’s
 quality. Exclude zero-quality offers. Choose the highest remaining
 quality, breaking ties in offered order. Missing `Accept` admits every
-offer. If none is acceptable return 406. A POST with missing or
+offer and selects the first unless the endpoint specifies another default. [Show](#s4-2) defines a
+separate default for bead reads. If none is acceptable return 406. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
 
 ### 3.3  JSON and JSON Lines <a id="s3-3"></a>
@@ -430,11 +432,45 @@ with the scope’s reflected declarations and their HTTP bindings.
 ### 4.2  Show · `GET /{id}` <a id="s4-2"></a>
 
 Read one resource. The optional `revision` query parameter specifies an
-exact revision. Return the whole representation unless the client sends
-`select`, a percent-encoded JSON [selector](packages/core/core.lumen.md#show).
-A client can use the result’s `id` as a reference.
+exact revision. For a resource envelope, send `Accept: application/json`.
+JSON returns the whole representation unless the client sends `select`,
+a percent-encoded JSON [selector](packages/core/core.lumen.md#show).
+A client can use the JSON result’s `id` as a reference.
 
 ##### Requirements
+
+###### [show-media] Negotiate a bead representation
+
+For a successful GET of a current or pinned bead, offer `application/json`
+and `text/markdown`, in that order. If the request omits `Accept`, the
+service MUST return `text/markdown`. For a present `Accept`, apply
+[§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
+JSON on a tie, and excluding both offers yields 406.
+
+Resolve the requested state, enforce visibility and apply any supported
+`select` before rendering. Follow [Model Markdown Projection](packages/model/model.lumen.md#markdown-projection)
+to render the visible bead properties as UTF-8 using the installed type’s
+presentation metadata for the title, body and front matter. Rendering
+MUST NOT restore excluded properties. Send `Vary: Accept` and keep
+validators specific to the selected representation ([§3.7](#s3-7)).
+
+This rule includes individual installed descriptors that are beads.
+Other resources retain their existing offers. Service discovery at
+`GET /` and `GET /sys/capabilities`, collections (including `/-/types`
+and `/-/operations`), Calls and Problem responses keep their existing
+media rules.
+
+For the same readable bead at `GET /issues/42?revision=r7` the following
+requests illustrate the selection.
+
+| `Accept` | Response |
+|---|---|
+| Header absent | 200 `text/markdown` |
+| `application/json` | 200 `application/json` with revision `r7` |
+| `*/*` | 200 `application/json` |
+| `text/markdown, application/json;q=0.5` | 200 `text/markdown` |
+| `*/*, text/markdown;q=0` | 200 `application/json` |
+| `text/html` | 406 |
 
 ###### [show-service-link] Find the service from any resource URL
 
@@ -453,7 +489,7 @@ For example, a response to `GET /stores/a/issues/42?revision=r7` includes
 Link: </stores/a/>; rel="service"
 ```
 
-A reader can qualify the returned local ID `issues/42` with the resolved
+A JSON reader can qualify the returned local ID `issues/42` with the resolved
 service URL. Preserve the request's pin when reconstructing the original
 reference. A resolved revision on a current read does not pin that request.
 The service link conveys location only. It grants no authority to forward
@@ -461,11 +497,11 @@ credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 
-Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST return its resolved revision. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
+Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection carries no envelope. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
 
 #### Example
 
-The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42?revision=r7` while retained.
+The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42?revision=r7` and `Accept: application/json` while retained.
 
 ### 4.3  List · `GET /-/list` <a id="s4-3"></a>
 

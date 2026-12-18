@@ -120,6 +120,9 @@ Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2
 Identify it by Core authority and member name, even under a different
 installation path. An unrelated operation named `show` keeps its own binding.
 Clients MUST use GET for Core Show with every combination of arguments.
+To obtain the declared result, clients MUST send `Accept: application/json`.
+An HTTP reader can instead request the [Markdown projection](../../protocol.lumen.md#s4-2)
+directly from the same URL.
 The service MUST refuse an attempted Call of Core Show before dispatch.
 
 Resolve the target scope at the client. Use `target.id` as the resource
