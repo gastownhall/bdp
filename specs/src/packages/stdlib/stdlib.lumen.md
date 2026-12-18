@@ -212,10 +212,6 @@ their installed operation IDs.
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
-| `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
-
-`referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`.
-
 ### §2.1 `query`
 
 `query` is `enumerate`'s rich sibling.
