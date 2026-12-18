@@ -12,24 +12,16 @@
     "baseline:capture": "node scripts/bd-baseline.mjs capture",
     "baseline:pin": "node scripts/bd-baseline.mjs pin",
     "baseline:verify": "node scripts/bd-baseline.mjs verify",
-    "build": "pnpm clean && tsc -b",
-    "check:boundaries": "node scripts/check-dependency-boundaries.mjs",
-    "clean": "tsc -b --clean && node scripts/clean-build.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",
     "spec:revision": "node scripts/canonical-spec-revision.mjs",
     "test:markdown": "node --test scripts/markdown-schema.node-test.mjs",
-    "test": "pnpm build && vitest run && pnpm test:node",
-    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "pnpm test:node",
     "test:node": "node --test \"scripts/**/*.node-test.mjs\""
   },
   "devDependencies": {
-    "@babel/parser": "8.0.4",
     "@biomejs/biome": "2.5.7",
-    "@types/node": "24.13.3",
-    "ajv": "8.17.1",
-    "typescript": "7.0.2",
-    "vitest": "4.1.10"
+    "ajv": "8.17.1"
   }
 }

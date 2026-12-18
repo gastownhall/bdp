@@ -131,8 +131,7 @@ def main():
     # 4. compilability — a resolvable $ref name is NOT enough. A def shaped
     # {"$ref": "#/$defs/Self"} passes pass 2 and then blows a validator's stack, which
     # is how an uncompilable $defs/Resource shipped while this gate said "all $refs
-    # resolve". Compile every def in a real 2020-12 validator (the one
-    # packages/conformance uses) so the bundles are provably consumable.
+    # resolve". Compile every def with the root Ajv 2020-12 dependency so the bundles are provably consumable.
     compile_check = subprocess.run(
         ["node", "scripts/compile-generated-schemas.mjs", "specs/generated/schema"],
         cwd=ROOT, capture_output=True, text=True)
