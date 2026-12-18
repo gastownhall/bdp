@@ -1,179 +1,7 @@
 // GENERATED — do not edit. Derived from proposed.lumen.md by
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
-/// description: Show resources.
-/// extern.cli.aliases: [ "/view" ]
-readonly operation stdlib.show(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: The ids, from the positional arguments and each `--id`.
-  /// extern.cli.positional: 0
-  /// extern.cli.flag: id
-  refs?: [ ref<any> ],
-
-  /// description: Show the caller's current issue instead: in progress and assigned to them, else hooked to them.
-  current?: bool,
-
-  /// description: Read each resource as it was at this revision.
-  asOf?: Rev,
-
-  /// description: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-) -> ShowResult
-
-/// description: The resources found, in request order, and the refs that did not resolve.
-type ShowResult = {
-  /// description: The resolved resources, each tagged with the ref passed.
-  found: [ ShowHit ],
-
-  /// description: The refs that did not resolve: absent, or retired.
-  missing: [ MissingRef ]
-}
-
-/// description: One ref that did not resolve in the proposed `stdlib/show` result.
-type MissingRef {
-  /// description: The ref that did not resolve.
-  ref:      ref<any>,
-
-  /// description: True when the target is retired (a tombstone, unpinned 410).
-  retired?: bool
-}
-
-/// description: One resolved resource in a `show` answer.
-type ShowHit = {
-  /// description: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
-  ref: ref<any>,
-
-  /// description: The resource, projected by `select`.
-  resource: ProjectedResource
-}
-
-/// description: List resources.
-readonly operation stdlib.list(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  /// extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  /// description: Sort keys, primary first.
-  sort?: [ SortKey ],
-
-  /// description: The most resources in the reply.
-  /// extern.cli.short: n
-  /// extern.cli.default: 50
-  limit?: integer,
-
-  /// description: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-) -> [ProjectedResource]
-
-/// description: Query resources using a simple query language.
-readonly operation stdlib.query(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: The expression, in the query language, as typed. The service parses it.
-  /// extern.cli.positional: 0
-  q: string,
-
-  /// description: More conditions, ANDed with `q`. bd sends the default filter here (*Lists show everything*).
-  where?: QueryExpr,
-
-  /// description: Sort keys, primary first.
-  sort?: [ SortKey ],
-
-  /// description: The most resources in the reply.
-  /// extern.cli.short: n
-  /// extern.cli.default: 50
-  limit?: integer,
-
-
-  /// description: Projects each resource. The selector flags and the text selector send it (G3).
-  select?: selector
-) -> [ProjectedResource]
-
-/// description: Count resources matching filters.
-readonly operation stdlib.count(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  /// extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  /// description: Group the count by the value at this field (`--by-*`).
-  groupBy?: FieldPath
-) -> ResourceCount
-
-/// description: How many resources match, in all and optionally per group.
-type ResourceCount = {
-  /// description: How many match.
-  total: integer,
-
-  /// description: One entry per distinct value of `groupBy`; absent when the count is not grouped.
-  groups?: [ CountGroup ]
-}
-
-/// description: One group in a grouped count.
-type CountGroup = {
-  /// description: The value at the `groupBy` field; absent for the resources that have none.
-  key?: any,
-
-  /// description: How many resources have it.
-  count: integer
-}
-
-/// description: Create a resource of a type; a type that registers its own create gets that operation's behavior.
-/// extern.cli.aliases: [ "/new" ]
-operation stdlib.create(
-  /// description: The scope to create the resource in.
-  scope: Scope,
-
-  /// description: The type to create. At the CLI, the subcommand (`bd create task`), or the scope's default type.
-  /// extern.cli.positional: 0
-  type: PathString,
-
-  /// description: The body that defines `type`; absent, the service resolves it from `type`.
-  authority?: Authority,
-
-  /// description: The new resource's properties, in the type's shape (a JSON object at the CLI).
-  /// extern.cli.flag: properties
-  body?: any,
-
-  /// description: The id to give the new resource; absent, the service mints one.
-  /// extern.cli.flag: id
-  requestedId?: RequestedId,
-
-  /// description: An open sidecar the protocol does not interpret.
-  metadata?: Metadata,
-
-  /// description: A replay key; a repeated create with the same key answers the first result.
-  idempotencyKey?: IdempotencyKey
-) -> rep<any>
-
-/// description: Change one or more resources; each ref gets its own type's update.
-operation stdlib.update(
-  /// description: The resources to change, from the positional arguments.
-  /// extern.cli.positional: 0
-  refs: [ ref<any> ],
-
-  /// description: Properties to set, merged into each body (a JSON object at the CLI).
-  set?: any,
-
-  /// description: Properties to remove, as root-addressed field paths (`["body","due"]`).
-  unset?: [ FieldPath ],
-
-  /// description: Change only if the current revision is this one. Only with a single ref.
-  ifRevision?: Rev,
-
-  /// description: Change only a resource that satisfies this filter; otherwise its outcome is `blocked`.
-  precondition?: Filter
-) -> [ UpdateOutcome ]
-
-/// description: What happened to one id in a `stdlib.update` call.
+/// description: What happened to one id in an issue update.
 type UpdateOutcome = {
   /// description: The id this outcome is for, as the caller passed it.
   ref: ref<any>,
@@ -184,7 +12,7 @@ type UpdateOutcome = {
   /// description: The id's revision after the call, when `updated`.
   rev?: Rev,
 
-  /// description: The resource after the change, when `updated`, as Core's `patch` answers it.
+  /// description: The resource after the change, when `updated`, as returned by Core update.
   resource?: rep<any>,
 
   /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
@@ -193,54 +21,6 @@ type UpdateOutcome = {
   /// description: The fault this id's write raised, when `failed`.
   problem?: Problem
 }
-
-/// description: Delete one or more resources.
-operation stdlib.delete(
-  /// description: The resources to retire, from the positional arguments.
-  /// extern.cli.positional: 0
-  /// extern.cli.source: { file: "from-file" }
-  refs: [ unpinned<any> ],
-
-  /// description: Delete only if the current revision is this one. Only with a single ref.
-  ifRevision?: Rev,
-
-  /// description: Delete only a resource that satisfies this filter; otherwise it is `blocked` (`precondition-failed`).
-  precondition?: Filter,
-
-  /// description: Also retire the dependents that would otherwise block the delete.
-  cascade?: bool,
-
-  /// description: Compute the outcome without committing anything.
-  /// extern.cli.default: true
-  dryRun?: bool
-) -> [ DeleteOutcome ]
-
-/// description: Search resources by text.
-readonly operation stdlib.search(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
-  /// extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  /// description: The text to find in a title, or the start of an id.
-  /// extern.cli.positional: 0
-  /// extern.cli.flag: query
-  text?: text,
-
-  /// description: Limit results (default: 50).
-  /// extern.cli.short: n
-  /// extern.cli.default: 50
-  limit?: integer,
-
-  /// description: Invert the sort field's default direction; created, updated and closed sort newest first.
-  /// extern.cli.short: r
-  reverse?: bool,
-
-  /// description: Sort by field: priority, created, updated, closed, status, id, title, type, assignee.
-  sort?: [ SortKey ]
-) -> [ProjectedResource]
 
 /// description: List resources whose latest revision is older than a number of days.
 readonly operation stdlib.stale(
@@ -284,22 +64,6 @@ type LintResult {
   /// description: What is wrong, such as missing sections or warnings.
   findings: [ string ]
 }
-
-/// description: Display issue dependency graph.
-readonly operation stdlib.graph(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: The id.
-  /// extern.cli.positional: 0
-  ref?: ref<any>,
-
-  /// description: Show graph for all open issues.
-  all?: bool,
-
-  /// description: Show only open issues (filters out closed/deferred), forces compact layer format.
-  open?: bool
-) -> Subgraph
 
 /// description: Show the version history of a resource.
 readonly operation stdlib.history(
@@ -527,7 +291,7 @@ readonly operation stdlib.relationships(
 ) -> [ GraphEdge ]
 
 /// description: Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design.
-/// extern.cli.modeOf: { of: "stdlib/create", flag: "graph" }
+/// extern.cli.modeOf: { of: "core/create", flag: "graph" }
 operation stdlib.createGraph(
   /// description: The plan: nodes and edges, joined by plan-local keys.
   /// extern.cli.source: { file: "graph" }

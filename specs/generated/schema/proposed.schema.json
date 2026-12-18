@@ -2,108 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/proposed.schema.json",
   "$defs": {
-    "ShowResult": {
-      "description": "The resources found, in request order, and the refs that did not resolve.",
-      "type": "object",
-      "properties": {
-        "found": {
-          "description": "The resolved resources, each tagged with the ref passed.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShowHit"
-          }
-        },
-        "missing": {
-          "description": "The refs that did not resolve: absent, or retired.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/MissingRef"
-          }
-        }
-      },
-      "required": [
-        "found",
-        "missing"
-      ],
-      "additionalProperties": false
-    },
-    "MissingRef": {
-      "description": "One ref that did not resolve in the proposed `stdlib/show` result.",
-      "type": "object",
-      "properties": {
-        "ref": {
-          "description": "The ref that did not resolve.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "retired": {
-          "description": "True when the target is retired (a tombstone, unpinned 410).",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "ref"
-      ],
-      "additionalProperties": false
-    },
-    "ShowHit": {
-      "description": "One resolved resource in a `show` answer.",
-      "type": "object",
-      "properties": {
-        "ref": {
-          "description": "The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "resource": {
-          "description": "The resource, projected by `select`.",
-          "$ref": "core.schema.json#/$defs/ProjectedResource"
-        }
-      },
-      "required": [
-        "ref",
-        "resource"
-      ],
-      "additionalProperties": false
-    },
-    "ResourceCount": {
-      "description": "How many resources match, in all and optionally per group.",
-      "type": "object",
-      "properties": {
-        "total": {
-          "description": "How many match.",
-          "type": "integer"
-        },
-        "groups": {
-          "description": "One entry per distinct value of `groupBy`; absent when the count is not grouped.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/CountGroup"
-          }
-        }
-      },
-      "required": [
-        "total"
-      ],
-      "additionalProperties": false
-    },
-    "CountGroup": {
-      "description": "One group in a grouped count.",
-      "type": "object",
-      "properties": {
-        "key": {
-          "description": "The value at the `groupBy` field; absent for the resources that have none."
-        },
-        "count": {
-          "description": "How many resources have it.",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "count"
-      ],
-      "additionalProperties": false
-    },
     "UpdateOutcome": {
-      "description": "What happened to one id in a `stdlib.update` call.",
+      "description": "What happened to one id in an issue update.",
       "type": "object",
       "properties": {
         "ref": {
@@ -124,7 +24,7 @@
           "$ref": "core.schema.json#/$defs/Rev"
         },
         "resource": {
-          "description": "The resource after the change, when `updated`, as Core's `patch` answers it.",
+          "description": "The resource after the change, when `updated`, as returned by Core update.",
           "$ref": "core.schema.json#/$defs/rep"
         },
         "reason": {

@@ -235,17 +235,8 @@ A dash indicates no direct reference.
 
 | CLI spelling | Staged path | Departing names |
 |---|---|---|
-| show | `stdlib/show` | `selector` |
-| list | `stdlib/list` | `ProjectedResource`, `selector`, `SortKey` |
-| query | `stdlib/query` | `ProjectedResource`, `selector`, `SortKey` |
-| count | `stdlib/count` | `FieldPath` |
-| create | `stdlib/create` | `RequestedId` |
-| update | `stdlib/update` | `FieldPath`, `Filter` |
-| delete | `stdlib/delete` | `Filter` |
-| search | `stdlib/search` | `ProjectedResource`, `SortKey` |
 | stale | `stdlib/stale` | `ProjectedResource` |
 | lint | `stdlib/lint` | — |
-| graph | `stdlib/graph` | — |
 | history | `stdlib/history` | `ProjectedResource` |
 | versions | `stdlib/versions` | `ProjectedResource` |
 | types | `stdlib/types` | — |

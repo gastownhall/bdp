@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
@@ -72,7 +72,36 @@ test("RC6 retains root graph without draft relationship or alias operations", ()
   }
 });
 
-test("Stdlib leaves multi-ID reads to the client and proposed retains its miss shape", () => {
+test("Each RC6 operation has one authored package declaration", () => {
+  const root = new URL("../specs/src/packages/", import.meta.url);
+  const core = ["show", "list", "create", "update", "delete"];
+  const stdlib = ["query", "count", "search", "graph"];
+  const expected = new Map();
+  for (const [pkg, names] of Object.entries({ core, stdlib })) {
+    for (const name of names) expected.set(`${pkg}/${name}`, [`${pkg}/${pkg}.lumen.md`]);
+  }
+  // The first draft placed the five Core commands under Stdlib.
+  for (const name of core) expected.set(`stdlib/${name}`, []);
+  const declarations = new Map();
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!file.endsWith(".lumen.md")) continue;
+    const text = readFileSync(new URL(file, root), "utf8");
+    for (const [, block] of text.matchAll(/^```lumen!\s*\n([\s\S]*?)^```\s*$/gm)) {
+      // Split packages specify bdp.path. The staged catalog uses qualified declarations.
+      for (const [, path] of block.matchAll(
+        /^\s*(?:---bdp\.path:\s*|(?:(?:readonly|safe|idempotent)\s+)*(?:operation|fn)\s+)((?:core|stdlib)[/.]\w+)(?=\s*(?:\(|$))/gm,
+      )) {
+        const key = path.replace(".", "/");
+        if (!declarations.has(key)) declarations.set(key, []);
+        declarations.get(key).push(file.replaceAll("\\", "/"));
+      }
+    }
+  }
+  for (const [path, owners] of expected)
+    assert.deepEqual(declarations.get(path) ?? [], owners, path);
+});
+
+test("Migrated Core and Stdlib operations have no proposed duplicates", () => {
   const load = (path) =>
     JSON.parse(readFileSync(new URL(`../specs/generated/${path}`, import.meta.url), "utf8"));
   const { callables } = load("callables/stdlib.callables.json");
@@ -82,9 +111,33 @@ test("Stdlib leaves multi-ID reads to the client and proposed retains its miss s
     assert.ok(!(name in stdlib));
   }
   const proposed = load("schema/proposed.schema.json").$defs;
-  assert.equal(proposed.ShowResult.properties.missing.items.$ref, "#/$defs/MissingRef");
-  assert.deepEqual(proposed.MissingRef.required, ["ref"]);
-  assert.equal(proposed.MissingRef.properties.retired.type, "boolean");
+  const draft = load("callables/proposed.callables.json").callables;
+  const paths = new Set(draft.map((op) => op.path));
+  for (const name of [
+    "show",
+    "list",
+    "create",
+    "update",
+    "delete",
+    "query",
+    "count",
+    "search",
+    "graph",
+  ]) {
+    assert.ok(!paths.has(`stdlib/${name}`), name);
+  }
+  for (const name of ["ShowResult", "MissingRef", "ShowHit", "ResourceCount", "CountGroup"]) {
+    assert.ok(!(name in proposed), name);
+  }
+  assert.ok(proposed.UpdateOutcome);
+  assert.ok(paths.has("issue/update"));
+  assert.deepEqual(
+    draft.find((op) => op.path === "stdlib/createGraph").metadata.extern.cli.modeOf,
+    {
+      of: "core/create",
+      flag: "graph",
+    },
+  );
 });
 
 // An operation returning Result<[any], string>. No shared wire codec with the probe.
