@@ -30,6 +30,11 @@ package remains unchanged.
    write. With comparable distinct times, verify the later edit wins.
    Never bypass the single-writer requirement.
 
+8. Simulate a lagging list immediately after a confirmed update. Require a
+   point read before a divergent observation can reverse the local edit.
+   Exercise a rejected original request and a refused retry of an unresolved
+   write separately. Only the former establishes that no effect occurred.
+
 Record the provider and adapter revisions, field coverage, exact installed
 member names and changes to each store. Distinguish live tests from doubles.
 

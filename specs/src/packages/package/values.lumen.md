@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: draft
+implementation: partial
+---
+
 # Shared values
 
 These declarations enter the root namespace through the manifest.

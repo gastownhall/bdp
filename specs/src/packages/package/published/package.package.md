@@ -410,6 +410,9 @@ beadTypes:
       idempotent:
         type: bool
         optional: true
+      idempotency:
+        type: bool
+        optional: true
       atomic:
         type: bool
         optional: true
@@ -822,6 +825,9 @@ beadTypes:
       idempotent:
         type: bool
         optional: true
+      idempotency:
+        type: bool
+        optional: true
       atomic:
         type: bool
         optional: true
@@ -899,6 +905,14 @@ explicit parent establishes refinement.
 Every callable, including a transient operation, MUST have a readable `rep<Operation>` at its own ID while callable. A client may invoke a known address directly.
 
 #### [operation-effect-markers] Declare guarantees explicitly
+
+An operation marked `idempotent` has the same intended effect if repeated.
+The independent `idempotency` field on the served Operation declares support
+for [keyed retries](../../../protocol.lumen.md#s5-8). True covers every valid
+invocation of that binding, across all dispatched types. False declares
+that keys are unsupported. Absence means unknown. A client requiring
+protection must never fall back to an unkeyed Call. This applies equally
+to transient operations and operations without a limits declaration.
 
 An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
@@ -1016,7 +1030,9 @@ An invalid descriptor cannot justify a capability-dependent projection.
 The service MUST enforce the current restrictions on direct and mediated
 Calls even if no discovery read occurred. They do not grant authorization.
 After the applicable access checks, reject violating arguments before
-dispatch with a bare `400 invalid-parameter` Problem. Only advertise limits
+dispatch with a bare `400 invalid-parameter` Problem unless Protocol
+specifies a different refusal, such as 501 for an unsupported write guard.
+Only advertise limits
 that can be checked before dispatch. Execution faults, live quotas and
 dynamic resource exhaustion follow Protocol independently. Never relax a
 guard, retry through a fallback or change an existing replay outcome.
@@ -1189,8 +1205,8 @@ descriptor ID or descriptor envelope authority.
 ### CLI examples
 
 The table illustrates lowering after parsing flags and resolving the
-operation ID. Put the named inputs in Request.arguments. Supply one
-idempotency key on the Request. Preserve resource metadata inside the
+operation ID. Put the named inputs in Request.arguments. Supply an optional
+idempotency key on the Request when retry protection is needed. Preserve resource metadata inside the
 arguments independently of request metadata.
 
 | Command intent | Single-target Core arguments |

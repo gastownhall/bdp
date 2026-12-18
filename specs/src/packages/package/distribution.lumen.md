@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: draft
+implementation: partial
+---
+
 # Publishing a package
 
 A reader starts at the package authority's Markdown document. A human

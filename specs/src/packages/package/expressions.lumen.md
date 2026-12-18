@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: draft
+implementation: partial
+---
+
 # Expressions over beads and graphs
 
 A check on one bead can travel with its schema and run offline. A check

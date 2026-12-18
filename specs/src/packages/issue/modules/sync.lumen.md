@@ -1,3 +1,9 @@
+---
+distribution: BDP Common Packages
+status: experimental
+implementation: prototype
+---
+
 # Synchronizing issues
 
 This experimental module of the Issue package defines a portable view of
@@ -313,12 +319,15 @@ a 412 `precondition-failed` Reply fault without mutation. Never drop a
 guard. Require explicit single-writer selection for unguarded sync.
 
 Advertise atomic execution only when guaranteed. On partial or uncertain
-execution return a fault and require readback. For both writes apply
-[the create retry rules](../../../protocol.lumen.md#s5-8), including original
+execution return a fault and require readback. Require advertised keyed
+retry support before automated writes. Supply a key for both writes and
+apply [the retry rules](../../../protocol.lumen.md#s5-8), including original
 receipt replay, authorization checks, durable intent before external
 effects, conflicting reuse refusal and 503 on unresolved retry. A caller
 MUST preserve the original key and payload. If journal continuity for
-the principal cannot be established, keep the write pending. Complete
+the principal cannot be established, keep the write pending.
+A proven pre-dispatch refusal of the original attempt may retire its intent. A refusal on a retry cannot by itself
+establish that the original attempt had no effect. Complete
 interrupted local application from the receipt without reissuing effects.
 
 ## GitHub experiment profile

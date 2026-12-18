@@ -537,6 +537,10 @@ export async function serveFixture(mutation = "none") {
         const args = input.arguments;
         if (!args || typeof args !== "object" || Array.isArray(args))
           fail(400, "malformed-request");
+        if (["query", "count", "search"].includes(name) && Object.hasOwn(args, "scope")) {
+          const accepts = args.scope === null ? "extended-accept-null" : "extended-accept-scope";
+          if (mutation !== accepts) fail(400, "invalid-parameter");
+        }
         let where = args.where ?? { kind: "all", of: [] };
         try {
           admit(where);

@@ -23,6 +23,9 @@ function inputs(pkg) {
   const manifest = `${pkg}.lumen.md`;
   const header = read(join(root, manifest)).split("---\n", 2)[1];
   const prefix =
+    "distribution: BDP\n" +
+    (pkg === "core" ? "status: candidate\n" : "status: draft\n") +
+    "implementation: partial\n" +
     "package: " +
     pkg +
     "\nversion: 0.2.3\n" +
@@ -76,12 +79,12 @@ function contracts(dir, downstream) {
   const packageAuthority = {
     scope: "uri",
     id: "https://pkg.gastownhall.dev/core",
-    rev: "71e0cc743517af5233f83bbafad309e82c92ad11",
+    rev: "5baf4c29815150d8900724c72c9cb1458f3fd232",
   };
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
     hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
-    "d9e58f10293e88ce2926ce52e3427149580b78253c3c87db94434f91ae1f17f1",
+    "91dee23bca3e1c8c26ae9abfd1fb15963efea4b2139de7be9fd0e74d894e9581",
     "review fixture revision against changed sources",
   );
   const attributes = new Map();

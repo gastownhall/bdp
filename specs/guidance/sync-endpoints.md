@@ -17,8 +17,8 @@ Reject a missing link, two conflicting service targets, a mount prefix
 lost at a reverse proxy or an inconsistent descriptor. A `service-desc`
 link to OpenAPI cannot substitute for a service link.
 
-See the [proposed issue sync contract](issue-sync.md) for the package
-interface informed by these experiments.
+The tracker example exercises the generic Protocol guarantees independently
+of any domain package.
 
 ## First comparison
 

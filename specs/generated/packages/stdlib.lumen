@@ -47,9 +47,6 @@ type QueryExpr is union {
 /// extern.cli.name: "query"
 /// bdp.path: stdlib/query
 fn query(
-    /// description: Where to look.
-    scope: Scope,
-
     /// description: The predicate.
     where: QueryExpr,
 
@@ -79,12 +76,10 @@ type SearchHit {
   snippet?: string
 }
 
-/// description: Ranked text search over resource bodies in `scope` — the matches for `text`, best first.
+/// description: Rank matching resource bodies in the addressed store, best first.
 /// extern.cli.name: "search"
 /// bdp.path: stdlib/search
 fn search(
-    scope:   Scope,
-
     /// description: What to search for (positional).
     /// extern.cli.positional: 0
     text:    string,
@@ -161,13 +156,10 @@ fn graph(
   ) -> Subgraph
   /// returns.description: The `Subgraph` reached.
 
-/// description: The number of current resources in `scope` matching `where`.
+/// description: Count current resources matching the optional predicate.
 /// extern.cli.name: "count"
 /// bdp.path: stdlib/count
 fn count(
-    /// description: Where to count.
-    scope:  Scope,
-
     /// description: The predicate (`--where`).
     /// extern.cli.flag: where
     where?: QueryExpr

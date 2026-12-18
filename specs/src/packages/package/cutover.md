@@ -47,7 +47,7 @@ the current two manifest shapes and rejects changes it cannot interpret.
 | `adapter-cases.json` | Offline scope, descriptor, dispatch and replacement cases, plus separate frozen receipts |
 
 The engineering fixture uses Core 0.2.3 at combined Git revision
-`71e0cc743517af5233f83bbafad309e82c92ad11`. The tool commit can advance
+`5baf4c29815150d8900724c72c9cb1458f3fd232`. The tool commit can advance
 independently. The generator checks the ordered source digests before
 stamping that identity. The URI is an engineering identifier only.
 `candidate.installedListBodyFragment` illustrates the installed fields

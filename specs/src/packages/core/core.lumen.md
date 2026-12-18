@@ -1,4 +1,7 @@
 ---
+distribution: BDP
+status: candidate
+implementation: partial
 package: core
 version: 0.2.3
 imports:
@@ -235,11 +238,22 @@ Stdlib can offer plural update and delete with one outcome per input.
 Core reports a refusal through Call and returns the following values on success.
 
 ```lumen!
+type UpdateLimits {
+  ifRevision?: bool,
+  precondition?: bool
+}
+
+type DeleteLimits {
+  ifRevision?: bool,
+  precondition?: bool
+}
+
 ---bdp.path: core/create
 operation create(type: PathString, authority?: Authority | null,
                  body?: any, metadata?: Metadata, requestedId?: RequestedId)
   -> rep<any>
 
+---extern.bdp.limits: UpdateLimits
 ---bdp.path: core/update
 operation update(target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
@@ -247,11 +261,26 @@ operation update(target: unpinned<any>, type?: PathString | null,
                  precondition?: Filter, upsert?: bool)
   -> rep<any>
 
+---extern.bdp.limits: DeleteLimits
 ---bdp.path: core/delete
 operation delete(target: unpinned<any>, ifRevision?: Rev,
                  precondition?: Filter, cascade?: bool, dryRun?: bool)
   -> DeleteResult
 ```
+
+#### [write-guard-limits] Advertise each guard independently
+
+Update and delete each declare their own [operation limits](../package/package.lumen.md#operation-limits-install).
+In a verified limits contract, false disables the corresponding guard.
+An omitted restriction permits it. An unversioned installation MUST
+publish `ifRevision: false`. A service unable to check a condition at
+commit MUST disable that guard for the entire installed operation,
+including every type-specific handler. The other guard remains independent.
+
+Refuse a well-formed unsupported guard before dispatch with a bare 501
+`capability-not-supported` Problem under the [Protocol guard rule](../../protocol.lumen.md#s5-2).
+A supported guard that fails during execution returns a 412 Reply fault.
+Never retry without the guard.
 
 #### [write-atomic] Commit the complete operation together
 

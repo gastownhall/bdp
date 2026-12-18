@@ -1,3 +1,9 @@
+---
+distribution: BDP
+status: candidate
+implementation: partial
+---
+
 # BDP Protocol
 
 A scope exposes resources at HTTP addresses. Start at its base URL,
@@ -713,8 +719,8 @@ The caller sends only the names and values it binds.
 
 For example, a parameter `tags` of type `[string]` takes one array value.
 A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
-arguments, send `"arguments": {}`. The idempotency key is required in
-both cases. See the [complete request](#s5-5).
+arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
+[retry protection](#s5-8). See the [complete request](#s5-5).
 
 Provenance and metadata travel in the body. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
@@ -724,7 +730,9 @@ identity or service-set commit facts.
 
 ###### [call-input] Bind one JSON request
 
-The caller MUST supply an idempotency key and an `arguments` object.
+The caller MUST supply an `arguments` object. Omit `idempotencyKey`
+when retry protection is unnecessary. Reject an explicit null or any
+other non-string key with `400 malformed-request` before dispatch.
 Reject missing or non-object `arguments`, including the former array of
 name/value pairs, with `400 malformed-request`. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
@@ -889,47 +897,42 @@ success status at the start of a stream makes no atomicity claim.
 
 ###### [call-stream-retry] Protect effects across retries
 
-Reusing the same key for the same invocation must protect against
-duplicate effects. The protocol does not require keeping the delivered items.
-Result recovery belongs to the operation. A changed response preference
-alone cannot authorize a second write.
+A caller MAY supply an opaque string `idempotencyKey` on any Call.
+The operation descriptor advertises support through `idempotency`.
+If the service cannot honor a supplied key, refuse before dispatch
+with a bare 501 `capability-not-supported` Problem. Never ignore a key.
+Without a key the caller has no duplicate suppression guarantee.
 
-###### [call-create-retry] Reconcile a lost create reply
+For every accepted key the service MUST prevent duplicate effects for
+at least seven days (168 hours) from first acceptance, including across
+overlapping attempts, restarts and replicas. The service may retain
+protection longer. Bind the key to the authenticated caller within the
+addressed scope. Before the first effect, durably associate it with the
+operation binding, logical arguments and caller-supplied context. Compare
+decoded values. Object order and response preferences do not matter.
+Array order, omission versus null and changed caller context do. Refuse
+conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
+Reauthorize every attempt before exposing any saved result.
 
-For Core create, bind the idempotency key to the authenticated caller
-within the addressed scope. Before a first external effect, durably
-associate that key with the installed operation, logical arguments and
-caller-supplied context. Compare decoded values. Object order and delivery
-preferences do not matter. Array order, omission versus null and changes
-to caller-supplied context do. Reject conflicting reuse before dispatch
-with a bare 400 `invalid-parameter`. Check authorization before revealing
-a saved result on every attempt.
+###### [call-create-retry] Reconcile a lost reply
 
-Concurrent attempts, restart and routing to a different serving process
-MUST NOT cause a second creation. Recover the original successful Reply
-including its call ID and original representation when still authorized.
-Do not substitute a fresh read. If a previous effect cannot be excluded
-and its result cannot be recovered, decline the retry before dispatch
-with a bare 503 `temporarily-unavailable`. This refusal describes only the
-retry. The first outcome remains unknown. Preserve enough evidence to
-prevent reuse even if the response is discarded. A service unable to
-provide that protection MUST refuse before initiating the creation.
+A retry with an available completed result MUST return the original Reply,
+including the original call ID. For example, a later edit cannot change
+the representation returned for a retried create. Streamed items need
+not be retained. Never report a complete sequence if items are missing.
+If an effect is possible and the full result cannot be recovered, refuse
+the retry before dispatch with a bare 503 `temporarily-unavailable`.
+This describes only the retry. The earlier outcome remains unknown.
+A service may wait for an in-flight invocation to finish before replying.
 
-A synchronizing client MUST persist the key and logical request before its first
-attempt. While the result is unknown it MUST NOT substitute a fresh key
-for the same creation.
-
-#### Result recovery beyond Core create
-
-> **Open** — [Replay responsibility](https://github.com/gastownhall/bdp/issues/681).
-> The proposed rule makes the scope responsible across replicas. Bind
-> a key to caller, scope, operation and logical arguments. Reordering
-> object properties or changing `Accept` preserves that binding. Changing
-> an array's order or replacing an omitted value with `null` can change it.
-> Authorize each attempt before exposing a saved result.
->
-> For other operations, decide which context changes matter, what
-> retention to require and how to report an in-flight invocation.
+Before the first attempt, a retrying client MUST persist the key, logical
+request and first attempt time. Use the same key for retries and never
+reuse it for another invocation. Stop automatic retries before the
+seven-day window measured from the first attempt expires, allowing for
+delivery delay. If elapsed time is uncertain or the window has elapsed,
+reconcile the outcome before initiating any new write. An opaque key
+carries no expiry evidence once the service forgets it. Never substitute
+a new key just because an earlier outcome is unknown.
 
 ### 5.9  Invocation and the change log <a id="s5-9"></a>
 

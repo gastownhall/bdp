@@ -1,7 +1,7 @@
 # `specs/src/packages/` — the bd packages
 
 Start with the [Protocol](../protocol.lumen.md) for resource state and HTTP.
-The two working drafts below use a manifest and a list of source files.
+The working drafts below use a manifest and a list of source files.
 The [current Core](../core/core.lumen.md) remains the release input until
 the package-aware build replaces the single-file generator.
 
@@ -9,6 +9,7 @@ the package-aware build replaces the single-file generator.
 |---|---|---|
 | Package | [Type system and reflection](package/package.lumen.md) | [Shared values](package/values.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+| stdlib-proposed | [Deferred operations](stdlib-proposed/stdlib-proposed.lumen.md) | [Relationships](stdlib-proposed/relationship.lumen.md) and [aliases](stdlib-proposed/alias.lumen.md), excluded from all builds |
 
 ## Existing sources
 

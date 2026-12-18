@@ -65,6 +65,10 @@ def regenerate():
 def main():
     fail = []
     regenerate()
+    # A stale catalog can still be served even after the source was excluded.
+    for folder in ("packages", "callables", "schema"):
+        for artifact in glob.glob(os.path.join(ROOT, "specs/generated", folder, "stdlib-proposed.*")):
+            fail.append(f"deferred package artifact: {os.path.relpath(artifact, ROOT)}")
 
     # 1. drift — regenerating must not change anything committed under specs/generated/
     diff = subprocess.run(["git", "diff", "--name-only", "--", "specs/generated/"],
