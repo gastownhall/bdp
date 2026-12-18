@@ -28,25 +28,11 @@ type Label is Annotation {
   name: text,
 }
 
-/// description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
-type QueryExpr is union {
-  /// description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
-  all  { of: [ QueryExpr ] }
-  /// description: Disjunction — at least one sub-expression must hold.
-  any  { of: [ QueryExpr ] }
-  /// description: Negation.
-  not  { expr: QueryExpr }
-  /// description: A leaf — one base field condition ([[core.lumen#listCondition]]).
-  cond { condition: listCondition }
-  /// description: Traverse a relationship and match on the far end.
-  via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
-}
-
 /// description: Query current resources in order, with optional projection.
 /// extern.bdp.produces: [json, jsonl]
 /// extern.cli.name: "query"
 /// bdp.path: stdlib/query
-fn query(
+readonly operation query(
     /// description: The predicate.
     where: QueryExpr,
 
@@ -61,25 +47,24 @@ fn query(
   ) -> [ProjectedResource]
   /// returns.description: Matching resources in order.
 
-/// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
-type SearchMode is "lexical" | "semantic" | "hybrid"
-
-/// description: One ranked search result — the matched resource.
-type SearchHit {
-  /// description: The matched resource.
-  resource: ref<resource>,
-
-  /// description: Its relevance: higher is better. The scale is set by the service and is comparable only within one response.
-  score:    number,
-
-  /// description: An optional highlighted excerpt.
-  snippet?: string
+/// description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
+type QueryExpr is union {
+  /// description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
+  all  { of: [ QueryExpr ] }
+  /// description: Disjunction — at least one sub-expression must hold.
+  any  { of: [ QueryExpr ] }
+  /// description: Negation.
+  not  { expr: QueryExpr }
+  /// description: A leaf — one base field condition ([[core.lumen#listCondition]]).
+  cond { condition: listCondition }
+  /// description: Traverse a relationship and match on the far end.
+  via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 
 /// description: Rank matching resource bodies in the addressed store, best first.
 /// extern.cli.name: "search"
 /// bdp.path: stdlib/search
-fn search(
+readonly operation search(
     /// description: What to search for (positional).
     /// extern.cli.positional: 0
     text:    string,
@@ -101,6 +86,48 @@ fn search(
     limit?:  integer
   ) -> [ SearchHit ]
   /// returns.description: Up to `limit` hits, best first.
+
+/// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
+type SearchMode is "lexical" | "semantic" | "hybrid"
+
+/// description: One ranked search result — the matched resource.
+type SearchHit {
+  /// description: The matched resource.
+  resource: ref<resource>,
+
+  /// description: Its relevance: higher is better. The scale is set by the service and is comparable only within one response.
+  score:    number,
+
+  /// description: An optional highlighted excerpt.
+  snippet?: string
+}
+
+/// description: Traverse relationships from one or more roots into a `Subgraph`.
+/// extern.cli.name: "graph"
+/// bdp.path: stdlib/graph
+readonly operation graph(
+    /// description: Where to start (positional).
+    /// extern.cli.positional: 0
+    roots:      [ ref<resource> ],
+
+    /// description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+    /// extern.cli.flag: edge-types
+    edgeTypes?: [ PathString ],
+
+    /// description: `out` follows source to target (the default), `in` follows target to source, and `both` follows either.
+    /// extern.cli.flag: direction
+    direction: "out" | "in" | "both" = "out",
+
+    /// description: The most hops to take (`-d`). The default is 1.
+    /// extern.cli.short: d
+    /// extern.cli.flag: depth
+    depth:     integer = 1,
+
+    /// description: Expands each node's resource inline.
+    /// extern.cli.flag: select
+    select?:    selector
+  ) -> Subgraph
+  /// returns.description: The `Subgraph` reached.
 
 /// description: One resource reached by a traversal, with the fewest hops from any root at which it was found.
 type GraphNode {
@@ -129,37 +156,10 @@ type GraphEdge {
 /// description: The result of a `graph` traversal — the reachable nodes and the edges among them.
 type Subgraph { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 
-/// description: Traverse relationships from one or more roots into a `Subgraph`.
-/// extern.cli.name: "graph"
-/// bdp.path: stdlib/graph
-fn graph(
-    /// description: Where to start (positional).
-    /// extern.cli.positional: 0
-    roots:      [ ref<resource> ],
-
-    /// description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
-    /// extern.cli.flag: edge-types
-    edgeTypes?: [ PathString ],
-
-    /// description: `out` follows source to target (the default), `in` follows target to source, and `both` follows either.
-    /// extern.cli.flag: direction
-    direction: "out" | "in" | "both" = "out",
-
-    /// description: The most hops to take (`-d`). The default is 1.
-    /// extern.cli.short: d
-    /// extern.cli.flag: depth
-    depth:     integer = 1,
-
-    /// description: Expands each node's resource inline.
-    /// extern.cli.flag: select
-    select?:    selector
-  ) -> Subgraph
-  /// returns.description: The `Subgraph` reached.
-
 /// description: Count current resources matching the optional predicate.
 /// extern.cli.name: "count"
 /// bdp.path: stdlib/count
-fn count(
+readonly operation count(
     /// description: The predicate (`--where`).
     /// extern.cli.flag: where
     where?: QueryExpr

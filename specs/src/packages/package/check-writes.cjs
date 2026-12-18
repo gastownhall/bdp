@@ -84,7 +84,7 @@ function contracts(dir, downstream) {
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
     hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
-    "91dee23bca3e1c8c26ae9abfd1fb15963efea4b2139de7be9fd0e74d894e9581",
+    "4a6155cb8f7969a68632b0b4d6e249b003cc6443880177eb1f43a85ba3139326",
     "review fixture revision against changed sources",
   );
   const attributes = new Map();
@@ -101,7 +101,7 @@ function contracts(dir, downstream) {
     if (file.endsWith("/core.lumen.md")) {
       // The frozen catalog reader does not project draft attributes.
       for (const [, comments, name] of plain.matchAll(
-        /^((?:\/\/\/ .*\n)*)(?:fn|operation) (\w+)\(/gm,
+        /^((?:\/\/\/ .*\n)*)(?:fn|(?:readonly )?operation) (\w+)\(/gm,
       )) {
         const hints = {};
         for (const [, key, value] of comments.matchAll(/^\/\/\/ extern\.bdp\.(\w+): (.+)$/gm)) {
@@ -189,10 +189,19 @@ function contracts(dir, downstream) {
     }
     edits[field] = edit;
   }
+  // Keep RC6 definition order independent of the reading order in Core.
+  const lock = JSON.parse(read("scripts/set1/rc6-wire.json"));
+  const ordered = {};
+  for (const name of Object.keys(defs)) {
+    if (name === "rel") {
+      for (const member of lock.coreOrder) ordered[member] = defs[member];
+    }
+    ordered[name] = defs[name];
+  }
   const document = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "urn:bdp:cli",
-    $defs: defs,
+    $defs: ordered,
   };
   ajv.addSchema(document);
   for (const key of Object.keys(defs)) assert.ok(ajv.getSchema(`urn:bdp:cli#/$defs/${key}`), key);
@@ -205,6 +214,9 @@ function contracts(dir, downstream) {
   files["adapter-cases.json"] = json(
     require("./adapter-cases.cjs")(schema, operations, packageAuthority),
   );
+  for (const [name, expected] of Object.entries(lock.split)) {
+    assert.equal(hash(files[name]), expected, `RC6 wire artifact drift: ${name}`);
+  }
   files["manifest.json"] = json({
     profile: "draft-package-core-0.2.3",
     packageAuthority,

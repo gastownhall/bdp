@@ -13,6 +13,7 @@ from lumen.bind import bind, load_package
 
 from member_paths import declarations, relative
 from projection import Projection
+from reading import publish
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
@@ -41,8 +42,8 @@ def unique(entries):
 
 
 def verify_inputs(hashes):
-    # The authority revision is immutable. A new source set needs its own pin.
-    if digest(encode(hashes).encode()) != "6df0112d505d37c217bf310120be714fa625d6cf496d5012ebe5d9bb1e2ee320":
+    # Pin editorial inputs separately. Reuse the authority only for identical wire bytes.
+    if digest(encode(hashes).encode()) != "723a0d04debc45c34fd2b9627beeaaa14ae35fe0b6df69cae6ccd03cc3822ccc":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())
@@ -230,7 +231,8 @@ class Lower:
                 or set(formats) - {"json", "jsonl", "sse"}
                 or (formats != ["json"] and result["success"].get("type") != "array")):
             raise ValueError(f"invalid formats {path}")
-        if safe:
+        # Both pure functions and readonly service operations are safe reads.
+        if safe or node.get("readonly"):
             result["safe"] = True
             result["idempotent"] = True
         if "extern.bdp.limits" in md:
@@ -295,17 +297,30 @@ def build(root):
                    for k in IMPORTS}
     lower = Lower(packages_by_name)
     docs = {k: lower.package_doc(k, v, authorities) for k, v in packages_by_name.items()}
+    # An editorial change may reorder sections without reordering the published
+    # RC6 definitions. Never use this ordering for fields or parameters.
+    lock = json.loads(Path(__file__).with_name("rc6-wire.json").read_text())
+    for group in ("beadTypes", "beadSchemas"):
+        members = docs["core"][group]
+        prior = {k: members[k] for k in lock["coreOrder"] if k in members}
+        docs["core"][group] = prior | members
     schema, operations, graph, wire = Projection(docs).compile()
     files = {"protocol.lumen.md": (root / "specs/src/protocol.lumen.md").read_text(),
              "set1.schema.json": encode(schema), "operations.json": encode(operations),
              "closure.json": encode(graph), "schema-refs.json": encode(wire)}
     for k, doc in docs.items():
         bundle = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100)
-        headings = [f"## {relative(parts)}" for parts, _, _ in declarations(doc)]
         files[f"{k}.yaml"] = bundle
-        files[f"{k}.package.md"] = ("---\n" + bundle + "---\n\n# " + k +
-                                  " vocabulary\n\nEngineering snapshot. See the pinned literate sources "
-                                  "for behavioral requirements.\n\n" + "\n\n".join(headings) + "\n")
+        if k == "model":
+            headings = [f"## {relative(parts)}" for parts, _, _ in declarations(doc)]
+            text = ("# model vocabulary\n\nEngineering snapshot. See the pinned literate sources "
+                    "for behavioral requirements.\n\n" + "\n\n".join(headings) + "\n")
+        else:
+            text = publish(root, k, docs)
+        files[f"{k}.package.md"] = "---\n" + bundle + "---\n\n" + text
+    for name, expected in lock["set1"].items():
+        if digest(files[name].encode()) != expected:
+            raise ValueError(f"RC6 wire artifact drift: {name}")
     files["model.package.md"] += "\n" + (root / "specs/src/packages/package/member-paths.md").read_text()
     files["manifest.json"] = encode({
         "profile": "set1-engineering", "bdp": PIN, "lumen": LUMEN, "pyyaml": yaml.__version__,
@@ -314,7 +329,8 @@ def build(root):
         "sources": hashes, "authorities": authorities,
         "tooling": {p.name: digest(p.read_bytes()) for p in
                     [Path(__file__), Path(__file__).with_name("projection.py"),
-                     Path(__file__).with_name("member_paths.py")]},
+                     Path(__file__).with_name("member_paths.py"),
+                     Path(__file__).with_name("reading.py"), Path(__file__).with_name("rc6-wire.json")]},
         "sha256": {k: digest(v.encode()) for k, v in files.items()}})
     return files
 

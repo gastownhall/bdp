@@ -104,7 +104,7 @@ function checkWrites(validator) {
   assert.ok(!limits({ select: true }));
   const edit = schema("Edit");
   const example = JSON.parse(
-    read(source).split("## Update\n")[1].split("```json\n")[1].split("```")[0],
+    read(source).split("## update\n")[1].split("```json\n")[1].split("```")[0],
   );
   assert.ok(edit(example.body));
   assert.ok(edit(example.metadata));

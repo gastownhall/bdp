@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
-This proof reads Protocol and the three source packages at BDP
+This proof reads Protocol and the three source packages with the RC6 wire authority
 `3cba332cfb16603cc965bd49fcd5eb4846c8948c`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `096495159d137db53ac510a3d14f9b1466c4fd07`.
+Resource.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -39,8 +39,14 @@ Keep RC5.1 replay at its original tooling and authority pins.
   tooling and output hashes. These authorities are local fixture identities.
   No registry or installation is assumed. The Protocol source is copied.
 - Each package has a Markdown snapshot and matching YAML. Front matter
-  contains the contract projection. Use the original sources at the pin
-  for behavioral requirements. The generated headings are a navigation aid.
+  contains the contract projection. Core (including Wire) and Stdlib
+  follow the [authoring guide](../../specs/authoring.md). Tables come from
+  the bound declarations. Model retains its heading index.
+- The manifest identifies the reviewed source bytes separately from the
+  wire authority. `rc6-wire.json` preserves Core declaration order and the
+  hashes of seven Set 1 artifacts and three split fixtures at `73342150`.
+  Both builders check their outputs against those hashes. A change to the
+  contract requires a new authority and a fresh comparison.
 - The operation index points to distribution declarations and into
   set1.schema.json. It identifies GET for Core show and Call for the rest.
   Resolve actual IDs from installed bindings. The index cannot prove that

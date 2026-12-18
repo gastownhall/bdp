@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -44,6 +45,32 @@ class SetOne(unittest.TestCase):
         self.assertEqual(self.docs["stdlib"]["operations"]["query"]["$metadata"]["extern.cli"]["name"],
                          "query")
         self.assertEqual(set(self.docs["stdlib"]["operations"]), {"query", "search", "graph", "count"})
+
+    def test_reading_editions(self):
+        for key in ("core", "stdlib"):
+            text = self.files[key + ".package.md"].split("---\n", 2)[2]
+            for name, op in self.docs[key]["operations"].items():
+                read = name not in {"create", "update", "delete"}
+                self.assertEqual(bool(op.get("safe")), read)
+                self.assertEqual(bool(op.get("idempotent")), read)
+                heading = f"\n## {name}\n"
+                self.assertEqual(text.count(heading), 1)
+                section = text.split(heading)[1].split("\n## ")[0]
+                decl = ("readonly " if read else "") + "operation " + name + "("
+                order = [section.index(x) for x in
+                         (decl, "**Parameters**", "**Returns**", "### Requirements\n")]
+                self.assertEqual(order, sorted(order))
+                self.assertRegex(section[order[-1]:], r"\n#### \[[a-z0-9-]+\] \S")
+                params = section[order[1]:order[2]]
+                self.assertEqual(re.findall(r"^\| `(\w+)` \|", params, re.M),
+                                 list(op["parameters"]))
+            ids = re.findall(r"^#+ \[([\w-]+)\]", text, re.M)
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertNotIn("```lumen!", text)
+        core = self.files["core.package.md"]
+        self.assertIn("### selector\n", core)
+        self.assertIn("### Capabilities\n", core)
+        self.assertIn("**Fields**", core.split("### Capabilities\n")[1].split("\n### ")[0])
 
     def test_operation_roots(self):
         ops = json.loads(self.files["operations.json"])

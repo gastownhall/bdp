@@ -1,0 +1,37 @@
+{
+  "baseline": "7334215039677996dec7841b8e2a03298b1468b4",
+  "coreOrder": [
+    "rel",
+    "Alias",
+    "RelationshipType",
+    "AliasCaps",
+    "ProjectedResource",
+    "JsonPointer",
+    "selector",
+    "FieldPath",
+    "listCondition",
+    "Filter",
+    "SortKey",
+    "ConditionKind",
+    "ListLimits",
+    "UpdateLimits",
+    "DeleteLimits",
+    "RequestedId",
+    "Edit",
+    "DeleteResult"
+  ],
+  "set1": {
+    "set1.schema.json": "e8b37be2afa8559ef7ab5d0684919f2a387927104e5f5a535647732dd3788709",
+    "operations.json": "e5981be6c227fd56ff784e7fddbedd8e314ed8c23b4368b31b286e96dd05d000",
+    "closure.json": "c0275ef6d895ecaba07199e5c8e23b47cae4a313c3ab997100677bd5627a3841",
+    "schema-refs.json": "06da7b1f34e6c9c511cde0f788fc3ee6e30baabe925208abbc84884f90e0bda1",
+    "model.yaml": "9b4712aebaa0d49b3420213c9ddd1d69ed804e2142f2b6b32d4dae959e6b2cd1",
+    "core.yaml": "260234bc310336975486ffea9b0efcaed36d8148cb08c0537cd7ab3ecc544116",
+    "stdlib.yaml": "6aa2d5ec34c0f404695ee91b178e26188f05d59186cd6e26f88227fc54c18772"
+  },
+  "split": {
+    "split.schema.json": "b0a340c6a87984d13b45d4c5b81859bcf269e4f17e1c7de835853cfbff76fe75",
+    "operations.json": "177a5520ff8fc864cb82ca028caa6d0828fdeebcc3f3b7b8bdd01b5684f61e5b",
+    "adapter-cases.json": "78979f2182d56131c1bcccdf1841a07e435e01fbb6a537db6b16bdbc7cc4f4ff"
+  }
+}

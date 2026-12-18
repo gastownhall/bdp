@@ -695,7 +695,7 @@ def meta_value(raw, where):
 
 def preceding_meta(k):
     """The type's metadata bag: every `/// key: value` line in the comment block directly above
-    line k, nested by its dotted key, except `description` (the type's `about`) and `extern.cli.*`
+    line k, nested by its dotted key, except repeatable normative prose, `description` (the type's `about`) and `extern.cli.*`
     (checked as type hints, then put back under `extern.cli`)."""
     lines, j = [], k - 1
     while j >= 0 and src[j].strip().startswith('//'):
@@ -704,7 +704,7 @@ def preceding_meta(k):
     bag = {}
     for j in reversed(lines):
         mm = META_RE.match(src[j])
-        if not mm or mm.group(1) == 'description' or mm.group(1).startswith('extern.cli.'):
+        if not mm or mm.group(1) in ('description', 'normative') or mm.group(1).startswith('extern.cli.'):
             continue
         *path, leaf = mm.group(1).split('.')
         node = bag

@@ -4,6 +4,8 @@
 
 The normative specification is the generated output under **[`generated/`](generated/)**. It is deterministically generated from the authoring sources under `src/`, and CI fails on any drift. Read and cite the generated specification; the `src/` sources are the authoring form and are not read directly — to change the spec, edit the source and regenerate.
 
+See the [authoring guide](authoring.md) for operation and type sections, generated tables and stable requirement IDs.
+
 ## The normative specification — `generated/`
 
 - **[`generated/bdp.md`](generated/bdp.md)** — the protocol narrative: the model, the semantics, and the rules that span operations. Start here.
