@@ -12,17 +12,19 @@ reads are the minimum implementation. Every other intrinsic is optional.
 
 **Draft specification** · [Contents](#contents) · [Wire formats](packages/core/wire.lumen.md)
 
-Paths are relative to the scope base. The first format is the default.
+Paths are relative to the scope base. The first format is the default when
+`Accept` is absent. For explicit preferences see [§3.2](#s3-2).
 
 | Method and path | Selection | Success value | Format |
 |---|---|---|---|
-| [`GET /`](#s4-1) | — | ServiceDescriptor | JSON |
-| [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; | JSON |
+| [`GET /`](#s4-1) | — | Service overview or ServiceDescriptor | Markdown, JSON |
+| [`GET /sys/capabilities`](#s7-1) | — | Features and limits or rep&lt;Capabilities&gt; | Markdown, JSON |
+| [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/list`](#s4-3) | `after`, `limit` | Array of current representations | JSON, JSONL |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
-| [`GET /-/types`](#s4-6) | — | Array of installed type representations | JSON, JSONL |
-| [`GET /-/operations`](#s4-7) | — | Array of installed operation representations | JSON, JSONL |
+| [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
+| [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Negotiated JSON, JSONL or SSE |
 | [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
@@ -240,16 +242,19 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
-| Markdown | `text/markdown` | A projected resource read through [Show](#s4-2) |
+| Markdown | `text/markdown` | Discovery pages and projected resources |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
 
 When `Accept` is present, use the most specific matching media range to determine each offer’s
 quality. Exclude zero-quality offers. Choose the highest remaining
-quality, breaking ties in offered order. Missing `Accept` admits every
-offer and selects the first unless the endpoint specifies another default. [Show](#s4-2) defines a
-separate default for projected resources. If none is acceptable return 406. A POST with missing or
+quality, breaking ties in offered order. If no offered format is acceptable, return 406.
+Use the route default only when `Accept` is absent. For discovery and
+projected Show responses the explicit tie order is JSON, JSONL when
+offered, then Markdown. Thus `Accept: */*` selects JSON on those reads.
+For other routes a missing `Accept` selects the first offer unless the
+route defines a different default. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
 
 ### 3.3  JSON and JSON Lines <a id="s3-3"></a>
@@ -374,8 +379,9 @@ All reads use the shared [HTTP rules](#s3). An array on a streaming route descri
 
 ### 4.1  Discovery · `GET /` <a id="s4-1"></a>
 
-`GET /` returns a small JSON document. A browser can follow
-`links.serviceMeta` to the capabilities resource using ordinary `show`.
+Start at the public scope URL. Follow the capabilities link to learn
+which reads the service supports. A client requesting JSON follows
+`links.serviceMeta` using ordinary Show.
 Both discovery reads are available anonymously. Authorization still
 applies to resources, reflected declarations, change records and calls.
 
@@ -383,6 +389,38 @@ When supplied, the descriptor’s `base` echoes the public scope root. Its `abou
 callers what the scope is for. No query parameters are defined.
 
 ##### Requirements
+
+###### [discovery-media] Choose the discovery format
+
+For each supported route, serve the following formats under [§3.2](#s3-2).
+The last column gives the result for an explicit wildcard alone.
+
+| GET | No `Accept` | `application/json` | `application/jsonl` | `*/*` |
+|---|---|---|---|---|
+| `/` | Markdown | Descriptor | 406 | Descriptor |
+| `/sys/capabilities` | Markdown | Envelope | 406 | Envelope |
+| `/-/types` | Markdown | Array | Lines | Array |
+| `/-/operations` | Markdown | Array | Lines | Array |
+| `/-/list` | Array | Array | Lines | Array |
+
+All four discovery reads MUST also accept explicit `text/markdown`.
+Send `Vary: Accept` on negotiated responses, retaining other variation
+fields. Keep validators specific to the selected format and caller view.
+Use [§3.3](#s3-3) for JSON and JSONL. The discovery default does not
+extend to List, revisions, changes, export or other collections.
+
+Clients parsing discovery data MUST request a machine format explicitly.
+For example, a CLI honoring `--output-mode json` requests JSON. A supported
+`--output-mode jsonl` requests JSONL on either index. A client must not
+silently replace an explicit format with the Markdown default.
+
+###### [discovery-overview] Describe the service at its public root
+
+Render a Markdown heading, the protocol version and the visible `about`
+description when supplied. Link to `links.serviceMeta` and to each offered
+index the caller can discover. Resolve links against the public scope root
+including its full mount path ([§3.1](#s3-1)). Omit unavailable indexes.
+An empty visible inventory is still an offered index.
 
 ###### [discovery-scope-identity] Separate identity from location
 
@@ -415,6 +453,29 @@ The service chooses the URL. When offered, the description MUST agree
 with the scope’s reflected declarations and their HTTP bindings.
 
 #### Example
+
+With both indexes offered, a request without `Accept` could return these
+headers and this body. The service also varies by browser origin.
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown; charset=utf-8
+Vary: Origin, Accept
+```
+
+```markdown
+# Service overview
+
+BDP 1.0.0-example
+
+Issue tracking and project coordination for the Gas Town repository.
+
+- [Capabilities](https://example.org/stores/a/sys/capabilities)
+- [Types](https://example.org/stores/a/-/types)
+- [Operations](https://example.org/stores/a/-/operations)
+```
+
+The same request with `Accept: application/json` returns
 
 ```json
 {
@@ -455,10 +516,10 @@ MUST NOT restore excluded properties. Send `Vary: Accept` and keep
 validators specific to the selected representation ([§3.7](#s3-7)).
 
 This rule includes individual installed descriptors covered by that projection.
-Other resources retain their existing offers. Service discovery at
-`GET /` and `GET /sys/capabilities`, collections (including `/-/types`
-and `/-/operations`), Calls and Problem responses keep their existing
-media rules.
+For `sys/capabilities`, use the [features and limits view](#s7-1)
+in place of the ordinary Markdown projection. Other resources retain
+their existing offers. [Discovery](#s4-1), Calls and Problem responses
+have their own media rules.
 
 For the same projected resource at `GET /issues/42?revision=r7` the following
 requests illustrate the selection.
@@ -649,17 +710,45 @@ A resource event MUST be durable with its change. Publish exactly one event per 
 
 ### 4.6  Installed types · `GET /-/types` <a id="s4-6"></a>
 
-Read the visible installed type descriptions. This read has no parameters. Each item is a whole descriptor at its existing ID.
+Read the visible installed type descriptions. This read has no parameters. The index links to each descriptor at its existing ID.
 
 ##### Requirements
 
 ###### [types-installed] Return each visible installation once
 
-Include each visible installed type once per installed ID. Return its complete representation. Use the collection framing in [§3.3](#s3-3). Access to an individual descriptor MUST NOT depend on this read being offered.
+Include each visible installed type once per installed ID. Return complete
+representations in JSON and JSONL. Access to an individual descriptor
+MUST NOT depend on this read being offered.
+
+###### [discovery-index] Link each visible installed member
+
+Apply the same visibility and installation rules to Markdown, JSON and
+JSONL on both indexes. Filter before deriving any text, count or link.
+In Markdown, give the index a heading and each visible installed ID one
+linked title and a short description. Use visible member names and a
+plain-text summary of `about` when available. Fall back to the installed
+ID and a neutral description such as “Installed type” or “Installed
+operation”. Escape inline text so content cannot add links or headings.
+
+Each link MUST resolve to the member’s current GET under the public
+mount. Encode its installed ID by segment ([§3.1](#s3-1)). Never
+synthesize it from a binding and name or point to the invocation URL.
+Two installations with the same name keep their separate links.
+
+An offered index with no visible entries returns 200 and an explicit
+empty message. A missing intrinsic still returns 501 ([§7.3](#s7-3)).
 
 #### Example
 
-A browser visiting `GET /-/types` gets a JSON array. A scope with no visible type declarations returns `[]`. The same empty read with `Accept: application/jsonl` returns zero lines.
+With no visible types, the default response reads
+
+```markdown
+# Types
+
+No types are visible.
+```
+
+Explicit JSON returns `[]`. Explicit JSONL returns zero lines.
 
 ### 4.7  Installed operations · `GET /-/operations` <a id="s4-7"></a>
 
@@ -669,9 +758,19 @@ Read the visible installed operations. No query parameters are defined. Reading 
 
 ###### [operations-installed] Distinguish installation from callability
 
-Include each visible installed operation once per installed ID as a whole representation. For callable resources, that ID supplies the Call target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections MUST be advertised independently.
+Apply the [index rules](#s4-6). Include each visible installed operation
+once per installed ID. Send whole representations in JSON and JSONL. For callable resources, that ID supplies the Call target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections MUST be advertised independently.
 
 #### Example
+
+For an operation named `rename` installed at `actions/42`, the default
+index under `https://example.org/stores/a/` could read
+
+```markdown
+# Operations
+
+- [rename](https://example.org/stores/a/actions/42) — Rename a ticket.
+```
 
 An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). Read the whole descriptor with `GET /demo/matches` and `Accept: application/json`. Omitting `Accept` returns its Markdown projection.
 
@@ -1166,7 +1265,32 @@ The minimum is discovery, show and list. A read-only service needs no invocation
 
 ###### [capabilities-served-as-rep] Expose the live capabilities document
 
-Every scope MUST serve `GET /sys/capabilities` as a whole `rep<Capabilities>`. Its body identifies the scope traits and offered intrinsics. The discovery link MUST resolve to this same resource.
+Every scope MUST serve `GET /sys/capabilities`. The discovery link
+MUST resolve to this resource. Request JSON without selection for the
+whole `rep<Capabilities>`.
+
+###### [capabilities-markdown] Show supported features and limits
+
+Render a readable Markdown summary of the visible scope traits, offered
+intrinsics and their declared limits. Preserve explicit values, including
+false. An absent maximum supplies no bound to print. Do not infer limits
+for individual Calls. Apply any supported selection before rendering.
+For example, the [body below](#s7-3) advertises a List maximum of 500
+and a revisions maximum of 100.
+
+```markdown
+# Capabilities
+
+Durable storage, versioned revisions, permanent IDs.
+
+- Show
+- List (up to 500 per page)
+- Revisions (up to 100 per page)
+- Changes (SSE supported)
+- Types
+- Operations
+- Call
+```
 
 ### 7.2  Scope capabilities <a id="s7-2"></a>
 
