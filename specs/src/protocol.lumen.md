@@ -240,7 +240,7 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
-| Markdown | `text/markdown` | A bead read through [Show](#s4-2) |
+| Markdown | `text/markdown` | A projected resource read through [Show](#s4-2) |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
@@ -249,7 +249,7 @@ When `Accept` is present, use the most specific matching media range to determin
 quality. Exclude zero-quality offers. Choose the highest remaining
 quality, breaking ties in offered order. Missing `Accept` admits every
 offer and selects the first unless the endpoint specifies another default. [Show](#s4-2) defines a
-separate default for bead reads. If none is acceptable return 406. A POST with missing or
+separate default for projected resources. If none is acceptable return 406. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
 
 ### 3.3  JSON and JSON Lines <a id="s3-3"></a>
@@ -439,28 +439,28 @@ A client can use the JSON result’s `id` as a reference.
 
 ##### Requirements
 
-###### [show-media] Negotiate a bead representation
+###### [show-media] Negotiate a projected representation
 
-For a successful GET of a current or pinned bead, offer `application/json`
+For a successful GET of a current or pinned resource covered by
+[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection), offer `application/json`
 and `text/markdown`, in that order. If the request omits `Accept`, the
 service MUST return `text/markdown`. For a present `Accept`, apply
 [§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
 JSON on a tie, and excluding both offers yields 406.
 
 Resolve the requested state, enforce visibility and apply any supported
-`select` before rendering. Follow [Model Markdown Projection](packages/model/model.lumen.md#markdown-projection)
-to render the visible bead properties as UTF-8 using the installed type’s
+`select` before rendering. Render the visible properties as UTF-8 using the installed type’s
 presentation metadata for the title, body and front matter. Rendering
 MUST NOT restore excluded properties. Send `Vary: Accept` and keep
 validators specific to the selected representation ([§3.7](#s3-7)).
 
-This rule includes individual installed descriptors that are beads.
+This rule includes individual installed descriptors covered by that projection.
 Other resources retain their existing offers. Service discovery at
 `GET /` and `GET /sys/capabilities`, collections (including `/-/types`
 and `/-/operations`), Calls and Problem responses keep their existing
 media rules.
 
-For the same readable bead at `GET /issues/42?revision=r7` the following
+For the same projected resource at `GET /issues/42?revision=r7` the following
 requests illustrate the selection.
 
 | `Accept` | Response |

@@ -221,15 +221,14 @@
       "additionalProperties": false
     },
     "GraphEdge": {
-      "description": "One relationship traversed — the edge resource itself and its endpoints.",
       "type": "object",
       "properties": {
-        "edge": {
-          "description": "The edge resource.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
+        "pointer": {
+          "description": "JSON Pointer into the source body at the read snapshot.",
+          "type": "string"
         },
         "type": {
-          "description": "Its type path.",
+          "description": "Declared reference path.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "source": {
@@ -242,7 +241,7 @@
         }
       },
       "required": [
-        "edge",
+        "pointer",
         "type",
         "source",
         "target"

@@ -140,7 +140,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "graph",
-      "about": "Traverse relationships from one or more roots into a `Subgraph`.",
+      "about": "Follow declared references from one or more roots into a `Subgraph`.",
       "parameters": [
         {
           "name": "roots",
@@ -159,7 +159,7 @@
           "name": "edgeTypes",
           "type": "[ PathString ]",
           "required": false,
-          "about": "Which `rel<>` types to follow, by type-path prefix. Absent means all.",
+          "about": "Reference paths to follow. Absent means all.",
           "metadata": {
             "extern": {
               "cli": {

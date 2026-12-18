@@ -1,5 +1,21 @@
 # Set 1 offline engineering build
 
+## RC7 working tree
+
+Run `python3.11 -B scripts/set1/test_rc7.py` and
+`python3.11 -B scripts/set1/rc7.py "$out/all"` with the Python dependencies
+below and Lumen's `python` directory on `PYTHONPATH`. Use a fresh output path.
+The three-package snapshot and the five-operation `check-writes.cjs` fixture
+hash different input sets. Their engineering URIs are not interchangeable.
+The latter checks `rc7-split.json`. Its downstream test supplies the frozen
+`rel` declaration only to the temporary legacy bundle linker while Issue and
+Memory migrate. Neither RC7 artifact declares that type.
+
+## Frozen RC6 replay
+
+Use the `bdp-core-0.2.3-rc6` checkout for the remaining instructions.
+The RC6 builder and lock reject RC7 inputs by design.
+
 This proof reads Protocol and the three source packages with the RC6 wire authority
 `3cba332cfb16603cc965bd49fcd5eb4846c8948c`. Core imports Model directly.
 The Package descriptor describes installed bindings. Stdlib predates manifests. Its explicit compatibility
