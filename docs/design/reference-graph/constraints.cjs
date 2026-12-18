@@ -2,11 +2,11 @@
 // semantic oracle over pre-resolved local fixtures. No service or persistence.
 const assert = require("node:assert/strict");
 const Ajv = require("ajv/dist/2020.js");
-const doc = require(process.argv[2] + "/schema.json");
+const doc = require(`${process.argv[2]}/schema.json`);
 doc.$id = "urn:experiment:references";
 const ajv = new Ajv({ strict: false, validateFormats: false });
 ajv.addSchema(doc);
-const check = (name) => ajv.getSchema(doc.$id + "#/$defs/" + name);
+const check = (name) => ajv.getSchema(`${doc.$id}#/$defs/${name}`);
 for (const name of Object.keys(doc.$defs)) assert.ok(check(name), name);
 const schema = check("model.BeadSchema");
 const positive = {
@@ -66,7 +66,7 @@ function accepts(rows, rules) {
     }
     const active = new Set(),
       done = new Set();
-    function cycle(node) {
+    const cycle = (node) => {
       if (done.has(node)) return false;
       if (active.has(node)) return true;
       active.add(node);
@@ -74,7 +74,7 @@ function accepts(rows, rules) {
       active.delete(node);
       done.add(node);
       return false;
-    }
+    };
     if ([...adjacency.keys()].some(cycle)) return false;
   }
   return true;
