@@ -1,0 +1,100 @@
+{
+  "source": "366a26530d57fc825105125b817f463af7bfc7c0",
+  "stdlibSHA256": "6fb966dcff0254b07102bc3af8ace6165c6b67b253e40a94384f2eb2131be011",
+  "protocolSHA256": "5affab4a20e04e7bc89c5450395216ec0d74d17b21460796fc773f35f951727a",
+  "runtime": "not-run",
+  "signatures": {
+    "query": [
+      "where",
+      "sort?",
+      "select?",
+      "limit?"
+    ],
+    "count": [
+      "where?"
+    ],
+    "search": [
+      "text",
+      "where?",
+      "mode",
+      "select?",
+      "limit?"
+    ]
+  },
+  "cases": [
+    {
+      "case": "query/scope/omitted",
+      "arguments": {
+        "where": {
+          "kind": "all",
+          "of": []
+        }
+      },
+      "expect": "scope-binding-accepted"
+    },
+    {
+      "case": "query/scope/null",
+      "arguments": {
+        "where": {
+          "kind": "all",
+          "of": []
+        },
+        "scope": null
+      },
+      "expect": "bare-400-invalid-parameter"
+    },
+    {
+      "case": "query/scope/foreign",
+      "arguments": {
+        "where": {
+          "kind": "all",
+          "of": []
+        },
+        "scope": "https://foreign.invalid"
+      },
+      "expect": "bare-400-invalid-parameter"
+    },
+    {
+      "case": "count/scope/omitted",
+      "arguments": {},
+      "expect": "scope-binding-accepted"
+    },
+    {
+      "case": "count/scope/null",
+      "arguments": {
+        "scope": null
+      },
+      "expect": "bare-400-invalid-parameter"
+    },
+    {
+      "case": "count/scope/foreign",
+      "arguments": {
+        "scope": "https://foreign.invalid"
+      },
+      "expect": "bare-400-invalid-parameter"
+    },
+    {
+      "case": "search/scope/omitted",
+      "arguments": {
+        "text": "migration"
+      },
+      "expect": "scope-binding-accepted"
+    },
+    {
+      "case": "search/scope/null",
+      "arguments": {
+        "text": "migration",
+        "scope": null
+      },
+      "expect": "bare-400-invalid-parameter"
+    },
+    {
+      "case": "search/scope/foreign",
+      "arguments": {
+        "text": "migration",
+        "scope": "https://foreign.invalid"
+      },
+      "expect": "bare-400-invalid-parameter"
+    }
+  ]
+}

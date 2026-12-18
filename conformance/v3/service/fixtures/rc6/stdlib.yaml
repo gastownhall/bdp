@@ -1,0 +1,435 @@
+package: stdlib
+version: 0.2.3
+authority:
+  scope: uri
+  id: https://pkg.gastownhall.dev/stdlib
+  rev: 3cba332cfb16603cc965bd49fcd5eb4846c8948c
+imports:
+  model:
+    authority:
+      scope: uri
+      id: https://pkg.gastownhall.dev/model
+      rev: 3cba332cfb16603cc965bd49fcd5eb4846c8948c
+    version: 0.2.3
+  core:
+    authority:
+      scope: uri
+      id: https://pkg.gastownhall.dev/core
+      rev: 3cba332cfb16603cc965bd49fcd5eb4846c8948c
+    version: 0.2.3
+$metadata:
+  extern.cli:
+    mount: /
+beadSchemas:
+  text:
+    $metadata:
+      description: Free text — a nominal string.
+    type: string
+  QueryExpr:
+    $metadata:
+      description: A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.
+    arms:
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: QueryExpr
+        $metadata:
+          description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: QueryExpr
+        $metadata:
+          description: Disjunction — at least one sub-expression must hold.
+      not:
+        properties:
+          expr:
+            type: QueryExpr
+        $metadata:
+          description: Negation.
+      cond:
+        properties:
+          condition:
+            type: core.listCondition
+        $metadata:
+          description: A leaf — one base field condition ([[core.lumen#listCondition]]).
+      via:
+        properties:
+          edge:
+            type: model.PathString
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+            optional: true
+            default: out
+          where:
+            type: QueryExpr
+            optional: true
+        $metadata:
+          description: Traverse a relationship and match on the far end.
+  SearchMode:
+    $metadata:
+      description: How a search matches — `lexical` (substring / full-text, the floor for any `search`
+        service).
+    anyOf:
+    - const: lexical
+      $metadata:
+        description: Substring or full-text. This is the floor for any `search` service.
+    - const: semantic
+      $metadata:
+        description: Embedding similarity.
+    - const: hybrid
+      $metadata:
+        description: Both, fused.
+  SearchHit:
+    $metadata:
+      description: One ranked search result — the matched resource.
+    properties:
+      resource:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: The matched resource.
+      score:
+        type: number
+        $metadata:
+          description: 'Its relevance: higher is better. The scale is set by the service and is comparable
+            only within one response.'
+      snippet:
+        type: string
+        optional: true
+        $metadata:
+          description: An optional highlighted excerpt.
+  GraphNode:
+    $metadata:
+      description: One resource reached by a traversal, with the fewest hops from any root at which it
+        was found.
+    properties:
+      resource:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: The resource.
+      depth:
+        type: model.integer
+        $metadata:
+          description: The fewest hops from any root at which it was found.
+  GraphEdge:
+    $metadata:
+      description: One relationship traversed — the edge resource itself and its endpoints.
+    properties:
+      edge:
+        type: core.ref
+        arguments:
+        - type: core.rel
+          arguments:
+          - type: any
+          - type: any
+        $metadata:
+          description: The edge resource.
+      type:
+        type: model.PathString
+        $metadata:
+          description: Its type path.
+      source:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: Its source endpoint.
+      target:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: Its target endpoint.
+  Subgraph:
+    $metadata:
+      description: The result of a `graph` traversal — the reachable nodes and the edges among them.
+    properties:
+      nodes:
+        type: array
+        items:
+          type: GraphNode
+      edges:
+        type: array
+        items:
+          type: GraphEdge
+  DeleteOutcome:
+    $metadata:
+      description: The outcome for one legacy deletion target.
+    properties:
+      ref:
+        type: core.ref
+        arguments:
+        - type: any
+        $metadata:
+          description: The target this outcome is for.
+      status:
+        anyOf:
+        - const: deleted
+        - const: would-delete
+        - const: skipped
+        - const: not-found
+        - const: blocked
+        $metadata:
+          description: '`deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real
+            retirement).'
+      rev:
+        type: model.Rev
+        optional: true
+        $metadata:
+          description: The tombstone revision — minted now on `deleted`.
+      retired:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: any
+        optional: true
+        $metadata:
+          description: Every id retired for this target — the target itself plus, under `cascade`.
+      reason:
+        type: string
+        optional: true
+        $metadata:
+          description: Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for
+            a restricted cascade).
+beadTypes:
+  Annotation:
+    $metadata:
+      description: Annotation — a rev-neutral resource that points AT a target resource and carries its
+        own payload.
+    refines: model.Bead
+    properties:
+      target:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: The annotated resource, as a soft reference.
+    abstract: true
+  Comment:
+    $metadata:
+      description: Comment — free-text commentary on a target resource.
+    refines: Annotation
+    properties:
+      body:
+        type: text
+        $metadata:
+          description: The comment text.
+      author:
+        type: text
+        access: computed
+        $metadata:
+          description: 'Computed: the creating actor, projected from the Comment''s provenance. It is
+            not a write input.'
+      inReplyTo:
+        type: core.ref
+        arguments:
+        - type: Comment
+        optional: true
+        $metadata:
+          description: 'Optional: a soft reference to the parent comment.'
+  Label:
+    $metadata:
+      description: Label — a named tag on a target resource.
+    refines: Annotation
+    properties:
+      name:
+        type: text
+        $metadata:
+          description: The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with
+            a package-layer upsert guard (§1.2).
+  KvEntry:
+    $metadata:
+      description: A general-purpose scoped key-value entry.
+    refines: model.Bead
+    properties:
+      value:
+        type: string
+        $metadata:
+          description: The entry's value, opaque text. The key is the resource `id`.
+operations:
+  query:
+    parameters:
+      where:
+        type: QueryExpr
+        $metadata:
+          description: The predicate.
+      sort:
+        type: array
+        items:
+          type: core.SortKey
+        optional: true
+        $metadata:
+          description: The sort keys, primary first, as core's `SortKey`.
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Projects each resource.
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: Maximum number of matches to deliver.
+    success:
+      type: array
+      items:
+        type: core.ProjectedResource
+    responseFormat:
+    - json
+    - jsonl
+    safe: true
+    idempotent: true
+    about: Query current resources in order, with optional projection.
+    $metadata:
+      extern.cli:
+        name: query
+    returns:
+      $metadata:
+        description: Matching resources in order.
+  search:
+    parameters:
+      text:
+        type: string
+        $metadata:
+          description: What to search for (positional).
+          extern.cli:
+            positional: 0
+      where:
+        type: QueryExpr
+        optional: true
+        $metadata:
+          description: Pre-filters the corpus, with the same predicate language as `query`.
+          extern.cli:
+            flag: where
+      mode:
+        type: SearchMode
+        optional: true
+        default: lexical
+        $metadata:
+          description: Lexical (the default), semantic or hybrid.
+          extern.cli:
+            flag: mode
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Expands each hit's resource inline.
+          extern.cli:
+            flag: select
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: The most hits to return (`-n`).
+          extern.cli:
+            short: n
+    success:
+      type: array
+      items:
+        type: SearchHit
+    responseFormat:
+    - json
+    safe: true
+    idempotent: true
+    about: Rank matching resource bodies in the addressed store, best first.
+    $metadata:
+      extern.cli:
+        name: search
+    returns:
+      $metadata:
+        description: Up to `limit` hits, best first.
+  graph:
+    parameters:
+      roots:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: core.Resource
+        $metadata:
+          description: Where to start (positional).
+          extern.cli:
+            positional: 0
+      edgeTypes:
+        type: array
+        items:
+          type: model.PathString
+        optional: true
+        $metadata:
+          description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+          extern.cli:
+            flag: edge-types
+      direction:
+        anyOf:
+        - const: out
+        - const: in
+        - const: both
+        optional: true
+        default: out
+        $metadata:
+          description: '`out` follows source to target (the default), `in` follows target to source, and
+            `both` follows either.'
+          extern.cli:
+            flag: direction
+      depth:
+        type: model.integer
+        optional: true
+        default: 1.0
+        $metadata:
+          description: The most hops to take (`-d`). The default is 1.
+          extern.cli:
+            flag: depth
+            short: d
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Expands each node's resource inline.
+          extern.cli:
+            flag: select
+    success:
+      type: Subgraph
+    responseFormat:
+    - json
+    safe: true
+    idempotent: true
+    about: Traverse relationships from one or more roots into a `Subgraph`.
+    $metadata:
+      extern.cli:
+        name: graph
+    returns:
+      $metadata:
+        description: The `Subgraph` reached.
+  count:
+    parameters:
+      where:
+        type: QueryExpr
+        optional: true
+        $metadata:
+          description: The predicate (`--where`).
+          extern.cli:
+            flag: where
+    success:
+      type: model.integer
+    responseFormat:
+    - json
+    safe: true
+    idempotent: true
+    about: Count current resources matching the optional predicate.
+    $metadata:
+      extern.cli:
+        name: count
+    returns:
+      $metadata:
+        description: The count.

@@ -1,0 +1,143 @@
+[
+  {
+    "id": "edit",
+    "put": "poppy",
+    "data": {
+      "type": "sample",
+      "body": {
+        "title": "V3 edited"
+      },
+      "metadata": {
+        "source": "v3"
+      }
+    },
+    "stop": true
+  },
+  {
+    "id": "current",
+    "get": "$initial/id/id",
+    "eq": {
+      "/body/title": "V3 edited",
+      "/metadata/source": "v3"
+    },
+    "ne": {
+      "/id/rev": "$initial/id/rev"
+    },
+    "stop": true
+  },
+  {
+    "id": "preview",
+    "call": "stdlib/delete",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "dryRun": true,
+      "cascade": false,
+      "ifRevision": "$current/id/rev"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "would-delete"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "stdlib.DeleteOutcome"
+    },
+    "absent": [
+      "/0/rev"
+    ],
+    "stop": true
+  },
+  {
+    "id": "previewSame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$current"
+    },
+    "stop": true
+  },
+  {
+    "id": "stale",
+    "call": "stdlib/delete",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "dryRun": false,
+      "cascade": false,
+      "ifRevision": "$initial/id/rev"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "blocked"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "stdlib.DeleteOutcome"
+    }
+  },
+  {
+    "id": "staleSame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$current"
+    },
+    "stop": true
+  },
+  {
+    "id": "commit",
+    "call": "stdlib/delete",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "dryRun": false,
+      "cascade": false,
+      "ifRevision": "$current/id/rev"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "deleted"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "stdlib.DeleteOutcome"
+    }
+  },
+  {
+    "id": "retired",
+    "get": "$initial/id/id",
+    "eq": {
+      "/code": "resource-erased",
+      "/revision": "$commit/0/rev"
+    },
+    "status": 410
+  },
+  {
+    "id": "oldPin",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$initial"
+    },
+    "revision": "$initial/id/rev"
+  }
+]

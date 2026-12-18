@@ -1,0 +1,40 @@
+section,line,subject,named requirements,review
+1.1,82,Scopes and identifiers,scope-three-forms,clause review
+1.2,99,References and representations,rep-round-trip-fidelity,clause review
+2.1,127,State and revisions,rev-opaque rev-changes-with-state,clause review
+2.2,145,Pinned and unpinned references,pin-resolution,clause review
+2.3,163,Storage classes and resource lifetime,rep-tombstone-untyped storage-persistence,clause review
+2.4,188,Metadata and provenance,provenance-authority,clause review
+3.1,211,URL space and the action fence,url-action-fence,clause review
+3.2,231,Media types and content negotiation,,unlabelled prose review
+3.3,246,JSON and JSON Lines,,unlabelled prose review
+3.4,260,Server-sent events,,unlabelled prose review
+3.5,268,Request and response headers,,unlabelled prose review
+3.6,287,Status codes and problems,problem-response,clause review
+3.7,312,Validators and caching,,unlabelled prose review
+3.8,325,Authentication and authorization,,unlabelled prose review
+3.9,334,Cross-origin access,,unlabelled prose review
+4.1,357,Discovery · `GET /`,service-descriptor-root,clause review
+4.2,398,Show · `GET /{id}`,show-resolution,clause review
+4.3,415,List · `GET /-/list`,list-live list-window,clause review
+4.4,462,Revision history · `GET /{id}/-/revisions`,revisions-continuation revisions-refusal,clause review
+4.5,502,Changes · `GET /-/changes`,changes-position changes-delivery change-event-one-per-resource-commit,clause review
+4.6,559,Installed types · `GET /-/types`,types-installed,clause review
+4.7,573,Installed operations · `GET /-/operations`,operations-installed,clause review
+5.1,589,The invocation model,,unlabelled prose review
+5.2,603,Call · `POST /{opPath}/-/call`,call-addressed-by-path call-success-always-200 call-local-scope call-credential-terminates call-dispatch-rule,clause review
+5.3,643,Arguments and request context,call-input caller-provenance-closed-input,clause review
+5.4,677,"Results, outcomes and replies",reply-outcome-from-signature outcome-open-non-domain-arms,clause review
+5.5,715,Streaming results,call-sequence-signature call-format-selection call-stream-settlement,clause review
+5.6,796,Correlation and causality,call-correlation,clause review
+5.7,813,Transactions and effects,,unlabelled prose review
+5.8,821,Idempotency and retries,call-stream-retry,clause review
+5.9,848,Invocation and the change log,change-event-call-frames-unsafe-only,clause review
+6.1,873,The backup format,export-end-required export-change-position,clause review
+6.2,905,Export · `GET /-/export`,export-snapshot,clause review
+6.3,924,Import · `POST /-/import`,import-record-identity import-file,clause review
+6.4,990,Snapshot consistency and change replay,,unlabelled prose review
+7.1,1008,Mandatory behavior,capabilities-served-as-rep,clause review
+7.2,1022,Scope capabilities,scope-capabilities-versioned-requires-permanent,clause review
+7.3,1032,Intrinsic capabilities,capabilities-presence-means-support,clause review
+7.4,1066,Conformance obligations,,unlabelled prose review

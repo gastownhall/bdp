@@ -1,0 +1,38 @@
+[
+  {
+    "id": "preview",
+    "call": "stdlib/delete",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "dryRun": true,
+      "cascade": false
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "would-delete"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "stdlib.DeleteOutcome"
+    },
+    "absent": [
+      "/0/rev"
+    ],
+    "stop": true
+  },
+  {
+    "id": "previewSame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$after"
+    }
+  }
+]

@@ -1598,6 +1598,96 @@
       "runner": "vitest",
       "lane": "current",
       "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_blocks.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_corpus.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_heading_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_identity_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ledger_guards.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_nested_model.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_provider_catalog.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ratchet.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_rust_surface.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_sequences.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_service_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_set1.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_vectors.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/test_provider.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Read-only provider command against isolated loopback fixtures."
     }
   ]
 }

@@ -1,0 +1,17 @@
+{
+  "profile": "rc6-root-graph-pending-integrated-pin",
+  "targets": {
+    "query": {
+      "ordered-subset": "Filter a mixed set before sorting and limiting. Compare exact IDs and test a miss."
+    },
+    "count": {
+      "matching-cardinality": "Count the same seeded subset and an empty subset against independently enumerated expected IDs."
+    },
+    "search": {
+      "distinct-token": "Use a unique token, an unrelated control and a miss. Check supported fields and declared limits."
+    },
+    "graph": {
+      "reachable-component": "Traverse a cycle and a disconnected component. Verify unique nodes, closing edges and depth bounds at the root graph address."
+    }
+  }
+}
