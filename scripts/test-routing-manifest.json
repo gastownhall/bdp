@@ -1558,6 +1558,12 @@
       "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
     },
     {
+      "path": "scripts/set1/test_build.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline BDP package build, authority and dependency closure checks."
+    },
+    {
       "path": "scripts/smoke-safety.test.mjs",
       "runner": "vitest",
       "lane": "shared",
