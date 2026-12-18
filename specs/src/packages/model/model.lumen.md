@@ -23,9 +23,9 @@ The declaration of a type, operation or installed member can be read
 without the application data operations.
 
 A type describes a resource body. An operation describes an invocation.
-For a service supporting this model the two discovery reads specialize
-their bodies to BeadType and Operation respectively. Neither changes the
-HTTP envelope.
+The types and operations indexes return whole BeadType and Operation
+representations in JSON and JSONL. Their [Markdown indexes](../../protocol.lumen.md#s4-6)
+link to individual installed members.
 
 ## Identity
 
@@ -430,7 +430,7 @@ intact. A concurrent invocation MUST use one consistent state.
 #### [operation-limits-read] Verify before inferring support
 
 For the same scope, caller and installed revision, a JSON GET without
-`select`, operations discovery when offered, and reflection MUST return
+`select`, JSON or JSONL operations discovery when offered, and reflection MUST return
 the same whole representation. Preserve omission versus null. No separate
 operation limits catalog is required in `sys/capabilities`.
 
@@ -622,8 +622,8 @@ callables. Apply visibility before enumeration. Include each visible
 installed ID once in its collection. Transient operations remain
 individually readable while callable and stay out of both collections.
 
-Discovery and point GETs with `Accept: application/json` and no `select`
-MUST return the whole representation. Preserve the effective member identity,
+Discovery in JSON or JSONL and point GETs with `Accept: application/json`
+and no `select` MUST return the whole representation. Preserve the effective member identity,
 body, descriptions, property and parameter order, return metadata,
 unknown tool annotations and the representation's own metadata separately.
 The package authority identifies the defining package. The envelope
@@ -633,7 +633,7 @@ Use the operation's installed ID for invocation.
 ### Acceptance examples
 
 - Install `ticket` and `rename` at unrelated IDs. Reading the bound
-  `rename` descriptor as JSON and finding it by operation discovery yield the same
+  `rename` descriptor as JSON and finding it by JSON operation discovery yield the same
   signature and metadata at the same revision. Omit the member authority
   in the source and verify both responses carry the package authority.
 - Reject member addresses with a foreign scope or revision. Accept a

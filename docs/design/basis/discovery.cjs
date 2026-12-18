@@ -1,0 +1,126 @@
+// Executable examples for Protocol §§3, 4 and 7. This checks the published
+// examples against fixture inputs, without claiming provider conformance.
+const assert = require("node:assert/strict");
+
+const json = "application/json";
+const lines = "application/jsonl";
+const md = "text/markdown";
+const routes = {
+  "/": [json, md],
+  "/sys/capabilities": [json, md],
+  "/-/types": [json, lines, md],
+  "/-/operations": [json, lines, md],
+  "/-/list": [json, lines],
+};
+
+// Media ranges used by the examples, including a specific q=0 exclusion.
+function choose(offers, accept) {
+  if (accept === undefined) return offers.includes(md) ? md : json;
+  const ranges = new Map(
+    accept.split(",").map((item) => {
+      const [range, q = "1"] = item.trim().split(";q=");
+      return [range, Number(q)];
+    }),
+  );
+  let best = 0;
+  let selected = 406;
+  for (const media of offers) {
+    const q = ranges.get(media) ?? ranges.get(`${media.split("/")[0]}/*`) ?? ranges.get("*/*") ?? 0;
+    if (q > best) {
+      selected = media;
+      best = q;
+    }
+  }
+  return selected;
+}
+
+function index(title, base, members) {
+  const entries = new Map();
+  for (const { id, name, about, visible, installed } of members) {
+    if (!visible || !installed) continue;
+    const path = id
+      .split("/")
+      .map((part) => (part === "-" ? "%2D" : encodeURIComponent(part)))
+      .join("/");
+    const url = new URL(base);
+    url.pathname += path;
+    entries.set(id, `- [${name}](${url.href}) — ${about}`);
+  }
+  return (
+    `# ${title}\n\n` +
+    (entries.size ? [...entries.values()].join("\n") : `No ${title.toLowerCase()} are visible.`)
+  );
+}
+
+module.exports = (protocol) => {
+  const section = (id) => protocol.split(`<a id="${id}"></a>`)[1].split("\n### ")[0];
+  const example = (id, lang = "markdown") =>
+    section(id).split(`\`\`\`${lang}\n`)[1].split("\n```")[0];
+  const root = JSON.parse(example("s4-1", "json"));
+  const caps = JSON.parse(example("s7-3", "json"));
+  const overview = example("s4-1");
+  assert.ok(overview.includes(root.version) && overview.includes(root.about));
+  assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
+  for (const name of ["types", "operations"]) {
+    assert.ok(Object.hasOwn(caps.basis, name));
+    assert.ok(overview.includes(`](${root.base}-/${name})`));
+  }
+  const features = example("s7-1");
+  for (const [name, options] of Object.entries(caps.basis)) {
+    const line = features.split("\n").find((s) => s.toLowerCase().startsWith(`- ${name}`));
+    assert.ok(line, name);
+    if (options.maxLimit) assert.ok(line.includes(String(options.maxLimit)));
+  }
+  assert.doesNotMatch(features, /export|import/i);
+  const headers = example("s4-1", "http").split("\n");
+  assert.ok(headers.includes("Content-Type: text/markdown; charset=utf-8"));
+  const vary = headers.find((line) => line.startsWith("Vary: ")).slice(6);
+  assert.deepEqual(new Set(vary.split(/,\s*/)), new Set(["Accept", "Origin"]));
+  assert.match(section("s4-1"), /--output-mode jsonl/);
+  for (const [path, offers] of Object.entries(routes)) {
+    const cells = section("s4-1")
+      .split("\n")
+      .find((line) => line.startsWith(`| \`${path}\` |`))
+      .split("|")
+      .map((s) => s.trim());
+    const names = {
+      [md]: "Markdown",
+      [lines]: "Lines",
+      [json]: offers.includes(lines) ? "Array" : path === "/" ? "Descriptor" : "Envelope",
+      406: "406",
+    };
+    assert.deepEqual(
+      cells.slice(2, 6),
+      [undefined, json, lines, "*/*"].map((a) => names[choose(offers, a)]),
+      path,
+    );
+    assert.equal(choose(offers, md), path === "/-/list" ? 406 : md);
+    assert.equal(choose(offers, "text/html"), 406);
+    assert.equal(choose(offers, "text/markdown;q=0,*/*"), json);
+    assert.equal(
+      choose(offers, "application/json;q=0.2,text/markdown"),
+      path === "/-/list" ? json : md,
+    );
+  }
+  const member = {
+    id: "actions/42",
+    name: "rename",
+    about: "Rename a ticket.",
+    visible: true,
+    installed: true,
+  };
+  const hidden = { ...member, id: "secret", name: "private", visible: false };
+  const transient = { ...member, id: "scratch", installed: false };
+  assert.equal(
+    index("Operations", root.base, [member, member, hidden, transient]),
+    example("s4-7"),
+  );
+  assert.equal(index("Types", root.base, [hidden]), example("s4-6"));
+  assert.equal(index("Operations", root.base, []), "# Operations\n\nNo operations are visible.");
+  const twin = { ...member, id: "sys/packages/team/-/rename" };
+  assert.equal(
+    index("Operations", root.base, [member, twin]),
+    example("s4-7") +
+      "\n- [rename](https://example.org/stores/a/sys/packages/team/%2D/rename) — Rename a ticket.",
+  );
+};
