@@ -11,9 +11,11 @@ a special `RelationshipType`, Lumen intrinsic `rel<F,T>` or standard
 
 **Design decisions** include transparent member access, bag projection
 with flattening, explicit `unique` and named navigation through computed
-properties with inferred types. **Proposals for review** include the
-path grammar, enforcement rules and wire migration below. The
-[implementation notes](storage.md) describe a separate OSS experiment.
+properties with inferred types. **Proposals for review** include enforcement and wire migration.
+
+For Beads OSS, read the [storage specification](beads-oss.md) and
+[implementation plan](beads-plan.md). The [initial experiment](storage.md)
+records the earlier alternatives, including broader deletion policies.
 
 Start with the [descriptor experiment](constraints.md) for the proposed
 Model source changes, fixture format and reproducible build.
@@ -278,8 +280,8 @@ and closure have distinct typed meanings. The lowerer records those
 distinctions explicitly. An expression over a captured graph is pure.
 Taking a live store snapshot requires an operation.
 
-The existing [Model graph predicate](../../specs/src/packages/package/expressions.lumen.md)
-and [Stdlib query and graph](../../specs/src/packages/stdlib/stdlib.lumen.md)
+The existing [Model graph predicate](../../../specs/src/packages/package/expressions.lumen.md)
+and [Stdlib query and graph](../../../specs/src/packages/stdlib/stdlib.lumen.md)
 use `via` and relationship identities. Preserve those contracts for
 existing packages. A future version can lower a known `via` to an
 inverse step followed by a forward step, retaining its witness and

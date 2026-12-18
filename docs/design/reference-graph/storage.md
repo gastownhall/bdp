@@ -1,5 +1,8 @@
 # Constraints and the Beads OSS experiment
 
+The [Beads OSS profile](beads-oss.md) and [implementation plan](beads-plan.md)
+supersede these initial experiment notes for product work.
+
 Companion to the [reference graph proposal](README.md). These are
 candidate rules and acceptance tests. No migration is authorized here.
 
