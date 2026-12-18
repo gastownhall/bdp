@@ -55,7 +55,7 @@ The Annotation has its own identity, revision history and provenance. Its own re
 
 ##### [annotation-soft-target] The target is a soft reference
 
-`target` is a soft reference ([[core.lumen#rel]]): a plain `ref<resource>` body property, not the structural `source`/`target` of a `rel<>`. It tolerates a retired target and resolves to the target's tombstone. An Annotation never cascades or restricts its target's retirement.
+`target` is an ordinary reference. An Annotation never cascades or restricts retirement of its target.
 
 ##### [annotation-computed-projection] A target sees its annotations by reverse lookup
 
@@ -127,19 +127,19 @@ type Label is Annotation {
 }
 ```
 
-**Why the key is not `unique`.** The key is a natural-key constraint on a **resource**, not `unique` on a rel. `unique rel<F, T>` keys on a rel's natural key (the type that declares `unique`, `source`, `target`) and excludes ordinary body fields ([[core.lumen#rel]]). Label is not a rel, and `name` is a value, not a resource endpoint, so a rel's `unique` cannot express this key. The resource itself has to carry the key, over one ref property (`target`) and one value property (`name`).
+The natural key combines a reference (`target`) and a value (`name`).
 
-**The 0.2.4 plan.** Core will gain a resource natural-key modifier, the resource analogue of rel `unique`. It derives the id deterministically from a declared key tuple, which may mix ref and value properties (for example `unique(target, name)`). That makes the key a core invariant and restores the replica guarantee. The key tuple is written explicitly here so the 0.2.4 switch is mechanical: the 0.2.3 package-layer guard simply retires once core carries the key.
+The package enforces this key until Core supports natural keys.
 
 #### Requirements
 
 ##### [label-key-upsert] Adding an existing label upserts
 
-Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from the type that declares it, `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
+Adding a label with an existing (`target`, `name`) MUST update that Label. Never expose two labels for the same pair.
 
 ##### [label-replica-gap] No same-key replica guarantee in 0.2.3
 
-Because the id is not derived from the key, 0.2.3 does NOT get the guarantee that rel `unique` gives `Dependency`, that the same key always resolves to one id. Concurrent adds of the same key on separate replicas may briefly produce two ids, which a later reconcile collapses.
+Concurrent adds on separate replicas can produce distinct IDs for the same key. Reconcile them before exposing the result.
 
 ## Calling Stdlib
 
@@ -376,7 +376,7 @@ Scores order one response. They are not comparable across calls or services.
 
 ## graph
 
-Traverse relationships from one or more roots into a `Subgraph`. `edgeTypes` restricts which `rel<>` types to follow (type-path prefix; absent = all); `direction` follows `source→target` (`out`), `target→source` (`in`), or `both`; `depth` caps the hops. The generic form of issue.lumen's `getDependencyTree`, over any `rel<>`.
+Traverse declared references from the roots. Follow owner to target for `out`, the reverse for `in`, or both. Limit hops by `depth`. Both `via.edge` and `edgeTypes` select declared property paths. Refuse unsupported paths.
 
 ```lumen!
 ---: Traverse relationships from one or more roots into a `Subgraph`.
@@ -387,7 +387,7 @@ readonly operation graph(
     ---extern.cli.positional: 0
     roots:      [ ref<resource> ],
 
-    ---: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+    ---: Reference paths to follow. Absent means all.
     ---extern.cli.flag: edge-types
     edgeTypes?: [ PathString ],
 
@@ -427,15 +427,14 @@ type GraphNode {
 
 ### GraphEdge
 
-The edge and both endpoints let clients draw the graph without rereading each relationship.
+A reference occurrence belongs to its source. It has no independent resource ID.
 
 ```lumen!
----: One relationship traversed — the edge resource itself and its endpoints.
 type GraphEdge {
-  ---: The edge resource.
-  edge:   ref<rel<any, any>>,
+  ---: JSON Pointer into the source body at the read snapshot.
+  pointer: string,
 
-  ---: Its type path.
+  ---: Declared reference path.
   type:   PathString,
 
   ---: Its source endpoint.

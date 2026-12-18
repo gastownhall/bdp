@@ -53,11 +53,11 @@ additional wrapper around a local node in a graph.
 
 ### Traversal
 
-A step to a neighbor along a relationship.
+A step to a neighbor along a declared reference property.
 
 ```lumen!
 type Traversal<E> is union {
-  via { edge: TypeRef, direction: "out" | "in", where?: E }
+  via { edge: PathString, direction: "out" | "in", where?: E }
 }
 ```
 
@@ -102,7 +102,7 @@ lowerings rather than replacing a condition with a weaker one.
 
 #### [expression-traversal] Change the current bead for one step
 
-Resolve the relationship type before evaluating. Outgoing traversal starts
+Resolve the declared reference path before evaluating. Outgoing traversal starts
 at the source and incoming traversal at the target. Check `where` against
 the far endpoint type. A traversal holds if at least one visible edge
 reaches a visible bead that satisfies the predicate, which defaults to
@@ -123,7 +123,7 @@ following graph predicate. Reject this tree as a BeadExpression even
 though the root is a local operator.
 
 ```json
-{"kind":"not","expr":{"kind":"via","edge":{"type":"blocks"},"direction":"out","where":{"kind":"has","path":["owner"]}}}
+{"kind":"not","expr":{"kind":"via","edge":"blocks","direction":"out","where":{"kind":"has","path":["owner"]}}}
 ```
 
 A legacy query adapter must account for the old root-relative paths and

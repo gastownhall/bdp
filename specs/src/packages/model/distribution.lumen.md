@@ -76,20 +76,21 @@ File-per-declaration authoring does not require one fetch per declaration.
 ---
 package: tickets
 version: 1.0.0
-authority: {scope: uri, id: "urn:example:tickets"}
+authority: "urn:example:tickets:1.0.0"
 beadSchemas:
   Title:
     type: string
     minLength: 1
 beadTypes:
   ticket:
+    titleProperty: title
     properties:
       title:
         type: Title
-relationshipTypes:
-  blocks:
-    source: ticket
-    target: ticket
+      blocks:
+        type: ref
+        arguments: [{type: ticket}]
+        optional: true
 operations:
   rename:
     about: Change the title and return its new value.
@@ -120,7 +121,7 @@ A ticket can block another ticket. Renaming either preserves the edge.
 Read the initial mapping between unindented `---` lines. Use string
 keys and JSON values. Reject duplicate keys. No heading, link, example,
 embedded fence or transclusion in the prose contributes a declaration.
-The root is an unnamed module. Each module can declare the four mappings
+The root is an unnamed module. Each module can declare the three mappings
 below and a `modules` mapping of child names to modules. Any may be
 omitted. Supply at least one declaration anywhere in the assembled tree.
 The key names the declaration. Preserve declaration order for presentation
@@ -130,11 +131,12 @@ and bind by exact name.
 | --- | --- | --- |
 | `beadSchemas` | Value schema | Resolve by name |
 | `beadTypes` | BeadType declaration | One type descriptor |
-| `relationshipTypes` | BeadType with Core endpoint and integrity declarations | One specialized type descriptor |
 | `operations` | Operation including its Signature | One callable descriptor |
 
 Use `package` and `version` as the installed name and version.
-Bind `authority` at installation if the document omits it. Derive computed
+Bind an immutable authority URI at installation if the document omits it.
+Write `titleProperty` and `bodyProperty` beside `properties` on a bead type.
+Apply [Markdown Projection](model.lumen.md#markdown-projection) to these selectors. Derive computed
 supertypes after binding. Do not accept an author's computed chain.
 
 #### [package-metadata] Keep annotations with their declaration

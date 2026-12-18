@@ -22,47 +22,9 @@ Core defines application data behavior. It imports the
 using model
 ```
 
-## Graph and names
+## Names
 
-Relationships connect resources. Aliases provide alternate names within a scope.
-
-### rel
-
-A relationship connects its source to its target. Each endpoint refers to a resource.
-
-```lumen!
-type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
-```
-
-### RelationshipType
-
-A relationship type declares the permitted endpoints and the constraints on edges of that type.
-
-```lumen!
-type RelationshipType is BeadType {
-  source?:               TypeRef
-  target?:               TypeRef
-  referentialIntegrity?: "cascade" | "dangle"
-  unique?:               bool
-  acyclic?:              bool
-  symmetric?:            bool
-  reflexive?:            bool
-}
-```
-
-#### Requirements
-
-##### [relationship-identity] Use structural endpoints
-
-The service MUST enforce endpoint types and relationship constraints on every write path. A unique edge is keyed by the declaring type, source and target. A subtype inheriting that declaration shares its key. Without uniqueness, distinct edges can have the same endpoints.
-
-##### [relationship-lifetime] Apply deletion policy to edges
-
-Deleting an endpoint MUST apply the relationship type’s cascade or dangle policy to incident edges. Neither arbitrary references nor the spelling of an ID create a cascade.
-
-##### [relationship-constraints] Enforce graph constraints
-
-An acyclic type MUST reject cycles, including self-edges. A symmetric type relates both directions. Enforce uniqueness at the declaring type as specified in [structural endpoints](#graph-and-names). Graph validation and the mutation must agree at commit.
+Aliases provide alternate names within a scope.
 
 ### Alias
 
@@ -350,7 +312,7 @@ that survives installation elsewhere. For example, a client can submit
 | Input | Effect |
 |---|---|
 | Create, including creation or revival by upsert | Require a type name. Resolve an omitted authority. |
-| Live update with type omitted or unchanged | Retain the current authority including any pin unless explicitly supplied. |
+| Live update with type omitted or unchanged | Retain the current authority unless explicitly supplied. |
 | Live update with a different name | Resolve an omitted authority against the new name. |
 | Explicit authority | Use that authority with the supplied or retained name. |
 | Explicit null authority | Clear qualification. The resulting type is informal. |
@@ -363,7 +325,9 @@ key in the Package's members, then read the descriptor at its local ID.
 Reject a missing member or a member other than a BeadType. Record the
 descriptor body's `memberName` and `packageAuthority` as the resolved
 pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
-registry types such as IANA `image/png`. Leave other names informal.
+registry types such as IANA `image/png`. For an unbound name apply Model shorthand lookup. Leave a name
+informal only when no visible candidate exists and informal creation is
+allowed. Resolve an exact installed type address before prefix lookup.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
@@ -377,9 +341,8 @@ Store the resolved pair with the revision. Reads MUST preserve it even if a
 binding changes. Installing a package over informal resources leaves them
 informal. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
-Never substitute a same-named type for a missing authority or definition
-pin. Preserve the incident-edge policy needed to delete orphans. Refuse
-deletion if that policy cannot be enforced. Refuse ordinary edits under
+Never substitute a same-named type for a missing definition.
+Refuse ordinary edits under
 the missing definition. Permit an authorized
 change to an available type. A known external registry and an informal
 type do not require installed package code.
@@ -487,7 +450,7 @@ type UpdateLimits {
 
 ### Requirements
 
-#### [write-type-change] Validate the resulting state and preserve relationships
+#### [write-type-change] Validate the resulting state
 
 Compute the proposed state once. A change from task to bug preserves
 unmodified properties and metadata. Validate the entire result against
@@ -497,10 +460,8 @@ A type change produces one successor revision on a versioned store.
 
 The type parameter of `ref<T>` expresses intent. It creates no automatic
 constraint on the referent. Do not infer an enforced schema constraint
-(`Ref.to`) from that notation alone. An explicit schema target or relationship
-declaration can require enforcement. Preserve incident relationships on update.
-Reject an edit that violates enforced reference or endpoint constraints.
-Update never cascades.
+(`Ref.to`) from that notation alone. An explicit schema target can require enforcement.
+Reject an edit that violates an enforced constraint.
 
 #### [write-edit] Apply independent edits
 
@@ -551,7 +512,7 @@ state. No prior properties, metadata or type are implicitly restored.
 
 ## delete
 
-Retire one target and handle dependent relationships. Use a dry run to inspect the affected resources before deciding whether to proceed. The [shared write rules](#writes) define revision and [filter](#filter) guards.
+Retire one target and handle declared dependents. Use a dry run to inspect the affected resources before deciding whether to proceed. The [shared write rules](#writes) define revision and [filter](#filter) guards.
 
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
@@ -588,17 +549,14 @@ type DeleteResult {
 
 #### [write-delete] Apply graph policy once per resource
 
-Both flags default to false. Start with the live target. At either endpoint
-of a relationship, apply its declared `referentialIntegrity` policy,
-inherited from its parent and defaulting to `dangle` at the root.
-With `cascade`, add the relationship itself to the set of dependents.
-With `dangle`, leave it in place. Never traverse to the opposite endpoint
-merely because it is connected. Relationships can themselves be endpoints.
+Both flags default to false. Start with the live target. Only add dependents
+when a package explicitly defines a deletion policy. Without one the
+target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.
 Neither ID prefixes nor ordinary references imply dependency.
 
 Include each resource to be retired once in `affected`,
-including the root and retiring relationships. Preview references are
+including the root. Preview references are
 unpinned. For committed deletes return tombstone pins on versioned
 stores and unpinned references otherwise. Set `cascadeRequired` exactly
 when the set contains a resource besides the root.
@@ -653,16 +611,12 @@ These examples apply to higher-level adapters that combine several single-resour
    explicitly adopt the type and verify dispatch. Remove the package.
    Refuse ordinary update and allow explicit retyping or deletion.
 3. Merge a nested object and patch metadata in one call. A failing patch
-   leaves both unchanged. Retype with an incompatible incident edge and
-   verify neither the edge nor the endpoint changes.
+   leaves both unchanged. Retype with an incompatible body and verify no change.
 4. Revive a tombstone by merge. Check fresh state, retained history and
    create dispatch. Repeat on separate tombstones with a guard or JSON
    Patch and require refusal.
-5. In a scope permitting cycles, use cascade edges E(A,F), F(A,E) and
-   G(E,F). Preview A and expect exactly A, E, F and G, each visited once,
-   with no new revisions. Hide G and require refusal without disclosure
-   for all flag pairs. Restore access and change a guard before execution.
-   Verify atomic refusal.
+5. Store a reference from A to B. Preview deleting B with both cascade
+   settings. Without a declared policy only B is affected.
 6. Rebind a prefix from A to B. Test both name spellings above, then
    replace a registered implementation with an incompatible signature.
    Verify no write runs under the wrong authority or signature.
