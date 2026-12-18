@@ -42,8 +42,8 @@ def unique(entries):
 
 
 def verify_inputs(hashes):
-    # Pin editorial inputs separately. Reuse the authority only for identical wire bytes.
-    if digest(encode(hashes).encode()) != "a9b6037346df711590ef418c1693f78456dd0532d681146d27129a2fed7bdb5d":
+    # Pin editorial inputs separately. Check generated artifacts against the reviewed lock below.
+    if digest(encode(hashes).encode()) != "a39cbbbce202c13bbb971f91eabf23b8344682ecd26131a68cd311a2991b55c1":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())

@@ -50,7 +50,9 @@ local `package/Operation` path, for byte-for-byte fixture replay.
   the bound declarations.
 - The manifest identifies the reviewed source bytes separately from the
   wire authority. `rc6-wire.json` preserves Core declaration order and the
-  hashes of seven Set 1 artifacts and three split fixtures at `73342150`.
+  hashes of seven Set 1 artifacts and three split fixtures. Relative to
+  `73342150`, only the `QueryExpr` description in `stdlib.yaml` changed
+  to remove a reference to the retired enumeration primitive (#988).
   Both builders check their outputs against those hashes. A change to the
   contract requires a new authority and a fresh comparison.
 - The operation index points to distribution declarations and into

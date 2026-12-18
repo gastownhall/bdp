@@ -20,6 +20,11 @@ class SetOne(unittest.TestCase):
         cls.files = build(ROOT)
         cls.docs = {k: yaml.safe_load(cls.files[k + ".yaml"]) for k in ("model", "core", "stdlib")}
 
+    def test_stdlib_uses_current_read_and_write_names(self):
+        for name in ("stdlib.yaml", "stdlib.package.md"):
+            with self.subTest(name=name):
+                self.assertNotRegex(self.files[name], r"(?i)\b(?:EnumerateCaps|enumerate|put)\b")
+
     def test_only_explicit_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
