@@ -1,5 +1,7 @@
 # V3 conformance
 
+**Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs only.
+
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
 - [Client](client/README.md) tests projected CLIs against a disposable peer.
 

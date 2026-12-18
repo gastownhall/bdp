@@ -1,5 +1,7 @@
 # Service conformance
 
+**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs only.
+
 Use this directory to maintain V3 service cases. The default checks run
 against fixtures and a Python loopback server. They need Git, Python 3.11
 and a checkout with history. No product server, compiler, database or
