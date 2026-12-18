@@ -97,8 +97,12 @@ check("core.listCondition", { kind: "is-type", type: { type: "task" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "any" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "bogus" } }, false);
 assert.equal(Object.keys(ops).length, 9);
-assert.deepEqual(Object.keys(ops).filter(key => key.startsWith("stdlib/")).sort(),
-  ["stdlib/count", "stdlib/graph", "stdlib/query", "stdlib/search"]);
+assert.deepEqual(
+  Object.keys(ops)
+    .filter((key) => key.startsWith("stdlib/"))
+    .sort(),
+  ["stdlib/count", "stdlib/graph", "stdlib/query", "stdlib/search"],
+);
 assert.ok(ops["stdlib/graph"]);
 for (const path of Object.keys(ops)) {
   assert.doesNotMatch(path, /^(stdlib-proposed\/|[^/]+\/(relationship|alias)\/)/);
