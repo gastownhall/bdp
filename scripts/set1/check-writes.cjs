@@ -53,7 +53,12 @@ function checkDownstream(dir, combined) {
   }
   const generated = join(dir, "specs/generated");
   mkdirSync(generated);
-  writeFileSync(join(generated, "core.lumen"), combined);
+  // Only the legacy Issue and Memory sources still import rel. Supply the
+  // frozen declaration in this disposable linker input, never in Set 1.
+  const legacy = read("specs/generated/core.lumen").match(/^type rel<.*$/gm);
+  assert.equal(legacy.length, 1);
+  assert.doesNotMatch(combined, /^type rel</m);
+  writeFileSync(join(generated, "core.lumen"), combined + "\n" + legacy[0] + "\n");
   const log = execFileSync("python3", ["-B", "scripts/generate-schema-bundles.py"], {
     cwd: dir,
     env: { ...process.env, TMPDIR: dir },
@@ -76,15 +81,12 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const packageAuthority = {
-    scope: "uri",
-    id: "https://pkg.gastownhall.dev/core",
-    rev: "5baf4c29815150d8900724c72c9cb1458f3fd232",
-  };
+  const sourceDigest = "cf5437722e90708839e009c4ce7af81965e25cefda5819ab3a1c651a63634c8c";
+  const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
     hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
-    "bc93455dc391b5725c54c099f66efaaaf1a5b465705a1c474cc9d7532fd8f9f4",
+    sourceDigest,
     "review fixture revision against changed sources",
   );
   const attributes = new Map();
@@ -189,19 +191,11 @@ function contracts(dir, downstream) {
     }
     edits[field] = edit;
   }
-  // Keep RC6 definition order independent of the reading order in Core.
-  const lock = JSON.parse(read("scripts/set1/rc6-wire.json"));
-  const ordered = {};
-  for (const name of Object.keys(defs)) {
-    if (name === "rel") {
-      for (const member of lock.coreOrder) ordered[member] = defs[member];
-    }
-    ordered[name] = defs[name];
-  }
+  const lock = JSON.parse(read("scripts/set1/rc7-split.json"));
   const document = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "urn:bdp:cli",
-    $defs: ordered,
+    $defs: defs,
   };
   ajv.addSchema(document);
   for (const key of Object.keys(defs)) assert.ok(ajv.getSchema(`urn:bdp:cli#/$defs/${key}`), key);
@@ -215,10 +209,10 @@ function contracts(dir, downstream) {
     require("./adapter-cases.cjs")(schema, operations, packageAuthority),
   );
   for (const [name, expected] of Object.entries(lock.split)) {
-    assert.equal(hash(files[name]), expected, `RC6 wire artifact drift: ${name}`);
+    assert.equal(hash(files[name]), expected, `RC7 wire artifact drift: ${name}`);
   }
   files["manifest.json"] = json({
-    profile: "draft-package-core-0.2.3",
+    profile: "rc7-model-experiment",
     packageAuthority,
     sources: sourceHashes,
     sha256: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)])),
@@ -309,7 +303,7 @@ function exercise(schema) {
     assert.ok(!schema(`Success_${verb}`)({ id: target, type: "task" }));
   }
   const create = { type: "issue/task" };
-  const authority = { id: "pkg/issue", rev: "7" };
+  const authority = "urn:example:issue:7";
   const full = {
     ...create,
     body: { title: "A", priority: 0 },
@@ -349,6 +343,11 @@ function exercise(schema) {
   check("create", {}, false);
   check("create", { ...create, metadata: null }, false);
   for (const verb of ["create", "update"]) {
+    check(
+      verb,
+      { ...(verb === "create" ? create : { target }), authority: { id: "pkg/issue", rev: "7" } },
+      false,
+    );
     for (const qualification of [{}, { authority: null }, { authority }]) {
       const flags = { ...(verb === "create" ? create : { target }), ...qualification };
       const wire = project(verb, flags, "retry-1");

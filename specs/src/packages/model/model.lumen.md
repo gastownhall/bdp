@@ -63,7 +63,33 @@ type Markdown is string
 
 #### [type-identity] Use the authority and path together
 
-A reader MUST NOT infer type equality from matching unqualified names in different authorities. A reference to a type retains its authority when the enclosing declaration moves.
+Identify a declared type by its exact authority URI and package-relative
+member path. Compare both strings case-sensitively without URI rewriting.
+Two mounts of one definition give one type. A different URI gives a
+different type even when the schemas match. Keep an informal name
+unqualified until explicitly adopted.
+
+An authority MUST identify one immutable definition including its resolved
+imports. Verify the closure against trusted installation inputs. Reject
+conflicting definitions for one URI. Never fetch a URI merely to compare
+types. A legacy ResourceRef needs an explicit mapping for its complete
+identity including scope and revision. Dropping the pin is unsafe.
+
+#### [type-lookup] Resolve shorthand once
+
+For type arguments, take one visible installation snapshot. Resolve a
+supplied authority with its exact relative name only. Resolve an installed
+descriptor ID through the member map, including addresses such as
+`/sys/packages/acme/review/Foo`. Never split an arbitrary ID to infer a type.
+For shorthand, match complete trailing segments of relative names, so
+`Foo` matches `review/Foo` and `oo` does not. Deduplicate by resolved pair.
+Require exactly one match. Fail without revealing hidden alternatives.
+Persist the resolved pair. A retry of a bound request MUST retain that pair.
+
+Compile one parent per declared type across pinned imports. Reject missing
+parents, conflicting parents and cycles before activating the snapshot.
+Use self plus the declared ancestor chain for every `is` test, including
+filters and write guards. Never infer ancestry from a path prefix.
 
 ## Type descriptions
 
@@ -180,17 +206,72 @@ A concrete bead body MUST be a record. An open parent admits additional
 properties. A refinement may narrow accepted values and make optional
 properties required. It MUST preserve every inherited requirement and
 access restriction. Reject instantiation of an abstract type. Report
-supertypes nearest parent first, excluding self. A relationship specializes
-this same descriptor with the [Core endpoint rules](../core/core.lumen.md).
+supertypes nearest parent first, excluding self.
 
-#### [type-presentation] Identify the title and primary text
+## Markdown Projection
 
-The optional title and body selectors name distinct, direct textual
-properties of the effective record. Inherit each omitted selector from
-the parent. Reject an invalid selection at installation. A client can use
-the title in a list and the body in a detail view. An absent selected
-value contributes no text. These hints neither grant access nor remove
-any property from the JSON representation.
+A package can designate a title for list views and a primary text for
+reading. For example, a client can display a Memory as a short document.
+
+```lumen
+type Memory is Bead {
+  ---extern.bdp.title: true
+  title?: string,
+  ---extern.bdp.body: true
+  text: string,
+  status: string
+}
+```
+
+For `{"title":"Migration policy","text":"Keep the original.","status":"ratified"}`
+the unannotated `status` appears only in front matter.
+
+```markdown
+---
+{"status":"ratified"}
+---
+# Migration policy
+
+Keep the original.
+```
+
+### Requirements
+
+#### [type-presentation] Bind selectors at installation
+
+Lower field annotations `extern.bdp.title: true` and `extern.bdp.body: true`
+to `titleProperty` and `bodyProperty` on BeadType. Each selector names at
+most one direct stored string property. Optional and nullable strings
+qualify. Inherit omitted selectors. Reject conflicting designations,
+unknown or computed fields, non-text fields and using one field twice.
+An explicit selector may replace an inherited one. Resolve against the
+complete effective record before publishing the descriptor.
+
+#### [markdown-projection] Render the visible body
+
+[Protocol Show](../../protocol.lumen.md#s4-2) selects Markdown by default
+when a bead GET omits `Accept`. Use the effective presentation selectors
+for the requested revision. Start with only the body properties still
+visible after authorization and any requested selection.
+Move a nonempty selected title to one ATX level-one heading. Replace each
+run of line breaks with one space and backslash-escape ASCII punctuation
+so the title renders literally. Move a string selected as body after the
+heading, preserving its Markdown verbatim. Separate heading and body by
+one blank line when both have text. Omit missing parts.
+
+Every visible property that remains after moving the title and body
+MUST appear only in YAML front matter. If neither selector is defined,
+the document consists entirely of front matter. Never infer a heading
+or body from a property’s name or length.
+
+Write a flat mapping between `---` lines. Preserve original property names
+and values, including explicit nulls and empty titles. A single-line JSON
+object is valid YAML here. Use `{}` when empty. Never promote metadata or
+envelope fields. Never parse delimiters inside the text as front matter.
+
+Rendering MUST leave the original JSON intact. CLI views MAY reuse either
+selector. Markdown is a read-only projection. To read the whole envelope,
+send `Accept: application/json` without `select`.
 
 ## Installed members
 
@@ -260,8 +341,8 @@ type ParameterDeclaration {
 
 #### [member-address] Preserve installed identity
 
-Every served installed descriptor MUST include the effective
-`body.packageAuthority` and `body.memberName` on both point reads and
+Every whole installed descriptor MUST include the effective
+`body.packageAuthority` and `body.memberName` on both JSON point reads and
 discovery. If the author omitted the authority, supply it from the defining
 installation. A local binding can change the address without renaming the member.
 A package can use a hierarchical path such as `issue/bug`. Only the
@@ -323,8 +404,7 @@ service implements the limits rules for this member. A service that cannot
 honor them MUST refuse the installation. If undeclared, or for a transient
 operation without an installation, omit both `limitsFor` and `limits`.
 
-An installation MUST bind its effective `packageAuthority`, including scope
-and any pin, exact version and relative `memberName` to one immutable resolved
+An installation MUST bind its effective `packageAuthority`, exact version and relative `memberName` to one immutable resolved
 contract. This includes the root, included documents, pinned imports and
 normative requirements. Verify immutable revisions or a trusted content
 manifest covering that closure. Reject mutable, ambiguous or conflicting
@@ -349,13 +429,14 @@ intact. A concurrent invocation MUST use one consistent state.
 
 #### [operation-limits-read] Verify before inferring support
 
-Return the same whole representation on point GET/show, in operations
-discovery when offered, and through reflection for the same scope, caller
-and installed revision. Preserve omission versus null. No separate
+For the same scope, caller and installed revision, a JSON GET without
+`select`, operations discovery when offered, and reflection MUST return
+the same whole representation. Preserve omission versus null. No separate
 operation limits catalog is required in `sys/capabilities`.
 
 A client can rely on the assertion only from a successful, current,
-unprojected whole read from the addressed service. Verify the defining
+unprojected whole read from the addressed service. A Markdown rendering
+cannot establish limits support. Verify the defining
 identity above, the matching declaration and signature, and the effective
 values. A trusted offline copy suffices. Clients need not read a hidden
 membership map or follow untrusted authority URLs. Reuse verified immutable
@@ -407,8 +488,10 @@ guard, retry through a fallback or change an existing replay outcome.
 ### Conformance cases
 
 Use an operation with one optional restriction and two services that assign
-it the same local ID. Run each whole-read case through point GET and through
-discovery when offered. Compare the same revision and caller context.
+it the same local ID. For each whole read, send a point GET with
+`Accept: application/json` and no `select`. Compare discovery when offered
+at the same revision and caller context. Repeat without `Accept` and verify
+that the Markdown response alone leaves support unknown.
 
 | Probe | Expected result |
 | --- | --- |
@@ -533,13 +616,14 @@ readable and discoverable where offered.
 #### [package-reflection] Read the whole member
 
 Use the installed member ID for a point read. Where offered,
-[types](../../protocol.lumen.md#s4-6) includes relationship descriptors
+[types](../../protocol.lumen.md#s4-6) includes installed BeadType descriptors
 and [operations](../../protocol.lumen.md#s4-7) includes installed
 callables. Apply visibility before enumeration. Include each visible
 installed ID once in its collection. Transient operations remain
 individually readable while callable and stay out of both collections.
 
-Return the whole representation. Preserve the effective member identity,
+Discovery and point GETs with `Accept: application/json` and no `select`
+MUST return the whole representation. Preserve the effective member identity,
 body, descriptions, property and parameter order, return metadata,
 unknown tool annotations and the representation's own metadata separately.
 The package authority identifies the defining package. The envelope
@@ -548,8 +632,8 @@ Use the operation's installed ID for invocation.
 
 ### Acceptance examples
 
-- Install `ticket` and `rename` at unrelated IDs. Reading the binding
-  for `rename` and finding it by operation discovery yield the same
+- Install `ticket` and `rename` at unrelated IDs. Reading the bound
+  `rename` descriptor as JSON and finding it by operation discovery yield the same
   signature and metadata at the same revision. Omit the member authority
   in the source and verify both responses carry the package authority.
 - Reject member addresses with a foreign scope or revision. Accept a
@@ -613,7 +697,7 @@ arguments independently of request metadata.
 | --- | --- |
 | Create a task with a title | Supply scope (null for the current scope), concrete type and `body: {title: ...}`. Use `requestedId: {kind: exact, value: ...}` for an explicit ID. |
 | Keep the current type | Omit both type and authority. Repeating a local alias can resolve to a new definition after rebinding. |
-| Clear qualification | Send explicit `authority: null`. A supplied authority reference may carry a revision. A missing flag must never synthesize null. |
+| Clear qualification | Send explicit `authority: null`. A missing flag must never synthesize null. |
 | Change priority and replace metadata | Send a body merge and a separate metadata replacement. Preserve false, zero and null property values. |
 | Assign and remove properties together | Use one ordered JSON Patch relative to the body. Escape each pointer segment. Apply the same rule independently to metadata. |
 | Guard a change | Put the literal revision token in `ifRevision`. Use `precondition` only for predicates with equivalent semantics. |

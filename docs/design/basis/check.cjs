@@ -143,7 +143,14 @@ try {
   const requirements = ids([protocol, ...files.map(read)].join("\n"));
   const retained = new Set(requirements);
   assert.equal(retained.size, requirements.length, "duplicate requirement");
-  for (const id of ids(read(basis))) assert.ok(retained.has(id), id);
+  const retired = new Set([
+    "relationship-identity",
+    "relationship-lifetime",
+    "relationship-constraints",
+  ]);
+  for (const id of ids(read(basis))) assert.equal(retained.has(id), !retired.has(id), id);
+  for (const id of ["type-lookup", "markdown-projection", "show-media"])
+    assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
     "contents",
@@ -172,8 +179,13 @@ try {
   fields.limits = {
     oneOf: [{ type: "object", properties: {}, additionalProperties: true }, { type: "null" }],
   };
-  // Package evolves the type descriptors. RelationshipType inherits BeadType.
-  const descriptors = new Set(["BeadType", "RelationshipType", "BeadSchema"]);
+  // RC7 moves references to stored fields and uses immutable URI authorities.
+  for (const name of ["RelationshipType", "rel"]) {
+    assert.ok(!Object.hasOwn(split, name));
+    delete original[name];
+  }
+  original.Authority = { $ref: "#/$defs/AbsoluteUri" };
+  const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
     assert.ok(Object.hasOwn(split, name), name);

@@ -1570,6 +1570,12 @@
       "reason": "Offline BDP package build, authority and dependency closure checks."
     },
     {
+      "path": "scripts/set1/test_rc7.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "RC7 URI authorities and Markdown projection of the active packages."
+    },
+    {
       "path": "scripts/smoke-safety.test.mjs",
       "runner": "vitest",
       "lane": "shared",

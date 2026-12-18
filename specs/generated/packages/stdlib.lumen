@@ -57,7 +57,7 @@ type QueryExpr is union {
   not  { expr: QueryExpr }
   /// description: A leaf — one base field condition ([[core.lumen#listCondition]]).
   cond { condition: listCondition }
-  /// description: Traverse a relationship and match on the far end.
+  /// description: Follow a declared reference and test the other endpoint.
   via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 
@@ -102,7 +102,7 @@ type SearchHit {
   snippet?: string
 }
 
-/// description: Traverse relationships from one or more roots into a `Subgraph`.
+/// description: Follow declared references from one or more roots into a `Subgraph`.
 /// extern.cli.name: "graph"
 /// bdp.path: stdlib/graph
 readonly operation graph(
@@ -110,7 +110,7 @@ readonly operation graph(
     /// extern.cli.positional: 0
     roots:      [ ref<resource> ],
 
-    /// description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+    /// description: Reference paths to follow. Absent means all.
     /// extern.cli.flag: edge-types
     edgeTypes?: [ PathString ],
 
@@ -138,12 +138,11 @@ type GraphNode {
   depth: integer
 }
 
-/// description: One relationship traversed — the edge resource itself and its endpoints.
 type GraphEdge {
-  /// description: The edge resource.
-  edge:   ref<rel<any, any>>,
+  /// description: JSON Pointer into the source body at the read snapshot.
+  pointer: string,
 
-  /// description: Its type path.
+  /// description: Declared reference path.
   type:   PathString,
 
   /// description: Its source endpoint.

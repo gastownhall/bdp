@@ -72,7 +72,7 @@ function installation(schema, installedId) {
   const source = {
     name: "work",
     version: "1.0.0",
-    packageAuthority: { id: "registry/work", rev: "source-7" },
+    packageAuthority: "urn:example:work:source-7",
   };
   const binding = "team";
   const memberName = "archive";
@@ -82,7 +82,7 @@ function installation(schema, installedId) {
   const get = {
     id: { ...id, rev: "local-12" },
     type: "package/Operation",
-    authority: { id: "registry/package", rev: "v3" },
+    authority: "urn:example:package:v3",
     body: {
       packageAuthority: source.packageAuthority,
       memberName,
@@ -102,8 +102,7 @@ function installation(schema, installedId) {
       rep.body.memberName === memberName &&
       rep.id.id === pkg.members[memberName].id &&
       rep.id.rev === "local-12" &&
-      rep.body.packageAuthority?.id === source.packageAuthority.id &&
-      rep.body.packageAuthority?.rev === source.packageAuthority.rev
+      rep.body.packageAuthority === source.packageAuthority
     );
   }
   const discovery = [structuredClone(get)];
@@ -207,8 +206,8 @@ module.exports = (schema, operations, packageAuthority) => ({
 // Reference selection over a synthetic installed package. Signature pointers
 // refer to operations.json, not a second hand-written Core vocabulary.
 function dispatch(schema, operations) {
-  const authority = { id: "registry/work", rev: "source-7" };
-  const descriptorAuthority = { id: "registry/package", rev: "v3" };
+  const authority = "urn:example:work:source-7";
+  const descriptorAuthority = "urn:example:package:v3";
   const members = { task: { id: "types/5" }, bug: { id: "types/9" } };
   const registry = {};
   const declared = {
@@ -295,7 +294,7 @@ function dispatch(schema, operations) {
     compatible: replacement,
     extraParameter: incompatible,
     missing: null,
-    wrongAuthority: { ...replacement, packageAuthority: { ...authority, rev: "source-8" } },
+    wrongAuthority: { ...replacement, packageAuthority: "urn:example:work:source-8" },
   };
   const replacements = [];
   for (const [name, handler] of Object.entries(candidates)) {

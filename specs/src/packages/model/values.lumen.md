@@ -90,10 +90,10 @@ type Metadata { ...: any }
 
 ### Authority
 
-A resource reference identifying a defining authority.
+An absolute URI identifying one immutable package definition. See [type identity](model.lumen.md#type-descriptions).
 
 ```lumen!
-type Authority is ResourceRef
+type Authority is AbsoluteUri
 ```
 
 ### integer
