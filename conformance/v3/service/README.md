@@ -1,6 +1,6 @@
 # Service conformance
 
-**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs only.
+**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs by default. Add `--read-calls` to sample Core and Stdlib behavior.
 
 Use this directory to maintain V3 service cases. The default checks run
 against fixtures and a Python loopback server. They need Git, Python 3.11
