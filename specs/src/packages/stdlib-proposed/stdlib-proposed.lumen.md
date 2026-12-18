@@ -16,7 +16,7 @@ files:
 
 # Proposed standard library operations
 
-This source-only package holds [relationship operations](relationship.lumen.md)
+This source-only package targets RC7 and holds [relationship operations](relationship.lumen.md)
 and [alias operations](alias.lumen.md). It is excluded from RC6, Set 1
 generation, installation and discovery. Keep RC6 clients and providers independent of this package.
 The existing Stdlib `graph` remains available on its own terms.

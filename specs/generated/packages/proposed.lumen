@@ -276,6 +276,15 @@ readonly operation stdlib.lint(
   refs?: [ ref<any> ]
 ) -> [ LintResult ]
 
+/// description: One resource's lint findings — the resource and its list of issues (missing sections, warnings).
+type LintResult {
+  /// description: The resource checked.
+  resource: ref<resource>,
+
+  /// description: What is wrong, such as missing sections or warnings.
+  findings: [ string ]
+}
+
 /// description: Display issue dependency graph.
 readonly operation stdlib.graph(
   /// description: Where to look.
@@ -1796,6 +1805,15 @@ operation issue.duplicates(
   autoMerge?: bool
 ) -> [ DuplicateGroup ]
 
+/// description: A set of resources sharing identical content.
+type DuplicateGroup {
+  /// description: The duplicates.
+  members: [ ref<resource> ],
+
+  /// description: Optionally, the shared content key.
+  contentKey?: string
+}
+
 /// description: Find semantically similar issues using text analysis or AI.
 /// extern.cli.aliases: [ "/find-dups" ]
 readonly operation issue.findDuplicates(
@@ -1822,6 +1840,21 @@ readonly operation issue.findDuplicates(
   /// extern.cli.default: 0.5
   threshold?: number
 ) -> [ SimilarPair ]
+
+/// description: One scored pair of similar resources.
+type SimilarPair {
+  /// description: One resource of the pair.
+  a: ref<resource>,
+
+  /// description: The other.
+  b: ref<resource>,
+
+  /// description: How similar they are.
+  score: number,
+
+  /// description: Optionally, why they were judged similar.
+  reason?: string
+}
 
 /// description: Edit an issue field in $EDITOR.
 operation issue.edit(

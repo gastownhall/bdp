@@ -989,6 +989,22 @@ readonly operation stdlib.lint(
   -> [ LintResult ]
 ```
 
+#### `LintResult`
+
+One resource's lint findings.
+
+```lumen!
+---: |
+  One resource's lint findings — the resource and its list of issues (missing sections, warnings).
+type LintResult {
+  ---: The resource checked.
+  resource: ref<resource>,
+
+  ---: What is wrong, such as missing sections or warnings.
+  findings: [ string ]
+}
+```
+
 #### `stdlib/graph`
 
 `bd graph`. `--dot` and `--html` choose how bd prints the subgraph, so they never reach the wire (G3, printing-only). `--all` and `--open` choose which resources it covers: *Open design work*, item 1.
@@ -3105,6 +3121,21 @@ operation issue.duplicates(
   -> [ DuplicateGroup ]
 ```
 
+#### `DuplicateGroup`
+
+A set of resources sharing identical content.
+
+```lumen!
+---: A set of resources sharing identical content.
+type DuplicateGroup {
+  ---: The duplicates.
+  members: [ ref<resource> ],
+
+  ---: Optionally, the shared content key.
+  contentKey?: string
+}
+```
+
 #### `issue/findDuplicates`
 
 `bd find-duplicates`. Also `bd find-dups`. In `issue`, with `duplicates`.
@@ -3137,6 +3168,27 @@ readonly operation issue.findDuplicates(
   threshold?: number
 )
   -> [ SimilarPair ]
+```
+
+#### `SimilarPair`
+
+One scored pair of similar resources.
+
+```lumen!
+---: One scored pair of similar resources.
+type SimilarPair {
+  ---: One resource of the pair.
+  a: ref<resource>,
+
+  ---: The other.
+  b: ref<resource>,
+
+  ---: How similar they are.
+  score: number,
+
+  ---: Optionally, why they were judged similar.
+  reason?: string
+}
 ```
 
 #### `issue/edit`
@@ -3463,10 +3515,11 @@ Input for the batch design (was: decisions for Donna):
 | declared in | types |
 |---|---|
 | Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
-| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `text` |
+| the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `Subgraph`, `GraphEdge`, `DeleteOutcome`, `text` |
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
+| this file, compatibility | `DuplicateGroup`, `SimilarPair`, `LintResult` for the legacy catalog |
 | this file, new | `MissingRef`, `BatchItem`, `BatchResult` and the 33 other types beside their first use, in *The design* |
 
 ### Changes to existing types
