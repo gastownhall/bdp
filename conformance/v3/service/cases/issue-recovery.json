@@ -1,0 +1,83 @@
+[
+  {
+    "id": "lost",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "title": "Lost response"
+    },
+    "key": "lostKey",
+    "drop": true
+  },
+  {
+    "id": "committed",
+    "get": "$initial/id/id",
+    "eq": {
+      "/body/title": "Lost response"
+    },
+    "stop": true
+  },
+  {
+    "id": "intervening",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "title": "Later edit"
+    },
+    "eq": {
+      "/0/status": "updated"
+    },
+    "size": {
+      "": 1
+    }
+  },
+  {
+    "id": "later",
+    "get": "$initial/id/id",
+    "eq": {
+      "/body/title": "Later edit"
+    },
+    "stop": true
+  },
+  {
+    "id": "recover",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "title": "Lost response"
+    },
+    "key": "lostKey",
+    "schema": {
+      "/0": "proposed.UpdateOutcome"
+    },
+    "eq": {
+      "/0/status": "updated",
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/resource/body/title": "Lost response"
+    },
+    "size": {
+      "": 1
+    }
+  },
+  {
+    "id": "recoverySame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$later"
+    }
+  }
+]

@@ -1,0 +1,152 @@
+{
+  "body": {
+    "steps": [
+      {
+        "label": "mapped",
+        "call": {
+          "op": {
+            "id": "sys/packages/operation/map"
+          },
+          "arguments": {
+            "items": {
+              "kind": "literal",
+              "value": {
+                "kind": "bindingRef",
+                "name": "rows"
+              }
+            },
+            "item": {
+              "kind": "literal",
+              "value": "row"
+            },
+            "args": {
+              "kind": "record",
+              "fields": {
+                "rows": {
+                  "kind": "bindingRef",
+                  "name": "rows"
+                }
+              }
+            },
+            "apply": {
+              "kind": "literal",
+              "value": {
+                "kind": "block",
+                "body": {
+                  "steps": [
+                    {
+                      "label": "picked",
+                      "call": {
+                        "op": {
+                          "id": "sys/packages/operation/cond"
+                        },
+                        "arguments": {
+                          "test": {
+                            "kind": "literal",
+                            "value": {
+                              "kind": "bindingRef",
+                              "name": "row",
+                              "path": [
+                                "keep"
+                              ]
+                            }
+                          },
+                          "then": {
+                            "kind": "literal",
+                            "value": {
+                              "kind": "block",
+                              "body": {
+                                "steps": [],
+                                "result": {
+                                  "kind": "bindingRef",
+                                  "name": "row",
+                                  "path": [
+                                    "value"
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "args": {
+                            "kind": "record",
+                            "fields": {
+                              "row": {
+                                "kind": "bindingRef",
+                                "name": "row"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "result": {
+                    "kind": "record",
+                    "fields": {
+                      "key": {
+                        "kind": "bindingRef",
+                        "name": "row",
+                        "path": [
+                          "key"
+                        ]
+                      },
+                      "value": {
+                        "kind": "bindingRef",
+                        "name": "picked"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "record",
+      "fields": {
+        "values": {
+          "kind": "bindingRef",
+          "name": "mapped"
+        },
+        "tags": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "literal",
+              "value": false
+            },
+            {
+              "kind": "literal",
+              "value": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "args": {
+    "rows": [
+      {
+        "key": "a",
+        "keep": true,
+        "value": false
+      },
+      {
+        "key": "b",
+        "keep": false
+      },
+      {
+        "key": "a",
+        "keep": true,
+        "value": false
+      },
+      {
+        "key": "c",
+        "keep": true,
+        "value": 0
+      }
+    ]
+  }
+}

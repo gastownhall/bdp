@@ -1,0 +1,452 @@
+{
+  "packages": {
+    "core": {
+      "package": "core",
+      "version": "0.2.3",
+      "authority": {
+        "scope": "uri",
+        "id": "urn:example:core",
+        "rev": "demo"
+      },
+      "imports": {
+        "model": {
+          "authority": {
+            "scope": "uri",
+            "id": "urn:example:model",
+            "rev": "demo"
+          },
+          "version": "0.2.3"
+        }
+      },
+      "modules": {
+        "alias": {
+          "operations": {
+            "set": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "stdlib": {
+      "package": "stdlib",
+      "version": "0.2.3",
+      "authority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "imports": {
+        "model": {
+          "authority": {
+            "scope": "uri",
+            "id": "urn:example:model",
+            "rev": "demo"
+          },
+          "version": "0.2.3"
+        },
+        "core": {
+          "authority": {
+            "scope": "uri",
+            "id": "urn:example:core",
+            "rev": "demo"
+          },
+          "version": "0.2.3"
+        }
+      },
+      "$metadata": {
+        "extern.cli": {
+          "mount": "/"
+        }
+      },
+      "modules": {
+        "relationship": {
+          "operations": {
+            "create": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ],
+              "$metadata": {
+                "extern.cli": {
+                  "name": "link create"
+                }
+              }
+            },
+            "update": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ]
+            },
+            "delete": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ]
+            },
+            "show": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ],
+              "safe": true,
+              "idempotent": true
+            },
+            "list": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ],
+              "safe": true,
+              "idempotent": true
+            },
+            "graph": {
+              "parameters": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "success": {
+                "type": "string"
+              },
+              "responseFormat": [
+                "json"
+              ],
+              "safe": true,
+              "idempotent": true
+            }
+          }
+        }
+      },
+      "operations": {
+        "graph": {
+          "parameters": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "success": {
+            "type": "string"
+          },
+          "responseFormat": [
+            "json"
+          ],
+          "safe": true,
+          "idempotent": true
+        }
+      }
+    }
+  },
+  "operations": {
+    "core/alias/set": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:core",
+        "rev": "demo"
+      },
+      "memberName": "alias/set",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/alias~1set",
+      "declaration": "core.yaml#/modules/alias/operations/set",
+      "arguments": "#/$defs/core.alias.set.arguments",
+      "argumentsClosure": [
+        "core.alias.set.arguments"
+      ],
+      "success": "#/$defs/core.alias.set.success",
+      "successClosure": [
+        "core.alias.set.success"
+      ],
+      "argumentsSchemaClosure": [
+        "core.alias.set.arguments"
+      ],
+      "successSchemaClosure": [
+        "core.alias.set.success"
+      ]
+    },
+    "stdlib/graph": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "graph",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/graph",
+      "declaration": "stdlib.yaml#/operations/graph",
+      "arguments": "#/$defs/stdlib.graph.arguments",
+      "argumentsClosure": [
+        "stdlib.graph.arguments"
+      ],
+      "success": "#/$defs/stdlib.graph.success",
+      "successClosure": [
+        "stdlib.graph.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.graph.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.graph.success"
+      ]
+    },
+    "stdlib/relationship/create": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/create",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1create",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/create",
+      "arguments": "#/$defs/stdlib.relationship.create.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.create.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.create.success",
+      "successClosure": [
+        "stdlib.relationship.create.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.create.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.create.success"
+      ]
+    },
+    "stdlib/relationship/update": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/update",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1update",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/update",
+      "arguments": "#/$defs/stdlib.relationship.update.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.update.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.update.success",
+      "successClosure": [
+        "stdlib.relationship.update.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.update.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.update.success"
+      ]
+    },
+    "stdlib/relationship/delete": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/delete",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1delete",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/delete",
+      "arguments": "#/$defs/stdlib.relationship.delete.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.delete.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.delete.success",
+      "successClosure": [
+        "stdlib.relationship.delete.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.delete.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.delete.success"
+      ]
+    },
+    "stdlib/relationship/show": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/show",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1show",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/show",
+      "arguments": "#/$defs/stdlib.relationship.show.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.show.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.show.success",
+      "successClosure": [
+        "stdlib.relationship.show.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.show.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.show.success"
+      ]
+    },
+    "stdlib/relationship/list": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/list",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1list",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/list",
+      "arguments": "#/$defs/stdlib.relationship.list.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.list.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.list.success",
+      "successClosure": [
+        "stdlib.relationship.list.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.list.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.list.success"
+      ]
+    },
+    "stdlib/relationship/graph": {
+      "packageAuthority": {
+        "scope": "uri",
+        "id": "urn:example:stdlib",
+        "rev": "demo"
+      },
+      "memberName": "relationship/graph",
+      "transport": "Call",
+      "responseFormat": [
+        "json"
+      ],
+      "memberPointer": "/body/members/relationship~1graph",
+      "declaration": "stdlib.yaml#/modules/relationship/operations/graph",
+      "arguments": "#/$defs/stdlib.relationship.graph.arguments",
+      "argumentsClosure": [
+        "stdlib.relationship.graph.arguments"
+      ],
+      "success": "#/$defs/stdlib.relationship.graph.success",
+      "successClosure": [
+        "stdlib.relationship.graph.success"
+      ],
+      "argumentsSchemaClosure": [
+        "stdlib.relationship.graph.arguments"
+      ],
+      "successSchemaClosure": [
+        "stdlib.relationship.graph.success"
+      ]
+    }
+  },
+  "members": {
+    "core": {
+      "alias/set": {
+        "id": "actions/40"
+      }
+    },
+    "stdlib": {
+      "graph": {
+        "id": "actions/41"
+      },
+      "relationship/create": {
+        "id": "actions/42"
+      },
+      "relationship/update": {
+        "id": "actions/43"
+      },
+      "relationship/delete": {
+        "id": "actions/44"
+      },
+      "relationship/show": {
+        "id": "actions/45"
+      },
+      "relationship/list": {
+        "id": "actions/46"
+      },
+      "relationship/graph": {
+        "id": "actions/47"
+      }
+    }
+  },
+  "targets": {
+    "core/alias/set": "actions/40",
+    "stdlib/graph": "actions/41",
+    "stdlib/relationship/create": "actions/42",
+    "stdlib/relationship/update": "actions/43",
+    "stdlib/relationship/delete": "actions/44",
+    "stdlib/relationship/show": "actions/45",
+    "stdlib/relationship/list": "actions/46",
+    "stdlib/relationship/graph": "actions/47"
+  }
+}

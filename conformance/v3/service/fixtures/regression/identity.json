@@ -1,0 +1,121 @@
+{
+  "binary": "42d2e7a4eb6a57961a711d26b455031663d21b6bd534bd98528a773b0fec4407",
+  "provider": "cf0726f5e5c4e9419cd41555df39a68c193fbb0a",
+  "trace": {
+    "isa.list": [
+      200,
+      [
+        "base"
+      ]
+    ],
+    "isa.query": [
+      200,
+      [
+        "base"
+      ]
+    ],
+    "isa.count": [
+      200,
+      1
+    ],
+    "isa.guard.before": [
+      200,
+      {
+        "body": {}
+      }
+    ],
+    "isa.guard.after": [
+      200,
+      {
+        "body": {
+          "marker": "isa"
+        }
+      }
+    ],
+    "victim.get": [
+      200,
+      {}
+    ],
+    "victim.after": [
+      410,
+      {}
+    ],
+    "operation.count": [
+      200,
+      9
+    ],
+    "parent.count": [
+      200,
+      0
+    ],
+    "pin.graph": [
+      200,
+      {
+        "edges": [
+          {
+            "target": {
+              "id": "c",
+              "rev": "old"
+            }
+          }
+        ],
+        "nodes": [
+          {
+            "resource": {
+              "id": "c",
+              "rev": "new"
+            }
+          }
+        ]
+      }
+    ],
+    "old": [
+      200,
+      {
+        "id": {
+          "id": "c",
+          "rev": "old"
+        }
+      }
+    ],
+    "current": [
+      200,
+      {
+        "id": {
+          "id": "c",
+          "rev": "new"
+        }
+      }
+    ]
+  },
+  "notes": {
+    "chain": [
+      {
+        "authority": {
+          "id": "https://pkg.gastownhall.dev/model",
+          "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c",
+          "scope": "uri"
+        },
+        "type": "model/PackageMember"
+      },
+      {
+        "authority": {
+          "id": "https://pkg.gastownhall.dev/model",
+          "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c",
+          "scope": "uri"
+        },
+        "type": "model/Bead"
+      }
+    ],
+    "refines": {
+      "Operation": {
+        "authority": {
+          "id": "https://pkg.gastownhall.dev/model",
+          "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c",
+          "scope": "uri"
+        },
+        "type": "model/PackageMember"
+      }
+    }
+  }
+}

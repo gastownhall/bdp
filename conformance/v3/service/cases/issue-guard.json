@@ -1,0 +1,132 @@
+[
+  {
+    "id": "change",
+    "key": "first",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "assignee": "worker",
+      "ifAssignee": "alex"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "proposed.UpdateOutcome"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "updated"
+    }
+  },
+  {
+    "id": "after",
+    "get": "$initial/id/id",
+    "eq": {
+      "/body/assignee": "worker"
+    },
+    "stop": true
+  },
+  {
+    "id": "stale",
+    "key": "second",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "assignee": "worker",
+      "ifAssignee": "alex"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "proposed.UpdateOutcome"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "blocked"
+    }
+  },
+  {
+    "id": "staleSame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$after"
+    }
+  },
+  {
+    "id": "staleReplay",
+    "key": "second",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "assignee": "worker",
+      "ifAssignee": "alex"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "proposed.UpdateOutcome"
+    },
+    "eq": {
+      "/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/0/status": "blocked"
+    }
+  },
+  {
+    "id": "staleReplaySame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$after"
+    }
+  },
+  {
+    "id": "retry",
+    "key": "first",
+    "call": "issue/update",
+    "args": {
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ],
+      "assignee": "worker",
+      "ifAssignee": "alex"
+    },
+    "size": {
+      "": 1
+    },
+    "schema": {
+      "/0": "proposed.UpdateOutcome"
+    },
+    "eq": {
+      "": "$change"
+    }
+  },
+  {
+    "id": "retrySame",
+    "get": "$initial/id/id",
+    "eq": {
+      "": "$after"
+    }
+  }
+]

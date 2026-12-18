@@ -1,0 +1,57 @@
+{
+  "profile": "set1-engineering",
+  "bdp": "3cba332cfb16603cc965bd49fcd5eb4846c8948c",
+  "lumen": "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0",
+  "pyyaml": "6.0.5",
+  "graphs": {
+    "closure.json": "specialized source dependencies including inheritance and type arguments",
+    "schema-refs.json": "direct JSON Schema $refs after projection"
+  },
+  "sources": {
+    "specs/src/protocol.lumen.md": "a4167aa172d307523a43e33a72c7d54fdd026dada89bf6d645ea3e6446a82494",
+    "specs/src/packages/model/model.lumen.md": "e8df097dc14834e7e28d49b61cc42a17af298531b3ffb770884c9a562d9bd8c1",
+    "specs/src/packages/model/values.lumen.md": "656037595f9203fe213e4f5324080d8360c66f910b51690fd55f723d12b967d3",
+    "specs/src/packages/model/expressions.lumen.md": "83d2d9174cda8d719649edfad5896f3e1a9c3c47bbdf580d608b2004b9df6a9a",
+    "specs/src/packages/model/distribution.lumen.md": "122ebeda2f58c060e572049b2578ab2e6b13430e778d7c512985c812912bd66d",
+    "specs/src/packages/core/core.lumen.md": "311f699daff57e8dda9ea9769d948c196fca3f3ed750e13a759a5a4c836e6094",
+    "specs/src/packages/core/wire.lumen.md": "89671cb23dfef56effca1cfe8967803b2743ff587f457823a543cc1c48e9e5aa",
+    "specs/src/packages/stdlib/stdlib.lumen.md": "a5a780af2568ab1a87d1fa4a8e3be6027ac78bf6f5c03c1db4704905486d9feb"
+  },
+  "authorities": {
+    "model": {
+      "scope": "uri",
+      "id": "https://pkg.gastownhall.dev/model",
+      "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
+    },
+    "core": {
+      "scope": "uri",
+      "id": "https://pkg.gastownhall.dev/core",
+      "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
+    },
+    "stdlib": {
+      "scope": "uri",
+      "id": "https://pkg.gastownhall.dev/stdlib",
+      "rev": "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
+    }
+  },
+  "tooling": {
+    "build.py": "d468b6626a0d74289b03cfb539a7fbb1b960cf121d192de3a0e1c1dcf5f1dc0d",
+    "projection.py": "b0f169616da75f58aa0bd608c28f5c8aa33c90c5ac389331f7a7a4e48a5fd0ae",
+    "member_paths.py": "fa14a77fee25936536414c500757357f4d4ea78a6dc2976698a41941c6caa118",
+    "reading.py": "6244fbe1c73de034c66e6c479ed87c6fb53e55e5e8ce864ce0cdee0c48e3449e",
+    "rc6-wire.json": "518132814a1367b1a2329004aebf00d426330c5a1ee9d1d9d7fefef80637b1df"
+  },
+  "sha256": {
+    "protocol.lumen.md": "a4167aa172d307523a43e33a72c7d54fdd026dada89bf6d645ea3e6446a82494",
+    "set1.schema.json": "e8b37be2afa8559ef7ab5d0684919f2a387927104e5f5a535647732dd3788709",
+    "operations.json": "e5981be6c227fd56ff784e7fddbedd8e314ed8c23b4368b31b286e96dd05d000",
+    "closure.json": "c0275ef6d895ecaba07199e5c8e23b47cae4a313c3ab997100677bd5627a3841",
+    "schema-refs.json": "06da7b1f34e6c9c511cde0f788fc3ee6e30baabe925208abbc84884f90e0bda1",
+    "model.yaml": "9b4712aebaa0d49b3420213c9ddd1d69ed804e2142f2b6b32d4dae959e6b2cd1",
+    "model.package.md": "8ef726961043219fd74efd5b16152018cc199bc3ff57aff57d463fd26fae1e4a",
+    "core.yaml": "260234bc310336975486ffea9b0efcaed36d8148cb08c0537cd7ab3ecc544116",
+    "core.package.md": "12c73773e699a9e434b46800543d0d7ef339a3df9809540fa99bbe158af2fd09",
+    "stdlib.yaml": "958d020dac6edb13f937166bc6db6933dd10712a2569aa361af6539e61c46500",
+    "stdlib.package.md": "0b36337c3b42c37f89d5583a179653551764e9e7be01a4c83e3779bffa578774"
+  }
+}
