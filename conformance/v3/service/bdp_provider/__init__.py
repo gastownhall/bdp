@@ -1,4 +1,4 @@
-"""Bounded anonymous GETs against one BDP scope. Never follow peer links."""
+"""Bounded anonymous reads against one BDP scope. Never follow peer links."""
 
 import argparse
 import hashlib
@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 SOURCE = "5ffb4b3988f983227403384d6caabd2306300be2"
 SHA = "e8b37be2afa8559ef7ab5d0684919f2a387927104e5f5a535647732dd3788709"
+INDEX = "e5981be6c227fd56ff784e7fddbedd8e314ed8c23b4368b31b286e96dd05d000"
 JSON = "application/json"
 LINES = "application/jsonl"
 MAX_BYTES = 2 * 1024 * 1024
@@ -52,15 +53,15 @@ def scope(text):
     return text if text.endswith("/") else text + "/"
 
 
-def schemas():
+def artifact(name, digest):
     here = Path(__file__).parent
     folder = here / "artifacts"
     if not folder.exists():
         folder = here.parent / "fixtures/rc6"
-    data = (folder / "set1.schema.json").read_bytes()
-    if hashlib.sha256(data).hexdigest() != SHA:
-        raise Incomplete("RC6 schema digest mismatch. Reinstall the pinned checker.")
-    return json.loads(data)["$defs"]
+    data = (folder / name).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise Incomplete(f"RC6 {name} digest mismatch. Reinstall the pinned checker.")
+    return json.loads(data)
 
 
 def decode(data):
@@ -77,7 +78,7 @@ def decode(data):
         raise Failure("expected UTF-8 JSON with finite numbers") from None
 
 
-def get(root, path, accept):
+def exchange(root, path, accept, request=None):
     url = urlsplit(root)
     cls = (
         http.client.HTTPSConnection
@@ -86,7 +87,12 @@ def get(root, path, accept):
     )
     conn = cls(url.hostname, url.port, timeout=8)
     try:
-        conn.request("GET", url.path + path, headers={"Accept": accept})
+        headers = {"Accept": accept}
+        if request is None:
+            conn.request("GET", url.path + path, headers=headers)
+        else:
+            headers["Content-Type"] = JSON
+            conn.request("POST", url.path + path, json.dumps(request).encode(), headers)
         response = conn.getresponse()
         if response.status == 429:
             raise Incomplete("HTTP 429, retry later")
@@ -135,7 +141,11 @@ def service_links(headers, resource):
 class Check:
     def __init__(self, root):
         self.root = root
-        self.defs = schemas()
+        self.defs = artifact("set1.schema.json", SHA)["$defs"]
+        self.index = artifact("operations.json", INDEX)
+        self.inventory = None
+        self.cap_resource = None
+        self.discovered = False
         self.validators = {}
         self.results = []
         self.basis = None
@@ -169,12 +179,14 @@ class Check:
             doc["version"] == "0.2.3", "/version must be 0.2.3 for this RC6 profile"
         )
         require(
-            doc.get("base", self.root) == self.root,
-            "/base must identify the supplied root, including the mount and trailing slash",
-        )
-        require(
             doc["links"]["serviceMeta"] == self.root + "sys/capabilities",
             "/links/serviceMeta must point to sys/capabilities under this mount",
+        )
+        # Grade slash spelling independently from same-mount Call eligibility.
+        self.discovered = doc.get("base", self.root) in (self.root, self.root[:-1])
+        require(
+            doc.get("base", self.root) == self.root,
+            "/base must identify the supplied root, including the mount and trailing slash",
         )
         return "RC6 service descriptor"
 
@@ -202,6 +214,7 @@ class Check:
                 basis.get(k, {}).get("maxLimit", 1) > 0,
                 f"/body/basis/{k}/maxLimit must be positive",
             )
+        self.cap_resource = doc
         self.basis = basis
         self.limit = min(self.limit, basis["list"].get("maxLimit", self.limit))
         require(
@@ -244,7 +257,7 @@ class Check:
     def probe(self, path, accept, kind):
         case = "GET /" + path + " " + accept.split("/")[-1]
         try:
-            status, headers, raw = get(self.root, path, accept)
+            status, headers, raw = exchange(self.root, path, accept)
             media = headers.get_content_type()
             optional = kind in ("types", "operations")
             absent = optional and self.basis is not None and kind not in self.basis
@@ -297,6 +310,8 @@ class Check:
                 detail = self.capabilities(rows, headers)
             else:
                 detail = self.collection(kind, rows)
+                if kind == "operations" and accept == JSON:
+                    self.inventory = rows
                 vary = ",".join(headers.get_all("Vary", [])).lower().split(",")
                 require(
                     "accept" in map(str.strip, vary),
@@ -323,7 +338,7 @@ class Check:
             return False
         return True
 
-    def run(self):
+    def run(self, read_calls=False):
         if not self.probe("", JSON, "root"):
             return
         if not self.probe("sys/capabilities", JSON, "caps"):
@@ -335,27 +350,35 @@ class Check:
             for accept in (JSON, LINES):
                 if not self.probe(path, accept, kind):
                     return
+        from .packages import sample
+
+        sample(self, read_calls)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check a BDP RC6 scope with anonymous GET requests only."
+        description="Check a BDP RC6 scope with anonymous GET requests by default."
     )
     parser.add_argument("url", type=scope, help="scope root, including any mount path")
     parser.add_argument(
         "--json", action="store_true", help="emit a machine-readable report"
     )
+    parser.add_argument(
+        "--read-calls",
+        action="store_true",
+        help="also POST up to five advertised Core and Stdlib read Calls",
+    )
     args = parser.parse_args(argv)
     try:
         check = Check(args.url)
-        check.run()
+        check.run(args.read_calls)
     except (Incomplete, OSError) as error:
-        print(f"Cannot load pinned schema: {error}", file=sys.stderr)
+        print(f"Cannot load pinned artifacts: {error}", file=sys.stderr)
         return 2
     check.record(
         "untested",
         "outside sample",
-        "later pages, member GET parity, authorization, history, sync, Calls, package behavior and writes",
+        "later pages, member GET parity, authorization, history, sync, full package behavior and writes",
     )
     statuses = {r["status"] for r in check.results}
     code = 2 if "incomplete" in statuses else int("fail" in statuses)
@@ -365,13 +388,16 @@ def main(argv=None):
                 {
                     "source": SOURCE,
                     "schema": SHA,
+                    "operations": INDEX,
+                    "readCalls": args.read_calls,
                     "results": check.results,
                     "exit": code,
                 }
             )
         )
     else:
-        print(f"BDP RC6 GET sample ({SOURCE[:8]})")
+        mode = "GET + read Calls" if args.read_calls else "GET"
+        print(f"BDP RC6 {mode} sample ({SOURCE[:8]})")
         for r in check.results:
             print(f"{r['status'].upper():11} {r['case']}  {r['detail']}")
     return code

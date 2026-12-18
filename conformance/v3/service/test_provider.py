@@ -17,6 +17,11 @@ class Peer(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.calls.append((self.path, self.headers["Content-Type"], data))
+        self.do_GET()
+
     def do_GET(self):
         server = self.server
         accept = self.headers["Accept"]
@@ -50,6 +55,7 @@ class PublicCheck(unittest.TestCase):
     def setUp(self):
         self.peer = HTTPServer(("127.0.0.1", 0), Peer)
         self.peer.seen = []
+        self.peer.calls = []
         self.peer.mount = "/stores/my%20blog/"
         self.peer.fixture = self.fixture
         worker = threading.Thread(
@@ -111,7 +117,7 @@ class PublicCheck(unittest.TestCase):
         )
         return 200, accept, body.encode(), headers
 
-    def check(self, code=0, *, text=False):
+    def check(self, code=0, *, text=False, calls=False):
         script = os.environ.get("BDP_CHECK_BIN")
         args = (
             [script]
@@ -123,6 +129,8 @@ class PublicCheck(unittest.TestCase):
             ]
         )
         command = args + [self.root.rstrip("/")] + ([] if text else ["--json"])
+        if calls:
+            command.append("--read-calls")
         out = subprocess.run(
             command,
             check=False,
@@ -139,9 +147,182 @@ class PublicCheck(unittest.TestCase):
         self.assertEqual(report["exit"], code)
         return report["results"]
 
+    def install(self):
+        self.basis["call"] = {}
+        folder = Path(__file__).parent / "fixtures/rc6"
+        index = json.loads((folder / "operations.json").read_bytes())
+        defs = json.loads((folder / "set1.schema.json").read_bytes())["$defs"]
+        ref = {"id": "sys/capabilities"}
+        item = {"id": ref, "type": "Capabilities"}
+        values = {
+            "core/list": [item],
+            "stdlib/query": [item],
+            "stdlib/count": 1,
+            "stdlib/search": [],
+            "stdlib/graph": {"nodes": [{"resource": ref, "depth": 0}], "edges": []},
+        }
+        members = {}
+        scalar = {"kind": "scalar", "of": "string"}
+        for key, entry in index.items():
+            args = defs[entry["arguments"].split("/")[-1]]
+            params = [
+                {"name": n, "required": n in args.get("required", []), "type": scalar}
+                for n in args["properties"]
+            ]
+            ident = "sys/packages/" + key
+            body = {
+                "memberName": entry["memberName"],
+                "packageAuthority": entry["packageAuthority"],
+                "signature": {"parameters": params, "success": scalar},
+                "safe": True,
+            }
+            members[key] = {
+                "id": {"id": ident},
+                "type": "Operation",
+                "storageClass": "intrinsic",
+                "body": body,
+            }
+            if key in values:
+                self.reply(key, values[key])
+        self.rows["operations"] = list(members.values())
+        return members
+
+    def reply(self, key, value):
+        reply = {
+            "outcome": {"kind": "success", "value": value},
+            "cause": "c",
+            "callId": "id",
+        }
+        self.overrides["sys/packages/" + key + "/-/call", JSON] = (
+            200,
+            JSON,
+            json.dumps(reply).encode(),
+            {},
+        )
+
+    def test_packages_get_only(self):
+        self.install()
+        results = self.check()
+        self.assertEqual(
+            len(
+                [
+                    r
+                    for r in results
+                    if r["case"].endswith(" declaration") and r["status"] == "pass"
+                ]
+            ),
+            9,
+        )
+        self.assertEqual(self.peer.calls, [])
+
+    def test_read_calls(self):
+        self.install()
+        results = self.check(calls=True)
+        self.assertEqual(
+            len(
+                [
+                    r
+                    for r in results
+                    if r["case"].endswith(" Call") and r["status"] == "pass"
+                ]
+            ),
+            5,
+        )
+        self.assertEqual(len(self.peer.calls), 5)
+        self.assertEqual(
+            {p for p, _, _ in self.peer.calls},
+            {
+                self.peer.mount + "sys/packages/" + key + "/-/call"
+                for key in (
+                    "core/list",
+                    "stdlib/query",
+                    "stdlib/count",
+                    "stdlib/search",
+                    "stdlib/graph",
+                )
+            },
+        )
+        for _, media, request in self.peer.calls:
+            self.assertEqual(media, JSON)
+            self.assertEqual(list(request), ["arguments"])
+            self.assertNotIn("scope", request["arguments"])
+
+    def test_no_untrusted_post(self):
+        rows = self.install()
+        rows["core/list"]["body"]["safe"] = False
+        rows["stdlib/count"]["id"]["id"] = "../outside"
+        rows["stdlib/search"]["body"]["packageAuthority"]["rev"] = "other"
+        rows["stdlib/query"]["id"]["scope"] = "https://example.invalid/"
+        rows["stdlib/graph"]["body"]["signature"]["parameters"].reverse()
+        self.assertIn("parameters", self.check(1, text=True, calls=True))
+        self.assertEqual(self.peer.calls, [])
+
+    def test_no_call_capability(self):
+        self.install()
+        del self.basis["call"]
+        self.assertIn("Call absent", self.check(text=True, calls=True))
+        self.assertEqual(self.peer.calls, [])
+
+    def test_limits_and_access(self):
+        rows = self.install()
+        rows["core/list"]["body"]["limits"] = {"conditions": ["is-type"]}
+        self.overrides["sys/packages/stdlib/count/-/call", JSON] = problem(
+            403, "forbidden"
+        )
+        results = self.check(calls=True)
+        self.assertEqual(len(self.peer.calls), 4)
+        self.assertTrue(
+            any(
+                r["status"] == "unsupported" and "comparison" in r["detail"]
+                for r in results
+            )
+        )
+        self.assertTrue(
+            any(r["status"] == "untested" and "403" in r["detail"] for r in results)
+        )
+
+    def test_foreign_discovery_blocks_calls(self):
+        self.install()
+        self.overrides["", JSON] = (
+            200,
+            JSON,
+            b'{"version":"0.2.3","links":{"serviceMeta":"https://example.invalid/sys/capabilities"}}',
+            {},
+        )
+        self.check(1, calls=True)
+        self.assertEqual(self.peer.calls, [])
+
+    def test_wrong_successes(self):
+        self.install()
+        for key, value in [
+            ("core/list", []),
+            ("stdlib/query", False),
+            ("stdlib/count", 0),
+            ("stdlib/search", [{}, {}]),
+            ("stdlib/graph", {"nodes": [], "edges": []}),
+        ]:
+            self.reply(key, value)
+        results = self.check(1, calls=True)
+        self.assertEqual(
+            len(
+                [
+                    r
+                    for r in results
+                    if r["status"] == "fail" and r["case"].endswith(" Call")
+                ]
+            ),
+            5,
+        )
+
+    def test_rate_limit_stops_posts(self):
+        self.install()
+        self.overrides["sys/packages/core/list/-/call", JSON] = problem(429, "busy")
+        self.check(2, calls=True)
+        self.assertEqual(len(self.peer.calls), 1)
+
     def test_mounted(self):
         rows = self.check()
-        self.assertEqual(sum(r["status"] == "pass" for r in rows), 8)
+        self.assertEqual(sum(r["status"] == "pass" for r in rows), 9)
         self.assertTrue(any("empty inventory" in r["detail"] for r in rows))
         expected = [("", JSON), ("sys/capabilities", JSON)] + [
             (path, media)
