@@ -29,13 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # proposed is the Stage 2 design: the four packages' operations as bd's commands should call
 # them. It declares only types no package has, so it owns no name another bundle uses.
-# `batch` is IN DEVELOPMENT as a peer of stdlib (Donna, 2026-12-12): its declarations are plain
-# `lumen` blocks, so it has nothing to generate. Drop it from here when its blocks become `lumen!`.
+# The historical batch proposal is illustrative. operation has its own manifest check.
 EXCLUDE = {"asbuilt", "batch"}
 # Draft manifests and all their listed sources stay outside the single-file
 # release pipeline until it can resolve package imports and file ownership.
 # stdlib-proposed stays source-only, including every file listed by its manifest.
-DRAFT_DIRECTORIES = {"core", "model", "stdlib-proposed", "beads-common"}
+DRAFT_DIRECTORIES = {"core", "model", "operation", "stdlib-proposed", "beads-common"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
