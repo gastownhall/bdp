@@ -50,6 +50,26 @@ suite deltas against the base. In F, route CLI and HTTP through the same
 role, preserve the constructor guards, and specify any new HTTP surface
 before generation. Do not expose an experimental public endpoint in A–E.
 
+### Registry follow-up to the three-column prototype
+
+Keep the measured prototype for comparison. Before finalizing the migration,
+qualify the [separate type registry](beads-oss.md#211-type-registry-and-membership).
+Test the following with the same membership expectations on all three paths.
+
+- Exact Blocks excludes other scheduling types. Inclusive HardBlocking
+  includes Blocks, ConditionalBlocks and WaitsFor. ParentChild matches
+  ReadyAffecting and falls outside HardBlocking.
+- Recognized IANA image/png matches itself without any descriptor read.
+  An informal name with the same spelling must not acquire that identity.
+- Rebind one prefix to a new authority and retain an old instance and pin.
+  Prove no cross-authority match by name alone.
+- Merge independently allocated keys for different types and simultaneous
+  registrations of one type. Verify memberships and unchanged public hashes.
+- Compare query plans for exact, selective ancestor and root tests as row
+  counts increase. Measure cold and warm lookup, including a graph step
+  with a type predicate. Require no per-instance descriptor reads or
+  recursive ancestry evaluation. A broad root scan may be economical.
+
 ### Independent test input
 
 [memory-storage.json](memory-storage.json) is a small logical fixture,

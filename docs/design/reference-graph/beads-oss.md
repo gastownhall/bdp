@@ -35,7 +35,9 @@ slice. Existing Issue and wisp behavior must remain compatible.
 
 ### 2.1 Durable row
 
-Add three nullable fields to the existing issues storage row. Keep column
+The prototype stores type and authority separately. This draft proposes
+two nullable fields on the existing issues storage row once the type
+registry below is available. Keep column
 order and nullability compatible in wisps wherever a shared query or codec
 requires it. Generic writes to wisps must fail before mutation in this profile.
 Use explicit column lists. Preserve the public Go `types.Issue` and existing
@@ -45,8 +47,7 @@ with the extension and supplies the history writer.
 | Field | Native Issue | Generic durable bead |
 | --- | --- | --- |
 | Existing ID | Native ID | Same allocator and uniqueness domain |
-| `bead_type` | SQL NULL | Exact installed type ID |
-| `bead_authority` | SQL NULL | Immutable package authority including revision, encoded losslessly |
+| `bead_type_id` | SQL NULL | Indexed reference to one immutable registry entry |
 | `body` | SQL NULL | Complete JSON object in the effective body schema |
 | Existing metadata | Native metadata | Separate metadata with existing access rules |
 | Title and description | Native fields | Derived text for presentation and search |
@@ -60,7 +61,7 @@ the installed record is open. Reject duplicate object keys, lossy numeric
 conversions, malformed references and values that cannot survive the
 canonical history encoding before changing durable state.
 
-The pair of type ID and authority must bind one immutable effective schema
+A package-defined registry entry must bind one immutable effective schema
 including inherited fields and pinned imports. Retain that binding while
 live or historical data depends on it. Resolve installed IDs through the
 binding map. Never concatenate a mount and a member name. A package
@@ -75,6 +76,62 @@ Fallback title is the ID, fallback description is empty. Native storage
 defaults needed for insertion are private implementation details. Direct
 edits to derived columns are forbidden. A body edit must refresh both
 projections in the transaction. Projected text cannot authorize access.
+
+### 2.1.1 Type registry and membership
+
+Use a separate `bead_types` table. A type identity exists independently
+of a descriptor bead. Keep only the compact key, exact resolved name,
+authority including its pin when present, origin, optional descriptor
+locator and optional parent key here. Leave schema bodies and metadata in
+the descriptor store. Intern each distinct resolved identity once, including
+concurrent writes. Handle absent authority explicitly in the unique key.
+
+| Origin | Identity example | Source of ancestry |
+| --- | --- | --- |
+| Installed package | Defining package authority A and member Blocks | Bound refines chain |
+| External registry | Recognized IANA image/png | No descriptor required |
+| Informal | Unqualified user name with explicitly cleared authority | No descriptor required |
+
+Resolve the query type once against the same snapshot as the data.
+Honor Core's reserved package prefixes before recognizing external
+registries. Preserve the exact resolved type and authority in snapshots,
+exports and digests. An explicit informal type stays informal even if a
+package or registry later recognizes its spelling. A descriptor's local
+bead ID must never substitute for a type key. Recognizing a media type
+does not imply that an Issue row can store its binary payload.
+
+Materialize `bead_type_closure(ancestor_id, descendant_id, depth)` with
+a unique key on the first two columns and a reverse index starting with
+descendant_id. Insert a depth-zero self row for each type, including
+abstract types. For a new child copy its parent's ancestors with depth
+incremented by one. Reject unresolved declared parents or cycles before
+publication. The proposed default for external and informal types is
+self only, unless an explicit ancestry rule applies. Never infer ancestry
+from a slash, media type suffix or shared name.
+
+Index `issues(bead_type_id)`. Exact tests compare one key. For an inclusive
+test on generic rows use the following logical selection together with
+visibility and lifecycle predicates before ordering and pagination.
+
+```sql
+SELECT i.id
+FROM bead_type_closure AS c
+JOIN issues AS i ON i.bead_type_id = c.descendant_id
+WHERE c.ancestor_id = ?;
+```
+
+For a known candidate, test the indexed ancestor/descendant pair directly.
+Native rows with NULL type keys use the provider's explicit native Issue
+mapping. Combine the two populations before applying global limits.
+Never assign an arbitrary installed type to a native row by spelling.
+
+Publish bindings and closure consistently. A rebind must leave old rows
+and pinned history attached to the old identity. Rebuild closure from
+retained definitions. Local keys are private. Remap by full identity on
+import and reconcile key collisions before publishing a merge. Qualify
+the allocation strategy on independent Dolt branches before adopting
+compact integer keys. Do not discard the prototype's authoritative fields
+until lossless round-trip, orphan reads and merge tests pass.
 
 ### 2.2 History, hashes and provenance
 
