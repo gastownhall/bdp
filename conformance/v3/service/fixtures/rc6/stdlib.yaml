@@ -27,7 +27,7 @@ beadSchemas:
     type: string
   QueryExpr:
     $metadata:
-      description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
+      description: A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.
     arms:
       all:
         properties:

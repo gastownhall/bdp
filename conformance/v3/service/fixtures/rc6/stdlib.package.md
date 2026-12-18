@@ -28,7 +28,7 @@ beadSchemas:
     type: string
   QueryExpr:
     $metadata:
-      description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
+      description: A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.
     arms:
       all:
         properties:
@@ -634,7 +634,7 @@ The following codes identify package faults.
 
 | Code | When |
 |---|---|
-| `query-capability-unsupported` | A `via` traversal the service does not offer. |
+| `query-capability-unsupported` | A predicate the operation does not support, including an unavailable `via` traversal. |
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
@@ -685,7 +685,7 @@ readonly operation query(
 Combine field conditions with Boolean operators or traverse an edge to test a related resource. A flat Core filter becomes an `all` of `cond` expressions.
 
 ```lumen
----: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
+---: A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.
 type QueryExpr is union {
   ---: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
@@ -718,7 +718,11 @@ A `QueryExpr` is internally tagged with a `kind` discriminator, the convention o
 
 ##### [queryexpr-conditions] Evaluate conditions on the selected resource
 
-The scope's `EnumerateCaps.conditions` ([[core.lumen#EnumerateCaps]]) bound the leaves: a `cond` whose condition the scope does not advertise for `enumerate` faults as the same condition does in `enumerate`'s `where`.
+Evaluate each `cond` against the resource selected at that point in the expression.
+The operation receiving the predicate determines which conditions it supports.
+Neither Protocol List nor Core `list` supplies limits for Stdlib reads.
+An unsupported condition faults `query-capability-unsupported`. An unsupported
+`matches.using` mode faults `match-mode-unsupported`.
 
 A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
 
@@ -750,7 +754,11 @@ A service advertising `query` MUST accept every boolean combinator (`all`, `any`
 
 #### [query-order] Apply the requested sort keys
 
-`sort` is a list of core `SortKey`s, so it orders exactly as `enumerate` does ([[core.lumen#SortKey]]): `direction` defaults to `asc`, values compare in core's JSON-scalar total order, and a resource missing the field sorts before every present value under `asc` and after them under `desc`.
+Apply [[core.lumen#SortKey]] entries in order, primary key first. An omitted
+`direction` means `asc`. In ascending order, missing fields and structured
+values precede all scalars. Order scalars as `null` < `false` < `true` <
+numbers < strings. Compare numbers numerically and strings by Unicode code
+point. Reverse the order for `desc`.
 
 #### [query-delivery] Check the terminal reply
 
@@ -1044,7 +1052,10 @@ readonly operation count(
 
 #### [count-predicate] What `count` accepts
 
-`count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
+`count` reads or faults, with no domain error. Its `where` accepts a
+`QueryExpr`. An implementation limited to flat filters MAY accept only
+an `all` of `cond` expressions and fault `query-capability-unsupported`
+on richer predicates.
 
 ## Resource and compatibility types
 
@@ -1066,7 +1077,9 @@ type KvEntry is Bead {
 | --- | --- | --- | --- |
 | `value` | `string` | Required | The entry's value, opaque text. The key is the resource `id`. |
 
-It is modelled as a **resource**, so it needs no new ops. `show`, `put`, `enumerate` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
+Use Core `show` to read an entry, `create` or `update` to set its value,
+`list` to find entries and `delete` to clear one. These entries hold user
+data. The `ops` package keeps operational settings in `config`.
 
 #### Requirements
 

@@ -13,7 +13,7 @@ source used in one regression test. Keep this checkout available because
 the witnesses compare inputs to Git objects by commit.
 
 ```sh
-git fetch origin 57f0fbefa703bc54e99109b379be9ee2859a0dbf
+git fetch origin 5ffb4b3988f983227403384d6caabd2306300be2
 cd conformance/v3/service
 tmp=$(mktemp -d)
 python3.11 -m venv "$tmp/env"
@@ -36,7 +36,7 @@ set `V3_BDP_REPO` to a full BDP clone containing the pinned commits.
 | --- | --- |
 | [witness](witness/) | Independent request, observation and grading code |
 | [subject](subject/) | Disposable loopback peer for earlier Core profiles |
-| [fixtures/rc6](fixtures/rc6/manifest.json) | Prebuilt inputs from [the public RC6 build](https://github.com/gastownhall/bdp/tree/57f0fbefa703bc54e99109b379be9ee2859a0dbf/scripts/set1) |
+| [fixtures/rc6](fixtures/rc6/manifest.json) | Prebuilt inputs from [the public RC6 build](https://github.com/gastownhall/bdp/tree/5ffb4b3988f983227403384d6caabd2306300be2/scripts/set1) |
 | [fixtures/set1](fixtures/set1/) | Model binding pairs, read expectations and identity controls |
 | [fixtures/rc6-plan](fixtures/rc6-plan/) | Earlier design inventory and candidate vectors, outside execution totals |
 | [fixtures/stdlib](fixtures/stdlib/manifest.json) | Fourteen specification-derived cases for the earlier proposed package |
@@ -45,8 +45,8 @@ set `V3_BDP_REPO` to a full BDP clone containing the pinned commits.
 | [fixtures/regression](fixtures/regression/) | Reduced examples, expected IDs and synthetic failure shapes used by unit tests |
 
 The RC6 snapshot is test data. Its manifest SHA-256 is
-`ffe88c925bb27c6fea20246383f27ad609c5f91cc6bb3601a130467fcef00679`.
-The build source is `57f0fbef`. Its wire authorities retain `3cba332c`.
+`625d161795a0df6bd477fd6c360784370a376945a246c17a545c9171cda77ec3`.
+The build source is `5ffb4b39`. Its wire authorities retain `3cba332c`.
 The reader verifies hashes of source, tooling and payloads independently.
 Regeneration uses the upstream build instructions. Keep generated editions
 byte-identical to their manifest. Do not edit them as specifications.
