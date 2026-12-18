@@ -15,7 +15,7 @@ from member_paths import declarations, relative
 from projection import Projection
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "5baf4c29815150d8900724c72c9cb1458f3fd232"
+PIN = "3cba332cfb16603cc965bd49fcd5eb4846c8948c"
 LUMEN = "93fb35fb78d0c81f3f586ecd5761d12ded5ec7c0"
 VERSION = "0.2.3"
 IMPORTS = {"model": [], "core": ["model"], "stdlib": ["model", "core"]}
@@ -42,7 +42,7 @@ def unique(entries):
 
 def verify_inputs(hashes):
     # The authority revision is immutable. A new source set needs its own pin.
-    if digest(encode(hashes).encode()) != "4e5c9044927411f2ed5e728caf8870a3564b335819fa371b82a4a50ed3bb64fb":
+    if digest(encode(hashes).encode()) != "6df0112d505d37c217bf310120be714fa625d6cf496d5012ebe5d9bb1e2ee320":
         raise ValueError("Set 1 source drift")
     directory = Path(lumen.__file__).parent
     files = {str(f.relative_to(directory)): digest(f.read_bytes())

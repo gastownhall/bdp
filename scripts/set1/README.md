@@ -1,11 +1,11 @@
 # Set 1 offline engineering build
 
 This proof reads Protocol and the three source packages at BDP
-`5baf4c29815150d8900724c72c9cb1458f3fd232`. It maps the package directory
+`3cba332cfb16603cc965bd49fcd5eb4846c8948c`. It maps the package directory
 to Model at publication, preserves the Package descriptor and imports
 Model from Core. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `dcd91ba76c4bb671ab4d974711527be0829661f7`.
+Resource. The Stdlib blob is `096495159d137db53ac510a3d14f9b1466c4fd07`.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -87,7 +87,11 @@ a draft convention.
 
 ## RC6 boundary
 
-Set 1 includes the five Core operations and ten Stdlib root operations.
+Set 1 includes the five Core operations and four Stdlib operations
+(`query`, `search`, `graph`, `count`). Beads Common owns `duplicates`,
+`similar`, `stale` and `lint` outside this build. Clients dispatch each
+deletion to its remote via Core delete. Discovery uses Protocol
+`GET /-/types` and `GET /-/operations`.
 Keep `stdlib/graph`. The [stdlib-proposed draft](../../specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md)
 owns the deferred relationship and alias operations. Do not read its
 sources, emit its contracts or advertise its members in this build.
@@ -95,3 +99,15 @@ The nested addressing tests use synthetic declarations only.
 
 Archived tooling at `b5527d73` reproduces the earlier 15-operation profile.
 The experimental 21-operation snapshot at `e8dd2af1` is historical only.
+
+## Beads compatibility checks
+
+Run `python3.11 -B scripts/set1/test_beads_common.py -v` separately in a
+full checkout. It compares the four moved reads and their three result types
+with the pre-RC6 contract after qualifying imports. It checks module binding
+only. Lumen at the pinned revision rejects hyphenated manifest names.
+
+The RC4 Rust reflection checks use the Stdlib source and generated catalog
+from `7b0c7c0734efa3ad80bbf2b96a44ee873c0a245c` in
+`conformance/gate/tests/fixtures/pre-rc6`. They cover the old provider.
+RC6 discovery needs separate live evidence for both Protocol collections.

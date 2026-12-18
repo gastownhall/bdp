@@ -43,14 +43,12 @@ class SetOne(unittest.TestCase):
                          "model.BeadType")
         self.assertEqual(self.docs["stdlib"]["operations"]["query"]["$metadata"]["extern.cli"]["name"],
                          "query")
-        self.assertIs(self.docs["stdlib"]["operations"]["deleteMany"]["parameters"]["dryRun"]["default"],
-                      False)
+        self.assertEqual(set(self.docs["stdlib"]["operations"]), {"query", "search", "graph", "count"})
 
     def test_operation_roots(self):
         ops = json.loads(self.files["operations.json"])
         core = {"show", "list", "create", "update", "delete"}
-        stdlib = {"query", "search", "graph", "count", "stale", "duplicates",
-                  "similar", "lint", "deleteMany", "reflect"}
+        stdlib = {"query", "search", "graph", "count"}
         expected = ({f"core/{name}" for name in core}
                     | {f"stdlib/{name}" for name in stdlib})
         self.assertEqual(set(ops), expected)
@@ -62,8 +60,9 @@ class SetOne(unittest.TestCase):
             self.assertEqual(op["packageAuthority"]["rev"], PIN)
         manifest = json.loads(self.files["manifest.json"])
         self.assertEqual(set(manifest["authorities"]), {"model", "core", "stdlib"})
-        self.assertFalse(any("stdlib-proposed" in source for source in manifest["sources"]))
-        self.assertFalse(any("stdlib-proposed" in path for path in self.files))
+        for excluded in ("stdlib-proposed", "beads-common"):
+            self.assertFalse(any(excluded in source for source in manifest["sources"]))
+            self.assertFalse(any(excluded in path for path in self.files))
         self.assertEqual([k for k, op in ops.items() if op["transport"] == "GET"], ["core/show"])
         self.assertEqual(ops["stdlib/query"]["responseFormat"], ["json", "jsonl"])
         self.assertIn("core.ListLimits", ops["core/list"]["limitsClosure"])
