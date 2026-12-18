@@ -5,6 +5,66 @@ work packages. No team assignment, cutover or production migration is
 implied. Keep the [BDP descriptor experiment](constraints.md) separate
 from the product schema and the frozen RC6 profile.
 
+## Product implementation checklist
+
+Follow the [Beads role checklist](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/engdocs/ADDING_AN_ISSUEOPS_ROLE.md)
+and [storage boundary](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/engdocs/PROJECT_CHARTER.md#storage-boundary).
+The following slices refine A–E. Keep them independently reviewable.
+Use an isolated implementation branch with disposable databases and
+the feature disabled by default. Preserve the native control separately.
+
+1. **Baseline and race reproducer (A/B).** Record the exact upstream base,
+   selected migration slots and existing failures. Commit a stock-schema
+   reproducer separately from the fix. Check in the failing assertion on
+   the isolated branch and show a green result with the fix before landing.
+2. **Additive schema (C1).** Follow [0067](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/internal/storage/schema/migrations/0067_add_versioned_beads_schema.up.sql)
+   and [0070](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/internal/storage/schema/migrations/0070_add_participation_generation.up.sql).
+   Add nullable columns and an empty occurrence table. No DML backfill,
+   readers or writers in this change. Check migration numbering again
+   before landing. Never rewrite a merged migration. Dolt DDL commits
+   per statement. Test interrupted upgrades after each statement, replay,
+   fresh initialization, schema parity including ignored tables and the
+   repository [migration hygiene rules](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/internal/storage/schema/migrations/README.md).
+3. **Contract and isolation (C2).** Prefer a narrow beadops namespace
+   if the capability is distinct. Existing memoryops owns key/value
+   commands. Leave it intact. Define separate interfaces and accessors
+   for distinct questions. Keep the private record out of types.Issue.
+   Inventory callers and prove native isolation before enabling writes.
+4. **Owner persistence (C3).** Share a transaction-scoped body across
+   Dolt, embedded Dolt and the unit of work following TreeWalker and
+   MetadataCAS. Cover hooks, telemetry, decorators and every implementer.
+   Check JSON omission, explicit null, integers around 2^53 and a state-only
+   edit through storage and history. Require exact round trips or reject
+   before mutation. Exercise both successful and refused writes.
+5. **Index and integrity (D/E).** Implement schema-based extraction and
+   rebuild first. Add constraints only after the independent native race
+   proof. If the driver cannot order conflicting writes, document the
+   missing primitive with the failing case. Leave enforcement disabled.
+   Continue independent work without adding engine-specific workarounds.
+
+For each role, define one contract under `backend/conformance` and wire
+it through `dolt`, `embeddeddolt` and `uow`. Check method and request-field
+coverage, wrapper routing and changed behavior with focused Bazel tests.
+Inspect positive PASS lines and subtest skips. Include lint and full
+suite deltas against the base. In F, route CLI and HTTP through the same
+role, preserve the constructor guards, and specify any new HTTP surface
+before generation. Do not expose an experimental public endpoint in A–E.
+
+### Independent test input
+
+[memory-storage.json](memory-storage.json) is a small logical fixture,
+separate from the package interchange format. Bind its type names to
+the supplied installed IDs. The synthetic Bag exercises a repeated field,
+where the last * segment denotes array elements. The fixture lists
+reference positions for comparison. Production extraction must read
+installed schemas. Apply writes in order, substituting actual first and
+second Memory revisions for r1 and r2 on both sides of comparisons.
+Use the native IDs as existing Issues. Compare the complete occurrence
+multiset, then the distinct inverse owners. The untyped ignore field
+contributes zero. The final race uses three additional local Memory IDs
+in an independent store. Either contender can win. Reopen and verify
+the losing owner and all its side effects are absent.
+
 ## Start with two independent changes
 
 **Storage** should prove that an installed Memory can be created, read,
@@ -15,8 +75,8 @@ approval. Neither depends on a new expression parser. In parallel the
 Model and conformance owners can freeze one Memory fixture and an
 independent expected occurrence table.
 
-The first joint demonstration is a SupersededBy chain. Two writers
-attempt to close it. Exactly one conflicting edit can commit, a pinned
+The first joint demonstration is a SupersededBy chain. Two writers add arcs that would
+close a cycle only if both succeeded. Exactly one conflicting edit can commit, a pinned
 read still returns its original body, and ordinary Issue output remains
 unchanged. No dependency migration is needed for this demonstration.
 

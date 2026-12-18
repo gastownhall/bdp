@@ -1,0 +1,69 @@
+{
+  "fixture": "memory-storage-v1",
+  "scope": "https://one.example.invalid/",
+  "authority": { "scope": "uri", "id": "urn:example:memory-storage", "rev": "fixture-v1" },
+  "installedTypes": {
+    "Memory": { "id": "types/17", "references": [] },
+    "References": { "id": "types/22", "references": [["source"], ["target"]] },
+    "Bag": { "id": "types/35", "references": [["refs/~", "*"]] }
+  },
+  "nativeIds": ["asof-aaa", "asof-bbb", "asof-ccc"],
+  "writes": [
+    {
+      "id": "asof-mem",
+      "type": "Memory",
+      "metadata": { "extension": "kept" },
+      "body": { "title": "Needle", "body": "old", "state": "draft" }
+    },
+    {
+      "id": "asof-mem",
+      "type": "Memory",
+      "metadata": { "extension": "kept" },
+      "body": { "title": "Needle", "body": "old", "state": "active" }
+    },
+    {
+      "id": "asof-one",
+      "type": "References",
+      "body": { "source": { "id": "asof-mem" }, "target": { "id": "asof-aaa" } }
+    },
+    {
+      "id": "asof-two",
+      "type": "References",
+      "body": { "source": { "id": "asof-mem" }, "target": { "id": "asof-aaa" } }
+    },
+    {
+      "id": "asof-bag",
+      "type": "Bag",
+      "body": {
+        "refs/~": [
+          { "id": "asof-mem" },
+          { "id": "asof-mem" },
+          { "id": "asof-mem", "rev": "r1" },
+          { "id": "asof-mem", "rev": "r2" },
+          { "id": "asof-mem", "scope": "https://two.example.invalid/" }
+        ],
+        "ignore": { "id": "asof-aaa" }
+      }
+    }
+  ],
+  "columns": ["owner", "pointer", "scope", "id", "pin"],
+  "expected": [
+    ["asof-bag", "/refs~1~0/0", "https://one.example.invalid/", "asof-mem", null],
+    ["asof-bag", "/refs~1~0/1", "https://one.example.invalid/", "asof-mem", null],
+    ["asof-bag", "/refs~1~0/2", "https://one.example.invalid/", "asof-mem", "r1"],
+    ["asof-bag", "/refs~1~0/3", "https://one.example.invalid/", "asof-mem", "r2"],
+    ["asof-bag", "/refs~1~0/4", "https://two.example.invalid/", "asof-mem", null],
+    ["asof-one", "/source", "https://one.example.invalid/", "asof-mem", null],
+    ["asof-one", "/target", "https://one.example.invalid/", "asof-aaa", null],
+    ["asof-two", "/source", "https://one.example.invalid/", "asof-mem", null],
+    ["asof-two", "/target", "https://one.example.invalid/", "asof-aaa", null]
+  ],
+  "inverseLocalMemory": ["asof-bag", "asof-one", "asof-two"],
+  "race": {
+    "type": "SupersededBy",
+    "initial": [["A", "B"]],
+    "concurrent": [["B", "C"], ["C", "A"]],
+    "commits": 1,
+    "finalArcCount": 2
+  }
+}

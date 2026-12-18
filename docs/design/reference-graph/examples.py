@@ -1,6 +1,8 @@
 """Executable examples for the reference graph draft, independent of Lumen."""
 
+import json
 import unittest
+from pathlib import Path
 from collections import Counter
 
 
@@ -27,6 +29,41 @@ def walk(start, edges, names, lower=1, upper=None):
 
 
 class Examples(unittest.TestCase):
+    def test_memory_occurrences(self):
+        fixture = json.loads(Path(__file__).with_name("memory-storage.json").read_text())
+        owners = {row["id"]: row for row in fixture["writes"]}
+        rows = []
+        for owner, row in owners.items():
+            for path in fixture["installedTypes"][row["type"]]["references"]:
+                field, *steps = path
+                pointer = "/" + field.replace("~", "~0").replace("/", "~1")
+                value = row["body"][field]
+                if steps:
+                    self.assertEqual(steps, ["*"])
+                    values = [(f"{pointer}/{i}", ref) for i, ref in enumerate(value)]
+                else:
+                    values = [(pointer, value)]
+                for location, ref in values:
+                    rows.append([owner, location, ref.get("scope") or fixture["scope"],
+                                 ref["id"], ref.get("rev")])
+        self.assertEqual(sorted(rows), fixture["expected"])
+        inverse = {o for o, _, scope, target, _ in rows
+                   if scope == fixture["scope"] and target == "asof-mem"}
+        self.assertEqual(sorted(inverse), fixture["inverseLocalMemory"])
+
+    def test_memory_race_both_serial_orders(self):
+        fixture = json.loads(Path(__file__).with_name("memory-storage.json").read_text())
+        race = fixture["race"]
+        for order in (race["concurrent"], reversed(race["concurrent"])):
+            edges = [(a, race["type"], b) for a, b in race["initial"]]
+            accepted = 0
+            for a, b in order:
+                if a not in walk(b, edges, {race["type"]}, lower=0):
+                    edges.append((a, race["type"], b))
+                    accepted += 1
+            self.assertEqual(accepted, race["commits"])
+            self.assertEqual(len(edges), race["finalArcCount"])
+
     def test_projection(self):
         people = {"Alice", "Bob", "Carol", "David"}
         owners = dict(enumerate(["Alice"] * 3 + ["Bob", "Carol"], 1))

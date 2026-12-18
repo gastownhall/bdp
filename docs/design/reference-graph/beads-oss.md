@@ -207,14 +207,13 @@ A transaction wrapper around a stale reachability check is insufficient.
    the established replay mechanism before another attempt. Never retry
    a stale client revision as an unconditional write.
 
-Start with a single store-wide constrained-write boundary covering all
-participating processes. A candidate implementation updates a shared
-guard row in the transaction and requires a conflicting writer to restart
-from a fresh snapshot. Prove its behavior on both engines, including
-independent processes and branch publication. A process mutex cannot
-coordinate independent writers. If the engine cannot supply that guarantee,
-require a single authoritative writer with exclusive admission or refuse
-the capability. Direct unmanaged writes invalidate qualification.
+Require the storage adapter to demonstrate ordering of conflicting
+transactions across participating processes. Use existing transaction
+and replay facilities. A product-level lock or engine-specific retry
+loop cannot substitute for the driver's guarantee. If the storage
+interface cannot express the invariant, propose the smallest interface
+or driver change with a reproducer and refuse the affected capability
+until proven. Direct unmanaged writes invalidate qualification.
 
 ### 4.2 What must be checked
 
