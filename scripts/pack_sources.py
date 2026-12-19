@@ -66,7 +66,17 @@ def pack_sources():
             continue
         dst = os.path.join(tmpdir, f"{name}.lumen")
         with open(dst, "w", encoding="utf-8") as fh:
-            fh.write(extract(open(md, encoding='utf-8').read(), os.path.basename(md),
-                             lower=name in DOC_COMMENTS))
+            text = extract(open(md, encoding='utf-8').read(), os.path.basename(md),
+                           lower=name in DOC_COMMENTS)
+            # Only the finite Stdlib query has a pre-sequence compatibility
+            # signature. Keep the old release catalog byte-identical.
+            if name == "stdlib" and "-> seq<ProjectedResource>" in text:
+                before, marker, after = text.partition("readonly operation query(")
+                if not marker or text.count("seq<") != 1 or "-> seq<ProjectedResource>" not in after:
+                    raise ValueError("unrecognized legacy sequence projection")
+                text = (before.replace("/// extern.bdp.responseFormat: [json, jsonl]",
+                                       "/// extern.bdp.produces: [json, jsonl]") + marker
+                        + after.replace("-> seq<ProjectedResource>", "-> [ProjectedResource]"))
+            fh.write(text)
         out.append((name, dst))
     return out

@@ -194,7 +194,7 @@ Return matching resources as a finite sequence. Choose JSON for a single array o
 
 ```lumen!
 ---: Query current resources in order, with optional projection.
----extern.bdp.produces: [json, jsonl]
+---extern.bdp.responseFormat: [json, jsonl]
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/query
 readonly operation query(
@@ -211,7 +211,7 @@ readonly operation query(
     limit?: integer
   )
   ---: Matching resources in order.
-  -> [ProjectedResource]
+  -> seq<ProjectedResource>
 ```
 
 ### QueryExpr

@@ -75,7 +75,8 @@ def packages(root):
         if (header["files"] != [s + ".lumen.md" for s in FILES[folder][1:]]
                 or header["version"] != VERSION or header["package"] != folder):
             raise ValueError(f"review manifest for {folder}")
-    core = load_package((base / "core/core.lumen.md").resolve(), resolve=resolve)
+    ambient = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq")
+    core = load_package((base / "core/core.lumen.md").resolve(), resolve=resolve, ambient=ambient)
     shared = core.imports["model"]
     # This Stdlib predates manifests. Make its entire ambient vocabulary explicit.
     names = unique(list(shared.root.exports.items()) + list(core.root.exports.items()))
@@ -86,7 +87,7 @@ def packages(root):
         "extern.cli.mount": "/",
     }:
         raise ValueError("review Stdlib import profile")
-    stdlib = bind({"stdlib.lumen.md": read_package(text)}, package="stdlib",
+    stdlib = bind({"stdlib.lumen.md": read_package(text)}, package="stdlib", ambient=ambient,
                   imports={"core": core, "model": shared}, imported_names=names)
     result = {"model": shared, "core": core, "stdlib": stdlib}
     for package, bound in result.items():
@@ -145,19 +146,31 @@ class Lower:
                             for name, symbol in bound.root.members.items()
                             if isinstance(symbol.node, ast.TypeDeclaration))
 
-    def fields(self, fields):
-        return unique((f["name"], self.schema(f["type"]) | annotations(f)) for f in fields)
+    def fields(self, fields, slots=False):
+        def field(f):
+            value = self.schema(f["type"], slot=slots) | annotations(f)
+            if value.get("type") == "sequence" and (value.get("optional") or "default" in value):
+                raise ValueError("sequence must be required without default")
+            return value
+        result = unique((f["name"], field(f)) for f in fields)
+        if sum(v.get("type") == "sequence" for v in result.values()) > 1:
+            raise ValueError("multiple sequences in one direction")
+        return result
 
-    def record(self, node):
-        result = {"properties": self.fields(node["fields"])}
+    def record(self, node, slots=False):
+        result = {"properties": self.fields(node["fields"], slots)}
         if node["additionalFields"]:
             result["additionalProperties"] = self.schema(node["additionalFields"])
         return result
 
-    def schema(self, tree):
+    def schema(self, tree, slot=False, success=False):
         (kind, node), = tree.items()
         if kind in ("TypeRef", "TypeApplication"):
             name, = node["name"]["path"]
+            if name == "seq":
+                if not slot or len(node.get("arguments", [])) != 1:
+                    raise ValueError("invalid sequence position or arity")
+                return {"type": "sequence", "items": self.schema(node["arguments"][0])}
             if name == "resource" and self.package == "stdlib":
                 name = "Resource"
             owner = self.types.get(name)
@@ -173,7 +186,7 @@ class Lower:
         if kind == "ArrayType":
             return {"type": "array", "items": self.schema(node["element"])}
         if kind == "RecordType":
-            return self.record(node)
+            return self.record(node, slots=success)
         if kind == "LiteralType":
             return {"const": node["value"]}
         if kind != "UnionType":
@@ -223,13 +236,21 @@ class Lower:
             if self.package != "stdlib" or "extern.bdp.responseFormat" in md:
                 raise ValueError("conflicting response formats")
             md["extern.bdp.responseFormat"] = md.pop("extern.bdp.produces")
-        formats = md.pop("extern.bdp.responseFormat", ["json"])
-        result = {"parameters": self.fields(node["parameters"] or []),
-                  "success": self.schema(node["returns"]), "responseFormat": formats}
-        if (not isinstance(formats, list) or not formats or len(set(formats)) != len(formats)
-                or set(formats) - {"json", "jsonl", "sse"}
-                or (formats != ["json"] and result["success"].get("type") != "array")):
-            raise ValueError(f"invalid formats {path}")
+        result = {"parameters": self.fields(node["parameters"] or [], slots=not safe),
+                  "success": self.schema(node["returns"], slot=not safe, success=not safe)}
+        for direction, fields, allowed in (
+            ("requestFormat", result["parameters"], {"json", "jsonl"}),
+            ("responseFormat", {"": result["success"], **result["success"].get("properties", {})},
+             {"json", "jsonl", "sse"}),
+        ):
+            formats = md.pop("extern.bdp." + direction, ["json"])
+            stream = any(v.get("type") == "sequence" for v in fields.values())
+            if (not isinstance(formats, list) or not formats
+                    or any(not isinstance(v, str) or v not in allowed for v in formats)
+                    or len(set(formats)) != len(formats) or (formats != ["json"] and not stream)):
+                raise ValueError(f"invalid {direction} on {path}")
+            if direction == "responseFormat" or stream:
+                result[direction] = formats
         # Both pure functions and readonly service operations are safe reads.
         if safe or node.get("readonly"):
             result["safe"] = True

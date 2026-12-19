@@ -387,6 +387,18 @@ type Request {
 ##### [wire-arguments] Use named arguments
 
 Bind arguments by name as defined in [Protocol §5.3](../../protocol.lumen.md#s5-3).
+For JSONL the first record is this Request. Omit just the sequence
+binding from the supplied arguments. The remaining records supply it.
+
+For example, an import operation could take the following signature.
+This example illustrates Call framing. The provisional backup route
+still accepts a raw backup file.
+
+```lumen
+---extern.bdp.requestFormat: [jsonl, json]
+operation importRecords(records: seq<ExportRecord>, dryRun?: bool,
+                        conflict?: ImportPolicy) -> ImportReport
+```
 
 ### RequestMetadata
 
@@ -447,6 +459,21 @@ type Outcome<T, E> is union {
   Result<T, E>
   fault { problem: Problem }
   canceled { reason?: string }
+}
+```
+
+### StreamStart
+
+The first streamed response record carries the opening outcome. A
+success exposes the ordinary result properties before the first item.
+Only the terminal Reply reports final settlement, including transaction
+and reply metadata. Both records identify the same call and cause.
+
+```lumen!
+type StreamStart {
+  outcome: Outcome<any, any>,
+  cause:   Cause,
+  callId:  CallId
 }
 ```
 

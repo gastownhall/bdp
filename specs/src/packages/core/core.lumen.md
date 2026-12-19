@@ -22,6 +22,28 @@ Core defines application data behavior. It imports the
 using model
 ```
 
+## Sequence transfer
+
+A Call can take one `seq<T>` parameter and return one sequence, either
+directly or in a result record. The directions are independent. Other
+arguments and result fields are ordinary values. See the
+[signature rules](../model/model.lumen.md#signature),
+[import example](wire.lumen.md#request) and
+[Call framing](../../protocol.lumen.md#s5-5).
+
+For example, a query can return a snapshot identifier before delivering
+any matching rows. The identifier is usable immediately, even if the
+caller never collects the entire result.
+
+```lumen
+---extern.bdp.responseFormat: [json, jsonl, sse]
+readonly operation matches(prefix: string)
+    -> { snapshot: string, hits: seq<integer> }
+```
+
+These rules apply to Call. Intrinsic GET collection formats and the
+backup file keep their own framing. An ordinary `[T]` remains one value.
+
 ## Names
 
 Aliases provide alternate names within a scope.

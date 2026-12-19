@@ -169,8 +169,10 @@ class Projection:
             result = {"anyOf": [lower(v) for v in node["anyOf"]]}
         elif "const" in node:
             result = {"const": node["const"]}
-        elif node["type"] == "array":
+        elif node["type"] in ("array", "sequence"):
             result = {"type": "array", "items": lower(node["items"], True)}
+            if node["type"] == "sequence":
+                result["x-bdp-sequence"] = True
         else:
             key = self.instance(package, node, env, owner, guarded)
             result = dict(SCALARS[key]) if key in SCALARS else ref(key)
@@ -197,7 +199,16 @@ class Projection:
                          "responseFormat": op["responseFormat"],
                          "memberPointer": pointer("body", "members", name),
                          "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
+                if "requestFormat" in op:
+                    entry["requestFormat"] = op["requestFormat"]
                 roots = {"arguments": {"properties": op["parameters"]}, "success": op["success"]}
+                for role, key in (("arguments", "requestItem"), ("success", "responseItem")):
+                    root = roots[role]
+                    slots = [(None, root), *root.get("properties", {}).items()]
+                    for field, schema in slots:
+                        if schema.get("type") == "sequence":
+                            entry[key + "Field"] = field
+                            roots[key] = schema["items"]
                 if "limits" in op:
                     roots["limits"] = op["limits"]
                 for role, value in roots.items():
@@ -213,7 +224,7 @@ class Projection:
             if set(targets) - set(closure(self.edges, [key])):
                 raise ValueError(f"schema escapes source closure at {key}")
         for entry in operations.values():
-            for role in ("arguments", "success", "limits"):
+            for role in ("arguments", "success", "limits", "requestItem", "responseItem"):
                 if role in entry:
                     entry[role + "SchemaClosure"] = closure(wire, [entry[role].split("/")[-1]])
         return ({"$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -365,6 +365,31 @@ facets also appear directly on the affected schemas. For instance, the
 local integer alias constrains a number to multiples of one. Tools can
 check that constraint without understanding the source annotation.
 
+## Sequence signatures
+
+A package writes `seq<T>` as `type: sequence` with `items` describing T.
+Keep this distinction through binding even when the JSON encoding is an
+array. Reflect the item schema under `element` on the `sequence` arm.
+For example, a transform can stream in both directions.
+
+```yaml
+operations:
+  transform:
+    requestFormat: [jsonl, json]
+    responseFormat: [jsonl, sse]
+    parameters:
+      strict: {type: bool}
+      rows: {type: sequence, items: {type: integer}}
+    success:
+      properties:
+        source: {type: string}
+        matches: {type: sequence, items: {type: integer}}
+```
+
+A JSON Schema for the buffered form describes an array at the sequence
+position. Generate a separate item schema for incremental readers.
+Check the [signature rules](model.lumen.md#signature) before projection.
+
 ## Generated views
 
 A JSON Schema emitter can reuse local definitions in its own `$defs`.

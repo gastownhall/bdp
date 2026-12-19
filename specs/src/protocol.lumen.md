@@ -26,7 +26,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
-| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Negotiated JSON, JSONL or SSE |
+| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply or opening outcome, items and settlement | Negotiated JSON, JSONL or SSE |
 | [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
@@ -277,7 +277,7 @@ Send UTF-8 event fields, ending each event with a blank line. Parse the
 combined data fields of one event as one JSON value. Comment lines can
 keep a connection alive without contributing a value. An incomplete
 event is never an item. Change events have resumable IDs. Invocation
-events use the terminal event name `reply` and have no implicit reconnect.
+events use the opening name `start` and terminal name `reply` and have no implicit reconnect.
 
 ### 3.5  Request and response headers <a id="s3-5"></a>
 
@@ -847,7 +847,7 @@ neither commitment nor successful completion.
 
 ### 5.2  Call · `POST /{opPath}/-/call` <a id="s5-2"></a>
 
-The path identifies the callable resource. The body is a JSON Request. Its response is a Reply in JSON or a stream ending in a Reply. No query parameters are defined.
+The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply or a stream ending in a Reply. No query parameters are defined.
 
 ##### Requirements
 
@@ -903,8 +903,8 @@ A client with the address and input contract can send the [request in §5.5](#s5
 
 ### 5.3  Arguments and request context <a id="s5-3"></a>
 
-Send one `application/json` Request. Each supplied parameter is a property
-of `arguments`.
+For `application/json`, send one Request. Each supplied parameter is a property
+of `arguments`. Encode a sequence as a complete array at its declared name.
 The caller sends only the names and values it binds.
 
 For example, a parameter `tags` of type `[string]` takes one array value.
@@ -918,7 +918,7 @@ identity or service-set commit facts.
 
 ##### Requirements
 
-###### [call-input] Bind one JSON request
+###### [call-input] Bind the Request
 
 The caller MUST supply an `arguments` object. Omit `idempotencyKey`
 when retry protection is unnecessary. Reject an explicit null or any
@@ -934,6 +934,36 @@ missing required parameters and values outside their declared types with
 `400 invalid-parameter`. An omitted optional parameter without a default remains absent.
 An explicit `null` supplies a value and is valid only if the type allows it.
 Return all these faults before dispatch.
+
+###### [call-jsonl-input] Bind the remaining lines to one parameter
+
+For `application/jsonl`, send the ordinary [Request](packages/core/wire.lumen.md#request)
+on the first line, including any metadata and retry key. Omit exactly
+the sequence argument from the supplied bindings. Reserve its declared
+name before applying defaults and checking requiredness. Send
+`"arguments": {}` when there are no other bindings. Each later line is
+one unchanged item, even if its shape resembles a Request.
+
+Reject a missing or malformed first line or a repeated sequence binding
+with `400 malformed-request` before dispatch. Require LF on every line
+and clean HTTP completion under [§3.3](#s3-3). A Request alone supplies
+zero items. A blank line, malformed item or interrupted upload cannot
+complete successfully. Refuse invalid items detected before dispatch
+with 400. After dispatch report a fault if delivery is still possible.
+The operation's atomicity governs any earlier effects. A successful
+invocation must consume and validate the complete input. Streaming in
+both directions does not require simultaneous upload and download.
+
+For example, the [import operation](packages/core/wire.lumen.md#request)
+can consume a backup after its control line and return a JSON report.
+
+```jsonl
+{"arguments":{"dryRun":true,"conflict":"fail"}}
+{"kind":"export-begin","scope":"https://example.org/stores/a/","cursor":"cut-a","changeOrdinal":0}
+{"kind":"export-end","count":0}
+```
+
+The intrinsic [import route](#s6-3) takes the backup alone.
 
 ###### [caller-provenance-closed-input] Keep caller evidence distinct
 
@@ -971,7 +1001,7 @@ only the terminal Reply can distinguish those outcomes.
 
 ###### [reply-outcome-from-signature] Validate the declared outcome
 
-For JSON success validate `value` against the declared success type. For streamed success validate the items and the final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
+For JSON success validate `value` against the declared success type. For streamed success validate the opening value, items and final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
 
 ###### [outcome-open-non-domain-arms] Handle unfamiliar outcomes
 
@@ -979,51 +1009,63 @@ Readers MUST tolerate an unfamiliar non-domain outcome arm without treating it a
 
 ### 5.5  Streaming results <a id="s5-5"></a>
 
-An operation returning `[T]` or `Result<[T], E>` can offer streaming
-delivery. An array inside a record or on the failure arm
-does not enable streaming. A nested array result `[[T]]` delivers one
-whole inner array per item.
+Use the [declared sequence slot](packages/model/model.lumen.md#signature)
+to split a success into its ordinary fields and its items. Only the
+transfer changes. For example, the JSON success value for
+[Core’s matches example](packages/core/core.lumen.md#sequence-transfer)
+is `{"snapshot":"cut-a","hits":[17,23]}`.
 
-The request uses JSON regardless of the reply format. The ordered
-list of offered success formats is nonempty,
-contains no duplicates and defaults to `[json]`. Only advertise JSON
-for results that can finish. The client supplies `Accept`. Choose the
-most preferred acceptable format, breaking ties in declaration order.
-Reject an unacceptable selection with 406 before dispatch. An operation
-can choose its offered formats but cannot change their framing.
-
-| Format | Content-Type | Success |
+| Format | Content-Type | Successful delivery |
 |---|---|---|
-| `json` | `application/json` | One Reply containing the actual result, including the entire array |
-| `jsonl` | `application/jsonl` | LF-terminated items and a final unterminated Reply |
-| `sse` | `text/event-stream` | Ordinary message events and a final event named `reply` |
+| `json` | `application/json` | One Reply with the entire sequence as an array at its declared position |
+| `jsonl` | `application/jsonl` | Opening line, item lines and a final unterminated Reply |
+| `sse` | `text/event-stream` | A `start` event, ordinary message events and a final `reply` event |
 
 ##### Requirements
 
-###### [call-sequence-signature] Stream top-level array successes
+###### [call-sequence-signature] Deliver the non-sequence fields first
 
-Only a top-level array success permits JSONL or SSE. Deliver each element unchanged.
+Before starting a stream, send any refusal or unsuccessful outcome
+as ordinary JSON under [§5.4](#s5-4). On a streamed HTTP 200 the first
+record MUST be a [StreamStart](packages/core/wire.lumen.md#streamstart)
+with `outcome.kind` equal to `success`. This grants access to the stream.
+It does not commit a write or guarantee completion.
 
-###### [call-format-selection] Negotiate the successful response
+For a record result, `outcome.value` contains all supplied sibling
+properties and omits the sequence property. Validate the siblings
+against the success schema with just that property removed. Send `{}`
+for a record with no other values. For a direct sequence send `null`.
+Siblings must be known at stream start. An operation needing final totals
+must compute them first or use a different result contract.
 
-Select from the declared formats under [§3.2](#s3-2). Reject an unacceptable selection before dispatch.
+Deliver zero or more items, each unchanged and validated against T.
+Never infer framing from an item's shape. Even a Reply can be an item.
+An unbounded sequence may keep delivering without reaching settlement.
+
+###### [call-format-selection] Negotiate both directions before dispatch
+
+Check `Content-Type` against `requestFormat` and select a successful
+response from `responseFormat` under [§3.2](#s3-2). Each list defaults
+to `[json]`. Reject missing or unsupported request media with 415 and
+unacceptable responses with 406 before dispatch. The response format
+does not determine the request format. Apply [§3.5](#s3-5) to the
+Request in either encoding.
 
 ###### [call-stream-settlement] Only the final Reply settles a streamed invocation
 
-Each item is exactly a T, even if T itself looks like a Reply. For
-JSONL, emit each complete LF-terminated line as an item immediately.
-Only the unterminated tail at a clean HTTP end can be the Reply. Use
-explicit HTTP completion framing. A syntactically complete tail followed
-by a missing final HTTP chunk cannot establish success. For SSE stop
-on the dispatched `reply` event. No data may follow settlement.
+In JSONL, terminate the opening and each item with LF. Only the
+unterminated tail at a clean HTTP end is the Reply. Require explicit
+completion framing. In SSE, dispatch one `start` event first and
+stop on `reply`. No data may follow settlement.
 
-A streamed success uses `value: null` because its array elements were
-delivered separately. Validate each item against T and the terminal
-marker separately. A successful empty stream still sends its Reply. A missing or malformed terminal Reply leaves the outcome unknown. A failure after any number of items still settles the invocation as failed.
+Require matching call ID and cause in both control records. The final
+Reply carries the transaction and reply metadata. On success send
+`value: null` even for an empty sequence. A late failure, fault or
+cancellation supersedes the provisional opening. A missing, malformed
+or mismatched settlement leaves the outcome unknown. Never infer
+successful completion from a prefix or retry automatically on disconnect.
 
 #### Example
-
-This request invokes the operation at `demo/matches`.
 
 ```http
 POST /demo/matches/-/call HTTP/1.1
@@ -1035,10 +1077,11 @@ Content-Length: 57
 {"arguments":{"prefix":"ab"},"idempotencyKey":"search-7"}
 ```
 
-The JSONL response body below ends at the last closing brace. The
-newline used to close the Markdown fence is outside the body.
+The JSONL response ends at the last closing brace. The newline before
+the closing Markdown fence is outside the body.
 
 ```jsonl
+{"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
 17
 23
 {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
@@ -1047,6 +1090,9 @@ newline used to close the Markdown fence is outside the body.
 The same delivery in SSE ends with a blank line after the reply event.
 
 ```text
+event: start
+data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
+
 data: 17
 
 data: 23
@@ -1055,8 +1101,6 @@ event: reply
 data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
 
 ```
-
-An operation can declare a continuation argument and an explicit page result when its domain needs them. A caller cannot infer a continuation from the number of items received.
 
 ### 5.6  Correlation and causality <a id="s5-6"></a>
 
@@ -1109,6 +1153,11 @@ for an accepted key. Never reapply changed defaults on a retry.
 Array order, omission versus null and changed caller context do. Refuse
 conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
 Reauthorize every attempt before exposing any saved result.
+
+For a keyed upload, compare the entire ordered sequence as part of
+the logical arguments. JSON arrays and JSONL with the same items
+bind identically. Validate and stage the complete input before keyed
+dispatch. If this cannot be guaranteed, refuse the key before dispatch.
 
 ###### [call-create-retry] Reconcile a lost reply
 

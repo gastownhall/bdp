@@ -146,6 +146,7 @@ type BeadSchema is union {
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+    Sequence { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
     Ref     { to?: TypeRef }
     JsonType { jsonSchema: JsonSchemaSource, id?: string }
@@ -188,6 +189,7 @@ property. Absence belongs to a record or parameter list. Null is a value.
 | `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
 | `union` | A value satisfying at least one option, with no added wrapper |
 | `array` | An ordered array of conforming elements |
+| `sequence` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
 | `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
@@ -297,6 +299,9 @@ The signature and guarantees of a callable resource.
 type Operation is PackageMember {
   signature:       Signature
   ---jsonschema: { minItems: 1, uniqueItems: true }
+  ---: Request encodings. Defaults to JSON.
+  requestFormat?:  [TransferFormat]
+  ---jsonschema: { minItems: 1, uniqueItems: true }
   ---: Success encodings in preference order. Defaults to JSON.
   responseFormat?: [TransferFormat]
   limitsFor?:      SemVer
@@ -393,15 +398,45 @@ An absent success schema describes a void result. An absent failure
 schema declares no domain failure. Neither excludes execution faults.
 Preserve the return clause's own description and metadata independently
 of success and failure. The informational `creates` flag changes no
-HTTP status. A declared `responseFormat` list MUST be nonempty and duplicate
-free. Call offers only JSON, JSONL or SSE. A GET-bound operation can
-offer Markdown when its HTTP binding defines a projection. Only an
-array success permits JSONL or SSE. Its element schema
-describes one item even when that item is itself an array.
+HTTP status.
 
-In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
-formats on an operation. Preserve the order in distribution and reflection.
-Omission means `[json]`.
+#### [signature-sequences] Bind one sequence per direction
+
+`seq<T>` yields zero or more ordered items of type T and may never finish.
+Reflect it as `{"kind":"sequence","element": ...}`. An array `[T]` is
+one finite JSON value. A sequence of arrays `seq<[T]>` delivers each
+array intact. Sequence consumption belongs to invocation. A sequence
+cannot appear in a stored body, a pure expression or service metadata.
+
+After resolving aliases and applying type arguments, accept independently
+
+- At most one direct `seq<T>` parameter, anywhere in the parameter list.
+- A direct `seq<T>` success or at most one direct `seq<T>` property of
+  the success record. For `Result<S,E>` apply this rule to S alone.
+
+A sequence slot is required and has no default. Use an empty sequence
+for zero items. Other parameters and sibling properties retain their
+normal schemas and presence rules. Reject multiple slots per direction,
+nested sequences, sequences inside item schemas, union alternatives or
+errors, and any other use at installation. The stream name is determined
+by the signature, never inferred from the values.
+
+#### [signature-transfer] Negotiate each direction independently
+
+Use `---extern.bdp.requestFormat` and `---extern.bdp.responseFormat` for
+ordered, nonempty, duplicate-free lists on the Operation. Each omitted
+list defaults independently to `[json]`. Preserve both in distribution,
+discovery and reflection. Call accepts JSON requests and can offer JSONL
+input only with a sequence parameter. It can offer JSON, JSONL and SSE
+results, the last two only with a sequence success slot. A GET binding
+can offer Markdown when it defines a projection. These rules do not
+change the intrinsic collection routes.
+
+JSON encodes the sequence as an array in its declared position. Offer
+JSON only where the sequence can finish. A follow operation without a
+finite bound must explicitly omit JSON from its offers. Negotiating a
+format never adds a limit or turns a snapshot into a subscription.
+See [Protocol §5](../../protocol.lumen.md#s5-3) for framing.
 
 ## Operation limits
 
@@ -693,7 +728,7 @@ registration MUST fail closed.
 
 At installation and replacement compare each implementation with its
 Core operation by parameter name, requiredness, default presence and value, schema, success and
-failure schemas and effective ordered result formats. Resolve aliases
+failure schemas and effective ordered request and result formats. Resolve aliases
 before comparison. Preserve the Core atomic guarantee. Flag names and
 help text do not participate in signature equality. A command with extra
 parameters such as `claim` needs its own operation. Reject it as a Core
