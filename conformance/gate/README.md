@@ -53,7 +53,7 @@ Reference, below the fold — the substance above is what the gate *does*.
 | `src/lib.rs` | The tier-1 coverage surface and the tier-2 obligation ledger. The surface is read live from the generated spec artifacts and cross-checked against the spec source, so both are live dependencies — move either and the build fails. |
 | `tests/gate.rs` | The conformance **cases**: each one is an HTTP client that drives the endpoint and records which wire rows it covers. Black-box — no dependency on the subject's internals. |
 | `src/http_problem_codes.rs` | A guard over the HTTP layer's *own* error responses — the ones it writes directly (an unroutable path, a malformed envelope, a refused parameter) that never pass through the typed-error path a probe can see. It pins the population so an unreadable call site fails the build rather than going silently uncounted. |
-| `src/subsumption.rs` | A tripwire over the legacy TypeScript suite being retired: it pins each file's disposition (ported / dropped / pending) and fails if the directory and the table disagree. It holds no ported assertions by design. |
+| `src/subsumption.rs` | A tripwire over the legacy TypeScript suite being retired: it pins each file's disposition (ported / dropped / pending) and requires the directory to match the non-dropped entries exactly. It holds no ported assertions by design. |
 | `Cargo.toml` | Build manifest. Suite-internal, `publish = false`. |
 
 ## Not yet: aiming the gate at an external endpoint

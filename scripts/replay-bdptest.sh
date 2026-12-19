@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the outstanding bdptest cases with their original v0.1 dependencies.
+# Replay the frozen bdptest cases with their original v0.1 dependencies.
 # Keep the temporary repository isolated from local builds and product data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,9 +8,13 @@ if ! git cat-file -e "$pin^{commit}" 2>/dev/null; then
   echo "The pinned v0.1 harness is missing. Fetch history for $pin first." >&2
   exit 1
 fi
-if [[ $# -gt 1 || ( $# -eq 1 && ( "$1" == */* || "$1" != *.test.ts || ! -f "apps/bdptest/src/$1" ) ) ]]; then
-  echo "Usage: bash scripts/replay-bdptest.sh [NAME.test.ts]" >&2
-  exit 2
+# Select only an exact original filename, including the four Git-only cases.
+if (( $# )); then
+  if (( $# != 1 )) || [[ ! "$1" =~ ^[a-z0-9-]+\.test\.ts$ ]] ||
+    ! git cat-file -e "$pin:apps/bdptest/src/$1" 2>/dev/null; then
+    echo "Usage: bash scripts/replay-bdptest.sh [NAME.test.ts]" >&2
+    exit 2
+  fi
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

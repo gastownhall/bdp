@@ -18,7 +18,7 @@ const manifest = readManifest(),
   paths = discoveredTests();
 test("every discovered test has one explicit assignment, including the historical inventory", () => {
   validateManifest(manifest, paths);
-  assert.equal(manifest.tests.filter((entry) => entry.lane === "archive").length, 52);
+  assert.equal(manifest.tests.filter((entry) => entry.lane === "archive").length, 48);
   assert.throws(() => routeEntries("archive"), /Unknown executable lane/);
   assert(
     manifest.tests.some(

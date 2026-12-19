@@ -1,15 +1,16 @@
 # Pending behavioral review
 
-These 52 historical test files remain inputs to the [Rust subsumption ledger](../../conformance/gate/src/subsumption.rs). The ledger still compares the exact set of files in both directions. Four retained-v0.1 suites are marked dropped. The other 48 remain pending. Deleting a server does not port its tests.
+The [Rust subsumption ledger](../../conformance/gate/src/subsumption.rs) records all 52 original suites. The 48 pending suites remain here for behavioral review. The four dropped `retained-v01-*` suites cover the unshipped compatibility server's aliases, links, point reads and reference interactions. They remain available in the pinned replay below. The historical update suite is still pending.
 
 There is no buildable server in this directory. Routine CI checks the inventory. It does **not** execute these cases or count them toward v0.2 coverage.
 
 ## Replay for review
 
-From a clean checkout with Git history, Node 24.22.1 and pnpm 11.20.0, run one file or the entire suite.
+From a clean checkout with Git history, Node 24.22.1 and pnpm 11.20.0, run one file or all 52 original suites, including the four dropped cases.
 
 ```sh
 bash scripts/replay-bdptest.sh canonical-reference.test.ts
+bash scripts/replay-bdptest.sh retained-v01-point-read.test.ts
 bash scripts/replay-bdptest.sh
 ```
 
