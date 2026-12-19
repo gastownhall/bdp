@@ -408,7 +408,8 @@ or metadata differs. Preserve available creator facts on edits.
 
 This candidate supports current, local Issue endpoints. Require a live
 target and reject self-links, foreign scopes and pinned destinations.
-A source revision on a write guards the current owner. Never drop a pin.
+A source revision on a write guards the current owner. Reject the guard
+on an unversioned scope. Never drop a pin.
 An unsupported kind must fail explicitly.
 
 #### [issue-parent-slot] Store the parent on the child
@@ -429,9 +430,10 @@ pair by its endpoints. An absent pair fails with `resource-not-found`.
 Adding or removing `relates-to` changes both directions atomically.
 `related` is directional. Validate both owners before changing either.
 
-Return the resulting source Issue. Only changed owners advance revision.
+Return the resulting source Issue. On versioned scopes only changed
+owners advance revision.
 A failed write or exact repeat changes no revision. Derived changes to
-another issue never advance its revision. Read a pinned owner to see
+another issue never advance its revision. On a versioned scope read a pinned owner to see
 the dependency values at that revision. Removing a value creates no
 dependency tombstone.
 
@@ -456,10 +458,28 @@ to close. Reject unknown gates.
 
 An unclosed issue is blocked if it has a direct blocker or its parent
 is blocked. A child can have zero direct blockers and still be blocked.
-Closing checks direct blockers, open children and another actor's active
-claim. Inherited blocking alone cannot prevent closing the child.
-Authorized force bypasses these workflow checks, never access checks.
-A closed issue has `closedAt`. Reopen clears that marker.
+
+#### [issue-close-transition] Check the transition on every write path
+
+Refuse closure with direct blockers, open children or another actor's
+active claim. Inherited blocking alone cannot prevent closing a child.
+Apply these checks to `closeIssue` and to any Core edit that would close
+an issue. Check the current graph and claim in the write transaction.
+An implementation that cannot check a generic transition must refuse it.
+Only an explicitly authorized force request can bypass workflow checks.
+Access checks still apply.
+
+A successful close sets `closedAt` and ends the lease. In the default
+workflow reopening clears `closedAt`, the assignee and claim state so
+the next worker can claim the issue if it is ready.
+
+#### [issue-claim-transitions] Protect an active claim across status changes
+
+Check ownership independently of the status label. Another actor cannot
+defer the issue or replace its active claim through a generic edit.
+When the holder defers work, release the assignment and lease in the same
+write. Clear the heartbeat and granting node when ending the lease.
+Refusal preserves the issue, its claim and its revision.
 
 #### [issue-ready-view] Use one snapshot for readiness
 
@@ -470,19 +490,30 @@ ready list, count and claim-next. Apply the requested filters before
 limiting results. A provider unable to check a required dependency
 must fail rather than treating an incomplete graph as ready.
 
+Assignment alone does not remove an otherwise ready issue from the
+list or count. `claimNextIssue` selects an unassigned matching ready
+issue and claims it atomically. If all matches are assigned it returns
+`noneReady`, even when the ready count is positive.
+
 #### [issue-dependency-reads] Preserve direction and identity
 
 List and count the same effective entries, including parent projections.
-Each entry carries the source ID and its observed revision. The issue
-list projects matching targets. The tree includes the root at depth
+Each entry carries the source ID. Include the observed owner revision
+on a versioned scope. On an [unversioned scope](../../../protocol.lumen.md#s2-3)
+omit the revision. A response validator cannot serve as a pin.
+The issue list projects matching targets. The tree includes the root at depth
 zero and follows outgoing effective dependencies breadth first up to
 `maxDepth`. Reject negative depth. Omission visits the reachable graph.
 Emit each Issue once at its minimum distance. Cycles reports
 only scheduling cycles, including mixed cycles in imported data.
+If the provider cannot inspect an imported graph, it must refuse the
+diagnostic instead of reporting an empty set of cycles.
 Blocking annotations return the entries responsible for direct blocking.
 
 #### [issue-retirement] Preserve surviving owners
 
-Refuse retirement with `referential-integrity` while a surviving Issue
-would retain a dependency or parent reference to the retired target.
-Remove those entries explicitly first. Do not cascade into other issues.
+Refuse both delete preview and commit with `referential-integrity` while
+a surviving Issue would retain a dependency or parent reference to the
+retired target. This includes nonblocking links. Neither a preview nor
+a refusal changes either endpoint. Remove the links explicitly first.
+Check again at commit. Do not cascade into other issues.

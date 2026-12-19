@@ -78,6 +78,11 @@ The successor-chain command returns B then C for A, excluding A.
 A cycle, unavailable hop or exhausted budget must fail the terminal read.
 Never report a partial chain's last visible node as current.
 
+Read the owner and compute its links from the same snapshot. For
+example, if A gains a successor during a read, return A and its
+`current` from one side of that change. A concurrent edit cannot
+justify omitting `current` or silently dropping A from a filtered list.
+
 ## Constraint
 
 ```lumen!
@@ -134,6 +139,12 @@ write both. Return the changed Memory. Reject a self-reference.
 Forward and reverse reads combine both representations while preserving
 the original source-to-referent direction.
 
+Apply the same checks to Core edits. For A and B both of type Memory,
+only A may store A → B, in `A.references`. Reject an edit placing A in
+`B.externalSources` even when A has no stored reference to B yet.
+Validate each new endpoint before committing. A foreign ID cannot
+resolve to a local resource with the same name.
+
 #### [memory-governance-owner] Require subject support
 
 `createSubjectTo` adds a constraint to the subject's `subjectTo` and
@@ -141,8 +152,14 @@ returns the changed subject. Other bead types must explicitly support
 that field and its writer or refuse with `ownership-unsupported`. Reject
 self-subjection. Declaring governance neither runs an obligation nor
 changes readiness. `listSubjects` reads the direct inverse.
-`listConstraints` first reads the subject's direct obligations, then
-expands the requirements family separately for that subject.
+`listConstraints` starts exclusively from the subject's `subjectTo`
+set. From each obligation follow `requirements` and `subrequirements`
+recursively. Do not follow another `subjectTo` during expansion.
+
+For example, B is a subrequirement of A. If A has no direct obligation,
+`listConstraints(A)` is empty. If A is subject only to C and C has no
+requirements or children, the result contains only C. If a separate
+subject S is subject to A, its result includes both A and B.
 
 #### [memory-acyclic-fields] Check each declared reference graph
 
@@ -180,9 +197,12 @@ break a surviving stored link. Preserve access checks on every hop.
 
 Use one visible snapshot. Traverse breadth first, excluding the root and
 emitting each identity once at its minimum depth. Reject negative depths. A depth of zero yields
-no rows. The default maximum is 1000 hops for depth-taking operations.
-Single-hop inverse reads stop at one. Return a refusal if a service limit
-would silently truncate a requested answer. Successor chains follow
+no rows. The default maximum is 1000 hops for operations with a
+`depth` parameter. Single-hop inverse reads stop at one.
+`listConstraints` has no depth parameter and returns the full reachable
+set. A service budget that leaves a reachable identity unseen requires
+a refusal. Reaching an already visited identity at the boundary does
+not by itself make the answer incomplete. Successor chains follow
 chain order. Collection order otherwise carries no extra meaning.
 
 ## Read views
