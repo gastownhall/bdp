@@ -2,7 +2,7 @@
 
 import json
 
-from corpus import MEDIA, PREFIX, SHOW, TRACE, dumps
+from corpus import CALL, MEDIA, PREFIX, TRACE, dumps
 
 
 def require(cond, why):
@@ -50,7 +50,16 @@ def client(row, obs):
     declarations = row["input"]["fixture"]["requestMetadata"]
     declared = {p["name"] for p in declarations}
     targets = []
-    for event in events:
+    for i, event in enumerate(events):
+        # The last request is the user target. An earlier GET to that
+        # same path is still internal discovery and must be metadata-free.
+        if (
+            want["action"] == "send"
+            and i == len(events) - 1
+            and event["path"] == want["path"]
+        ):
+            targets.append(event)
+            continue
         if event["method"] == "GET" and event["path"] in (
             "",
             "sys/capabilities",
@@ -98,10 +107,8 @@ def client(row, obs):
             [MEDIA[m["outputMode"]]],
             "Accept",
         )
-    if want["path"] == SHOW:
-        require(
-            req["method"] == "GET" and not req["body"], "show requires bodyless GET"
-        )
+    if want["path"] != CALL:
+        require(req["method"] == "GET" and not req["body"], "expected bodyless GET")
     else:
         require(req["method"] == "POST", "expected Call")
         equal(

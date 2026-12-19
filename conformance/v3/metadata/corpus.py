@@ -3,10 +3,10 @@
 import json
 from copy import deepcopy
 
-PIN = "f75a707cd12397fde4738ccf2a3873e23a3e1572"
+PIN = "9c54d47da9b9b1196a2f6f7a4c446989ebfad15a"
 SOURCES = {
     "protocol.lumen.md": (
-        "6c00e9cf821f8858d87503ffec13e3712ab331fe52543d565be4da743f98339e",
+        "e952cd2dfe0ab1d014ac8764d4072b742dc4526bc76431f56492847aaae844db",
         [
             "http-metadata-fields",
             "http-output-mode",
@@ -169,6 +169,20 @@ def clients():
             expect["control"] = "client." + control
         return case("client", name, rules, dict(argv=argv, **kw), expect, fixture)
 
+    for command, path in (
+        ("discover", ""),
+        ("capabilities", "sys/capabilities"),
+        ("types", "-/types"),
+        ("operations", "-/operations"),
+    ):
+        yield cli(
+            "direct-" + command,
+            [command, "--trace=false", "--output-mode", "json"],
+            {"trace": False, "outputMode": "json"},
+            path=path,
+            rules=FORMAT,
+        )
+        yield cli("bootstrap-" + command, [command], {}, path=path)
     basic = ["list", "--workspace", "engineering"]
     raw = "--request-metadata"
     yield cli(
@@ -420,6 +434,9 @@ def services():
         ("root", "", []),
         ("caps", "sys/capabilities", []),
         ("root-fields", "", WORK),
+        ("caps-fields", "sys/capabilities", WORK),
+        ("types-bootstrap", "-/types", []),
+        ("operations-bootstrap", "-/operations", []),
         ("show", SHOW, WORK),
         ("types", "-/types", WORK),
         ("operations", "-/operations", WORK),
@@ -563,6 +580,11 @@ def services():
             raw=r'{"arguments":{},"metadata":{"workspaceId":"a","workspace\u0049d":"a"}}'
         ),
         "get-required": target(SHOW),
+        "descriptor-required": target("actions/42"),
+        "types-invalid": target("-/types", headers=[("BDP-Meta-trace", "0")]),
+        "operations-invalid": target(
+            "-/operations", headers=[("BDP-Meta-label", "null")]
+        ),
         "bootstrap-invalid": target("", headers=[("BDP-Meta-budget", "false")]),
         "caps-invalid": target("sys/capabilities", headers=[("BDP-Meta-label", "{")]),
     }.items():

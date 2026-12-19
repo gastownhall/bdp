@@ -1,6 +1,6 @@
 # V3 service metadata corpus
 
-This opt-in RC7 experiment targets [BDP f75a707c](https://github.com/gastownhall/bdp/tree/f75a707cd12397fde4738ccf2a3873e23a3e1572/specs/src).
+This opt-in RC7 experiment targets [BDP 9c54d47d](https://github.com/gastownhall/bdp/tree/9c54d47da9b9b1196a2f6f7a4c446989ebfad15a/specs/src).
 It leaves RC6 grading unchanged. Only Python 3.11 and the standard library
 are needed. Run these commands from this directory in the matching checkout.
 
@@ -11,18 +11,20 @@ python3 -B run.py --lane service --inputs > service-inputs.json
 ```
 
 The runner verifies four source digests and resolves the cited headings to
-pinned line links. A changed source requires review and a new pin. The
+pinned line links. If the checkout predates this pin, the runner reads the exact Git objects.
+For a shallow checkout, first run
+`git fetch origin 9c54d47da9b9b1196a2f6f7a4c446989ebfad15a`. The
 default export includes expectations. Use `--inputs` for independent adapters.
 The corpus digest covers the ordered cases including expectations.
-The controls exercise the grader with 127 synthetic observations and 426
+The controls exercise the grader with 141 synthetic observations and 476
 deliberately damaged observations. These counts give no product credit.
 
 | Lane | Cases | Evidence |
 | --- | ---: | --- |
-| client | 35 | Fresh CLI, captured discovery and target HTTP |
+| client | 43 | Fresh CLI, captured discovery and target HTTP |
 | session | 2 | Scope and account switches within a long-lived client |
 | install | 16 | Acceptance or rejection before publication |
-| service | 74 | Raw HTTP, effective inputs, handler and effect observations |
+| service | 80 | Raw HTTP, effective inputs, handler and effect observations |
 
 ## Client
 
@@ -33,7 +35,11 @@ python3 -B run.py --lane client --grade fresh.json
 
 Pass a trusted executable accepting root commands with `BDP_SCOPE`. The
 peer creates a fresh home and a loopback scope mounted at `/demo/`.
-Use a wrapper for different command prefixes. The synthetic operation
+The direct bootstrap commands are `discover`, `capabilities`, `types` and
+`operations`. These names are adapter conventions. Use a wrapper for
+different command prefixes. The final GET matching the requested path
+is the explicit target. All preceding inventory reads, even of the same
+URL, must omit user metadata. The synthetic operation
 named list exercises binding and returns integers. It is a test signature,
 not a Core list result oracle. Show uses intrinsic GET. No live account
 or credentials are needed. The binary hash covers the entry file only.
@@ -98,8 +104,9 @@ authenticated caller. Return the original Reply on recovery.
 For GET provide the resource at `notes/a`, support Markdown projection and
 return a declared traceId of `t1`. Compare each successful representation
 with the fixture independently of its metadata headers. Expose the effective
-read context after binding. The GET paths for discovery and capabilities
-also accept missing required inputs.
+read context after binding. All four bootstrap GETs (root, capabilities, types and
+operations) accept missing required metadata while validating supplied
+fields and applying defaults. Descriptor point reads still require it.
 
 Example adapter observation for one successful Call follows.
 

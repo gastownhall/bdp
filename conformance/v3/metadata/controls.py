@@ -75,6 +75,13 @@ def mutations(row, obs):
             altered = deepcopy(obs)
             altered["events"][-1]["headers"].append(("BDP-Meta-outputMode", '"json"'))
             yield altered
+            if row["id"].startswith("client.direct-"):
+                leaked = deepcopy(obs)
+                leaked["events"].insert(-1, deepcopy(leaked["events"][-1]))
+                yield leaked
+                stripped = deepcopy(obs)
+                stripped["events"][-1]["headers"] = [("Accept", MEDIA["json"])]
+                yield stripped
             if row["expect"]["path"] == CALL:
                 altered = deepcopy(obs)
                 altered["events"][-1]["body"] = dumps({"arguments": {"limit": 99}})

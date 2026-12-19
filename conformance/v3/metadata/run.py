@@ -17,6 +17,14 @@ def verify(rows):
     links = {}
     for path, (digest, names) in SOURCES.items():
         raw = (root / path).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            # A stacked corpus checkout may precede the exact specification tree.
+            raw = subprocess.run(
+                ["git", "show", f"{PIN}:specs/src/{path}"],
+                cwd=root,
+                capture_output=True,
+                check=True,
+            ).stdout
         require(hashlib.sha256(raw).hexdigest() == digest, "source drift: " + path)
         for name in names:
             token = (
