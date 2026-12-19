@@ -53,8 +53,8 @@ references and native application commands are outside this preview.
 
 ## Experimental service metadata
 
-This client also exercises the [RC7 draft](https://github.com/gastownhall/bdp/pull/1004)
-at `9c54d47d`. Try these commands against a scope that declares a string
+This client also exercises the [RC7 draft](https://github.com/gastownhall/bdp/pull/1013)
+at `722d28ee`. Try these commands against a scope that declares a string
 `workspace` and offers Markdown for show.
 
 ```sh
@@ -78,12 +78,19 @@ or another metadata object. Omit the keyword for direct low-level
 requests. Call `client.bootstrap()` again after a change of identity
 or declarations. Use a new client for each scope.
 
+Use `mode="markdown"`, `mode="jsonl"` or `mode="sse"` for an explicit SDK
+output preference. The CLI and SDK use only `Accept` and reject reserved
+`outputMode` metadata, including case variants. A successful Markdown
+Call returns text without a Reply envelope. JSON cancellation requires
+HTTP 200 and a canceled Reply.
+
 Inspect `client.last_metadata` and `client.last_reply` after settlement.
-For finite JSONL and SSE Calls, the client buffers the entire transfer
+For direct `sequence` results over JSONL or SSE the client checks that
+the opening and final records agree on call ID and cause. It buffers the transfer
 before returning the item list or raising `Settlement`. The CLI emits
 the received stream after settlement. This preview does not deliver
 items incrementally, validate their full declared types or support
-open-ended feeds.
+record-embedded sequences, streaming inputs or open-ended feeds.
 
 ## Conformance
 

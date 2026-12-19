@@ -303,6 +303,73 @@ class Mounted(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             self.client.show("note", metadata={})
 
+    def test_empty_readonly_indexes(self):
+        self.caps["basis"] = {"types": {}, "operations": {}, "list": {}, "show": {}}
+        self.assertEqual(self.client.catalog(), [])
+        self.assertEqual(self.client.types(), [])
+        for name in ("types", "operations"):
+            self.responses["/store/-/" + name] = (
+                200,
+                b"",
+                ("Content-Type", "application/jsonl"),
+            )
+            self.assertEqual(getattr(self.client, name)(mode="jsonl"), [])
+            self.assertEqual(self.headers[-1]["Accept"], "application/jsonl")
+        self.assertTrue(all(e[0] == "GET" for e in self.events))
+
+    def test_only_accept_selects_output(self):
+        path = "/store/demo/-/call"
+        self.responses[path] = (200, b"- 17\n", ("Content-Type", "text/markdown"))
+        self.assertEqual(self.client.call("demo", {}, mode="markdown"), "- 17\n")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+        self.assertEqual(self.headers[-1]["Accept"], "text/markdown")
+        self.assertEqual(self.headers[-1]["Content-Type"], "application/json")
+        self.assertNotIn("BDP-Meta-outputMode", self.headers[-1])
+        before = len(self.events)
+        for name in ("outputMode", "OUTPUTMODE", "outputmode"):
+            with self.assertRaises(ValueError):
+                self.client.call("demo", {}, metadata={name: "json"})
+        with self.assertRaises(ValueError):
+            self.client.types(metadata={"outputMode": "json"})
+        self.assertEqual(len(self.events), before)
+
+    def test_cancellation_before_opening(self):
+        path = "/store/demo/-/call"
+        reply = {
+            "cause": "a",
+            "callId": "c",
+            "outcome": {"kind": "canceled"},
+            "metadata": {"note": "stopped"},
+        }
+        self.responses[path] = (200, reply)
+        for mode in ("json", "markdown", "jsonl", "sse"):
+            with self.assertRaises(Settlement) as exc:
+                self.client.call("demo", {}, mode=mode)
+            self.assertEqual(exc.exception.status, 200)
+            self.assertEqual(self.client.last_metadata, reply["metadata"])
+            self.assertIsNone(self.client.last_transfer)
+        self.responses[path] = (409, reply)
+        with self.assertRaises(ProtocolError):
+            self.client.call("demo", {})
+
+    def test_sse_opening_and_settlement(self):
+        path = "/store/demo/-/call"
+        media = ("Content-Type", "text/event-stream")
+        opening = {
+            "callId": "c",
+            "cause": "a",
+            "outcome": {"kind": "success", "value": None},
+        }
+        for changed in ({}, {"callId": "other"}, {"cause": "other"}):
+            end = dict(opening, **changed)
+            body = f"event: start\ndata: {json.dumps(opening)}\n\ndata: 23\n\nevent: reply\ndata: {json.dumps(end)}\n\n"
+            self.responses[path] = (200, body.encode(), media)
+            if changed:
+                with self.assertRaises(ProtocolError):
+                    self.client.call("demo", {}, mode="sse")
+            else:
+                self.assertEqual(self.client.call("demo", {}, mode="sse"), [23])
+
     def test_terminal_metadata(self):
         self.caps["replyMetadata"] = [
             {
@@ -317,22 +384,28 @@ class Mounted(unittest.TestCase):
             outcome = {"kind": kind}
             if kind == "success":
                 outcome["value"] = None
-            reply = {"outcome": outcome, "metadata": {"trace": "done"}}
-            self.responses[path] = (200, b"false\n" + json.dumps(reply).encode(), media)
+            opening = b'{"callId":"c","cause":"a","outcome":{"kind":"success","value":null}}\nfalse\n'
+            reply = {
+                "callId": "c",
+                "cause": "a",
+                "outcome": outcome,
+                "metadata": {"trace": "done"},
+            }
+            self.responses[path] = (200, opening + json.dumps(reply).encode(), media)
             if kind == "success":
                 self.assertEqual(
-                    self.client.call("demo", {}, metadata={"outputMode": "jsonl"}),
+                    self.client.call("demo", {}, mode="jsonl"),
                     [False],
                 )
             else:
                 with self.assertRaises(Settlement):
-                    self.client.call("demo", {}, metadata={"outputMode": "jsonl"})
+                    self.client.call("demo", {}, mode="jsonl")
             self.assertEqual(self.client.last_metadata, {"trace": "done"})
             self.assertEqual(self.client.last_reply, reply)
             del reply["metadata"]
-            self.responses[path] = (200, json.dumps(reply).encode(), media)
+            self.responses[path] = (200, opening + json.dumps(reply).encode(), media)
             with self.assertRaises(ProtocolError):
-                self.client.call("demo", {}, metadata={"outputMode": "jsonl"})
+                self.client.call("demo", {}, mode="jsonl")
 
     def test_incomplete_streams(self):
         for mode, media, raw in [
@@ -350,7 +423,7 @@ class Mounted(unittest.TestCase):
         ]:
             self.responses["/store/demo/-/call"] = (200, raw, ("Content-Type", media))
             with self.assertRaises(ProtocolError):
-                self.client.call("demo", {}, metadata={"outputMode": mode})
+                self.client.call("demo", {}, mode=mode)
         self.assertEqual(sum(e[0] == "POST" for e in self.events), 3)
 
 

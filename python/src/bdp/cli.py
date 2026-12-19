@@ -182,7 +182,7 @@ def bind(params, tokens, policy):
             values[name] = h["default"]
         elif p.get("required"):
             raise ValueError(f"missing {name}")
-    return values, options.values
+    return values, options.values, options.mode if options.mode is not None else "json"
 
 
 def service_help(policy, occupied):
@@ -209,10 +209,10 @@ def command_offset(tokens, policy):
     return i
 
 
-def emit(client, value, metadata):
+def emit(client, value, mode):
     if client.last_transfer is not None:
         sys.stdout.buffer.write(client.last_transfer)
-    elif metadata.get("outputMode") == "markdown":
+    elif mode == "markdown":
         sys.stdout.write(value)
     else:
         print(encode(value))
@@ -232,9 +232,9 @@ def project(client, tokens, *, reflected=False):
         if "--help" in tokens:
             service_help(client.policy, ())
             return
-        _, metadata = bind([], prefix + tokens[1:], client.policy)
-        value = direct[tokens[0]](metadata=metadata)
-        emit(client, value, metadata)
+        _, metadata, mode = bind([], prefix + tokens[1:], client.policy)
+        value = direct[tokens[0]](metadata=metadata, mode=mode)
+        emit(client, value, mode)
         return
     commands = {}
     modes = {}
@@ -294,7 +294,7 @@ def project(client, tokens, *, reflected=False):
         row = selected[0]
     if row["id"].get("scope") is not None:
         raise ValueError("expected local operation")
-    args, metadata = bind(
+    args, metadata, mode = bind(
         row["body"]["signature"].get("parameters", []), args, client.policy
     )
     body = row["body"]
@@ -310,14 +310,17 @@ def project(client, tokens, *, reflected=False):
             revision=ref.get("rev"),
             select=args.get("select"),
             metadata=metadata,
+            mode=mode,
         )
     else:
-        mode = metadata.get("outputMode")
-        if mode is not None and mode not in body.get("responseFormat", ["json"]):
+        kind = body["signature"].get("success", {}).get("kind")
+        if kind == "stream" or (mode in ("sse", "jsonl") and kind != "sequence"):
             raise ValueError("requested format unavailable")
         key = uuid.uuid4().hex if client.legacy or body.get("idempotency") else None
-        value = client.call(row["id"]["id"], args, key=key, metadata=metadata)
-    emit(client, value, metadata)
+        value = client.call(
+            row["id"]["id"], args, key=key, metadata=metadata, mode=mode
+        )
+    emit(client, value, mode)
 
 
 def main():

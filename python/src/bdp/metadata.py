@@ -86,12 +86,13 @@ class Metadata:
         self.request = declarations(caps.get("requestMetadata", []))
         self.reply = declarations(caps.get("replyMetadata", []), reply=True)
 
-    def headers(self, values, *, read, bootstrap=False):
+    def headers(self, values, *, read, bootstrap=False, mode="json"):
         validate(self.request, values, bootstrap=bootstrap)
-        mode = values.get("outputMode", "json")
+        if any(k.lower() == "outputmode" for k in values):
+            raise ValueError("use Accept for output selection")
         if not isinstance(mode, str) or mode not in MEDIA:
             raise ValueError("invalid output mode")
-        if (not read and mode == "markdown") or (read and mode == "sse"):
+        if read and mode == "sse":
             raise ValueError("unsupported transfer for this request")
         headers = {"Accept": MEDIA[mode]}
         for name, value in values.items():
@@ -137,6 +138,7 @@ class Options:
     def __init__(self):
         self.values = {}
         self.raw = False
+        self.mode = None
 
     def consume(self, token, it, flags):
         flag, eq, text = token.partition("=")
@@ -151,9 +153,14 @@ class Options:
             incoming = decode(text)
             if self.raw or not isinstance(incoming, dict):
                 raise ValueError("expected a single --request-metadata object")
+            if any(k.lower() == "outputmode" for k in incoming):
+                raise ValueError("use --output-mode instead of reserved outputMode")
             self.raw = True
         elif flag == "--output-mode":
-            incoming = {"outputMode": text}
+            if self.mode is not None:
+                raise ValueError("duplicate --output-mode")
+            self.mode = text
+            return True
         else:
             schema = p["type"]
             incoming = {p["name"]: text if accepts(schema, text) else decode(text)}

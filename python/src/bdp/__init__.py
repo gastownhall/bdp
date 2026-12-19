@@ -56,7 +56,9 @@ class Client:
     def base(self):
         return self._base
 
-    def _exchange(self, path, payload=None, *, metadata=None):
+    def _exchange(self, path, payload=None, *, metadata=None, mode="json"):
+        if mode != "json" and metadata is None:
+            metadata = {}
         if metadata is not None and self.policy is None:
             self.bootstrap()
         self.last_reply = None
@@ -73,13 +75,13 @@ class Client:
         if metadata is not None:
             headers = self.policy.headers(
                 metadata,
+                mode=mode,
                 read=payload is None,
                 bootstrap=path.partition("?")[0]
                 in ("", "sys/capabilities", "-/types", "-/operations"),
             )
             if payload is not None and metadata:
                 payload["metadata"] = metadata
-        mode = (metadata or {}).get("outputMode", "json")
         stream = False
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -93,9 +95,16 @@ class Client:
             response = conn.getresponse()
             status = response.status
             media = response.headers.get_content_type()
+            # A pre-stream cancellation still arrives as a settled JSON Reply.
+            fallback = (
+                status == 200
+                and payload is not None
+                and mode != "json"
+                and media == MEDIA["json"]
+            )
             if (
                 300 <= status < 400
-                or (status == 200 and media != MEDIA[mode])
+                or (status == 200 and not fallback and media != MEDIA[mode])
                 or (
                     status != 200
                     and media not in (MEDIA["json"], "application/problem+json")
@@ -104,7 +113,7 @@ class Client:
                 raise ProtocolError(
                     f"HTTP {status}: unexpected response format {media}"
                 )
-            stream = status == 200 and mode in ("sse", "jsonl")
+            stream = status == 200 and not fallback and mode in ("sse", "jsonl")
             if (
                 stream
                 and mode == "jsonl"
@@ -117,6 +126,8 @@ class Client:
             if len(raw) > 16 * 1024 * 1024 or (size is not None and size != len(raw)):
                 raise ProtocolError("oversized or incomplete reply")
             text = raw.decode("utf-8")
+            if payload is not None and status == 200 and media == MEDIA["markdown"]:
+                return text
             if status == 200 and payload is None:
                 if self.policy:
                     self.last_metadata = self.policy.read_fields(
@@ -161,6 +172,10 @@ class Client:
         outcome = data.get("outcome") if isinstance(data, dict) else None
         if not isinstance(outcome, dict) or "kind" not in outcome:
             raise ProtocolError("missing Outcome")
+        if (fallback and outcome["kind"] != "canceled") or (
+            outcome["kind"] == "canceled" and status != 200 and not self.legacy
+        ):
+            raise ProtocolError("invalid settlement status or format")
         if outcome["kind"] != "success":
             raise Settlement(status, outcome)
         if status != 200 or "value" not in outcome:
@@ -171,10 +186,12 @@ class Client:
             return items
         return outcome["value"]
 
-    def discover(self, *, metadata=None):
-        return self._exchange("", metadata=metadata)
+    def discover(self, *, metadata=None, mode="json"):
+        return self._exchange("", metadata=metadata, mode=mode)
 
-    def show(self, identifier, *, revision=None, select=None, metadata=None):
+    def show(
+        self, identifier, *, revision=None, select=None, metadata=None, mode="json"
+    ):
         query = {}
         if revision is not None:
             query["revision"] = revision
@@ -183,15 +200,16 @@ class Client:
         return self._exchange(
             route(identifier) + ("?" + urlencode(query) if query else ""),
             metadata=metadata,
+            mode=mode,
         )
 
-    def operations(self, *, metadata=None):
-        return self._exchange("-/operations", metadata=metadata)
+    def operations(self, *, metadata=None, mode="json"):
+        return self._exchange("-/operations", metadata=metadata, mode=mode)
 
-    def types(self, *, metadata=None):
-        return self._exchange("-/types", metadata=metadata)
+    def types(self, *, metadata=None, mode="json"):
+        return self._exchange("-/types", metadata=metadata, mode=mode)
 
-    def call(self, operation, arguments, *, key=None, metadata=None):
+    def call(self, operation, arguments, *, key=None, metadata=None, mode="json"):
         if key is not None and (not isinstance(key, str) or not key):
             raise ValueError("expected a nonempty key")
         if not isinstance(arguments, dict):
@@ -199,7 +217,9 @@ class Client:
         request = {"arguments": arguments}
         if key is not None:
             request["idempotencyKey"] = key
-        return self._exchange(route(operation) + "/-/call", request, metadata=metadata)
+        return self._exchange(
+            route(operation) + "/-/call", request, metadata=metadata, mode=mode
+        )
 
     def bootstrap(self):
         self.policy = None
