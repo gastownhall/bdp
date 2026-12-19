@@ -1,0 +1,250 @@
+"""Mounted JSON protocol controls for the Python client."""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from bdp import Client, ProtocolError, Settlement
+from bdp.cli import main
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        self.do_GET()
+
+    def do_GET(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.events.append(
+            (self.command, self.path, json.loads(raw) if raw else None)
+        )
+        status, doc = self.server.responses.get(
+            self.path, (404, {"code": "resource-not-found", "status": 404})
+        )
+        data = json.dumps(doc).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Mounted(unittest.TestCase):
+    def setUp(self):
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.responses = server.responses = {
+            "/store/": (200, {"version": "0.2.3"}),
+            "/store/sys/capabilities": (
+                200,
+                {"body": {"basis": {"operations": {}, "call": {}}}},
+            ),
+            "/store/-/operations": (200, []),
+            "/store/-/types": (200, []),
+        }
+        self.events = server.events = []
+        worker = threading.Thread(
+            target=server.serve_forever, args=(0.01,), daemon=True
+        )
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}/store"
+        self.client = Client(self.url)
+
+    def test_empty_collections(self):
+        self.assertEqual(self.client.catalog(), [])
+        self.assertEqual(self.client.types(), [])
+        self.assertEqual([event[0] for event in self.events], ["GET"] * 4)
+
+    def test_redirect(self):
+        self.responses["/store/"] = (302, {})
+        with self.assertRaises(ProtocolError):
+            self.client.discover()
+        self.assertEqual(len(self.events), 1)
+
+    def test_problem(self):
+        with self.assertRaises(Settlement) as result:
+            self.client.show("missing")
+        self.assertEqual(result.exception.status, 404)
+
+    def test_keys(self):
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (
+            200,
+            {
+                "cause": "c",
+                "callId": "k",
+                "outcome": {"kind": "success", "value": False},
+            },
+        )
+        args = {"optional": None, "limit": 0}
+        self.assertIs(self.client.call("actions/42", args), False)
+        self.assertIs(self.client.call("actions/42", args, key="retry-me"), False)
+        self.assertEqual(
+            self.events,
+            [
+                ("POST", path, {"arguments": args}),
+                ("POST", path, {"arguments": args, "idempotencyKey": "retry-me"}),
+            ],
+        )
+
+    def test_local_only(self):
+        for path in ("../a", "/elsewhere", "a/-/call", "a//b", "foo/./bar"):
+            with self.assertRaises(ValueError):
+                self.client.call(path, {})
+        self.assertFalse(self.events)
+
+    def invoke(self, *words, status=0):
+        out = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["bdp-python", *words]),
+            patch.dict(os.environ, BDP_SCOPE=self.url),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
+            self.assertEqual(main(), status, out.getvalue())
+        return out.getvalue()
+
+    def install(self, package, name, ident=None):
+        row = {
+            "id": {"id": ident or f"sys/packages/{package}/{name}"},
+            "metadata": {"extern": {"cli": {"name": f"{package} {name}"}}},
+            "body": {
+                "packageAuthority": {
+                    "scope": "uri",
+                    "id": f"https://pkg.gastownhall.dev/{package}",
+                    "rev": "v1",
+                },
+                "memberName": name,
+                "signature": {"parameters": []},
+            },
+        }
+        self.responses["/store/-/operations"][1].append(row)
+        return row
+
+    def test_root_help(self):
+        names = [
+            "show",
+            "list",
+            "create",
+            "update",
+            "delete",
+            "query",
+            "search",
+            "graph",
+            "count",
+        ]
+        for name in names[:5]:
+            self.install("core", name)
+        for name in names[5:]:
+            self.install("stdlib", name)
+        self.install("other", "show")
+        self.install("other", "publish")
+        self.assertEqual(self.invoke("--help").splitlines(), sorted(names))
+        self.assertIn("core/show", self.invoke("show", "--help"))
+        self.assertIn("other publish", self.invoke("reflected", "--help"))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_calls_keep_installed_ids(self):
+        for package, name, ident in (
+            ("core", "list", "sys/packages/core/list"),
+            ("stdlib", "count", "sys/packages/stdlib/count"),
+            ("stdlib", "query", "actions/42"),
+        ):
+            self.install(package, name, ident)
+            path = "/store/" + ident + "/-/call"
+            self.responses[path] = (
+                200,
+                {
+                    "cause": "c",
+                    "callId": "id",
+                    "outcome": {"kind": "success", "value": 0},
+                },
+            )
+            for words in [(name,), ("reflected", package, name)]:
+                self.assertEqual(
+                    self.invoke("--scope", self.url, *words, "--json").strip(), "0"
+                )
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_root_ambiguity(self):
+        self.install("core", "list")
+        self.install("core", "list", "other/list")
+        self.assertIn("ambiguous", self.invoke("list", status=2))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_show(self):
+        row = self.install("core", "show")
+        row["body"]["signature"]["parameters"] = [
+            {
+                "name": "target",
+                "type": {"kind": "ref"},
+                "required": True,
+                "metadata": {"extern": {"cli": {"positional": 0}}},
+            }
+        ]
+        self.responses["/store/item"] = (200, {"id": {"id": "item"}})
+        self.assertEqual(
+            json.loads(self.invoke("show", "item")), {"id": {"id": "item"}}
+        )
+        self.assertEqual(self.events[-1], ("GET", "/store/item", None))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_show_is_intrinsic(self):
+        self.responses["/store/-/operations"] = (
+            200,
+            [
+                {
+                    "id": {"id": "custom/show"},
+                    "body": {
+                        "packageAuthority": {
+                            "scope": "uri",
+                            "id": "https://pkg.gastownhall.dev/core",
+                            "rev": "v1",
+                        },
+                        "memberName": "show",
+                        "signature": {
+                            "parameters": [
+                                {
+                                    "name": "target",
+                                    "type": {"kind": "ref"},
+                                    "required": True,
+                                }
+                            ]
+                        },
+                    },
+                }
+            ],
+        )
+        path = "/store/item%201?revision=r7"
+        self.responses[path] = (200, {"id": {"id": "item 1", "rev": "r7"}})
+        out = io.StringIO()
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["bdp-python", "reflected", "show", "--target", "item 1@r7"],
+            ),
+            patch.dict(os.environ, BDP_SCOPE=self.url),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(main(), 0)
+        self.assertEqual(json.loads(out.getvalue())["id"]["rev"], "r7")
+        self.assertEqual(self.events[-1], ("GET", path, None))
+        self.assertFalse(any(evt[0] == "POST" for evt in self.events))
+
+
+if __name__ == "__main__":
+    unittest.main()

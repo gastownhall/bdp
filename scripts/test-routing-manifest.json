@@ -1694,6 +1694,12 @@
       "runner": "python",
       "lane": "artifact",
       "reason": "Read-only provider command against isolated loopback fixtures."
+    },
+    {
+      "path": "python/test_client.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Python SDK and projected CLI against a disposable mounted HTTP peer."
     }
   ]
 }
