@@ -1275,6 +1275,28 @@ enum ExportFrame {
 pub struct WireExportRecord;
 
 impl WireExportRecord {
+    /// Validate a complete, one-shot stream before exposing any records. A
+    /// resumable prefix cannot be checked in isolation by this decoder.
+    pub fn decode_whole(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
+        use p::ExportRecord::{Begin, End, Record};
+        let text = std::str::from_utf8(body).map_err(|_| "invalid UTF-8 in export")?;
+        let records = text.trim_end_matches(['\r', '\n']).lines()
+            .map(Self::decode).collect::<Result<Vec<_>, _>>()?;
+        match records.as_slice() {
+            [Begin(_), items @ .., End(end)] => {
+                if !items.iter().all(|item| matches!(item, Record(_))) {
+                    return Err("unexpected framing record inside export".into());
+                }
+                if end.count != items.len() as u64 {
+                    return Err("ExportEnd.count disagrees with the resource count".into());
+                }
+                Ok(records)
+            }
+            [.., End(_)] => Err("missing ExportBegin".into()),
+            _ => Err("truncated export without ExportEnd".into()),
+        }
+    }
+
     pub fn encode(rec: &p::ExportRecord, base: &str) -> Vec<u8> {
         let frame = match rec {
             p::ExportRecord::Begin(b) => ExportFrame::Begin {

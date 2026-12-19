@@ -705,17 +705,30 @@ impl<S: BdpScope> Server<S> {
             );
         }
 
-        let records = match parse_import_jsonl(&req.body) {
+        let records = match WireExportRecord::decode_whole(&req.body) {
             Ok(r) => r,
             Err(detail) => {
-                return HttpResponse::json(400, problem_body(400, "bad-request", &detail))
+                return HttpResponse::json(400, problem_body(400, "malformed-request", &detail))
             }
         };
 
+        // Never interpret a malformed or repeated preview flag as permission to commit.
+        let dry_run = match query_bool(req, "dryRun") {
+            Ok(flag) => flag,
+            Err(problem) => return problem,
+        };
         // `?strategy=` carries the merge mode. An unknown value is malformed rather than
         // unsupported: the vocabulary is closed, so a third name is not a capability question.
         let strategy = match req.query.get("strategy").map(|s| s.as_str()) {
+            None | Some("set-current") if dry_run => p::ImportStrategy::SetCurrentDryRun,
             None | Some("set-current") => p::ImportStrategy::SetCurrent,
+            // The primitive has no history preview. Never forward a preview as a real restore.
+            Some("history-restore") if dry_run => {
+                return problem_response(&p::BdpError::InvalidParameter {
+                    capability: "import.historyRestore".into(),
+                    detail: "history-restore does not support dryRun".into(),
+                });
+            }
             Some("history-restore") => p::ImportStrategy::HistoryRestore,
             Some(other) => {
                 return HttpResponse::json(
@@ -1297,16 +1310,16 @@ fn attach(mut resp: HttpResponse, meta: &p::ProtocolMeta) -> HttpResponse {
 /// them — mean `false`, which on `dryRun` turns a preview into a committed delete. A flag whose bad
 /// value changes what the operation DOES must be refused, not defaulted.
 fn query_bool(req: &HttpRequest, name: &str) -> Result<bool, HttpResponse> {
-    match req.query.get(name).map(|s| s.as_str()) {
+    match req.query.get(name).map(String::as_str) {
         None => Ok(false),
-        Some("true") => Ok(true),
-        Some("false") => Ok(false),
-        Some(other) => Err(HttpResponse::json(
+        Some("true") if !req.repeated_query.contains(name) => Ok(true),
+        Some("false") if !req.repeated_query.contains(name) => Ok(false),
+        Some(_) => Err(HttpResponse::json(
             400,
             problem_body(
                 400,
                 "malformed-request",
-                &format!("`{name}` must be `true` or `false`, got `{other}`"),
+                &format!("expected a single `true` or `false` value for `{name}`"),
             ),
         )),
     }
@@ -1456,39 +1469,6 @@ fn status_for_outcome(reply_body: &[u8]) -> u16 {
         Some("fault") => outcome["problem"]["status"].as_u64().unwrap_or(500) as u16,
         // `failure`, `canceled`, and any arm added later: settled, and not success.
         _ => 409,
-    }
-}
-
-/// Read an `application/jsonl` import body, REFUSING a stream that is not whole.
-///
-/// SERVER-SIDE AND SEPARATE from the client's `parse_export_jsonl`, deliberately. The client parses
-/// what it RECEIVES and the server parses what it is SENT; sharing one function would make a single
-/// leniency apply to both directions at once, and these two have different obligations — a reader
-/// that takes a truncated export must refuse it (core.lumen `ExportEnd`: "a reader that takes a
-/// whole export lacking it refuses it (`400`)"), while an importer additionally has to accept
-/// rc2's CHUNKED form, where `ExportBegin` appears only in the first batch and `ExportEnd` only in
-/// the last.
-///
-/// CHUNKING IS NOT IMPLEMENTED HERE AND SO IS NOT PRETENDED AT: this binding accepts only the
-/// one-shot form, which is the whole stream, and rejects a stream lacking its terminator. When
-/// `importId`/`fromOrdinal` resume lands, the terminator check becomes conditional on being the
-/// final batch — and until then a conditional check would be a branch nothing takes.
-fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
-    let text = String::from_utf8_lossy(body);
-    let mut out = Vec::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let rec = WireExportRecord::decode(line)
-            .map_err(|e| format!("bad import line: {e}"))?;
-        out.push(rec);
-    }
-    match out.last() {
-        Some(p::ExportRecord::End(_)) => Ok(out),
-        None => Err("import carried no lines at all; a whole export is framed by Begin and End, \
-                     so this stream is truncated"
-            .into()),
-        Some(_) => Err("the import stream does not end with ExportEnd, so it is truncated and \
-                        MUST NOT be applied as whole"
-            .into()),
     }
 }
 

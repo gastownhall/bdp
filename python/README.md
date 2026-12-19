@@ -48,9 +48,49 @@ and inspect `.status` and `.body`. Transport and framing errors raise
 
 The client stays on the supplied origin and does not follow redirects.
 It supports local resource IDs, a ten-second default socket timeout and
-JSON responses up to 16 MiB. Authentication, streaming, full schema
-validation, remote references and native application commands are outside
-this preview.
+responses up to 16 MiB. Authentication, full schema validation, remote
+references and native application commands are outside this preview.
+
+## Experimental service metadata
+
+This client also exercises the [RC7 draft](https://github.com/gastownhall/bdp/pull/1013)
+at `722d28ee`. Try these commands against a scope that declares a string
+`workspace` and offers Markdown for show.
+
+```sh
+bdp-python operations --request-metadata '{"workspace":"engineering"}'
+bdp-python show issues/42@r7 --workspace engineering --output-mode markdown
+```
+
+The second command requires a declared `workspace` flag. Check command
+help for the current scope. Built-ins take priority over operation
+flags, which take priority over service flags. Use the raw JSON object
+for keys without flags. Duplicate keys or multiple inputs for a key
+are errors. Omitted defaults stay off the wire. Declared values travel
+in GET headers and in both headers and the Call body. Undeclared keys
+can travel in a Call body only.
+
+Internal discovery sends no user flags. Explicit `discover`,
+`capabilities`, `types` and `operations` requests send supplied values
+and allow missing required metadata. Descriptor reads and Calls still
+require it. The SDK loads declarations when you supply `metadata={}`
+or another metadata object. Omit the keyword for direct low-level
+requests. Call `client.bootstrap()` again after a change of identity
+or declarations. Use a new client for each scope.
+
+Use `mode="markdown"`, `mode="jsonl"` or `mode="sse"` for an explicit SDK
+output preference. The CLI and SDK use only `Accept` and reject reserved
+`outputMode` metadata, including case variants. A successful Markdown
+Call returns text without a Reply envelope. JSON cancellation requires
+HTTP 200 and a canceled Reply.
+
+Inspect `client.last_metadata` and `client.last_reply` after settlement.
+For direct `sequence` results over JSONL or SSE the client checks that
+the opening and final records agree on call ID and cause. It buffers the transfer
+before returning the item list or raising `Settlement`. The CLI emits
+the received stream after settlement. This preview does not deliver
+items incrementally, validate their full declared types or support
+record-embedded sequences, streaming inputs or open-ended feeds.
 
 ## Conformance
 
