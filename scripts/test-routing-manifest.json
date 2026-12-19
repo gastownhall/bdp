@@ -1576,6 +1576,12 @@
       "reason": "Check universal CLI flag reservations and array input fixtures independently of live package audits."
     },
     {
+      "path": "scripts/set1/test_memory_graph.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Verify the compiled Memory graph declarations and reject cycles across subtypes."
+    },
+    {
       "path": "scripts/set1/test_rc7.py",
       "runner": "python",
       "lane": "artifact",

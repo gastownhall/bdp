@@ -35,7 +35,7 @@ export async function runReadWrite(target, options = {}) {
     profile: "read-write",
     qualificationScope:
       "Core 0.2.3 read/write on a versioned scope: discovery, create/put/patch/delete, guards, " +
-      "revisions, aliases, the changefeed, export/import and call provenance",
+      "revisions, aliases, the changefeed, export/import, call argument envelopes and call provenance",
     specification: {
       source: "specs/generated/core.lumen",
       sha256: createHash("sha256").update(readFileSync(coreLumen)).digest("hex"),
