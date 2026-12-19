@@ -3493,7 +3493,7 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
         .await
         .map_err(|e| format!("export: {e:?}"))?;
     let all = exported.value.ok_or("export returned no records")?;
-    let batch: Vec<ExportRecord> = all
+    let mut batch: Vec<ExportRecord> = all
         .into_iter()
         .filter(|rec| match rec {
             ExportRecord::Record(Representation::Bead { id, .. }) => {
@@ -3504,8 +3504,10 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
             _ => true, // ExportBegin / ExportEnd frames
         })
         .collect();
-    if !batch.iter().any(|rec| matches!(rec, ExportRecord::Record(Representation::Bead { .. }))) {
-        return Err("export did not carry our two seeded records".into());
+    // Filtering the file also changes its closing resource count.
+    match batch.as_mut_slice() {
+        [ExportRecord::Begin(_), ExportRecord::Record(_), ExportRecord::Record(_), ExportRecord::End(end)] => end.count = 2,
+        _ => return Err("export did not carry our two seeded records and frames".into()),
     }
 
     // Retire one id and CONFIRM it is erased, so a Conflicted result means conflicted-from-retired
@@ -3642,6 +3644,37 @@ async fn check_import_preview(host: &str) -> Result<(), String> {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&committed).unwrap(), ack);
     assert!(read().await?.1.contains("original"));
     Ok(())
+}
+
+/// A terminal frame alone cannot establish that the entire backup arrived.
+/// Start with a valid export and change only its framing, then check that
+/// refusal left the live state untouched.
+async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
+    let id = missing("frame-witness");
+    seed(r, &id, "exported").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    if status != 200 { return Err(format!("export status {status}")); }
+    let mut lines: Vec<_> = stream.lines().collect();
+    let end = lines.pop().ok_or("empty export")?;
+    if !lines.iter().any(|line| line.contains("frame-witness")) {
+        return Err("witness missing from export".into());
+    }
+    let wrong = format!(r#"{{"kind":"export-end","count":{}}}"#, lines.len());
+    seed(r, &id, "newer").await?;
+    let before = raw_body(host, "GET", "/frame-witness", vec![], b"").await?;
+    if before.0 != 200 { return Err("cannot read updated witness".into()); }
+    for (what, body) in [
+        ("miscount", format!("{}\n{wrong}\n", lines.join("\n"))),
+        ("missing begin", format!("{}\n{end}\n", lines[1..].join("\n"))),
+        ("concatenated exports", stream.repeat(2)),
+    ] {
+        let got = raw_problem(host, "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
+        expect_problem(got, 400, "malformed-request", what)?;
+        if raw_body(host, "GET", "/frame-witness", vec![], b"").await? != before {
+            return Err(format!("{what} changed a resource before refusal"));
+        }
+    }
+    Ok(vec![])
 }
 
 /// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
@@ -5787,6 +5820,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     .await;
     record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
+    record("import rejects miscounted and malformed files", &mut covered, &mut failures, &mut ran_ok, import_bad_framing(&remote, &addr)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/415 media type",
