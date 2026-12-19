@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "cf15f1b20b3fd1bce85a90f08de9f58c772d434b822b77827770ac7c38606566";
+  const sourceDigest = "aacaeb18e2f7dbc79a13b59b321bdf3fd0c76b7cb80845f1dc80ec6c496e4ecf";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -367,6 +367,8 @@ function exercise(schema) {
   check("update", { target, body: { kind: "merge", value: [] } }, false);
   check("update", { target, body: { kind: "unknown" } }, false);
   check("update", { target, set: {}, unset: [] }, false);
+  check("update", { target, type: "issue/task", upsert: true, ifAbsent: true, body: merge });
+  check("update", { target, ifAbsent: "true" }, false);
   check("update", { target, ifRevision: 7 }, false);
 
   for (const verb of ["update", "delete"]) {
