@@ -106,7 +106,31 @@ class MemoryLower(Lower):
         for name, value in types.items():
             doc.setdefault("beadTypes" if name in beads else "beadSchemas", {})[name] = value
         doc["operations"] = unique(calls)
+        validate_graph_fields(doc)
         return doc
+
+
+ACYCLIC = "extern.bdp.acyclic"
+
+
+def validate_graph_fields(doc):
+    """The Memory profile supports acyclicity on stored, same-family refs."""
+    for name, op in doc["operations"].items():
+        locations = [op, *op["parameters"].values(), op.get("returns", {})]
+        if any(ACYCLIC in loc.get("$metadata", {}) for loc in locations):
+            raise ValueError(f"invalid {ACYCLIC} on operation {name}")
+    for group in ("beadTypes", "beadSchemas"):
+        for name, node in doc.get(group, {}).items():
+            if ACYCLIC in node.get("$metadata", {}):
+                raise ValueError(f"{ACYCLIC} belongs on a stored reference field")
+            for key, field in node.get("properties", {}).items():
+                md = field.get("$metadata", {})
+                if ACYCLIC not in md:
+                    continue
+                if (group != "beadTypes" or md[ACYCLIC] is not True
+                        or field.get("access") == "computed" or field.get("type") != "core.ref"
+                        or field.get("arguments") != [{"type": name}]):
+                    raise ValueError(f"invalid {ACYCLIC} on {name}.{key}")
 
 
 def add_memory(root, inputs, authorities, bound):

@@ -52,6 +52,21 @@ expression forms. The provider enforces target eligibility, successor
 uniqueness, cycles, visibility and traversal budgets. Loading validators alone
 does not install handlers or execute computed properties.
 
+### Memory graph checks
+
+Run `python3.11 -B scripts/set1/test_memory_graph.py` with the Memory build
+dependencies. To check a complete, trusted array of local unversioned Memory
+representations after body validation, run the following command.
+
+```sh
+python3.11 -B scripts/set1/check_memory_graph.py "$out/first" rows.json
+```
+
+The checker reads `extern.bdp.acyclic` from installed field metadata and
+checks succession and containment separately across concrete refinements.
+It also rejects direct self-requirement. It cannot prove that a service
+supplied a complete snapshot or serialized concurrent writes.
+
 ## Frozen RC6 replay
 
 Use the `bdp-core-0.2.3-rc6` checkout for the remaining instructions.
