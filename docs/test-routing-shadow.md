@@ -7,7 +7,7 @@ for each new test. The routes supplement the full suites in CI.
 
 - `pnpm test:artifacts:shadow` selects Node and Python artifact checks.
 - `pnpm test:current:shadow` selects current tests.
-- The archive contains the 52 [bdptest replay inputs](../apps/bdptest/README.md). No route executes them.
+- The archive contains the 48 pending [bdptest replay inputs](../apps/bdptest/README.md). No route executes them.
 
 Pass exact paths after `--` to select a subset, for example
 `pnpm test:artifacts:shadow -- scripts/check-spec-editorial-test.py`.
