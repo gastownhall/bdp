@@ -120,8 +120,6 @@ type BeadType is PackageMember {
   refines?:       TypeRef
   abstract?:      bool
   bodySchema:     BeadSchema
-  titleProperty?: LocalName
-  bodyProperty?:  LocalName
   computed supertypes: [ TypeRef ]
 }
 ```
@@ -142,10 +140,13 @@ type BeadSchema is union {
     Literal { value: any }
     Record  { properties: [ { name: string, type: BeadSchema, required: bool,
                               access?: "computed" | "readonly",
-                              about?: Markdown, metadata?: Metadata } ], open: bool }
+                              about?: Markdown, metadata?: Metadata } ], open: bool,
+              title?: LocalName, body?: LocalName, show?: [LocalName], list?: [LocalName] }
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+    Sequence { element: BeadSchema }
+    Stream   { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
     Ref     { to?: TypeRef }
     JsonType { jsonSchema: JsonSchemaSource, id?: string }
@@ -188,6 +189,8 @@ property. Absence belongs to a record or parameter list. Null is a value.
 | `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
 | `union` | A value satisfying at least one option, with no added wrapper |
 | `array` | An ordered array of conforming elements |
+| `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
+| `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
 | `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
@@ -210,72 +213,112 @@ supertypes nearest parent first, excluding self.
 
 ## Markdown Projection
 
-A package can designate a title for list views and a primary text for
-reading. For example, a client can display a Memory as a short document.
+Any record can describe its document and list views. A search hit, for
+example, has no resource identity of its own.
 
 ```lumen
-type Memory is Bead {
-  ---extern.bdp.title: true
-  title?: string,
-  ---extern.bdp.body: true
-  text: string,
-  status: string
+---
+extern.bdp.title: title
+extern.bdp.body: description
+extern.bdp.show: [status, priority]
+extern.bdp.list: [title, status]
+---
+type RankedHit {
+  title: string,
+  description: Markdown,
+  status: string,
+  priority: integer,
+  score: number
 }
 ```
 
-For `{"title":"Migration policy","text":"Keep the original.","status":"ratified"}`
-the unannotated `status` appears only in front matter.
+Given a hit with score 0.9, the document omits the score and renders
+the description even though `show` does not mention it.
 
 ```markdown
 ---
-{"status":"ratified"}
+title: Migration policy
+status: ratified
+priority: 1
 ---
 # Migration policy
 
 Keep the original.
 ```
 
+A list of two hits renders as follows.
+
+```markdown
+- Migration policy · status: ratified
+- Retention policy · status: proposed
+```
+
 ### Requirements
 
 #### [type-presentation] Bind selectors at installation
 
-Lower field annotations `extern.bdp.title: true` and `extern.bdp.body: true`
-to `titleProperty` and `bodyProperty` on BeadType. Each selector names at
-most one direct stored string property. Optional and nullable strings
-qualify. Inherit omitted selectors. Reject conflicting designations,
-unknown or computed fields, non-text fields and using one field twice.
-An explicit selector may replace an inherited one. Resolve against the
-complete effective record before publishing the descriptor.
+Lower the four type annotations to the corresponding fields on the
+`record` arm of BeadSchema, including a bead's body schema. Each subtype
+inherits each omitted selector independently. An explicit selector
+replaces the whole inherited value. Bind against the effective record
+after inheritance and specialization. Never infer a role from a name.
+
+- `title` and `body` each name one direct stored string property.
+  Optional and nullable strings and string refinements qualify. The
+  two roles MUST be distinct.
+- `show` and `list` each name an ordered list of distinct direct
+  properties. Reject unknown names, duplicates and invalid selectors.
+  An explicit empty list suppresses the corresponding default.
+- `show` defaults to all declared properties in declaration order,
+  followed by any open properties in ascending Unicode code point order.
+  Always exclude the body and include the title once, first.
+- `list` defaults to just the designated title. Without a title it
+  defaults to all properties except the body in the same stable order.
+  Explicit `list` is independent of `show` and may include the body.
 
 #### [markdown-projection] Render the visible body
 
-[Protocol Show](../../protocol.lumen.md#s4-2) selects Markdown by default
-when a bead GET omits `Accept`. Use the effective presentation selectors
-for the requested revision. Start with only the body properties still
-visible after authorization and any requested selection.
-Move a nonempty selected title to one ATX level-one heading. Replace each
-run of line breaks with one space and backslash-escape ASCII punctuation
-so the title renders literally. Move a string selected as body after the
-heading, preserving its Markdown verbatim. Separate heading and body by
-one blank line when both have text. Omit missing parts.
+Apply the schema for the requested revision. Authorize and select
+properties before rendering. Omit absent or hidden fields throughout,
+including headings, labels and links. Selectors never grant access.
+Do not fetch missing fields. Projection never changes the typed value.
 
-Every visible property that remains after moving the title and body
-MUST appear only in YAML front matter. If neither selector is defined,
-the document consists entirely of front matter. Never infer a heading
-or body from a property’s name or length.
+For one record, write the visible title and `show` fields as a flat YAML
+mapping between `---` lines. Quote ambiguous keys and strings to preserve
+their types. Use `{}` for an empty mapping. Retain empty and null titles.
+Repeat a nonempty title as a level-one ATX heading. Collapse each run of
+line breaks to a space and backslash-escape ASCII punctuation in headings
+and inline text. Always render a visible string body as verbatim Markdown
+after the heading, regardless of `show`. Separate heading and body text
+by one blank line. Never include that property in front matter. Missing
+or null parts produce no heading or body text. Without either selector,
+only front matter remains. Never promote representation envelope fields.
 
-Write a flat mapping between `---` lines. Preserve original property names
-and values, including explicit nulls and empty titles. A single-line JSON
-object is valid YAML here. Use `{}` when empty. Never promote metadata or
-envelope fields. Never parse delimiters inside the text as front matter.
+For an array or finite sequence, emit one Markdown bullet per item in
+order, preserving duplicates. An empty collection yields no bullets.
+Render a record's selected `list` fields in order, separated by ` · `.
+Render its title as plain inline text, linked to the mounted resource
+when the item has representation identity. Other fields use `name: value`.
+A plain record has no implicit link. Use `{}` for an empty visible row.
+Use the same compact list view recursively for nested inline records.
+In front matter keep nested mappings and arrays structured, recursively
+selecting visible document fields. A scalar uses its JSON spelling
+except that strings render as escaped text.
 
-Rendering MUST leave the original JSON intact. CLI views MAY reuse either
-selector. Markdown is a read-only projection. To read the whole envelope,
-send `Accept: application/json` without `select`.
+Render every typed `ref<T>` as a Markdown link, including in nested
+collections. In front matter store the link as a YAML string. Use the
+visible ID as label and the Protocol read address as destination, preserving
+scope, mount and revision. Encode URL components and escape link labels.
+Use a web URI directly only for safe HTTP(S) destinations. Render unsafe
+destinations as literal text. Never dereference to discover a title.
+
+[Protocol Show](../../protocol.lumen.md#s4-2) defaults to Markdown for
+bead reads without `Accept`. For a whole envelope request JSON without
+`select`. Markdown is a read-only presentation.
 
 ## Installed members
 
-Installation binds a member to a local address. A callable advertises its signature and supported result formats.
+Installation binds a member to a local address. A callable advertises its signature. The signature determines the available formats.
 
 ### PackageMember
 
@@ -296,9 +339,6 @@ The signature and guarantees of a callable resource.
 ```lumen!
 type Operation is PackageMember {
   signature:       Signature
-  ---jsonschema: { minItems: 1, uniqueItems: true }
-  ---: Success encodings in preference order. Defaults to JSON.
-  responseFormat?: [TransferFormat]
   limitsFor?:      SemVer
   limits?:         { ...: any } | null
   pure?:           bool
@@ -325,12 +365,14 @@ type Signature {
 
 ### ParameterDeclaration
 
-One named input, including its schema and presence rule.
+A named value with a schema, presence rule and optional description.
+Core also uses these declarations for [service metadata](../core/wire.lumen.md#capabilities).
 
 ```lumen!
 type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
+  default?:  any,
   required?: bool,
   about?:    Markdown,
   metadata?: Metadata
@@ -364,26 +406,75 @@ to transient operations and operations without a limits declaration.
 
 An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
+#### [parameter-default] Apply literal defaults at the service
+
+A parameter may declare a `default` containing any JSON value that satisfies
+its schema, including a structured literal. Reject an invalid default when
+installing the declaration. Presence of the key matters, including when
+its value is null. Defaults are data and never evaluate as expressions.
+
+On a new invocation the service supplies the default for an omitted input
+before checking requiredness. A caller can omit a required input with a
+default. Preserve every explicit value, including false, zero, the empty
+string and schema-permitted null. Clients MAY display defaults in help
+and MUST leave unsupplied inputs absent on the wire. See the
+[retry rules](../../protocol.lumen.md#s5-8) for repeated invocations.
+
 #### [signature-binding] Bind a call by name
 
 An omitted parameter list is empty. A parameter is optional unless
 `required` is true. Bind the exact names in the Protocol arguments object,
 including when the object is empty. Optionality allows omission. Only
 the schema can admit an explicit null. Reject duplicate names, unknown
-arguments and missing required inputs as specified by
+arguments and required inputs still absent after defaulting as specified by
 [Protocol §5](../../protocol.lumen.md#s5-3).
 
 An absent success schema describes a void result. An absent failure
 schema declares no domain failure. Neither excludes execution faults.
 Preserve the return clause's own description and metadata independently
 of success and failure. The informational `creates` flag changes no
-HTTP status. A declared `responseFormat` list MUST be nonempty and duplicate
-free. Only an array success permits JSONL or SSE. Its element schema
-describes one item even when that item is itself an array.
+HTTP status.
 
-In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
-formats on an operation. Preserve the order in distribution and reflection.
-Omission means `[json]`.
+#### [signature-sequences] Bind one sequence per direction
+
+`seq<T>` is an ordered, guaranteed finite sequence. `stream<T>` is
+ordered and may run indefinitely or end normally. Reflect them as
+`sequence` and `stream` with an `element` schema. An array `[T]` is one
+JSON value. A sequence of arrays delivers each array intact.
+Both sequence forms occupy invocation slots. Neither may appear in
+stored data or metadata. These restrictions apply to BDP signatures,
+independently of local Lumen expression evaluation.
+
+After resolving aliases and applying type arguments, accept independently
+
+- At most one direct `seq<T>` or `stream<T>` parameter, anywhere in the parameter list.
+- Either form as the entire success or as one direct property of
+  the success record. For `Result<S,E>` apply this rule to S alone.
+
+A sequence slot is required and has no default. Use an empty sequence
+for zero items. Other parameters and sibling properties retain their
+normal schemas and presence rules. Reject multiple slots per direction,
+nested sequences, sequences inside item schemas, union alternatives or
+errors, and any other use at installation. The stream name is determined
+by the signature, never inferred from the values.
+
+#### [signature-transfer] Negotiate each direction independently
+
+Derive the ordered Call offers from the resolved slot in each direction.
+A record containing a slot uses its slot's row. Determine the offers
+before execution, even for an empty or already completed stream.
+
+| Slot | Request | Successful response |
+|---|---|---|
+| None, including `[T]` | JSON | JSON, Markdown |
+| `seq<T>` | JSON, JSONL | JSON, Markdown, JSONL, SSE |
+| `stream<T>` | JSONL | JSONL, SSE |
+
+An Operation MUST NOT declare `requestFormat` or `responseFormat`.
+All listed offers are required. Formats follow the signature even when
+a client only wants a prefix. A bounded operation can expose a finite
+sequence explicitly. Transport does not introduce a bound. Intrinsic
+routes retain their own offers. See [Protocol §5](../../protocol.lumen.md#s5-3).
 
 ## Operation limits
 
@@ -674,8 +765,8 @@ Absence of a registration selects the generic Core behavior. A broken
 registration MUST fail closed.
 
 At installation and replacement compare each implementation with its
-Core operation by parameter name, requiredness, schema, success and
-failure schemas and effective ordered result formats. Resolve aliases
+Core operation by parameter name, requiredness, default presence and value, schema, success and
+failure schemas and effective ordered request and result formats. Resolve aliases
 before comparison. Preserve the Core atomic guarantee. Flag names and
 help text do not participate in signature equality. A command with extra
 parameters such as `claim` needs its own operation. Reject it as a Core

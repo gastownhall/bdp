@@ -23,6 +23,10 @@ def expression(node):
         if "additionalProperties" in node:
             fields.append("...: " + expression(node["additionalProperties"]))
         return "{ " + ", ".join(fields) + " }" if fields else "{}"
+    if node["type"] == "stream":
+        return "stream<" + expression(node["items"]) + ">"
+    if node["type"] == "sequence":
+        return "seq<" + expression(node["items"]) + ">"
     if node["type"] == "array":
         return "[" + expression(node["items"]) + "]"
     name = node["type"].split(".")[-1]

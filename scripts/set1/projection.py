@@ -169,8 +169,13 @@ class Projection:
             result = {"anyOf": [lower(v) for v in node["anyOf"]]}
         elif "const" in node:
             result = {"const": node["const"]}
-        elif node["type"] == "array":
+        elif node["type"] == "stream":
+            # The slot has an item schema but no complete JSON value.
+            result = {"not": {}, "x-bdp-stream": True}
+        elif node["type"] in ("array", "sequence"):
             result = {"type": "array", "items": lower(node["items"], True)}
+            if node["type"] == "sequence":
+                result["x-bdp-sequence"] = True
         else:
             key = self.instance(package, node, env, owner, guarded)
             result = dict(SCALARS[key]) if key in SCALARS else ref(key)
@@ -193,11 +198,37 @@ class Projection:
                 tokens = [t for module in parts[:-1] for t in ("modules", module)]
                 path = f"{package}/{name}"
                 entry = {"packageAuthority": doc["authority"], "memberName": name,
-                         "transport": "GET" if path == "core/show" else "Call",
-                         "responseFormat": op["responseFormat"],
+                         "transport": {"core/show": "GET", "core/export": "GET",
+                                       "core/import": "POST"}.get(path, "Call"),
                          "memberPointer": pointer("body", "members", name),
                          "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
+                if "responseFormat" in op:
+                    entry["responseFormat"] = op["responseFormat"]
+                else:
+                    entry["responseFormat"] = ["json", "markdown"] if path != "core/show" else ["markdown", "json"]
+                    if path != "core/show":
+                        entry["requestFormat"] = ["json"]
                 roots = {"arguments": {"properties": op["parameters"]}, "success": op["success"]}
+                for role, key in (("arguments", "requestItem"), ("success", "responseItem")):
+                    root = roots[role]
+                    slots = [(None, root), *root.get("properties", {}).items()]
+                    for field, schema in slots:
+                        if schema.get("type") in ("sequence", "stream"):
+                            offers = [] if schema["type"] == "stream" else ["json"]
+                            if role == "arguments":
+                                entry["requestFormat"] = offers + ["jsonl"]
+                            else:
+                                entry["responseFormat"] = (offers + ["markdown"] if offers else []) + ["jsonl", "sse"]
+                            entry[key + "Field"] = field
+                            roots[key] = schema["items"]
+                # Backup files already contain their own opening and closing
+                # records. Their intrinsic bindings override Call offers.
+                if path == "core/export":
+                    entry.pop("requestFormat", None)
+                    entry["responseFormat"] = ["jsonl"]
+                elif path == "core/import":
+                    entry["requestFormat"] = ["jsonl"]
+                    entry["responseFormat"] = ["json"]
                 if "limits" in op:
                     roots["limits"] = op["limits"]
                 for role, value in roots.items():
@@ -213,7 +244,7 @@ class Projection:
             if set(targets) - set(closure(self.edges, [key])):
                 raise ValueError(f"schema escapes source closure at {key}")
         for entry in operations.values():
-            for role in ("arguments", "success", "limits"):
+            for role in ("arguments", "success", "limits", "requestItem", "responseItem"):
                 if role in entry:
                     entry[role + "SchemaClosure"] = closure(wire, [entry[role].split("/")[-1]])
         return ({"$schema": "https://json-schema.org/draft/2020-12/schema",

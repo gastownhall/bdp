@@ -50,7 +50,11 @@ for (const [path, op] of Object.entries(ops)) {
   assert.equal(op.memberName, name);
   assert.deepEqual(op.packageAuthority, manifest.authorities[pack]);
   assert.equal(op.transport, path === "core/show" ? "GET" : "Call");
-  for (const role of ["arguments", "success", ...(op.limits ? ["limits"] : [])]) {
+  for (const role of [
+    "arguments",
+    "success",
+    ...["limits", "requestItem", "responseItem"].filter((role) => op[role]),
+  ]) {
     const key = [pack, ...parts, role].join(".");
     assert.equal(op[role], `#/$defs/${key}`);
     assert.deepEqual(reachable(key, graph), op[`${role}SchemaClosure`]);
@@ -60,7 +64,9 @@ for (const [path, op] of Object.entries(ops)) {
 }
 assert.equal(
   roots,
-  2 * Object.keys(ops).length + Object.values(ops).filter((op) => op.limits).length,
+  2 * Object.keys(ops).length +
+    Object.values(ops).filter((op) => op.limits).length +
+    (manifest.profile === "rc7-model-experiment" ? 1 : 0),
 );
 function check(name, value, valid = true) {
   const validate = validator(name);
@@ -87,7 +93,11 @@ for (const value of [
   { conditions: ["isType"] },
 ])
   check("core.ListLimits", value, false);
-const via = { kind: "via", edge: { type: "rel" }, direction: "in" };
+const via = {
+  kind: "via",
+  edge: manifest.profile === "rc7-model-experiment" ? "blocks" : { type: "rel" },
+  direction: "in",
+};
 const deep = { kind: "not", expr: via };
 check("model.GraphExpression", deep);
 check("model.BeadExpression", deep, false);

@@ -83,7 +83,7 @@ beadSchemas:
     minLength: 1
 beadTypes:
   ticket:
-    titleProperty: title
+    title: title
     properties:
       title:
         type: Title
@@ -135,7 +135,10 @@ and bind by exact name.
 
 Use `package` and `version` as the installed name and version.
 Bind an immutable authority URI at installation if the document omits it.
-Write `titleProperty` and `bodyProperty` beside `properties` on a bead type.
+On any record, including bead bodies, write `title`, `body`, `show` and
+`list` alongside `properties`. The first two contain property names and
+the other two contain ordered name arrays. These keys never occupy the
+property namespace. Preserve the distinction between omission and `[]`.
 Apply [Markdown Projection](model.lumen.md#markdown-projection) to these selectors. Derive computed
 supertypes after binding. Do not accept an author's computed chain.
 
@@ -173,7 +176,9 @@ anonymous alternatives. A property or parameter is required unless
 each key as the corresponding property name, parameter name or arm tag.
 In particular, the distribution's `operations.rename.parameters.title`
 becomes a parameter named `title` in the installed Signature. Its metadata
-stays on that parameter. The installed Signature still uses an ordered
+stays on that parameter. Preserve a parameter’s `default` verbatim, including
+explicit null, independently of `optional`. Apply the [default rule](model.lumen.md#parameterdeclaration)
+when binding an invocation. The installed Signature still uses an ordered
 array of declarations.
 
 #### [package-operation-limits] Operation limits declaration
@@ -362,6 +367,29 @@ The draft example retains source annotations in `$metadata`. Its validator
 facets also appear directly on the affected schemas. For instance, the
 local integer alias constrains a number to multiples of one. Tools can
 check that constraint without understanding the source annotation.
+
+## Sequence signatures
+
+Write `seq<T>` as `type: sequence` and `stream<T>` as `type: stream`.
+Lower `items` to `element` on the corresponding BeadSchema arm.
+Derive the media offers from the signature at binding time.
+For example, a transform can stream in both directions.
+
+```yaml
+operations:
+  transform:
+    parameters:
+      strict: {type: bool}
+      rows: {type: sequence, items: {type: integer}}
+    success:
+      properties:
+        source: {type: string}
+        matches: {type: stream, items: {type: integer}}
+```
+
+A JSON Schema for the buffered form describes an array at the sequence
+position for `seq<T>`. No buffered form exists for `stream<T>`. Generate a separate item schema for incremental readers.
+Check the [signature rules](model.lumen.md#signature) before projection.
 
 ## Generated views
 

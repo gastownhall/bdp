@@ -9,137 +9,7 @@ extern.cli.mount: /
 
 [query](#query) · [search](#search) · [graph](#graph) · [count](#count)
 
-Stdlib adds predicate queries, ranked search, graph traversal and counting to the [Core](../core/core.lumen.md) data operations. The package also contains annotation and compatibility types.
-
-The [annotation model](#annotations) describes comments and labels on a resource. The [compatibility types](#resource-and-compatibility-types) support existing clients.
-
-## Shared types
-
-### text
-
-Free text: a nominal refinement of `string`.
-
-```lumen!
----: Free text — a nominal string.
-type text is string
-```
-
-## Annotations
-
-Comments and labels each have one target. The annotation holds the payload
-and a reference to its target. An indexed reverse lookup lets a reader find
-annotations without storing their IDs on the target.
-
-### Annotation
-
-An annotation is an abstract resource with its own payload. Create a [Comment](#comment) or [Label](#label) to annotate a target.
-
-```lumen!
----: |
-  Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.
-abstract type Annotation is Bead {
-  ---: The annotated resource, as a soft reference.
-  target: ref<resource>,
-}
-```
-
-#### Requirements
-
-##### [annotation-rev-neutral] Annotations never touch their target's revision
-
-Writing, editing or removing an Annotation NEVER advances its `target`'s revision, emits NO change event on the target, and NEVER enters the target's content hash. This holds because the write does not touch the target: the Annotation is a separate resource, and the target does not name it.
-
-##### [annotation-own-revision] An annotation has its own history
-
-The Annotation has its own identity, revision history and provenance. Its own revision advances normally, and its own write does emit a change event on the Annotation.
-
-##### [annotation-soft-target] The target is a soft reference
-
-`target` is an ordinary reference. An Annotation never cascades or restricts retirement of its target.
-
-##### [annotation-computed-projection] A target sees its annotations by reverse lookup
-
-An Annotation is not a field on its target. A target's view of its annotations is a computed projection (see `issue`'s `labels` and `comments`), computed by walking `target` in reverse.
-
-### Comment
-
-Free-text commentary on a target resource.
-
-```lumen!
----: Comment — free-text commentary on a target resource.
-type Comment is Annotation {
-  ---: The comment text.
-  body:            text,
-
-  ---: |
-    Computed: the creating actor, projected from the Comment's provenance. It is not a write input.
-  computed author: text,
-
-  ---: |
-    Optional: a soft reference to the parent comment.
-  inReplyTo?:      ref<Comment>,
-}
-```
-
-- `inReplyTo` — Optional: a soft reference to the parent comment. It carries thread structure only, and a reply shares its parent's target.
-
-A target may carry many Comments. Threading is an overlay on the flat list: because a reply keeps pointing at the same target as its parent, a target's comments are still one reverse lookup on `target`.
-
-#### Requirements
-
-##### [comment-author-computed] The author comes from provenance
-
-`author` is a computed projection of the creating actor, taken from the Comment's own provenance. It is server-attributed and read-only, and it is not a client write input: there is no `author` parameter on the create. The service records the authenticated actor and surfaces it here, mirroring `issue`'s computed `createdBy`.
-
-##### [comment-no-natural-key] Comments have no natural key
-
-Two Comments on the same target are distinct resources, each with its own id and history.
-
-##### [comment-edit-revision] An edit is a new revision of the Comment
-
-A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance), while remaining rev-neutral to its target (principle 1).
-
-##### [comment-reply-shares-target] A reply shares its parent's target
-
-A reply keeps `target` pointing at the same target as its parent; a reply's parent MUST share that target. This MUST is a service-enforced input-defense invariant on the write path. Creating or annotating a `Comment` whose `inReplyTo` names a parent with a different `target` faults `invalid-parameter` (400). `addComment` exposes no `inReplyTo`, so it cannot violate this; the guard covers the generic create path.
-
-##### [comment-reply-dangles] A reply survives its parent
-
-`inReplyTo` dangles like any soft ref: a reply survives its parent's retirement.
-
-##### [comment-order] Comments order by birth time, then id
-
-Comments under one target order by the (`createdAt`, `id`) keyset. `createdAt` is birth time ([[core.lumen#rep]]), populated by the service, so it is always present and the keyset is total. It is fixed across edits, so editing a comment never reshuffles posting order; it is not the revision's commit time. `id` breaks ties between comments created at the same instant.
-
-There is NO predecessor or linked-list pointer, and `inReplyTo` carries thread structure only, never order. A flat timeline is the reverse lookup ordered by (`createdAt`, `id`), with `inReplyTo` ignored. A threaded view builds the tree from `inReplyTo` and orders each group of siblings by the same keyset.
-
-### Label
-
-A label names a tag on one resource. Its natural key is the pair of `target` and `name`.
-
-```lumen!
----: Label — a named tag on a target resource.
-type Label is Annotation {
-  ---: |
-    The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a
-    package-layer upsert guard (§1.2).
-  name: text,
-}
-```
-
-The natural key combines a reference (`target`) and a value (`name`).
-
-The package enforces this key until Core supports natural keys.
-
-#### Requirements
-
-##### [label-key-upsert] Adding an existing label upserts
-
-Adding a label with an existing (`target`, `name`) MUST update that Label. Never expose two labels for the same pair.
-
-##### [label-replica-gap] No same-key replica guarantee in 0.2.3
-
-Concurrent adds on separate replicas can produce distinct IDs for the same key. Reconcile them before exposing the result.
+Stdlib adds predicate queries, ranked search, graph traversal and counting to the [Core](../core/core.lumen.md) data operations.
 
 ## Calling Stdlib
 
@@ -158,7 +28,7 @@ display name or skip a missing binding by guessing a default route.
 
 #### [stdlib-addressed-scope] Use the addressed store
 
-For `query`, `count` and `search`, the request URL selects the store.
+For all four reads, the request URL selects the store.
 Under [Protocol Call](../../protocol.lumen.md#s5-2), reject any top-level
 `arguments.scope`, including `null`, before dispatch with a bare
 `400 invalid-parameter` Problem. A scope inside a reference remains
@@ -175,27 +45,121 @@ to the corresponding operation URLs under the same service base.
 
 #### [stdlib-faults] Report unsupported requests
 
-**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, and `maxGraphDepth`.
+Resolve restrictions on each installed Operation independently under
+[Model limits](../model/model.lumen.md#operation-limits). No read inherits
+another operation's limits. Inspect every predicate branch, including
+nested `via`, even when an earlier branch determines the answer.
+The four reads declare no domain error. Malformed Call envelopes follow Protocol.
 
-A read returns its result or reports a `Problem` for malformed input or an unsupported capability. The four reads declare no domain error.
+After access checks, refuse malformed predicate values and violations of
+advertised limits before dispatch with a bare 400 `invalid-parameter`
+Problem. Keep the standard `type` and `code`. Use the following values
+in the `stdlibReason` extension to distinguish these cases. Execution
+faults after dispatch still use the Reply envelope.
 
-The following codes identify package faults.
-
-| Code | When |
+| stdlibReason | When |
 |---|---|
+| `malformed-query` | A malformed predicate. |
 | `query-capability-unsupported` | A predicate the operation does not support, including an unavailable `via` traversal. |
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
 
+## Read limits
+
+Use a closed limits record for each operation. An omitted restriction
+on a verified contract permits the full feature. Reject duplicate entries
+and unknown values when installing a set of allowed options.
+
+### QueryLimits
+
+The `conditions` and `matchModes` lists name the permitted leaf conditions
+and `matches.using` choices. An empty list permits none. `via: false`
+disables traversal. False `sort` or `selector` disables the corresponding
+argument. A positive `maxLimit` bounds an explicit positive limit. If the caller
+omits it and the whole result would exceed that bound, report a
+`limit-exceeded` execution fault. Never silently truncate.
+
+```lumen!
+type QueryLimits {
+  ---jsonschema: { uniqueItems: true }
+  conditions?: [ConditionKind],
+  ---jsonschema: { uniqueItems: true }
+  matchModes?: [MatchMode],
+  via?: bool,
+  sort?: bool,
+  selector?: bool,
+  ---jsonschema: { minimum: 1 }
+  maxLimit?: integer
+}
+```
+
+### MatchMode
+
+Use the same wire names as Core conditions.
+
+```lumen!
+type MatchMode is "substring" | "glob" | "regex"
+```
+
+### SearchLimits
+
+Predicate, selector and result restrictions have the meanings above.
+A supplied `modes` list must include `lexical`.
+
+```lumen!
+type SearchLimits {
+  ---jsonschema: { uniqueItems: true }
+  conditions?: [ConditionKind],
+  ---jsonschema: { uniqueItems: true }
+  matchModes?: [MatchMode],
+  via?: bool,
+  selector?: bool,
+  ---jsonschema: { minimum: 1 }
+  maxLimit?: integer,
+  ---jsonschema: { uniqueItems: true }
+  modes?: [SearchMode]
+}
+```
+
+### GraphLimits
+
+A positive `maxGraphDepth` bounds the requested depth. The selector
+restriction applies to inline expansion.
+
+```lumen!
+type GraphLimits {
+  ---jsonschema: { minimum: 1 }
+  maxGraphDepth?: integer,
+  selector?: bool
+}
+```
+
+### CountLimits
+
+Use the same predicate restrictions as query. With `flatOnly: true`,
+allow an omitted predicate or one `all` of direct `cond` children,
+including an empty conjunction. Reject a conflicting `via: true`.
+
+```lumen!
+type CountLimits {
+  ---jsonschema: { uniqueItems: true }
+  conditions?: [ConditionKind],
+  ---jsonschema: { uniqueItems: true }
+  matchModes?: [MatchMode],
+  via?: bool,
+  flatOnly?: bool
+}
+```
+
 ## query
 
-Return matching resources as a finite sequence. Choose JSON for a single array or JSON Lines for incremental delivery.
+Return matching resources as a finite sequence. Choose JSON for an array, Markdown for a list, or JSON Lines or SSE for incremental delivery.
 
 ```lumen!
 ---: Query current resources in order, with optional projection.
----extern.bdp.produces: [json, jsonl]
 ---extern.cli.name: "query"
+---extern.bdp.limits: QueryLimits
 ---bdp.path: stdlib/query
 readonly operation query(
     ---: The predicate.
@@ -211,7 +175,7 @@ readonly operation query(
     limit?: integer
   )
   ---: Matching resources in order.
-  -> [ProjectedResource]
+  -> seq<ProjectedResource>
 ```
 
 ### QueryExpr
@@ -286,7 +250,7 @@ point. Reverse the order for `desc`.
 
 #### [query-delivery] Check the terminal reply
 
-For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines, consume the values and
+For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines and SSE, read the opening outcome, consume the values and
 check the terminal reply as specified in [Protocol Call](../../protocol.lumen.md#s5-2).
 
 ## search
@@ -299,6 +263,7 @@ expand each hit inline with `select`. The native command is `bd search`.
 ```lumen!
 ---: Rank matching resource bodies in the addressed store, best first.
 ---extern.cli.name: "search"
+---extern.bdp.limits: SearchLimits
 ---bdp.path: stdlib/search
 readonly operation search(
     ---: What to search for (positional).
@@ -381,6 +346,7 @@ Traverse declared references from the roots. Follow owner to target for `out`, t
 ```lumen!
 ---: Follow declared references from one or more roots into a `Subgraph`.
 ---extern.cli.name: "graph"
+---extern.bdp.limits: GraphLimits
 ---bdp.path: stdlib/graph
 readonly operation graph(
     ---: Where to start (positional).
@@ -478,6 +444,7 @@ bodies. Use the [query predicate](#queryexpr) to restrict the count or omit `whe
 ```lumen!
 ---: Count current resources matching the optional predicate.
 ---extern.cli.name: "count"
+---extern.bdp.limits: CountLimits
 ---bdp.path: stdlib/count
 readonly operation count(
     ---: The predicate (`--where`).
@@ -493,67 +460,6 @@ readonly operation count(
 #### [count-predicate] What `count` accepts
 
 `count` reads or faults, with no domain error. Its `where` accepts a
-`QueryExpr`. An implementation limited to flat filters MAY accept only
+`QueryExpr`. An implementation advertising `flatOnly: true` MUST accept only
 an `all` of `cond` expressions and fault `query-capability-unsupported`
 on richer predicates.
-
-## Resource and compatibility types
-
-### KvEntry
-
-A key-value entry stores a string under a dotted key within a scope. The native command is `bd kv`.
-
-```lumen!
----: A general-purpose scoped key-value entry.
-type KvEntry is Bead {
-  ---: The entry's value, opaque text. The key is the resource `id`.
-  value: string,
-}
-```
-
-Use Core `show` to read an entry, `create` or `update` to set its value,
-`list` to find entries and `delete` to clear one. These entries hold user
-data. The `ops` package keeps operational settings in `config`.
-
-#### Requirements
-
-##### [kv-config-disjoint] `kv` and configuration never share keys
-
-`kv` and `ops` configuration MUST NOT share keys.
-
-##### [kv-reserved-namespaces] Reserved namespaces are refused
-
-The `id` is the key, and `value` is opaque text. Reserved key namespaces (`memory.*`, `sync.*`, `config.*` and others) are refused.
-
-##### [kv-ordinary-resource] A kv entry is an ordinary resource
-
-A `KvEntry` is an ordinary resource, with its own revision and provenance. It is not ephemeral unless stored that way.
-
-### DeleteOutcome
-
-The legacy proposed package uses this result for one deletion target.
-For multiple targets, clients resolve each remote and invoke Core
-`delete` individually, preserving request order and per-target failures.
-
-```lumen!
----: The outcome for one legacy deletion target.
-type DeleteOutcome {
-  ---: The target this outcome is for.
-  ref:      ref<any>,
-
-  ---: |
-    `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement).
-  status:   "deleted" | "would-delete" | "skipped" | "not-found" | "blocked",
-
-  ---: The tombstone revision — minted now on `deleted`.
-  rev?:     Rev,
-
-  ---: Every id retired for this target — the target itself plus, under `cascade`.
-  retired?: [ ref<any> ],
-
-  ---: |
-    Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted
-    cascade).
-  reason?:  string
-}
-```

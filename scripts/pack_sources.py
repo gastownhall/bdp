@@ -66,7 +66,28 @@ def pack_sources():
             continue
         dst = os.path.join(tmpdir, f"{name}.lumen")
         with open(dst, "w", encoding="utf-8") as fh:
-            fh.write(extract(open(md, encoding='utf-8').read(), os.path.basename(md),
-                             lower=name in DOC_COMMENTS))
+            source = open(md, encoding='utf-8').read()
+            if name == "stdlib":
+                # Legacy packs import these types. Keep their original order
+                # and omit RC7-only limits from the frozen catalog.
+                with open(os.path.join(HERE, "compat", "stdlib-types.md"), encoding="utf-8") as compat:
+                    before, after = compat.read().split("<!-- legacy tail -->")
+                start = source.index("## Read limits\n")
+                end = source.index("## query\n", start)
+                source = source[:start] + before + source[end:] + after
+                source = "".join(line for line in source.splitlines(keepends=True)
+                                 if not line.startswith("---extern.bdp.limits: "))
+            text = extract(source, os.path.basename(md),
+                           lower=name in DOC_COMMENTS)
+            # Only the finite Stdlib query has a pre-sequence compatibility
+            # signature. Keep the old release catalog byte-identical.
+            if name == "stdlib" and "-> seq<ProjectedResource>" in text:
+                before, marker, after = text.partition("readonly operation query(")
+                if not marker or text.count("seq<") != 1 or "-> seq<ProjectedResource>" not in after:
+                    raise ValueError("unrecognized legacy sequence projection")
+                text = (before.replace('/// extern.cli.name: "query"',
+                                       '/// extern.bdp.produces: [json, jsonl]\n/// extern.cli.name: "query"') + marker
+                        + after.replace("-> seq<ProjectedResource>", "-> [ProjectedResource]"))
+            fh.write(text)
         out.append((name, dst))
     return out
