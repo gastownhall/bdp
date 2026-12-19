@@ -34,6 +34,11 @@
 //   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
+//   callEscapedDuplicate silently overwrites names duplicated via a JSON escape
+//   callLegacy           accepts the old name/value array
+//   callNull             binds a null argument container as an empty object
+//   callIdOnRefusal     returns a call ID for a malformed request
+//   callOutcome          blends a pre-dispatch Problem with an outcome
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
 //   missingVary          drops Vary from changes
 //   jsonlIgnored         sends a JSON page for wildcard Accept on replay
@@ -67,6 +72,7 @@
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
 // says its transaction (BDP-Transaction) when it made exactly one commit. A put whose note body has
 // a `url` of "/<name>" claims sys/aliases/<name> in the same commit.
+import { parseJson } from "../v02-provider-kit/transport.mjs";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1214,7 +1220,15 @@ export async function startReference({ variant } = {}) {
     }
   };
   const call = (_req, _url, _p, op, raw) => {
-    const r = readJson(raw);
+    let r;
+    try {
+      r = v("callEscapedDuplicate") && raw.includes("\\u") ? JSON.parse(raw) : parseJson(raw);
+    } catch {
+      fail(400, "malformed-request", "Invalid call JSON");
+    }
+    if (v("callLegacy") && Array.isArray(r.arguments) && r.arguments.length)
+      r.arguments = Object.fromEntries(r.arguments.map(({ name, value }) => [name, value]));
+    if (v("callNull") && r.arguments === null) r.arguments = {};
     if (
       !r ||
       typeof r !== "object" ||
@@ -1369,6 +1383,14 @@ export async function startReference({ variant } = {}) {
             detail,
           },
         };
+        if (
+          v("callIdOnRefusal") &&
+          url.pathname.endsWith("/-/call") &&
+          code === "malformed-request"
+        )
+          out.body.callId = randomUUID();
+        if (v("callOutcome") && url.pathname.endsWith("/-/call") && code === "malformed-request")
+          out.body.outcome = { kind: "canceled" };
         if (status === 401) out.headers = { "WWW-Authenticate": "Bearer" };
       }
     }

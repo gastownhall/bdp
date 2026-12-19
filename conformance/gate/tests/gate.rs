@@ -2640,6 +2640,8 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         return Err(format!("cannot seed named-echo: {status}"));
     }
     let path = "/named-echo/-/call";
+    let mut causes = std::collections::HashSet::new();
+    let mut calls = std::collections::HashSet::new();
     for (i, args) in [
         r#"{"n":1}"#,
         r#"{"n":1,"tags":null}"#,
@@ -2652,6 +2654,10 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         let expected: serde_json::Value = serde_json::from_str(args).unwrap();
         if status != 200 || doc["outcome"]["value"] != expected {
             return Err(format!("call changed {args}: {status} {reply}"));
+        }
+        if !doc["cause"].as_str().is_some_and(|s| causes.insert(s.to_owned()))
+            || !doc["callId"].as_str().is_some_and(|s| calls.insert(s.to_owned())) {
+            return Err(format!("independent call missing fresh correlation tokens: {reply}"));
         }
     }
     for (i, (args, expected)) in [
@@ -2675,10 +2681,61 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     for body in [
         r#"{"idempotencyKey":"missing"}"#,
         r#"{"arguments":{"n":1},"arguments":{"n":2},"idempotencyKey":"dup"}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"caller","calledBy":42}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"cause","causedBy":null}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"meta","metadata":[]}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"extra","target":"elsewhere"}"#,
     ] {
         let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
         if fault != (400, "malformed-request".into()) {
             return Err(format!("invalid envelope {body}: {fault:?}"));
+        }
+    }
+    // Context is distinct from the named parameters. Metadata stays open even where
+    // [caller-provenance-closed-input] forbids service-only fields on its parent.
+    let valid = serde_json::json!({
+        "arguments":{"n":1}, "idempotencyKey":"context",
+        "calledBy":"parent", "causedBy":"trigger\"\\", "metadata":{"arguments":[]},
+        "provenance":{
+            "principals":[{"id":"urn:example:alice","displayName":"Alice","roles":["author"]}],
+            "message":"note", "metadata":{"inception":true}
+        }
+    });
+    let (status, reply) = raw_body(host, "POST", path, ct(), valid.to_string().as_bytes()).await?;
+    let doc: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
+    if status != 200 || doc["outcome"]["value"] != valid["arguments"]
+        || doc["cause"] != valid["causedBy"] || !doc["callId"].is_string()
+        || doc["callId"] == valid["calledBy"] {
+        return Err(format!("valid caller context: {status} {reply}"));
+    }
+    // A nested call inherits the same cause but names a distinct call-tree node.
+    let child = serde_json::json!({
+        "arguments":{}, "idempotencyKey":"child",
+        "calledBy":doc["callId"], "causedBy":doc["cause"]
+    });
+    let (status, reply) = raw_body(host, "POST", REFLECT_CALL_TARGET, ct(), child.to_string().as_bytes()).await?;
+    let nested: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
+    if status != 200 || nested["cause"] != doc["cause"] || !nested["callId"].is_string()
+        || nested["callId"] == doc["callId"] {
+        return Err(format!("nested call lost correlation: {status} {reply}"));
+    }
+    for (i, provenance) in [
+        serde_json::json!({"inception":true}),
+        serde_json::json!({"committedAt":"2026-01-01T00:00:00Z"}),
+        serde_json::json!({"previousRevision":"r1"}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","basis":"channel-authenticated"}]}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","authority":"urn:example:b"}]}),
+        serde_json::json!({"principals":[{"id":"relative"}]}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","roles":[1]}]}),
+        serde_json::json!({"metadata":null}),
+        serde_json::Value::Null,
+    ].iter().enumerate() {
+        for (target, args) in [(path, r#"{"n":1}"#), (REFLECT_CALL_TARGET, "{}")] {
+            let body = format!(r#"{{"arguments":{args},"idempotencyKey":"prov-{i}","provenance":{provenance}}}"#);
+            let fault = raw_problem(host, "POST", target, ct(), body.as_bytes()).await?;
+            if fault != (400, "invalid-parameter".into()) {
+                return Err(format!("invalid provenance {provenance} on {target}: {fault:?}"));
+            }
         }
     }
     Ok(vec![])

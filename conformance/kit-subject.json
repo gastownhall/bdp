@@ -1,0 +1,25 @@
+{
+  "type": "note",
+  "idPrefix": "provider-kit/",
+  "body": {
+    "title": "",
+    "note": "Written by the read/write provider kit."
+  },
+  "textField": "title",
+  "optionalField": "note",
+  "readonlyPointers": [
+    "/body/wordCount"
+  ],
+  "computedPointers": [
+    "/body/rendered"
+  ],
+  "call": {
+    "operation": "sys/packages/stdlib/reflect",
+    "arguments": {}
+  },
+  "claim": {
+    "field": "url",
+    "prefix": "/"
+  },
+  "integerField": "count"
+}
