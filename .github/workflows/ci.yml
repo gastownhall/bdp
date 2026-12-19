@@ -48,6 +48,36 @@ jobs:
       - name: Installed provider checker against loopback fixtures
         run: python conformance/v3/ci.py provider
 
+  python-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - name: Install client and independent witness
+        run: |
+          python -m venv "$RUNNER_TEMP/client"
+          "$RUNNER_TEMP/client/bin/python" -m pip install ./python -r conformance/v3/client/requirements.txt
+          echo "$RUNNER_TEMP/client/bin" >> "$GITHUB_PATH"
+      - name: Check SDK and installed command
+        run: |
+          bdp-python --help
+          python -m unittest discover -s python -v
+      - name: Run Python through the frozen reflected CLI suite
+        run: bash python/check.sh "$RUNNER_TEMP/python-evidence"
+      - name: Preserve the case report and traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-client-conformance
+          path: ${{ runner.temp }}/python-evidence/run/
+          if-no-files-found: error
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -200,12 +230,13 @@ jobs:
 
   verify:
     if: always()
-    needs: [changes, specification, implementation, regression, conformance-v3]
+    needs: [changes, specification, implementation, regression, conformance-v3, python-client]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Report the checks required for this change
         env:
+          CLIENT_RESULT: ${{ needs.python-client.result }}
           V3_RESULT: ${{ needs.conformance-v3.result }}
           SCOPE_RESULT: ${{ needs.changes.result }}
           EDITORIAL: ${{ needs.changes.outputs.editorial }}
@@ -213,6 +244,7 @@ jobs:
           IMPLEMENTATION_RESULT: ${{ needs.implementation.result }}
           REGRESSION_RESULT: ${{ needs.regression.result }}
         run: |
+          test "$CLIENT_RESULT" = success
           test "$V3_RESULT" = success
           test "$SCOPE_RESULT" = success
           test "$SPEC_RESULT" = success

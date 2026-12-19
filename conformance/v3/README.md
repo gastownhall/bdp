@@ -31,3 +31,7 @@ python conformance/v3/ci.py provider
 Each suite runs in a separate process to isolate its imports. Skips fail
 the job. The minimum counts are 20 client, 80 service and 20 provider
 checker tests. Raise the corresponding minimum in `ci.py` when adding tests.
+
+The parallel [Python client job](../../python/README.md) runs a real
+projected CLI against the frozen client suite. Its evidence is separate
+from the harness self-tests and live provider qualification.
