@@ -1,5 +1,7 @@
 # V3 conformance
 
+See the [package conformance plan](PLAN.md) for Python scenarios, paired HTTP and CLI execution, and Beads test reuse.
+
 **Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
 
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.

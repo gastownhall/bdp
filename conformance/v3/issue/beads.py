@@ -11,7 +11,7 @@ from urllib.parse import quote
 from grade import loads, need
 
 
-def execute(port, rows):
+def connect_http(port):
     def request(path, args=None):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
@@ -30,6 +30,11 @@ def execute(port, rows):
         finally:
             conn.close()
 
+    return request
+
+
+def execute(port, rows):
+    request = connect_http(port)
     ops = request("-/operations")
     need(ops["status"] == 200, "operation discovery failed")
     installed = {op["id"]["id"] for op in ops["body"]}

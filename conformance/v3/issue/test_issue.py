@@ -215,3 +215,46 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             grade(step, http(saved["old"]), saved)
         grade(step, http({"body": {"leaseExpiresAt": "2026-01-02T00:00:00Z"}}), saved)
+
+
+class PairedControls(unittest.TestCase):
+    def test_same_inputs_and_separate_observations(self):
+        from paired import projected
+
+        case = {
+            "steps": [{"get": "demo-a", "expect": {"value": {"body": {"flag": False}}}}]
+        }
+        good = {"body": {"flag": False}}
+        bad = {"body": {"flag": 0}}
+
+        def invoke(step):
+            self.assertEqual(step, {"get": "demo-a"})
+            return 0, json.dumps(good), ""
+
+        self.assertEqual(projected(case, invoke, lambda _: http(good)), [])
+        self.assertTrue(projected(case, invoke, lambda _: http(bad)))
+        self.assertTrue(
+            projected(case, lambda _: (0, json.dumps(bad), ""), lambda _: http(good))
+        )
+        self.assertTrue(
+            projected(case, lambda _: (1, json.dumps(good), ""), lambda _: http(good))
+        )
+
+    def test_pilot_inventory(self):
+        from paired import PILOT, bd_args
+
+        pilot = [c for c in corpus() if c["id"] in PILOT]
+        self.assertEqual(len(pilot), 5)
+        commands = [bd_args(step) for c in pilot for step in c["steps"]]
+        self.assertEqual(len(commands), 49)
+        self.assertEqual(sum(args[1:3] == ["core", "show"] for args in commands), 9)
+        self.assertEqual(
+            len({args[3] for args in commands if args[1:3] == ["issue", "dep"]}), 7
+        )
+        with self.assertRaises(ValueError):
+            bd_args(
+                {
+                    "op": "issue/dep/add",
+                    "arguments": {"source": {"id": "a", "rev": "pinned"}},
+                }
+            )

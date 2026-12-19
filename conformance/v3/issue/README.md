@@ -142,3 +142,21 @@ matches. A 255-character title succeeded. A 256-character title produced
 HTTP 503 and no stored issue. Negative owner-length and estimate results
 remain inconclusive because their valid controls failed. The other 18 Issue
 operations still need a capable provider and fixture adapter.
+
+## Paired HTTP and CLI pilot
+
+With the same setup as the disposable run, execute five existing success
+scenarios on two independently initialized stores.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/paired.py --bd "$BD_BINARY"
+```
+
+Each scenario appears under both `http` and `cli` with an array of errors.
+An empty array means that pass met its expectations. The first run at the
+executable digest above passed all five in both modes. There were 49 steps
+per pass covering all seven dependency operations and nine independent HTTP
+readbacks in the CLI pass. This uses `bd package` and JSON output. It makes
+no claim about native commands, other clients, exact wire routing, negative
+paths or concurrency. See the [plan](../PLAN.md) for expansion.
