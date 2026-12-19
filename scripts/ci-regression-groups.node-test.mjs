@@ -190,12 +190,16 @@ test("required CI preserves every old command and permits only legitimate editor
     "Runtime flags are closed: no retry/pool/isolation/concurrency/shard/bail or timeout changes",
   );
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.equal((workflow.match(/timeout-minutes: 10/g) ?? []).length, 5);
+  assert.equal((workflow.match(/timeout-minutes: 10/g) ?? []).length, 6);
   assert(
     !existsSync(new URL("../.github/workflows/ci-parallel-trial.yml", import.meta.url)),
     "Temporary workflow must be retired at promotion",
   );
-  assert(workflow.includes("needs: [changes, specification, implementation, regression]"));
+  assert(
+    workflow.includes(
+      "needs: [changes, specification, implementation, regression, conformance-v3, python-client]",
+    ),
+  );
   assert.equal((workflow.match(/if: needs.changes.outputs.editorial != 'true'/g) ?? []).length, 2);
   assert(
     workflow.includes(
@@ -204,7 +208,7 @@ test("required CI preserves every old command and permits only legitimate editor
   );
   assert(
     workflow.includes(
-      "if: always()\n    needs: [changes, specification, implementation, regression]",
+      "if: always()\n    needs: [changes, specification, implementation, regression, conformance-v3, python-client]",
     ),
   );
   assert(workflow.includes("fail-fast: false"));
@@ -272,6 +276,8 @@ test("required CI preserves every old command and permits only legitimate editor
   ])
     assert(workflow.includes(check), `Missing original required check: ${check}`);
   const verify = workflow.slice(workflow.indexOf("  verify:"));
+  assert(verify.includes("CLIENT_RESULT: ${{ needs.python-client.result }}"));
+  assert(verify.includes("V3_RESULT: ${{ needs.conformance-v3.result }}"));
   assert(/REGRESSION_RESULT: \$\{\{ needs\.regression\.result \}\}/.test(verify));
   const shell = verify
     .split("        run: |\n")[1]
@@ -279,7 +285,7 @@ test("required CI preserves every old command and permits only legitimate editor
     .map((line) => (line.startsWith("          ") ? line.slice(10) : line))
     .join("\n");
   function accepted(editorial, values) {
-    const [scope, spec, implementation, regression] = values;
+    const [scope, spec, implementation, regression, v3, client] = values;
     const result = spawnSync("bash", ["-eu", "-c", shell], {
       env: {
         ...process.env,
@@ -288,6 +294,8 @@ test("required CI preserves every old command and permits only legitimate editor
         SPEC_RESULT: spec,
         IMPLEMENTATION_RESULT: implementation,
         REGRESSION_RESULT: regression,
+        V3_RESULT: v3,
+        CLIENT_RESULT: client,
       },
       encoding: "utf8",
     });
@@ -295,13 +303,13 @@ test("required CI preserves every old command and permits only legitimate editor
     assert.equal(result.signal, null);
     return result.status === 0;
   }
-  assert(accepted("true", ["success", "success", "skipped", "skipped"]));
-  assert(accepted("false", ["success", "success", "success", "success"]));
+  assert(accepted("true", ["success", "success", "skipped", "skipped", "success", "success"]));
+  assert(accepted("false", ["success", "success", "success", "success", "success", "success"]));
   for (const editorial of ["true", "false"]) {
     const valid =
       editorial === "true"
-        ? ["success", "success", "skipped", "skipped"]
-        : ["success", "success", "success", "success"];
+        ? ["success", "success", "skipped", "skipped", "success", "success"]
+        : ["success", "success", "success", "success", "success", "success"];
     for (let index = 0; index < valid.length; index++)
       for (const outcome of ["failure", "cancelled", "skipped", "success", ""]) {
         if (outcome === valid[index]) continue;

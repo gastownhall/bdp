@@ -30,6 +30,24 @@ test("the conformant scope passes every obligation", async () => {
   assert.equal(report.lifecycle.cleanup, "pass");
 });
 
+for (const [variant, state] of [
+  ["oneShotOnly", "not-applicable"],
+  ["tinyWindow", "pass"],
+  ["busyImport", "not-run"],
+  ["spentCredit", "not-run"],
+  ["badReplay", "fail"],
+]) {
+  test(`chunked import with ${variant} is ${state}`, async () => {
+    const id = "core.import.chunked";
+    const report = await run(variant, { only: [id] });
+    const row = report.obligations.find((o) => o.id === id);
+    assert.equal(row.state, state, row.reason);
+    if (variant === "busyImport") assert.match(row.reason, /deferred/);
+    if (variant === "spentCredit") assert.match(row.reason, /credit/);
+    if (variant === "badReplay") assert.match(row.reason, /Deduped/);
+  });
+}
+
 // Rev is opaque and per resource (core.lumen.md#Rev): two resources may share a token.
 test("a scope whose revisions are numbered per resource passes every obligation", async () => {
   assert.deepEqual(notPassing(await run("perResourceRevs")), []);

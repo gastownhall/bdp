@@ -1,10 +1,37 @@
 # V3 conformance
 
-**Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs only.
+**Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
 
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
 - [Client](client/README.md) tests projected CLIs against a disposable peer.
 
-Run each suite from its own directory so its local Python modules resolve independently.
-Both are opt-in. A passing test of the harness says nothing about a deployed provider.
-The [existing Rust gate](../README.md) remains in place.
+## CI
+
+The `conformance-v3` job runs on every CI build, including editorial changes.
+The aggregate `verify` job requires it to pass. It checks the harnesses, the
+frozen RC6 operation bindings and the installed checker against local peers.
+It does not qualify a deployed service or run a product CLI. The [Rust
+gate](../README.md) remains independent.
+
+To reproduce from the repository root, use a full Git checkout so the
+witnesses can read their pinned historical inputs.
+
+```sh
+tmp=$(mktemp -d)
+python3.11 -m venv "$tmp/env"
+. "$tmp/env/bin/activate"
+python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v3/service/requirements.txt ./conformance/v3/service
+python -m pip check
+python conformance/v3/ci.py client
+python conformance/v3/ci.py service
+(cd conformance/v3/service && python -m witness.rc6_reads fixtures/rc6)
+python conformance/v3/ci.py provider
+```
+
+Each suite runs in a separate process to isolate its imports. Skips fail
+the job. The minimum counts are 20 client, 80 service and 20 provider
+checker tests. Raise the corresponding minimum in `ci.py` when adding tests.
+
+The parallel [Python client job](../../python/README.md) runs a real
+projected CLI against the frozen client suite. Its evidence is separate
+from the harness self-tests and live provider qualification.
