@@ -74,7 +74,7 @@ def selectors(docs):
             raise ValueError("title and body must be distinct")
 
 
-def build(root):
+def build(root, *, memory=False):
     inputs = sources(root)
     # One conservative closure for all three packages in this offline experiment.
     snapshot = digest(encode(inputs).encode())
@@ -82,9 +82,24 @@ def build(root):
     bound = packages(root)
     lower = Lower(bound)
     docs = {k: lower.package_doc(k, v, authorities) for k, v in bound.items()}
+    projection = Projection
+    if memory:
+        from memory import MemoryProjection, add_memory
+        docs["memory"] = add_memory(root, inputs, authorities, bound)
+        projection = MemoryProjection
     selectors(docs)
-    schema, operations, graph, wire = Projection(docs).compile()
+    schema, operations, graph, wire = projection(docs).compile()
+    if memory:
+        from memory import installed, registry_document
+        members = installed(docs, schema["$defs"], operations)
+        registry_document(docs["memory"])
+        # Go accepts only assertion keywords and standard annotations. The
+        # sequence item and transfer offers remain in operations.json.
+        for definition in schema["$defs"].values():
+            definition.pop("x-bdp-sequence", None)
     files = {k + ".yaml": yaml.safe_dump(doc, sort_keys=False) for k, doc in docs.items()}
+    if memory:
+        files["memory.members.json"] = encode(members)
     files.update({"set1.schema.json": encode(schema), "operations.json": encode(operations),
                   "closure.json": encode(graph), "schema-refs.json": encode(wire)})
     files["manifest.json"] = encode({"profile": "rc7-model-experiment", "sources": inputs,
@@ -96,8 +111,10 @@ def build(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    out = parser.parse_args().output
-    outputs = build(ROOT)
+    parser.add_argument("--memory", action="store_true", help="include the RC7 Memory package")
+    args = parser.parse_args()
+    out = args.output
+    outputs = build(ROOT, memory=args.memory)
     out.mkdir(parents=True, exist_ok=False)
     for name, data in outputs.items():
         (out / name).write_text(data, encoding="utf-8")
