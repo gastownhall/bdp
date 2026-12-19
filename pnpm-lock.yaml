@@ -23,6 +23,9 @@ importers:
       ajv:
         specifier: 8.17.1
         version: 8.17.1
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1(ajv@8.17.1)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -47,40 +50,6 @@ importers:
       commander:
         specifier: 15.0.0
         version: 15.0.0
-
-  apps/bdptest:
-    dependencies:
-      '@bdp/adapter-in-memory':
-        specifier: workspace:*
-        version: link:../../packages/adapter-in-memory
-      '@bdp/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@bdp/server':
-        specifier: workspace:*
-        version: link:../../packages/server
-    devDependencies:
-      '@bdp/bd-domain':
-        specifier: workspace:*
-        version: link:../../packages/bd-domain
-      '@bdp/client':
-        specifier: workspace:*
-        version: link:../../packages/client
-      '@bdp/conformance':
-        specifier: workspace:*
-        version: link:../../packages/conformance
-      '@bdp/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-
-  packages/adapter-in-memory:
-    dependencies:
-      '@bdp/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      '@bdp/server':
-        specifier: workspace:*
-        version: link:../server
 
   packages/bd-domain:
     dependencies:
@@ -120,19 +89,6 @@ importers:
       ajv-formats:
         specifier: 3.0.1
         version: 3.0.1(ajv@8.17.1)
-
-  packages/server:
-    dependencies:
-      '@bdp/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      fast-uri:
-        specifier: 3.1.9
-        version: 3.1.9
-    devDependencies:
-      vitest:
-        specifier: 4.1.10
-        version: 4.1.10(@types/node@24.13.3)(vite@8.2.1(@types/node@24.13.3))
 
 packages:
 

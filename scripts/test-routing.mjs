@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const lanes = ["artifact", "current", "legacy", "shared"];
+export const lanes = ["artifact", "current", "legacy", "shared", "archive"];
 export const runners = ["vitest", "node", "python"];
 const testSuffixes = [
   [/\.node-test\.[cm]?[jt]sx?$/, "node"],
@@ -54,6 +54,7 @@ export function validateManifest(manifest, paths) {
     );
     assert(!seen.has(entry.path), `Duplicate assignment: ${entry.path}`);
     seen.add(entry.path);
+    assert.equal(entry.lane === "archive", entry.path.startsWith("apps/bdptest/"));
     assert(lanes.includes(entry.lane), "Unknown lane");
     assert(runners.includes(entry.runner), "Unknown runner");
     assert(

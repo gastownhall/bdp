@@ -4,11 +4,8 @@
     { "path": "packages/protocol" },
     { "path": "packages/config" },
     { "path": "packages/client" },
-    { "path": "packages/server" },
     { "path": "packages/conformance" },
     { "path": "packages/bd-domain" },
-    { "path": "packages/adapter-in-memory" },
-    { "path": "apps/bdp" },
-    { "path": "apps/bdptest" }
+    { "path": "apps/bdp" }
   ]
 }

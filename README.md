@@ -44,7 +44,7 @@ The split specification under [`specs/src/`](specs/README.md) is the working edi
 ```sh
 pnpm install --frozen-lockfile
 python3 scripts/check-generated.py   # regenerate specs/generated and fail on any drift
-pnpm test                            # the full artifact, schema, markdown and boundary checks
+pnpm test                            # the client and Node test suites
 ```
 
 Specification-artifact checks (schemas, generated projections and authored contracts agree) are distinct from endpoint-interoperability checks (behaviour exercised through public HTTP). A specification edit does not by itself qualify an implementation.

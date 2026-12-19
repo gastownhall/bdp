@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Looking up an earlier decision
 
 This three-minute walkthrough uses the **real BDP client and HTTP transport with

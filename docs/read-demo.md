@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # A three-minute BDP Read demo
 
 This walkthrough preserves an inherited v0 Read demonstration. Its `bdpbd`

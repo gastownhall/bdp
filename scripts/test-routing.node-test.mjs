@@ -31,14 +31,14 @@ test("every discovered test has one explicit assignment, with shared overlap dec
   assert(
     manifest.tests.some(
       (entry) =>
-        entry.path === "scripts/canonical-cli.node-test.mjs" &&
+        entry.path === "scripts/canonical-call.node-test.mjs" &&
         entry.runner === "node" &&
         entry.lane === "current",
     ),
   );
   assert(
     manifest.tests.some(
-      (entry) => entry.path === "scripts/e2e-ready.test.mjs" && entry.lane === "legacy",
+      (entry) => entry.path === "scripts/set1/test_memory_graph.py" && entry.lane === "artifact",
     ),
   );
 });
@@ -59,10 +59,10 @@ test("unassigned, stale, duplicate, unknown-lane and wrong-runner accounting fai
   assert.throws(() => validateManifest(duplicate, paths));
   assert.throws(() => routeEntries("all"));
 });
-test("original full command, CI and base admission setup remain outside shadow routing", () => {
+test("full command, CI and base config remain outside shadow routing", () => {
   const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-  assert.equal(pkg.scripts.test, "vitest run --reporter=verbose");
-  assert.equal(pkg.scripts["evidence:generate"], "vitest run --config vitest.evidence.config.ts");
+  assert.equal(pkg.scripts.test, "pnpm build && vitest run && pnpm test:node");
+  assert.equal(pkg.scripts["test:node"], 'node --test "scripts/**/*.node-test.mjs"');
   for (const name of readdirSync(resolve(root, ".github/workflows")).filter((name) =>
     /\.ya?ml$/.test(name),
   )) {
@@ -71,8 +71,21 @@ test("original full command, CI and base admission setup remain outside shadow r
   }
   const workflow = readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8");
   assert(workflow.includes("run: pnpm test:routing:shadow"));
+  assert(workflow.includes("run: pnpm test\n"));
+  assert(
+    workflow.includes(
+      "needs: [changes, specification, implementation, conformance-v3, python-client]",
+    ),
+  );
+  for (const [key, job] of [
+    ["CLIENT_RESULT", "python-client"],
+    ["V3_RESULT", "conformance-v3"],
+  ]) {
+    assert(workflow.includes(key + ": ${{ needs." + job + ".result }}"));
+    assert(workflow.split('if [ "$EDITORIAL"')[0].includes('test "$' + key + '" = success'));
+  }
   const base = readFileSync(resolve(root, "vitest.config.ts"), "utf8");
-  assert(base.includes('setupFiles: ["./packages/server/test-support/read-conformance-mock.ts"]'));
+  assert(!base.includes('setupFiles: ["./packages/server/test-support/read-conformance-mock.ts"]'));
   for (const lane of ["current", "legacy"]) {
     const config = readFileSync(resolve(root, `vitest.${lane}-shadow.config.ts`), "utf8");
     assert(config.includes("...base.test"));
@@ -86,7 +99,7 @@ test("original full command, CI and base admission setup remain outside shadow r
 test("shadow runner refuses an out-of-route file before launching its target suite", () => {
   const result = spawnSync(
     process.execPath,
-    [resolve(root, "scripts/run-test-route.mjs"), "current", "apps/bdpbd/src/read-matrix.test.ts"],
+    [resolve(root, "scripts/run-test-route.mjs"), "current", "scripts/set1/test_build.py"],
     { cwd: root, encoding: "utf8", timeout: 15000 },
   );
   assert(!result.error);

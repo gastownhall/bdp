@@ -28,7 +28,7 @@ class ClassificationTests(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.git("init", "--quiet")
         self.write("docs/cli-design/client.md", "# Client\n")
-        self.write("packages/server/src/index.ts", "export const version = 1;\n")
+        self.write("scripts/v02-provider-kit/runner.mjs", "export const version = 1;\n")
         self.write("package.json", '{"dependencies": {"example": "1"}}\n')
         self.base = self.commit()
 
@@ -63,12 +63,12 @@ class ClassificationTests(unittest.TestCase):
         self.assertTrue(self.classify())
 
     def test_product_file_requires_implementation(self):
-        self.write("packages/server/src/index.ts", "export const version = 2;\n")
+        self.write("scripts/v02-provider-kit/runner.mjs", "export const version = 2;\n")
         self.assertFalse(self.classify())
 
     def test_product_file_in_same_change_requires_implementation(self):
         self.write("docs/cli-design/client.md", "# Updated client\n")
-        self.write("packages/server/src/index.ts", "export const version = 2;\n")
+        self.write("scripts/v02-provider-kit/runner.mjs", "export const version = 2;\n")
         self.assertFalse(self.classify())
 
     def test_package_json_change_requires_implementation(self):
@@ -86,7 +86,7 @@ class ClassificationTests(unittest.TestCase):
     def test_markdown_symlink_cannot_hide_a_product_change(self):
         path = self.root / "docs/cli-design/client.md"
         path.unlink()
-        path.symlink_to("../../packages/server/src/index.ts")
+        path.symlink_to("../../scripts/v02-provider-kit/runner.mjs")
         self.assertFalse(self.classify())
 
 

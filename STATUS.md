@@ -1,3 +1,5 @@
+> **Historical reference.** The v0.1 TypeScript service has retired. See [current conformance testing](docs/conformance-testing.md).
+
 # BDP implementation status
 
 ## Current canonical delivery

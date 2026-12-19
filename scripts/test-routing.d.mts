@@ -1,5 +1,5 @@
-export type Lane = "artifact" | "current" | "legacy" | "shared";
-export type ExecutableLane = Exclude<Lane, "shared">;
+export type Lane = "artifact" | "current" | "legacy" | "shared" | "archive";
+export type ExecutableLane = Exclude<Lane, "shared" | "archive">;
 export type Runner = "vitest" | "node" | "python";
 export interface TestEntry {
   readonly path: string;

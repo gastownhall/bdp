@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
-const { isJsonSchemaUri } = require("../../packages/protocol/src/schema-formats.ts");
+const addFormats = require("ajv-formats");
 
 const bytes = (file) => readFileSync(join(process.argv[2], file));
 const read = (file) => JSON.parse(bytes(file));
@@ -14,7 +14,7 @@ for (const [file, hash] of Object.entries(manifest.sha256)) {
 }
 const schema = read("set1.schema.json");
 const ajv = new Ajv({ strict: false, logger: false });
-ajv.addFormat("uri", { type: "string", validate: isJsonSchemaUri });
+addFormats(ajv, { mode: "full", formats: ["uri"] });
 ajv.addSchema(schema, "urn:bdp:memory");
 const validator = (key) => ajv.getSchema(`urn:bdp:memory#/$defs/${key}`);
 const authority = validator("model.Authority");
@@ -22,12 +22,20 @@ for (const uri of Object.values(manifest.authorities)) assert.ok(authority(uri),
 for (const bad of [
   "relative/path",
   "https://example.test/%zz",
+  "https://example.com/\\path",
+  "https://example.com/€",
+  "https://example.com/\ud800",
+  "https://example.com/a b",
+  "https://example.com/%",
   "urn:bad space",
   { id: "urn:old", rev: "1" },
 ])
   assert.ok(!authority(bad), JSON.stringify(bad));
 assert.ok(authority("https://example.test/contracts/1"));
 assert.ok(authority("urn:example:offline"));
+assert.ok(authority("https://example.com/%E2%82%AC"));
+assert.ok(authority("urn:example:opaque"));
+assert.ok(authority("https://example.com:443/schema"));
 const graph = read("schema-refs.json");
 const source = read("closure.json");
 for (const [key, def] of Object.entries(schema.$defs)) {
