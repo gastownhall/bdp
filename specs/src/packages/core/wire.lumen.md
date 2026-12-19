@@ -50,6 +50,8 @@ type rep<T> {
   createdAt?:    Timestamp
   storageClass?: StorageClass
   retired?:      bool
+  current?:      bool
+  transaction?:  Transaction
 }
 ```
 
@@ -69,6 +71,14 @@ A tombstone is an untyped `Resource`. Its envelope retains the last live
 `type` and any `authority`, but its body is null. Check `retired` before
 decoding the body. An earlier tombstone pin still reads that tombstone
 after revival.
+
+##### [wire-backup-context] Keep snapshot facts out of stored state
+
+On history export, `current` identifies the head at the cut, including
+a retired head. Absence means unknown. `transaction` identifies the
+source commit. See [Protocol §6](../../protocol.lumen.md#s6-1).
+These are contextual fields. Neither changes stored revision identity
+nor grants permission to set commit facts through ordinary writes.
 
 ## State and revisions
 
@@ -277,13 +287,12 @@ type ChangeEvent is union {
 
 ### ChangeEnvelope
 
-All events carry an ordinal, time and transaction identity. Correlation fields connect an event to the work that caused it.
+All events carry a log ordinal and time. Only resource events require a transaction. Correlation fields connect an event to the work that caused it.
 
 ```lumen!
 type ChangeEnvelope {
   ordinal:      Ordinal,
   at:           Timestamp,
-  transaction:  Transaction,
   cause?:       Cause,
   causedBy?:    Cause,
   callId?:      CallId,
@@ -297,6 +306,8 @@ A resource event identifies the affected resource and can include its type and a
 
 ```lumen!
 type ResourceChange is ChangeEnvelope {
+  transaction:       Transaction,
+  lastInTransaction: bool,
   subject:           ResourceId,
   subjectType?:      PathString,
   subjectAuthority?: Authority
@@ -531,6 +542,7 @@ The closing event records the outcome when execution settles.
 
 ```lumen!
 type CallLeave is ChangeEnvelope {
+  streamed?: bool,
   outcome: Outcome<any, any>
 }
 ```
@@ -546,6 +558,7 @@ type ExportBegin {
   kind: "export-begin",
   scope: AbsoluteHttpUrl,
   cursor: Cursor,
+  history?: bool,
   changeOrdinal?: Ordinal
 }
 ```
@@ -600,7 +613,8 @@ The report summarizes imported and skipped records and describes conflicts.
 type ImportReport {
   imported:  integer,
   skipped:   integer,
-  conflicts: [ ImportConflict ]
+  conflicts: [ ImportConflict ],
+  acceptedThrough?: Ordinal
 }
 ```
 
@@ -786,11 +800,11 @@ type BasisCapabilities {
   show: {},
   list: ReadLimits,
   revisions?: ReadLimits,
-  changes?: { sse: bool },
+  changes?: { sse: bool, tracing?: bool },
   types: {},
   operations: {},
-  export?: { history: bool },
-  import?: { history: bool },
+  export?: { history: bool, continuation?: bool },
+  import?: { history: bool, atomic?: bool },
   call?: {}
 }
 ```

@@ -199,6 +199,28 @@ try {
     delete original[name];
   }
   original.Authority = { $ref: "#/$defs/AbsoluteUri" };
+  original.rep.properties.current = { type: "boolean" };
+  original.rep.properties.transaction = { $ref: "#/$defs/Transaction" };
+  for (const name of ["ChangeEnvelope", "CallEnter", "CallLeave"]) {
+    const shape = original[name];
+    delete shape.properties.transaction;
+    shape.required = shape.required.filter((key) => key !== "transaction");
+  }
+  for (const name of ["ResourceChange", "Created", "Updated", "Deleted"]) {
+    const shape = original[name];
+    shape.properties.lastInTransaction = { type: "boolean" };
+    shape.required.splice(shape.required.indexOf("subject"), 0, "lastInTransaction");
+  }
+  original.CallLeave.properties.streamed = { type: "boolean" };
+  original.ExportBegin.properties.history = { type: "boolean" };
+  original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
+  for (const [route, field] of [
+    ["changes", "tracing"],
+    ["export", "continuation"],
+    ["import", "atomic"],
+  ]) {
+    original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
+  }
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -271,6 +293,7 @@ try {
   require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  require("./recovery.cjs")(validate);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

@@ -25,9 +25,9 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/changes`](#s4-5) | `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
-| [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
+| [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Negotiated JSON, JSONL or SSE |
-| [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
+| [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
 Call invokes a callable resource at its resource ID when the service
@@ -722,8 +722,8 @@ edits to the same resource in one commit yield one event. A failed
 attempt that committed nothing and a no-op produce no resource events.
 Any changes already committed remain visible even if a later step fails.
 
-A `ChangeEvent` carries an ordinal, commit time and transaction. Events
-in one transaction share its identity. A resource event identifies the
+A `ChangeEvent` carries an ordinal and timestamp. Resource events in
+one transaction share its commit time and transaction identity. A resource event identifies the
 subject and, when versioned, its new revision. Creation carries the
 post-image. An update carries the post-image or a declared delta.
 Retirement carries the tombstone identity and provenance. A reader unable
@@ -761,6 +761,21 @@ caught up. Neither format carries a terminal `Reply`. Send
 ###### [change-event-one-per-resource-commit] Publish committed changes
 
 A resource event MUST be durable with its change. Publish exactly one event per changed resource per commit. Publish none for an uncommitted change. Expose post-images sufficient for replay. Apply a patch only to its matching predecessor.
+
+###### [changes-transaction-end] Identify the final visible resource event
+
+For a fixed authorized view, publish a commit's visible resource events
+contiguously. Mark exactly the last one `lastInTransaction: true`, even
+for a singleton. Mark all earlier ones false. Expose no marker for an
+invisible commit. Assign the markers before applying `after` or `limit`.
+Resume must preserve them. A page break, ordinal gap, quiet connection
+or invocation frame never signals completion. A finite catch-up cut
+cannot split publication of a transaction, though a page may split delivery.
+
+For example, after cut 42, transaction T can deliver A at ordinal 45
+with false and B at 49 with true. A limit of one returns A. Resume
+after 45 for B. A replica can publish both immediately on B even if
+the source never commits again.
 
 #### Example
 
@@ -1079,9 +1094,10 @@ operation does not by itself make the two operations atomic.
 
 Every Reply MUST carry its own `callId` and the `cause` of the initiating work. Use `calledBy` and `causedBy` for parent links. A transaction token identifies a commit, never a continuation or an invocation key.
 
-> **Open** — [Cause creation](https://github.com/gastownhall/bdp/issues/680).
-> May a root call use its fresh `callId` as its `cause`? Specify when a
-> detached invocation starts a new cause and how it records the parent.
+For a new root invocation the service MAY use its fresh call ID as the
+cause. Synchronous nested work inherits the cause and records its
+immediate caller. Detached work starting a new cause records the
+initiating cause in `causedBy`. Never mint a new cause on keyed replay.
 
 ### 5.7  Transactions and effects <a id="s5-7"></a>
 
@@ -1149,32 +1165,34 @@ a new key just because an earlier outcome is unknown.
 
 ### 5.9  Invocation and the change log <a id="s5-9"></a>
 
-When changes are offered, an unsafe operation opens a `CallEnter` frame
-and closes it with `CallLeave`. Unknown safety is treated as unsafe.
-Safe calls produce neither frame. Keep committed resource events
-independent of whether the client received the reply.
+Resource changes are independent of invocation tracing. A service
+offering changes MAY advertise `changes.tracing: true`. False or absence
+means no invocation frames. Tracing cannot be offered without changes.
 
 ##### Requirements
 
 ###### [change-event-call-frames-unsafe-only] Record unsafe execution
 
-For an unsafe or unspecified operation, emit an opening frame on dispatch and a closing frame on settlement, correlated by call ID. Safe operations and pre-dispatch refusals MUST NOT create frames. Resource changes remain observable even if delivery fails.
+With tracing enabled, emit one `CallEnter` on dispatch of an unsafe or
+unspecified operation and one `CallLeave` on settlement, even with no
+effects. Both MUST carry the same `callId` and `cause`. A safe invocation,
+a refusal before dispatch and a replay issue no frames. Commits made
+by the invocation occur between its frames and carry its call ID.
+Frames never delimit transactions. Preserve the committed changes
+regardless of tracing, caller disconnect or a later fault.
 
-#### Disconnected readers
-
-> **Open** — Proposed frame rule. Close the frame when execution settles,
-> even if the reader disconnected. Disconnection alone says nothing
-> about cancellation. For a streamed success, retain the terminal
-> outcome with its null marker and identify streamed delivery explicitly
-> so a log reader can distinguish a genuine null result. Decide whether
-> to suppress array payloads for JSON delivery too. The log should not
-> become a result archive or expose results to unauthorized readers.
+Disconnection alone does not cancel work. Close the frame when execution
+settles. Mark streamed delivery with `streamed: true` and record its
+terminal outcome without the items. For a finite document record the
+settled outcome. Expose frames only to readers authorized to see their
+contents. A frame is no substitute for a retry receipt.
 
 ## 6  Backup and restore <a id="s6"></a>
 
 ### 6.1  The backup format <a id="s6-1"></a>
 
-An export is an ordered JSON Lines file. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
+An export is an ordered JSON Lines file. `history: true` on the opening
+record denotes retained history. Omission or false denotes current state. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
 
 ##### Requirements
 
@@ -1207,9 +1225,14 @@ and no events can return this complete backup.
 ### 6.2  Export · `GET /-/export` <a id="s6-2"></a>
 
 Capture one consistent snapshot of the scope's durable resources.
-Return one `application/jsonl` backup. The default carries current state.
+Return an `application/jsonl` backup. The default carries current state.
 Where advertised, `history=true` carries retained revisions and tombstones
-in replay order. A historical export reads the revision store even when
+in replay order. A historical export MUST include the original transaction on each
+resource record. Keep each source commit contiguous in replay order.
+On each ID mark the head at the cut with `current: true` and every
+other revision false. Include the head even when it is a tombstone.
+These fields are optional outside history. Do not infer a head from an
+omitted marker. A historical export reads the revision store even when
 the change log has been compacted. List is unsuitable for this job
 because successive windows see different states.
 
@@ -1217,17 +1240,30 @@ because successive windows see different states.
 
 ###### [export-snapshot] Hold one cut for the entire file
 
-The service MUST return one complete file at one commit boundary. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
+Without pagination the service MUST return one complete file at one
+commit boundary. Export always covers the entire scope. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
 
-#### Example
+###### [export-continuation] Resume only within the original snapshot
 
-Use `GET /-/export?history=true` for retained history. A complete response has the framing shown in [§6.1](#s6-1).
+When `basis.export.continuation` is true, a positive integer `limit` requests
+at most that many resource records per segment. Otherwise reject
+pagination controls with 400 `invalid-parameter`. Only the first segment
+contains the opening record. Each nonfinal segment MUST contain at least
+one resource record and a `Link` with relation `next` and an opaque
+`after` cursor. Only the final segment has the closing record and its
+count covers the entire file. Never split a record. Concatenating the
+segments in order produces exactly one valid file.
+
+Follow the supplied same-scope link without changing controls. Bind
+continuations to the original cut, ordering, history selection and
+caller view. Reauthorize each request. Reject mismatched controls with
+400 and an expired cut with 410 `cursor-expired`. Never silently select
+a new cut. Discard an interrupted segment and retry its original URL.
+If the opening segment fails, start over. Never combine cuts. Reject a
+missing continuation before the closing record or a next link on the
+closing segment. Only a cleanly completed final segment can settle the file.
 
 ### 6.3  Import · `POST /-/import` <a id="s6-3"></a>
-
-> **Open** — Import is provisional. Decide whether backup ingestion
-> needs its own intrinsic or can be expressed as an operation.
-> The following contract applies to services offering this binding.
 
 Send one complete backup as `application/jsonl`. Preserve source IDs.
 Do not follow arbitrary references or rewrite identifiers during import.
@@ -1254,7 +1290,53 @@ never change what an existing pin means.
 
 ###### [import-file] Require valid framing
 
-Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, continue without changing that record. Replacement still respects identity and integrity constraints.
+Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
+
+###### [import-inception] Separate ordinary writes from faithful restore
+
+For a current-state file, validate editable state under destination
+rules. Mint a destination revision where versioned for each actual
+change with `inception: "import"` and destination commit facts. Retain
+source provenance separately from the authenticated importing principal.
+Never present a source token as the destination revision by assignment.
+
+###### [import-faithful] Preserve the meaning of every restored pin
+
+A history file requires `import.history: true` and authorization for
+faithful restore. Refuse unsupported history before applying records
+with 501 `capability-not-supported`. Never downgrade it to ordinary
+import. Restore the exact IDs, revision tokens, original predecessor
+links, transaction grouping, timestamps, inception, provenance,
+read-only stored values and tombstones. Preserve references verbatim,
+including foreign and pinned values. Do not dereference them by default.
+Recompute derived values. The source history MUST mark exactly one
+head per ID. Reject missing commit identity or ambiguous heads.
+
+Accept identical overlap and compatible extension. Refuse a divergent
+successor or replacement of an existing pin, even with `replace`.
+Do not rewind a newer destination head on replay. An incompatible store
+must decline faithful restore. A restored scope need not share the
+source's change log, credentials or idempotency journal.
+
+###### [import-progress] Recover at complete source commits
+
+Always validate and apply a source transaction as a unit. Stage through
+its final member before publishing anything in that transaction. A new
+transaction token or a verified closing record delimits the group.
+Never treat an interrupted upload as a boundary. Never
+split it on a conflict or transport break. For current state the unit
+is a single resource. With `import.atomic: true` validate the entire
+file before publishing all or none. Otherwise a failed import may leave
+a committed prefix. An interrupted upload cannot report success.
+
+In a non-atomic partial report include `acceptedThrough`, the number of
+leading resource records durably resolved, including explicit skips.
+Zero means none. Never advance through a partially applied transaction.
+Omit this field for previews. The caller may resubmit the same complete
+file. Compare stored state before applying each unit, ignore identical
+replays and never mint a revision for unchanged content. If a receipt
+is lost, reconcile current state before attempting replacement. A count
+alone cannot establish that the entire backup was applied.
 
 #### Example
 
@@ -1265,30 +1347,6 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 {"imported":0,"skipped":0,"conflicts":[]}
 ```
 
-#### Restore decisions still open
-
-> **Open** — The following choices affect backup compatibility and are
-> independent of array delivery on calls.
-
-- **Inception.** Does a current-state import mint a destination revision
-  with `inception: "import"` and retain source provenance separately?
-  What must faithful history restore preserve about revision tokens,
-  original inception, timestamps, previous revisions and transactions?
-- **Forks.** The destination has `r1 → r2`. The file supplies
-  `r1 → r3`. Can replacement retain both branches and designate one
-  current head, or must a linear store refuse it? A pin to `r2` must
-  never start resolving to `r3`.
-- **Latest state from history.** Can the exporter tell which revision
-  is current at the cut while writing each record? A marker on the file
-  record would let a reader discard earlier revisions in one pass,
-  including when the last state is a tombstone. Grouping records by ID
-  permits one-record lookahead but can lose cross-ID commit order.
-  Decide whether to support this conversion before changing the file shape.
-- **Failure boundary.** Decide whether a malformed tail, conflict or
-  interruption leaves committed prefixes, how a caller reconciles them,
-  and whether a resume contract is needed. A partial file cannot count
-  as a successful restore.
-
 ### 6.4  Snapshot consistency and change replay <a id="s6-4"></a>
 
 1. Request a complete export. Suppose the opening record contains
@@ -1297,9 +1355,17 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
    Commits during transfer cannot move the cut.
 3. Read `GET /-/changes?after=42`. The first available change might be
    45. Use SSE to stay connected or JSONL for a finite catch-up.
-4. Persist progress with the effects of applying each event. If a reader
-   cannot do that atomically, it must tolerate redelivery. A 410 requires
-   a fresh baseline or another proven source of the missing events.
+4. To replicate atomically, require a source implementing
+   [transaction markers](#s4-5) and a destination able to commit a group
+   atomically. Start at a known boundary. Buffer a transaction until its
+   final visible event. Publish the group and its checkpoint together.
+   After interruption discard volatile partial work and resume from
+   the last published boundary, or durably retain the pending prefix
+   with its own receive position. Never publish that prefix alone.
+5. On expiry, missing markers, a changed transaction before completion,
+   loss of a pending prefix or broken view continuity, stop and recover
+   from the last proven boundary or establish a new baseline. Without
+   those guarantees decline atomic replication.
 
 This procedure assumes the same source scope and visibility throughout.
 An export alone cannot promise that the log will retain the cut until
