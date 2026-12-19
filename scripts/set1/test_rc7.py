@@ -20,6 +20,39 @@ class Model(unittest.TestCase):
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
 
+    def test_sequences(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in sources(ROOT):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, root / name)
+            core = root / "specs/src/packages/core/core.lumen.md"
+            text = core.read_text()
+            for path, marker in [(core, "readonly operation matches("),
+                                 (core.with_name("wire.lumen.md"), "operation importRecords(")]:
+                example = next(block.split("```")[0] for block in path.read_text().split("```lumen\n")[1:]
+                               if marker in block.split("```")[0])
+                text += "\n```lumen!\n" + example + "```\n"
+            core.write_text(text)
+            files = build(root)
+            ops = json.loads(files["operations.json"])
+            self.assertIsNone(ops["stdlib/query"]["responseItemField"])
+            self.assertEqual(ops["core/matches"]["responseItemField"], "hits")
+            self.assertEqual(ops["core/importRecords"]["requestItemField"], "records")
+            self.assertEqual(ops["core/importRecords"]["requestFormat"], ["jsonl", "json"])
+            self.assertIn("core.ExportRecord", ops["core/importRecords"]["requestItemClosure"])
+            for before, after in [
+                ("dryRun?: bool,", "more: seq<bool>,"),
+                ("hits: seq<integer>", "hits: seq<integer>, other: seq<string>"),
+                ("hits: seq<integer>", "hits: [seq<integer>]"),
+                ("hits: seq<integer>", "hits: [integer]"),
+                ("records: seq<", "records?: seq<"),
+                ("requestFormat: [jsonl, json]", "requestFormat: [sse]"),
+            ]:
+                with self.subTest(after=after), self.assertRaisesRegex(ValueError, "sequence|Format"):
+                    core.write_text(text.replace(before, after))
+                    build(root)
+
     def test_memory_example(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

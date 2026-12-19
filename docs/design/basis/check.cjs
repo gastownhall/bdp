@@ -219,9 +219,15 @@ try {
     { ...aware, limits: {} },
     { ...aware, limits: { enabled: false, count: 0, choices: [] } },
     { ...base, responseFormat: ["json"] },
-    { ...base, requestFormat: ["jsonl"], signature: { parameters: [
-      {name: "rows", required: true, type: {kind: "sequence", element: {kind: "any"}}},
-    ] } },
+    {
+      ...base,
+      requestFormat: ["jsonl"],
+      signature: {
+        parameters: [
+          { name: "rows", required: true, type: { kind: "sequence", element: { kind: "any" } } },
+        ],
+      },
+    },
   ])
     assert.ok(operation(sample), JSON.stringify(operation.errors));
   for (const sample of [
@@ -252,6 +258,9 @@ try {
     assert.ok(!guard({ unknown: true }));
   }
   require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
+    validator.getSchema(`urn:bdp:split#/$defs/${name}`),
+  );
+  require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
   checkWrites(validator);
