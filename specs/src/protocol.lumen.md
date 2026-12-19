@@ -1092,7 +1092,7 @@ must compute them first or use a different result contract.
 
 Deliver zero or more items, each unchanged and validated against T.
 Never infer framing from an item's shape. Even a Reply can be an item.
-An unbounded sequence may keep delivering without reaching settlement.
+A `stream<T>` may keep delivering without reaching settlement.
 
 ###### [call-format-selection] Negotiate both directions before dispatch
 
