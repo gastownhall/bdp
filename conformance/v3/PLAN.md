@@ -62,3 +62,5 @@ interface checks. Run unchanged tests in native and BDP modes and report
 direct passes, explicit translations, incompatible semantics, fixture gaps
 and unexpected failures. SQL probes, journal toggles and history counts
 remain white-box product evidence. Do not add these dependencies to V3.
+
+See the [Go adapter viability assessment](issue/GO-ADAPTER.md) for the measured results and limits.
