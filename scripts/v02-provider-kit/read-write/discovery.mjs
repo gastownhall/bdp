@@ -4,6 +4,7 @@
 import { statusObligations } from "./statuses.mjs";
 import { applicableIf, requireThat } from "./errors.mjs";
 import { randomUUID } from "node:crypto";
+import { malformedCalls } from "../call-arguments.mjs";
 import { idPath } from "./http.mjs";
 import {
   closedRecord,
@@ -352,6 +353,28 @@ export const coreObligations = [
           "A projected history did not carry the one revision",
         );
         omitted(page.items[0], "revisions ?omit=/body item");
+      }
+    },
+  },
+  {
+    id: "core.call.named-arguments",
+    needs: D,
+    title: "Refusal only — malformed argument objects and duplicate names fail before dispatch",
+    cites: ["core.lumen.md#Request Request", "core.lumen.md#call call (call-named-arguments)"],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.call !== undefined, "`call` is not advertised");
+      applicableIf(ctx.subject.call !== undefined, "The subject names no operation to call");
+      const { operation, arguments: args } = ctx.subject.call;
+      for (const [what, body] of malformedCalls(args)) {
+        const response = await ctx.request("POST", `${idPath(operation)}/-/call`, {
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+        const p = ctx.fault(response, 400, "malformed-request", what);
+        requireThat(
+          !Object.hasOwn(p, "outcome") && !Object.hasOwn(p, "callId"),
+          "Pre-dispatch refusal carries an outcome or callId",
+        );
       }
     },
   },
