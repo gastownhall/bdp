@@ -512,6 +512,37 @@ example `Link: <api.json>; rel="service-desc"; type="application/openapi+json"`.
 The service chooses the URL. When offered, the description MUST agree
 with the scope’s reflected declarations and their HTTP bindings.
 
+###### [login-discovery] Discover login before protected reads <a id="login-discovery"></a>
+
+A service MAY publish `authentication.methods` on the anonymous JSON
+root. This lists ways to obtain credentials. It neither requires login
+for every read nor promises anonymous access when absent. Keep the
+descriptor identical across accounts. Never publish tokens, client
+secrets, account information or executable credential helpers.
+
+A client can choose a supported method on a trusted mount before probing
+protected resources. Skip unsupported methods. If a known method is
+malformed, reject that advertisement. If no usable method remains,
+report that login needs configuration. Never infer a different scheme,
+treat a challenge as permission to forward credentials or downgrade an
+authenticated request to anonymous on denial.
+
+* `Bearer/manual` offers human provisioning. Show any instructions link
+  for user review. Never supply a service credential to that link.
+* `Bearer/oauth-device` identifies a public client for the
+  [device grant](https://www.rfc-editor.org/rfc/rfc8628).
+  Verify the configured issuer and its
+  [authorization server metadata](https://www.rfc-editor.org/rfc/rfc8414)
+  before initiating login. Discovery alone does not establish trust in
+  the issuer, client registration or intended resource. Require a trusted
+  configuration for all three or decline the method.
+
+Bind any credential selection to the trusted HTTPS service base including
+the full mount path and selected account. Use the
+[Bearer authorization header](https://www.rfc-editor.org/rfc/rfc6750#section-2.1)
+only for the intended resource. Never place credentials in BDP metadata,
+command flags or URLs. Two mounts on one host do not share grants by default.
+
 #### Example
 
 A request without `Accept` could return these

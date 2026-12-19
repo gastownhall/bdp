@@ -223,9 +223,63 @@ type ServiceDescriptor {
   revision?: Rev,
   supportedVersions?: [ SupportedVersion ],
   scope?: BdpScope,
+  authentication?: Authentication,
   metadata?: Metadata,
   links:  ServiceLinks
 }
+```
+
+### Authentication
+
+The public login options are listed in service preference order.
+See [login discovery](../../protocol.lumen.md#login-discovery).
+
+```lumen!
+type Authentication {
+  ---jsonschema: { minItems: 1, uniqueItems: true }
+  methods: [ManualBearer | DeviceBearer]
+}
+```
+
+### ManualBearer
+
+The optional instructions link describes how a human obtains a token.
+Omission means to ask the service administrator.
+
+```lumen!
+type ManualBearer {
+  scheme: "Bearer",
+  flow: "manual",
+  instructions?: LoginUrl
+}
+```
+
+### DeviceBearer
+
+The issuer identifies the authorization server. The public client ID
+identifies a registered client. The optional OAuth scope is a string of
+space-separated [tokens](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) and is independent of the BDP scope.
+
+```lumen!
+type DeviceBearer {
+  scheme: "Bearer",
+  flow: "oauth-device",
+  issuer: LoginUrl,
+  ---jsonschema: { pattern: "[^ ]" }
+  clientId: string,
+  ---jsonschema: { pattern: "^[^ ]+( [^ ]+)*$" }
+  scope?: string
+}
+```
+
+### LoginUrl
+
+An absolute HTTPS URL without user information, query or fragment.
+Validate the parsed URL including its host and port before use.
+
+```lumen!
+---jsonschema: { format: "uri", pattern: "^https://[^/?#@ ]+(/[^?# ]*)?$" }
+type LoginUrl is string
 ```
 
 ### SupportedVersion

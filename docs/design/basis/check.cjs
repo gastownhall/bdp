@@ -179,6 +179,7 @@ try {
       items: { $ref: "#/$defs/ParameterDeclaration" },
     };
   }
+  original.ServiceDescriptor.properties.authentication = { $ref: "#/$defs/Authentication" };
   delete original.ServiceDescriptor.properties.base;
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
@@ -251,6 +252,39 @@ try {
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
   );
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
+  const login = (methods) =>
+    validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  const manual = { scheme: "Bearer", flow: "manual" };
+  const device = {
+    scheme: "Bearer",
+    flow: "oauth-device",
+    issuer: "https://id.example.org/tenant",
+    clientId: "bdp-public",
+  };
+  assert.ok(login([manual]));
+  assert.ok(login([device]));
+  assert.ok(
+    login([
+      { ...manual, instructions: "https://docs.example.org/start" },
+      { ...device, scope: "issues.read issues.write" },
+    ]),
+  );
+  for (const methods of [
+    null,
+    [],
+    [manual, manual],
+    [{ ...manual, instructions: null }],
+    [{ ...manual, instructions: "https://user@docs.example.org" }],
+    [{ ...manual, instructions: "https://docs.example.org/help?token=redacted" }],
+    [{ ...manual, token: "redacted" }],
+    [{ ...device, clientId: "" }],
+    [{ ...device, clientSecret: "redacted" }],
+    [{ ...device, issuer: "http://id.example.org" }],
+    [{ ...device, issuer: "https://id.example.org/#other" }],
+    [{ ...device, scope: "issues.read  issues.write" }],
+    [{ ...device, flow: "manual" }],
+  ])
+    assert.ok(!login(methods), JSON.stringify(methods));
   assert.ok(validate("ProblemCode")("committed-result-unavailable"));
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
