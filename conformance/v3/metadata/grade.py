@@ -182,6 +182,7 @@ def service(row, obs):
                 400: "invalid-parameter",
                 403: "forbidden",
                 501: "capability-not-supported",
+                503: "temporarily-unavailable",
             }.get(got["status"])
             if code:
                 equal(doc["code"], code, "Problem code")
@@ -214,7 +215,15 @@ def service(row, obs):
         elif kind == "failure":
             equal(outcome["error"], "declined", "failure")
         if step.get("replay"):
-            equal(reply, original, "replay changed original Reply")
+            if step.get("recovery") == "full":
+                # Both legs independently checked item order and the format-specific
+                # success value above. Compare the rest of the original Reply exactly.
+                expected = dict(
+                    original, outcome=dict(original["outcome"], value=outcome["value"])
+                )
+                equal(reply, expected, "format switch changed original Reply")
+            else:
+                equal(reply, original, "replay changed original Reply")
         elif original is None:
             original = reply
 

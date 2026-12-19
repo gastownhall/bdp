@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from corpus import PIN, SOURCES, corpus, dumps
+from corpus import PIN, SOURCES, corpus, cross_format, dumps
 from grade import decode, grade, require
 from peer import capture
 
@@ -46,11 +46,25 @@ def main():
     parser.add_argument("--save", type=Path)
     actions.add_argument("--client", type=Path)
     actions.add_argument("--controls", action="store_true")
+    parser.add_argument(
+        "--advisory-replay",
+        action="store_true",
+        help="only cross-format keyed replay, separate from the pinned corpus",
+    )
     parser.add_argument("--lane", choices=["install", "client", "service", "session"])
     args = parser.parse_args()
     require(not args.save or args.client or args.adapter, "--save requires a live run")
     rows = corpus()
     links = verify(rows)
+    if args.advisory_replay:
+        require(
+            not args.client and args.lane in (None, "service"),
+            "advisory replay is service-only",
+        )
+        args.lane = "service"
+        rows = list(cross_format())
+        require(len({row["id"] for row in rows}) == 12, "cross-format inventory")
+        links = {k: links[k] for row in rows for k in row["rules"]}
     digest = hashlib.sha256(dumps(rows).encode()).hexdigest()
     if args.client:
         require(args.lane in (None, "client"), "CLI supports client lane only")
@@ -58,6 +72,8 @@ def main():
     if args.lane:
         rows = [r for r in rows if r["input"]["lane"] == args.lane]
     report = {"source": PIN, "corpus": digest, "lane": args.lane, "total": len(rows)}
+    if args.advisory_replay:
+        report["advisory"] = True
     if args.inputs:
         report["inputs"] = {r["id"]: r["input"] for r in rows}
     elif args.controls:

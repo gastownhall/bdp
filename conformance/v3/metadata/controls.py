@@ -43,8 +43,8 @@ def example(row):
             "status": status,
             "dispatch": step["dispatch"],
             "effects": step["effects"],
-            "effective": step["metadata"],
-            "arguments": step["arguments"],
+            "effective": step.get("metadata"),
+            "arguments": step.get("arguments"),
             "headers": [],
             "media": MEDIA[mode],
             "complete": True,
@@ -105,6 +105,33 @@ def mutations(row, obs):
                 bad = deepcopy(obs)
                 bad[i]["effective"]["trace"] = 0
                 yield bad
+            if row["id"].startswith("service.advisory-"):
+                if step["status"] == 503:
+                    bad = deepcopy(obs)
+                    bad[i]["body"] = bad[i]["body"].replace(
+                        "temporarily-unavailable", "other"
+                    )
+                    yield bad
+                    bad = deepcopy(obs)
+                    bad[i]["body"] = dumps(reply("success", "json"))
+                    yield bad
+                else:
+                    bad = deepcopy(obs)
+                    bad[i]["body"] = bad[i]["body"].replace("17", "23")
+                    yield bad
+                    if step["mode"] != "json":
+                        bad = deepcopy(obs)
+                        bad[i]["body"] = bad[i]["body"].replace(
+                            '"value":null', '"value":[17,23]'
+                        )
+                        yield bad
+                if i == 1 and step["status"] == 200:
+                    bad = deepcopy(obs)
+                    bad[i]["body"] = bad[i]["body"].replace(
+                        '"callId":"c1"', '"callId":"c2"'
+                    )
+                    yield bad
+                continue
             if row["input"]["steps"][i].get("replay"):
                 bad = deepcopy(obs)
                 bad[i]["body"] = bad[i]["body"].replace('"c1"', '"other"')

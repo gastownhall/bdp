@@ -706,3 +706,54 @@ def services():
 
 def corpus():
     return [*clients(), *installs(), *services()]
+
+
+def cross_format():
+    """Advisory only. Switch preferences without changing logical caller inputs."""
+    modes = ("json", "jsonl", "sse")
+    rules = RETRY + HTTP + FORMAT + ["call-stream-settlement"]
+
+    def request(mode):
+        return target(
+            metadata=dict(BASE, outputMode=mode), accept=MEDIA[mode], key="sequence"
+        )
+
+    for first in modes:
+        for second in modes:
+            if first == second:
+                continue
+            for recovery in ("full", "unavailable"):
+                retained = recovery == "full"
+                yield case(
+                    "service",
+                    f"advisory-{first}-to-{second}-{recovery}",
+                    rules,
+                    {
+                        "steps": [
+                            {"request": request(first), "settle": "success"},
+                            {
+                                "request": request(second),
+                                "replay": True,
+                                "recovery": recovery,
+                            },
+                        ]
+                    },
+                    [
+                        {
+                            "status": 200,
+                            "mode": first,
+                            "outcome": "success",
+                            "metadata": dict(EFFECTIVE, outputMode=first),
+                            "arguments": {"limit": 2},
+                            "dispatch": 1,
+                            "effects": 1,
+                        },
+                        {
+                            "status": 200 if retained else 503,
+                            "mode": second if retained else "json",
+                            "outcome": "success" if retained else "problem",
+                            "dispatch": 0,
+                            "effects": 0,
+                        },
+                    ],
+                )

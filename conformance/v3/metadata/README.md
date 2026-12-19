@@ -123,17 +123,44 @@ transport. JSONL needs explicit completion. SSE needs a dispatched terminal
 event. The service adapter owns transport capture. A bare Problem needs
 status, media, body and zero dispatch and effect counts.
 
+## Advisory cross-format replay
+
+This experiment runs separately pending explicit wording in Protocol §5.8.
+Its results never enter the pinned 127 cases. Use the same switch for
+export, adapter execution and replay.
+
+```sh
+python3 -B run.py --advisory-replay --controls
+python3 -B run.py --advisory-replay --inputs > replay-inputs.json
+python3 -B run.py --advisory-replay --adapter /absolute/path/to/adapter --save switched.json
+python3 -B run.py --advisory-replay --grade switched.json
+```
+
+Every ordered pair of distinct formats from JSON, JSONL and SSE has two
+scenarios. Complete the first keyed sequence with one effect. Before the
+second request configure the fixture according to the step's `recovery`.
+
+- With `full`, retain all items and the original Reply. Require the same
+  call ID, cause, metadata and success with items 17 and 23 in order.
+  JSON carries the array in the Reply. Streams deliver items separately
+  and use a terminal null success value.
+- With `unavailable`, retain the key and evidence of the effect but make
+  the complete result unrecoverable. Require a bare HTTP 503
+  `temporarily-unavailable` Problem before any new dispatch.
+
+Neither retry may execute the operation or repeat the effect. The
+12 synthetic controls reject 144 mutations. Live evidence requires a
+fixture that can control result retention.
+
 ### Limits and open questions
 
 The JSON cancellation status remains open in Protocol §5.4. Check the
-Outcome and metadata without selecting a status. The preference retry
-changes omitted to explicit JSON so the same Reply is representable.
-Changing between JSON and stream framing needs a ruling on preserving
-the original Reply versus a terminal null marker and missing retained items.
-The bootstrap fixture exempts missing required fields while applying other
-defaults. The client peer uses the literal `extern.cli` key on service
-parameters per Core and the existing nested CLI hints on operation arguments.
-Confirm the canonical metadata encoding for both.
+canceled Outcome and Reply metadata without imposing a status. Bootstrap
+waives only missing required keys. Other defaults still apply. The peer
+uses literal `metadata["extern.cli"].flag` on service parameters and
+leaves the existing operation parameter hints unchanged.
 
-No seven-day durability, restart, replica, overlap, authenticated identity,
-browser CORS, header-size boundary or live provider qualification is implied.
+The replay supplement covers successful sequences. No cross-format
+failure after partial output, seven-day durability, restart, replica,
+overlap, authenticated identity, browser CORS, header-size boundary or
+live provider qualification is implied.

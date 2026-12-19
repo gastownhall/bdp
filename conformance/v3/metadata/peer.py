@@ -25,6 +25,7 @@ def problem(status):
         400: "invalid-parameter",
         403: "forbidden",
         501: "capability-not-supported",
+        503: "temporarily-unavailable",
         406: "not-acceptable",
     }[status]
     return {
@@ -32,7 +33,7 @@ def problem(status):
         "code": code,
         "type": "tag:bdp.dev,2026:problem/" + code,
         "title": code,
-        "retry": "never",
+        "retry": "after-delay" if status == 503 else "never",
     }
 
 
