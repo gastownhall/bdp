@@ -189,7 +189,8 @@ property. Absence belongs to a record or parameter list. Null is a value.
 | `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
 | `union` | A value satisfying at least one option, with no added wrapper |
 | `array` | An ordered array of conforming elements |
-| `sequence` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
+| `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
+| `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
 | `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
