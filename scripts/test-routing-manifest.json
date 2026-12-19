@@ -1,0 +1,523 @@
+{
+  "status": "SHADOW_ONLY",
+  "candidateBase": "c1a89eb0c2fe207ee56d80345a863d2e184c1d1f",
+  "scope": "Current Node checks, Node and Python artifacts, and archived bdptest inputs. File accounting only.",
+  "tests": [
+    {
+      "path": "apps/bdptest/src/atomic-batch-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/canonical-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-contracts.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-disconnect.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-discovery.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-matrix.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-server.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/historical-update-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-read-fixture.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-read-oracles.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-closure.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-import.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-startup.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-schema-cohort.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/owned-wildcard.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/properties-provenance.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-matrix.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-artifact-execution.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-exact-client.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-guarded-overlap-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-matrix.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-aliases-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-links-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-point-read.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-reference.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/server-composition.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-alias-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-binding.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-changefeed-refusal-context-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-collection-minimum-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-depth-key-order-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-direct-refusal-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-discovery-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-event-missing-context-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-event-sse-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-fresh-depth-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-guarded-batch-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-matrix.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-minimum-current-resource-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-minimum-receiving-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-principal-key-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-receipt-missing-context-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-same-key-overlap-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-schema-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-selector-admission-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sequence-depth-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sequence-refusal-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-set-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-set-receipts.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-snapshot-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sse-installed.test.ts",
+      "runner": "archive",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_cli_package.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI capture and dispatch controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_client_suite.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI fixture and evidence controls."
+    },
+    {
+      "path": "scripts/bd-baseline.node-test.mjs",
+      "runner": "node",
+      "lane": "artifact",
+      "reason": "Baseline capture, pinning and verification controls."
+    },
+    {
+      "path": "scripts/call-stream.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Array call negotiation, incremental JSON Lines and SSE delivery, settlement and truncation."
+    },
+    {
+      "path": "scripts/wire-discrimination.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Discrimination evidence (checker catches a broken optional wire behaviour) plus Chris Sells's compactFilter regression, preserved census-independent when the v02-provider-kit clause-census was retired (adbbdb20)."
+    },
+    {
+      "path": "scripts/v02-read-write-provider-kit.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "The Core 0.2.3 read/write provider-kit profile (#570): a conformant in-memory scope passes every obligation, each broken variant fails exactly its own obligation, every cite names existing core.lumen lines, and the CLI keeps its bearer token out of the report."
+    },
+    {
+      "path": "scripts/open-union-lowering.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Declared-open union projection (#523): the generator lowers an `open=true` union to an OPEN schema that validates an unrecognized arm (value union -> type:string; record union -> strict arms + kind-excluding fallback). Red/green plus Ajv2020 semantic cases, validated the way the conformance gate validates wire."
+    },
+    {
+      "path": "scripts/openapi-query-params.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated OpenAPI parameter schemas (#613): no parameter is untyped; array params carry their encoding (comma-separated scalars as style form / explode false; SortKey as URL-encoded JSON content); If-None-Match carries its literal."
+    },
+    {
+      "path": "scripts/nonsettable-required.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated required sets (#718): a non-settable member (computed / readonly) is never required, so a create validated against the one schema is never asked for a value core refuses; settable members keep their declared optionality."
+    },
+    {
+      "path": "scripts/cli-hints.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated CLI hints (bdp#699): every operation and parameter extern.cli.* hint in the packages is emitted at metadata.extern.cli on its callable, with the front-matter mount, and nothing else is; the generator refuses unknown keys, mistyped defaults, gapped positional slots, dashed flags and long shorts."
+    },
+    {
+      "path": "scripts/generic-instances.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Named generic instances (bdp#909): a generic carrying extern.jsonschema.name gets one named schema per use with its arguments substituted, a named alias is that instance, an unannotated generic still erases, and the generator refuses name clashes, templates missing a parameter and unnamed arguments."
+    },
+    {
+      "path": "scripts/check-spec-editorial-test.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline complete-diff editorial-classifier controls."
+    },
+    {
+      "path": "scripts/markdown-schema.node-test.mjs",
+      "runner": "node",
+      "lane": "artifact",
+      "reason": "Offline artifact/generator controls; no provider qualification."
+    },
+    {
+      "path": "scripts/set1/test_beads_common.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check declarations moved from Stdlib into the separate Beads Common draft."
+    },
+    {
+      "path": "scripts/set1/test_build.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline BDP package build, authority and dependency closure checks."
+    },
+    {
+      "path": "scripts/set1/test_memory_graph.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Verify the compiled Memory graph declarations and reject cycles across subtypes."
+    },
+    {
+      "path": "scripts/set1/test_rc7.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "RC7 URI authorities and Markdown projection of the active packages."
+    },
+    {
+      "path": "scripts/test-routing.node-test.mjs",
+      "runner": "node",
+      "lane": "artifact",
+      "reason": "Offline shadow routing safety controls."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_blocks.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_corpus.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_heading_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_identity_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ledger_guards.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_nested_model.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_provider_catalog.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ratchet.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_rust_surface.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_sequences.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_service_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_set1.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_vectors.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/test_provider.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Read-only provider command against isolated loopback fixtures."
+    },
+    {
+      "path": "python/test_client.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Python SDK and projected CLI against a disposable mounted HTTP peer."
+    }
+  ]
+}

@@ -1,0 +1,557 @@
+{
+  "pack": "stdlib",
+  "callables": [
+    {
+      "produces": [
+        "json",
+        "jsonl"
+      ],
+      "path": "stdlib/query",
+      "operation": "query",
+      "safe": true,
+      "idempotent": true,
+      "cli": "query",
+      "about": "Query current resources in order, with optional projection.",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": true,
+          "about": "The predicate."
+        },
+        {
+          "name": "sort",
+          "type": "[ SortKey ]",
+          "required": false,
+          "about": "The sort keys, primary first, as core's `SortKey`."
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false,
+          "about": "Projects each resource."
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "about": "Maximum number of matches to deliver."
+        }
+      ],
+      "returns": "[ProjectedResource]",
+      "returnsAbout": "Matching resources in order.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "query",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/search",
+      "operation": "search",
+      "safe": true,
+      "idempotent": true,
+      "cli": "search",
+      "about": "Rank matching resource bodies in the addressed store, best first.",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "about": "What to search for (positional).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Pre-filters the corpus, with the same predicate language as `query`.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "where"
+              }
+            }
+          }
+        },
+        {
+          "name": "mode",
+          "type": "SearchMode",
+          "required": false,
+          "about": "Lexical (the default), semantic or hybrid.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "mode"
+              }
+            }
+          }
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false,
+          "about": "Expands each hit's resource inline.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "about": "The most hits to return (`-n`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "[ SearchHit ]",
+      "returnsAbout": "Up to `limit` hits, best first.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "search",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/graph",
+      "operation": "graph",
+      "safe": true,
+      "idempotent": true,
+      "cli": "graph",
+      "about": "Traverse relationships from one or more roots into a `Subgraph`.",
+      "parameters": [
+        {
+          "name": "roots",
+          "type": "[ ref<resource> ]",
+          "required": true,
+          "about": "Where to start (positional).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "edgeTypes",
+          "type": "[ PathString ]",
+          "required": false,
+          "about": "Which `rel<>` types to follow, by type-path prefix. Absent means all.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "edge-types"
+              }
+            }
+          }
+        },
+        {
+          "name": "direction",
+          "type": "\"out\" | \"in\" | \"both\"",
+          "required": false,
+          "about": "`out` follows source to target (the default), `in` follows target to source, and `both` follows either.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "direction"
+              }
+            }
+          }
+        },
+        {
+          "name": "depth",
+          "type": "integer",
+          "required": false,
+          "about": "The most hops to take (`-d`). The default is 1.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "flag": "depth"
+              }
+            }
+          }
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false,
+          "about": "Expands each node's resource inline.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "Subgraph",
+      "returnsAbout": "The `Subgraph` reached.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "graph",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/count",
+      "operation": "count",
+      "safe": true,
+      "idempotent": true,
+      "cli": "count",
+      "about": "Count current resources matching the optional predicate.",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "The predicate (`--where`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "where"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "integer",
+      "returnsAbout": "The count.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "count",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/stale",
+      "operation": "stale",
+      "safe": true,
+      "idempotent": true,
+      "cli": "stale",
+      "about": "Resources not updated within `days` — the \"possibly abandoned\" view (native `bd stale`).",
+      "parameters": [
+        {
+          "name": "days",
+          "type": "integer",
+          "required": true,
+          "about": "How many whole days since the last write; at least 1."
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Pre-filters the set."
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "about": "Caps the result."
+        }
+      ],
+      "returns": "[ Resource ]",
+      "returnsAbout": "The stale resources, at most `limit` of them.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "stale",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/duplicates",
+      "operation": "duplicates",
+      "safe": true,
+      "idempotent": true,
+      "cli": "duplicates",
+      "about": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.",
+      "parameters": [
+        {
+          "name": "type",
+          "type": "PathString",
+          "required": true,
+          "about": "The type to check."
+        },
+        {
+          "name": "fields",
+          "type": "[ FieldPath ]",
+          "required": false,
+          "about": "The `FieldPath` set that defines \"content\". A type may declare a default content key as metadata."
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Pre-filters the set."
+        }
+      ],
+      "returns": "[ DuplicateGroup ]",
+      "returnsAbout": "The duplicate groups, each with at least two members.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "duplicates",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/similar",
+      "operation": "similar",
+      "safe": true,
+      "idempotent": true,
+      "cli": "similar",
+      "about": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).",
+      "parameters": [
+        {
+          "name": "type",
+          "type": "PathString",
+          "required": true,
+          "about": "The type to check."
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "about": "The scorer. `lexical` is the default."
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "required": false,
+          "about": "The lowest score to report."
+        },
+        {
+          "name": "fields",
+          "type": "[ FieldPath ]",
+          "required": false,
+          "about": "The fields to compare."
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Pre-filters the set."
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "about": "Caps the result."
+        }
+      ],
+      "returns": "[ SimilarPair ]",
+      "returnsAbout": "The similar pairs, best first.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "similar",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/lint",
+      "operation": "lint",
+      "safe": true,
+      "idempotent": true,
+      "cli": "lint",
+      "about": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Scopes the set to check."
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "about": "Caps the result."
+        }
+      ],
+      "returns": "[ LintResult ]",
+      "returnsAbout": "One `LintResult` per resource with findings.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "lint",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/deleteMany",
+      "operation": "deleteMany",
+      "safe": false,
+      "idempotent": false,
+      "cli": "delete",
+      "about": "Multi-id retire — the stdlib facade over the core `delete` primitive.",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ unpinned<any> ]",
+          "required": true
+        },
+        {
+          "name": "cascade",
+          "type": "bool",
+          "required": false,
+          "about": "Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively."
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "required": false,
+          "about": "Compute the full outcome — every tombstone and cascade — without committing."
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false,
+          "about": "Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`)."
+        },
+        {
+          "name": "precondition",
+          "type": "Filter",
+          "required": false,
+          "about": "State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`."
+        }
+      ],
+      "returns": "[ DeleteOutcome ]",
+      "returnsAbout": "One `DeleteOutcome` per requested target, in request order.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "delete",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/reflect",
+      "operation": "reflect",
+      "safe": true,
+      "idempotent": true,
+      "cli": "reflect",
+      "about": "Enumerate the PackageMembers a scope hosts.",
+      "parameters": [
+        {
+          "name": "authority",
+          "type": "Authority",
+          "required": false,
+          "about": "Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL)."
+        },
+        {
+          "name": "memberType",
+          "type": "\"type\" | \"operation\"",
+          "required": false,
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation. Absent ⇒ both."
+        }
+      ],
+      "returns": "[ PackageMember ]",
+      "returnsAbout": "Whole [[core.lumen#PackageMember]] beads.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reflect",
+            "mount": "/"
+          }
+        }
+      }
+    }
+  ],
+  "types": [
+    {
+      "type": "Annotation",
+      "about": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.",
+      "abstract": true,
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "target",
+          "about": "The annotated resource, as a soft reference."
+        }
+      ]
+    },
+    {
+      "type": "Comment",
+      "about": "Comment — free-text commentary on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "body",
+          "about": "The comment text."
+        },
+        {
+          "name": "author",
+          "about": "Computed: the creating actor, projected from the Comment's provenance. It is not a write input."
+        },
+        {
+          "name": "inReplyTo",
+          "about": "Optional: a soft reference to the parent comment."
+        }
+      ]
+    },
+    {
+      "type": "Label",
+      "about": "Label — a named tag on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "name",
+          "about": "The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2)."
+        }
+      ]
+    },
+    {
+      "type": "KvEntry",
+      "about": "A general-purpose scoped key-value entry.",
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "value",
+          "about": "The entry's value, opaque text. The key is the resource `id`."
+        }
+      ]
+    }
+  ]
+}

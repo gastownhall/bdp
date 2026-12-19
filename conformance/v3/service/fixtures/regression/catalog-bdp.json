@@ -1,0 +1,133 @@
+{
+  "sha256": "a112fa7cf5e184fdf1059d72cc88a993250e13e9167ed213ac1b7deddd1342d7",
+  "target": "334454a4fbece71f7b3c6ec14532acecd91de4b7",
+  "lookup": {
+    "match": 8
+  },
+  "installed": [
+    "sys/packages/stdlib/count",
+    "sys/packages/stdlib/create",
+    "sys/packages/stdlib/delete",
+    "sys/packages/stdlib/list",
+    "sys/packages/stdlib/reflect",
+    "sys/packages/stdlib/show",
+    "sys/packages/stdlib/update",
+    "sys/packages/stdlib/versions"
+  ],
+  "cases": [
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": "operation"
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": null
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": false
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": 0
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "unlisted": true
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": [],
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {},
+      "duplicate": true,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {},
+      "duplicate": false,
+      "passed": false
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null
+      },
+      "duplicate": false,
+      "passed": true,
+      "binding": "accepted"
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null,
+        "limit": 1
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null,
+        "limit": false
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {},
+      "duplicate": false,
+      "passed": false
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {
+        "scope": null
+      },
+      "duplicate": false,
+      "passed": true,
+      "binding": "accepted"
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "sys/packages/stdlib/show"
+          }
+        ],
+        "current": false
+      },
+      "duplicate": false,
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "schema": {"type": "object", "additionalProperties": false, "required": ["id", "ref", "exists"], "properties": {"id": {"type": "string", "minLength": 1}, "ref": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {"id": {"type": "string"}}}, "exists": {"type": "boolean"}, "title": {"type": "string"}}, "if": {"properties": {"exists": {"const": true}}}, "then": {"required": ["title"]}},
+  "map": [
+    {"id":"second", "exists":true, "ref":{"id":"$other/id/id"}, "title":"V3 other"},
+    {"id":"absent", "exists":false, "ref":{"id":"demo-v3missing"}},
+    {"id":"first", "exists":true, "ref":{"id":"$initial/id/id"}, "title":"V3 sample"}
+  ],
+  "step": {
+    "id":"@/id",
+    "call":"stdlib/show",
+    "args":{"scope":null, "refs":["@/ref"]},
+    "schema":{"":"proposed.ShowResult"},
+    "size":{"conditional":"@/exists", "then":{"/found":1,"/missing":0}, "else":{"/found":0,"/missing":1}},
+    "eq":{
+      "conditional":"@/exists",
+      "then":{"/found/0/ref":"@/ref", "/found/0/resource/id/id":"@/ref/id", "/found/0/resource/body/title":"@/title"},
+      "else":{"/missing/0/ref":"@/ref"}
+    }
+  },
+  "after": [
+    {
+      "id":"mixed",
+      "call":"stdlib/show",
+      "args":{"scope":null, "refs":[{"id":"$other/id/id"},{"id":"demo-v3missing"},{"id":"$initial/id/id"}]},
+      "schema":{"":"proposed.ShowResult"},
+      "size":{"/found":2,"/missing":1},
+      "eq":{
+        "/found/0/ref/id":"$other/id/id", "/found/0/resource/id/id":"$other/id/id",
+        "/found/0/resource/body/title":"V3 other",
+        "/found/1/ref/id":"$initial/id/id", "/found/1/resource/id/id":"$initial/id/id",
+        "/found/1/resource/body/title":"V3 sample", "/missing/0/ref/id":"demo-v3missing"
+      }
+    },
+    {
+      "id":"reverse",
+      "call":"stdlib/show",
+      "args":{"scope":null, "refs":[{"id":"$initial/id/id"},{"id":"$other/id/id"}]},
+      "schema":{"":"proposed.ShowResult"},
+      "size":{"/found":2,"/missing":0},
+      "eq":{
+        "/found/0/ref/id":"$initial/id/id", "/found/0/resource/id/id":"$initial/id/id",
+        "/found/0/resource/body/title":"V3 sample",
+        "/found/1/ref/id":"$other/id/id", "/found/1/resource/id/id":"$other/id/id",
+        "/found/1/resource/body/title":"V3 other"
+      }
+    }
+  ]
+}

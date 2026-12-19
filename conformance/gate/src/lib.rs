@@ -46,7 +46,7 @@
 //! subject's routes and the typed client's request paths are both checked against it.
 //!
 //! This gate does NOT consume `specs/generated/schema/*.schema.json`, so #407's self-cycle was never
-//! reachable from here. It DOES read `specs/generated/core.lumen` (the extract of `specs/src/core/core.lumen.md`) (see [`source_surface`]), so both
+//! reachable from here. It DOES read `specs/generated/core.lumen` (the extract of frozen RC6 Core) (see [`source_surface`]), so both
 //! that path and the catalog path are live dependencies: moving either fails the build.
 //!
 //! The LIBRARY stays pure and dependency-light. Its `#[cfg(test)]` module does not: the #637 path
@@ -321,7 +321,7 @@ pub const CORE_LUMEN: &str = include_str!("../../../specs/generated/core.lumen")
 /// `lumen!` blocks; the checks that read the spec's PROSE (the D.9 code catalogue, the codes the
 /// spec names anywhere, the self-documentation fragments) read this instead, because since the
 /// stage-2 cutover that prose is Markdown outside the blocks, not `//` comments inside them.
-pub const CORE_DOC: &str = include_str!("../../../specs/src/core/core.lumen.md");
+pub const CORE_DOC: &str = include_str!(concat!(env!("OUT_DIR"), "/rc6.md"));
 
 /// The generated JSON Schema bundle -- the PRIMARY lowering, and now the source of the problem-code
 /// register (`$defs/ProblemCode`, landed by #479).
@@ -718,8 +718,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // two triggers apart, and this test only checks the row exists.
     Registration {
         text: "A reader refuses (`400`) an `ExportEnd` whose `count` disagrees with the Resource records it closes over — this is what tells a whole file from two exports concatenated (each ending in its own `ExportEnd`), which the implicit record-ordinal (stream position) cannot distinguish.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 15",
+        disposition: Disposition::Behavioural,
+        evidence: "import_bad_framing rejects a complete file with an incorrect count and checks the target is unchanged",
     },
         // Covering `op/import/fault/422` would prove only that the HARD bound faults. The content
         // here is the DISTINCTION from it, so the row says nothing about the soft path. Re-points
@@ -773,6 +773,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
 /// or a newly added obligation with no case bound all fail rather than pass quietly. A `Waived`
 /// obligation is an XFAIL with a tracking issue and binds to nothing.
 pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    ("whose `count` disagrees with the Resource records", &["import rejects miscounted and malformed files"]),
     ("An export CUT ACROSS REQUESTS", &["export/400 ordinal resume"]),
     // "The revision changes exactly when the resource's state changes …"
     (

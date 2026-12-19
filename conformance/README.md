@@ -165,11 +165,6 @@ with one wrinkle to design around: full coverage currently needs two reference s
 one and a restricted one, for the guard-refusal rows) plus a do-nothing subject for the anti-vacuity
 check, so a single external endpoint yields only partial coverage until that is designed.
 
-## The TypeScript `packages/conformance` suite is deprecated
-
-The [`packages/conformance`](../packages/README.md) package is **deprecated and slated for removal —
-do not use it.** This Rust `conformance/` suite is the gate.
-
 ---
 
 *The two appendices below are the detailed grounding — the history, the rulings, and how each figure
@@ -186,7 +181,7 @@ is produced. They are reference material, not part of the quickstart; read them 
   wire surface moves, the denominator moves with it (and a unit test tripwires on the row count so the
   change gets reviewed). A frozen vendored copy would silently stop catching spec changes.
 - **Generator witness** — `bdp_gate::source_surface()` derives the SAME surface independently, straight
-  from the normative `specs/src/core/core.lumen.md` `/// openapi =` annotations, and a unit test asserts the
+  from the normative [RC6 Core](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md) `/// openapi =` annotations, and a unit test asserts the
   two agree. `check-generated.py` validates the generation pipeline from the source side; this validates
   it from the consumer side, in a different language, sharing no code — so agreement means the generator
   **invents no rows and drops none**, which neither side can establish alone. A divergence is a real

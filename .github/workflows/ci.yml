@@ -19,6 +19,65 @@ permissions:
   contents: read
 
 jobs:
+  conformance-v3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # Witnesses read frozen public contracts from Git.
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - name: Isolate Python dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/v3"
+          echo "$RUNNER_TEMP/v3/bin" >> "$GITHUB_PATH"
+      - name: Install the checker and harness dependencies
+        run: |
+          python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v3/service/requirements.txt ./conformance/v3/service
+          python -m pip check
+      - name: Client harness
+        run: python conformance/v3/ci.py client
+      - name: Service harness
+        run: python conformance/v3/ci.py service
+      - name: Frozen RC6 Core and Stdlib bindings
+        working-directory: conformance/v3/service
+        run: python -m witness.rc6_reads fixtures/rc6
+      - name: Installed provider checker against loopback fixtures
+        run: python conformance/v3/ci.py provider
+
+  python-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - name: Install client and independent witness
+        run: |
+          python -m venv "$RUNNER_TEMP/client"
+          "$RUNNER_TEMP/client/bin/python" -m pip install ./python -r conformance/v3/client/requirements.txt
+          echo "$RUNNER_TEMP/client/bin" >> "$GITHUB_PATH"
+      - name: Check SDK and installed command
+        run: |
+          bdp-python --help
+          python -m unittest discover -s python -v
+      - name: Run Python through the frozen reflected CLI suite
+        run: bash python/check.sh "$RUNNER_TEMP/python-evidence"
+      - name: Preserve the case report and traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-client-conformance
+          path: ${{ runner.temp }}/python-evidence/run/
+          if-no-files-found: error
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -43,6 +102,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24.22.1
@@ -50,6 +111,7 @@ jobs:
         with:
           version: 11.20.0
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test:routing:shadow
       - name: Check the Markdown schema parser controls
         run: node --test scripts/markdown-schema.node-test.mjs
       - name: Check specification versus implementation change boundaries
@@ -64,9 +126,16 @@ jobs:
         run: |
           out=$(mktemp -d)
           node docs/design/basis/check.cjs
-          node specs/src/packages/package/check-writes.cjs --downstream --emit "$out/first"
-          node specs/src/packages/package/check-writes.cjs --emit "$out/second"
+          node scripts/set1/check-writes.cjs --downstream --emit "$out/first"
+          node scripts/set1/check-writes.cjs --emit "$out/second"
           diff -ru "$out/first" "$out/second"
+          node scripts/check-sync-trace.cjs "$out/first/split.schema.json"
+      - name: Compile operation twice and check all five named examples
+        run: |
+          out=$(mktemp -d)
+          node scripts/operation/check.cjs "$out/first.json"
+          node scripts/operation/check.cjs "$out/second.json"
+          cmp "$out/first.json" "$out/second.json"
       - name: Check every description fits a hover line
         run: python3 -B scripts/check-description-length.py
       - name: Check every member the source declares is in its generated schema
@@ -100,17 +169,21 @@ jobs:
 
   verify:
     if: always()
-    needs: [changes, specification, implementation]
+    needs: [changes, specification, implementation, conformance-v3, python-client]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Report the checks required for this change
         env:
+          CLIENT_RESULT: ${{ needs.python-client.result }}
+          V3_RESULT: ${{ needs.conformance-v3.result }}
           SCOPE_RESULT: ${{ needs.changes.result }}
           EDITORIAL: ${{ needs.changes.outputs.editorial }}
           SPEC_RESULT: ${{ needs.specification.result }}
           IMPLEMENTATION_RESULT: ${{ needs.implementation.result }}
         run: |
+          test "$CLIENT_RESULT" = success
+          test "$V3_RESULT" = success
           test "$SCOPE_RESULT" = success
           test "$SPEC_RESULT" = success
           if [ "$EDITORIAL" = true ]; then

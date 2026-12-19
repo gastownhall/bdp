@@ -18,10 +18,14 @@
     "spec:revision": "node scripts/canonical-spec-revision.mjs",
     "test:markdown": "node --test scripts/markdown-schema.node-test.mjs",
     "test": "pnpm test:node",
-    "test:node": "node --test \"scripts/**/*.node-test.mjs\""
+    "test:node": "node --test \"scripts/**/*.node-test.mjs\"",
+    "test:routing:shadow": "node scripts/test-routing.mjs --check && node --test scripts/test-routing.node-test.mjs",
+    "test:current:shadow": "node scripts/run-test-route.mjs current",
+    "test:artifacts:shadow": "node scripts/run-test-route.mjs artifact"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
-    "ajv": "8.17.1"
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1"
   }
 }

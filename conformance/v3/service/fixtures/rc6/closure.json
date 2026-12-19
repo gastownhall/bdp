@@ -1,0 +1,492 @@
+{
+  "model.LocalName": [],
+  "model.TypeRef": [
+    "model.Authority",
+    "model.PathString"
+  ],
+  "model.Authority": [
+    "model.ResourceRef"
+  ],
+  "model.ResourceRef": [
+    "model.ResourceId"
+  ],
+  "model.ResourceId": [
+    "model.Rev",
+    "model.Scope"
+  ],
+  "model.Scope": [
+    "model.BdpScope"
+  ],
+  "model.BdpScope": [
+    "model.AbsoluteUri"
+  ],
+  "model.AbsoluteUri": [],
+  "model.Rev": [],
+  "model.PathString": [],
+  "model.Markdown": [],
+  "model.Content": [],
+  "model.BeadSchema": [
+    "model.BeadSchema",
+    "model.JsonSchemaSource",
+    "model.LocalName",
+    "model.Markdown",
+    "model.Metadata",
+    "model.TypeRef",
+    "model.integer"
+  ],
+  "model.integer": [],
+  "model.Metadata": [],
+  "model.JsonSchemaSource": [],
+  "model.Signature": [
+    "model.BeadSchema",
+    "model.Markdown",
+    "model.Metadata",
+    "model.ParameterDeclaration"
+  ],
+  "model.ParameterDeclaration": [
+    "model.BeadSchema",
+    "model.Markdown",
+    "model.Metadata"
+  ],
+  "model.SemVer": [],
+  "model.Duration": [],
+  "model.TransferFormat": [],
+  "model.BeadExpression": [
+    "model.BeadExpression",
+    "model.LocalNode__model.BeadExpression"
+  ],
+  "model.LocalNode__model.BeadExpression": [
+    "model.BeadExpression",
+    "model.TypeRef"
+  ],
+  "model.GraphExpression": [
+    "model.GraphExpression",
+    "model.LocalNode__model.GraphExpression",
+    "model.Traversal__model.GraphExpression"
+  ],
+  "model.LocalNode__model.GraphExpression": [
+    "model.GraphExpression",
+    "model.TypeRef"
+  ],
+  "model.Traversal__model.GraphExpression": [
+    "model.GraphExpression",
+    "model.TypeRef"
+  ],
+  "model.Bead": [],
+  "model.BeadType": [
+    "model.BeadSchema",
+    "model.LocalName",
+    "model.PackageMember",
+    "model.TypeRef"
+  ],
+  "model.PackageMember": [
+    "model.Authority",
+    "model.Bead",
+    "model.Markdown",
+    "model.PathString"
+  ],
+  "model.Operation": [
+    "model.PackageMember",
+    "model.SemVer",
+    "model.Signature",
+    "model.TransferFormat"
+  ],
+  "model.Package": [
+    "model.Authority",
+    "model.Bead",
+    "model.LocalName",
+    "model.ResourceRef",
+    "model.SemVer"
+  ],
+  "core.AliasCaps": [],
+  "core.ProjectedResource": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "model.Authority",
+    "model.Metadata",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.Provenance": [
+    "core.Principal",
+    "core.Timestamp",
+    "model.Metadata",
+    "model.Rev"
+  ],
+  "core.Principal": [
+    "core.IdentityBasis",
+    "model.AbsoluteUri"
+  ],
+  "core.IdentityBasis": [],
+  "core.Timestamp": [],
+  "core.StorageClass": [],
+  "core.JsonPointer": [],
+  "core.selector": [
+    "core.JsonPointer",
+    "model.LocalName"
+  ],
+  "core.FieldPath": [],
+  "core.listCondition": [
+    "core.FieldPath",
+    "core.listCondition",
+    "model.TypeRef"
+  ],
+  "core.Filter": [
+    "core.listCondition"
+  ],
+  "core.SortKey": [
+    "core.FieldPath"
+  ],
+  "core.ConditionKind": [],
+  "core.ListLimits": [
+    "core.ConditionKind",
+    "model.integer"
+  ],
+  "core.UpdateLimits": [],
+  "core.DeleteLimits": [],
+  "core.RequestedId": [],
+  "core.DeleteResult": [
+    "core.ref__any"
+  ],
+  "core.ref__any": [
+    "model.ResourceRef"
+  ],
+  "core.AbsoluteHttpUrl": [],
+  "core.Resource": [
+    "core.rep__any"
+  ],
+  "core.rep__any": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "model.Authority",
+    "model.Metadata",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.RevisionModel": [],
+  "core.IdModel": [],
+  "core.Problem": [
+    "core.ProblemCode",
+    "model.AbsoluteUri",
+    "model.integer"
+  ],
+  "core.ProblemCode": [],
+  "core.ServiceDescriptor": [
+    "core.AbsoluteHttpUrl",
+    "core.ServiceLinks",
+    "core.SupportedVersion",
+    "model.BdpScope",
+    "model.Markdown",
+    "model.Rev",
+    "model.SemVer"
+  ],
+  "core.SupportedVersion": [
+    "core.AbsoluteHttpUrl",
+    "model.SemVer"
+  ],
+  "core.ServiceLinks": [
+    "core.AbsoluteHttpUrl"
+  ],
+  "core.Cursor": [],
+  "core.Ordinal": [
+    "model.integer"
+  ],
+  "core.ChangeEvent": [
+    "core.CallEnter",
+    "core.CallLeave",
+    "core.Created",
+    "core.Deleted",
+    "core.Updated"
+  ],
+  "core.Created": [
+    "core.Resource",
+    "core.ResourceChange"
+  ],
+  "core.ResourceChange": [
+    "core.ChangeEnvelope",
+    "model.Authority",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.ChangeEnvelope": [
+    "core.CallId",
+    "core.Cause",
+    "core.Ordinal",
+    "core.Timestamp",
+    "core.Transaction"
+  ],
+  "core.Transaction": [],
+  "core.Cause": [],
+  "core.CallId": [],
+  "core.Updated": [
+    "core.ChangeContent",
+    "core.ResourceChange"
+  ],
+  "core.ChangeContent": [
+    "core.JsonPatch",
+    "core.Provenance",
+    "core.Resource"
+  ],
+  "core.JsonPatch": [
+    "core.JsonPatchOp"
+  ],
+  "core.JsonPatchOp": [],
+  "core.Deleted": [
+    "core.Provenance",
+    "core.ResourceChange"
+  ],
+  "core.CallEnter": [
+    "core.ChangeEnvelope",
+    "core.ref__model.Operation",
+    "model.Operation"
+  ],
+  "core.ref__model.Operation": [
+    "model.Operation",
+    "model.ResourceRef"
+  ],
+  "core.CallLeave": [
+    "core.ChangeEnvelope",
+    "core.Outcome__any__any"
+  ],
+  "core.Outcome__any__any": [
+    "core.Problem",
+    "core.Result__any__any"
+  ],
+  "core.Result__any__any": [],
+  "core.Request": [
+    "core.CallId",
+    "core.CallerProvenance",
+    "core.Cause",
+    "core.IdempotencyKey",
+    "model.Metadata"
+  ],
+  "core.CallerProvenance": [
+    "core.CallerPrincipal",
+    "model.Metadata"
+  ],
+  "core.CallerPrincipal": [
+    "model.AbsoluteUri"
+  ],
+  "core.IdempotencyKey": [],
+  "core.Reply": [
+    "core.CallId",
+    "core.Cause",
+    "core.Outcome__any__any",
+    "core.Transaction",
+    "model.Metadata"
+  ],
+  "core.ExportBegin": [
+    "core.AbsoluteHttpUrl",
+    "core.Cursor",
+    "core.Ordinal"
+  ],
+  "core.ExportRecord": [
+    "core.ExportBegin",
+    "core.ExportEnd",
+    "core.Resource"
+  ],
+  "core.ExportEnd": [
+    "model.integer"
+  ],
+  "core.ImportPolicy": [],
+  "core.ImportConflict": [
+    "core.Ordinal",
+    "core.ref__any",
+    "model.Rev"
+  ],
+  "core.ImportReport": [
+    "core.ImportConflict",
+    "model.integer"
+  ],
+  "core.ScopeCapabilities": [
+    "core.AliasCaps",
+    "core.IdModel",
+    "core.RevisionModel",
+    "core.StorageClass"
+  ],
+  "core.ReadLimits": [
+    "model.integer"
+  ],
+  "core.BasisCapabilities": [
+    "core.ReadLimits"
+  ],
+  "core.Alias": [
+    "core.ref__any",
+    "model.Bead"
+  ],
+  "core.RelationshipType": [
+    "model.BeadType",
+    "model.TypeRef"
+  ],
+  "core.Capabilities": [
+    "core.BasisCapabilities",
+    "core.ScopeCapabilities",
+    "model.Bead"
+  ],
+  "stdlib.text": [],
+  "stdlib.QueryExpr": [
+    "core.listCondition",
+    "model.PathString",
+    "stdlib.QueryExpr"
+  ],
+  "stdlib.SearchMode": [],
+  "stdlib.SearchHit": [
+    "core.Resource",
+    "core.ref__core.Resource"
+  ],
+  "core.ref__core.Resource": [
+    "core.Resource",
+    "model.ResourceRef"
+  ],
+  "stdlib.GraphNode": [
+    "core.Resource",
+    "core.ref__core.Resource",
+    "model.integer"
+  ],
+  "stdlib.GraphEdge": [
+    "core.Resource",
+    "core.ref__core.Resource",
+    "core.ref__core.rel__any__any",
+    "core.rel__any__any",
+    "model.PathString"
+  ],
+  "core.rel__any__any": [
+    "core.ref__any",
+    "model.Bead"
+  ],
+  "core.ref__core.rel__any__any": [
+    "core.rel__any__any",
+    "model.ResourceRef"
+  ],
+  "stdlib.Subgraph": [
+    "stdlib.GraphEdge",
+    "stdlib.GraphNode"
+  ],
+  "stdlib.DeleteOutcome": [
+    "core.ref__any",
+    "model.Rev"
+  ],
+  "stdlib.Annotation": [
+    "core.Resource",
+    "core.ref__core.Resource",
+    "model.Bead"
+  ],
+  "stdlib.Comment": [
+    "core.ref__stdlib.Comment",
+    "stdlib.Annotation",
+    "stdlib.Comment",
+    "stdlib.text"
+  ],
+  "core.ref__stdlib.Comment": [
+    "model.ResourceRef",
+    "stdlib.Comment"
+  ],
+  "stdlib.Label": [
+    "stdlib.Annotation",
+    "stdlib.text"
+  ],
+  "stdlib.KvEntry": [
+    "model.Bead"
+  ],
+  "core.show.arguments": [
+    "core.ref__any",
+    "core.selector"
+  ],
+  "core.show.success": [
+    "core.ProjectedResource"
+  ],
+  "core.list.arguments": [
+    "core.Filter",
+    "core.SortKey",
+    "core.selector",
+    "model.integer"
+  ],
+  "core.list.success": [
+    "core.ProjectedResource"
+  ],
+  "core.list.limits": [
+    "core.ListLimits"
+  ],
+  "core.create.arguments": [
+    "core.RequestedId",
+    "model.Authority",
+    "model.Metadata",
+    "model.PathString"
+  ],
+  "core.create.success": [
+    "core.rep__any"
+  ],
+  "core.update.arguments": [
+    "core.Edit__any",
+    "core.Edit__model.Metadata",
+    "core.Filter",
+    "core.unpinned__any",
+    "model.Authority",
+    "model.Metadata",
+    "model.PathString",
+    "model.Rev"
+  ],
+  "core.unpinned__any": [
+    "core.ref__any"
+  ],
+  "core.Edit__any": [
+    "core.JsonPatch"
+  ],
+  "core.Edit__model.Metadata": [
+    "core.JsonPatch",
+    "model.Metadata"
+  ],
+  "core.update.success": [
+    "core.rep__any"
+  ],
+  "core.update.limits": [
+    "core.UpdateLimits"
+  ],
+  "core.delete.arguments": [
+    "core.Filter",
+    "core.unpinned__any",
+    "model.Rev"
+  ],
+  "core.delete.success": [
+    "core.DeleteResult"
+  ],
+  "core.delete.limits": [
+    "core.DeleteLimits"
+  ],
+  "stdlib.query.arguments": [
+    "core.SortKey",
+    "core.selector",
+    "model.integer",
+    "stdlib.QueryExpr"
+  ],
+  "stdlib.query.success": [
+    "core.ProjectedResource"
+  ],
+  "stdlib.search.arguments": [
+    "core.selector",
+    "model.integer",
+    "stdlib.QueryExpr",
+    "stdlib.SearchMode"
+  ],
+  "stdlib.search.success": [
+    "stdlib.SearchHit"
+  ],
+  "stdlib.graph.arguments": [
+    "core.Resource",
+    "core.ref__core.Resource",
+    "core.selector",
+    "model.PathString",
+    "model.integer"
+  ],
+  "stdlib.graph.success": [
+    "stdlib.Subgraph"
+  ],
+  "stdlib.count.arguments": [
+    "stdlib.QueryExpr"
+  ],
+  "stdlib.count.success": [
+    "model.integer"
+  ]
+}

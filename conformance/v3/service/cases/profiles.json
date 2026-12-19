@@ -1,0 +1,27 @@
+{
+  "bd": {
+    "model": "unversioned",
+    "cases": [
+      "issue-seed",
+      "stdlib-read",
+      "issue-guard",
+      "stdlib-preview",
+      "issue-recovery"
+    ],
+    "skips": [
+      "versioned delete guard and pinned GET unavailable"
+    ]
+  },
+  "bdp": {
+    "model": "versioned",
+    "cases": [
+      "resource-seed",
+      "stdlib-read",
+      "stdlib-guard",
+      "stdlib-race"
+    ],
+    "skips": [
+      "Issue fixture outside provider"
+    ]
+  }
+}

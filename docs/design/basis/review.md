@@ -1,6 +1,6 @@
 # Basis review guide
 
-The [Core draft](core-package.lumen.md) explores one way to move writes
+The [Core draft](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/docs/design/basis/core-package.lumen.md) explores one way to move writes
 behind Call. The [inventory](migration.md) maps published behavior to the
 draft and records existing evidence. Neither document changes the published
 protocol. Run `node docs/design/basis/check.cjs` from the repository root
@@ -136,7 +136,7 @@ data: {"outcome":{"kind":"failure","error":{"kind":"condition"}},"cause":"c3","c
 
 Incomplete HTTP framing leaves the JSONL outcome unknown even when the
 last brace arrived. Deliver SSE settlement on the completed `reply` event.
-See [Basis §5.5](../../../specs/src/core/basis.lumen.md#s5-5) for success.
+See [Basis §5.5](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/basis.lumen.md#s5-5) for success.
 
 | Issue | Recommended assertion |
 |---|---|

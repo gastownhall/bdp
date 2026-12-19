@@ -1,7 +1,7 @@
 # Core write review
 
 Start with [the three signatures](../../../specs/src/packages/core/core.lumen.md#writes).
-The earlier [Core sketch](core-package.lumen.md) and [Call examples](review.md)
+The earlier [Core sketch](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/docs/design/basis/core-package.lumen.md) and [Call examples](review.md)
 remain historical comparisons. Stdlib owns plural writes. The published
 service and CLI have not switched to these draft contracts.
 

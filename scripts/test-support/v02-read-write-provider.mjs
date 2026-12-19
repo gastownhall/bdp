@@ -34,6 +34,11 @@
 //   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
+//   callEscapedDuplicate silently overwrites names duplicated via a JSON escape
+//   callLegacy           accepts the old name/value array
+//   callNull             binds a null argument container as an empty object
+//   callIdOnRefusal     returns a call ID for a malformed request
+//   callOutcome          blends a pre-dispatch Problem with an outcome
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
 //   missingVary          drops Vary from changes
 //   jsonlIgnored         sends a JSON page for wildcard Accept on replay
@@ -67,6 +72,7 @@
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
 // says its transaction (BDP-Transaction) when it made exactly one commit. A put whose note body has
 // a `url` of "/<name>" claims sys/aliases/<name> in the same commit.
+import { parseJson } from "../v02-provider-kit/transport.mjs";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -124,9 +130,9 @@ export async function startReference({ variant } = {}) {
       delete: { ifRevision: true, precondition: true, dryRun: true },
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
       export: { revisions: true, selector: true },
-      import: v("oneShotPartial")
-        ? { historyRestore: true, window: 100 }
-        : { historyRestore: true },
+      import: v("oneShotOnly")
+        ? { historyRestore: true }
+        : { historyRestore: true, window: v("tinyWindow") ? 1 : 100 },
       call: {},
     },
     scope: {
@@ -1044,6 +1050,18 @@ export async function startReference({ variant } = {}) {
       .split("\n")
       .filter((l) => l.trim())
       .map((l) => readJson(l));
+    if (v("tinyWindow") && records.length > 1) fail(400, "limit-exceeded", "window is one");
+    if (v("busyImport")) {
+      return {
+        status: 200,
+        body: {
+          acceptedThrough: sess.through,
+          credit: 0,
+          results: records.map(() => "deferred"),
+          complete: false,
+        },
+      };
+    }
     const results = [];
     const conflicts = [];
     let complete = false;
@@ -1051,7 +1069,7 @@ export async function startReference({ variant } = {}) {
     records.forEach((rec, i) => {
       const ordinal = from + i;
       if (ordinal <= sess.through) {
-        results.push({ kind: "deduped", ordinal });
+        results.push({ kind: v("badReplay") ? "accepted" : "deduped", ordinal });
         return;
       }
       if (rec.kind === "export-end") {
@@ -1085,7 +1103,7 @@ export async function startReference({ variant } = {}) {
       status: 200,
       body: {
         acceptedThrough: sess.through,
-        credit: 1000,
+        credit: v("spentCredit") ? 0 : v("tinyWindow") ? 1 : 100,
         results,
         complete,
         tallies: { imported, skipped: 0, conflicts },
@@ -1095,6 +1113,7 @@ export async function startReference({ variant } = {}) {
   const importScope = async (req, _url, p, raw) => {
     requireWriter(p);
     const sessionId = _url.searchParams.get("importId");
+    if (sessionId && v("oneShotOnly")) fail(400, "invalid-parameter", "one-shot only");
     if (sessionId) return importChunk(req, _url, p, raw, sessionId);
     const lines = raw.split("\n").filter((l) => l.trim());
     const records = lines.map((l) => readJson(l));
@@ -1201,7 +1220,15 @@ export async function startReference({ variant } = {}) {
     }
   };
   const call = (_req, _url, _p, op, raw) => {
-    const r = readJson(raw);
+    let r;
+    try {
+      r = v("callEscapedDuplicate") && raw.includes("\\u") ? JSON.parse(raw) : parseJson(raw);
+    } catch {
+      fail(400, "malformed-request", "Invalid call JSON");
+    }
+    if (v("callLegacy") && Array.isArray(r.arguments) && r.arguments.length)
+      r.arguments = Object.fromEntries(r.arguments.map(({ name, value }) => [name, value]));
+    if (v("callNull") && r.arguments === null) r.arguments = {};
     if (
       !r ||
       typeof r !== "object" ||
@@ -1283,7 +1310,7 @@ export async function startReference({ variant } = {}) {
               ? [
                   {
                     version: "0.2.3",
-                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                    spec: "https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md",
                   },
                 ]
               : []),
@@ -1356,6 +1383,14 @@ export async function startReference({ variant } = {}) {
             detail,
           },
         };
+        if (
+          v("callIdOnRefusal") &&
+          url.pathname.endsWith("/-/call") &&
+          code === "malformed-request"
+        )
+          out.body.callId = randomUUID();
+        if (v("callOutcome") && url.pathname.endsWith("/-/call") && code === "malformed-request")
+          out.body.outcome = { kind: "canceled" };
         if (status === 401) out.headers = { "WWW-Authenticate": "Bearer" };
       }
     }

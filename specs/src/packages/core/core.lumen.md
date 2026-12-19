@@ -1,31 +1,65 @@
 ---
+distribution: BDP
+status: candidate
+implementation: partial
 package: core
 version: 0.2.3
 imports:
-  package: "^0.2"
+  model: "^0.2"
 files:
   - wire.lumen.md
 ---
 
 # Core
 
-**Working draft** · [Protocol](../../protocol.lumen.md) · [Wire formats](wire.lumen.md) · [Reads](#reads) · [Writes](#writes) · [Dispatch](#type-resolution-and-dispatch) · [Delete](#delete)
+[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [export](#export) · [import](#import) · [Wire formats](wire.lumen.md)
 
 Core defines application data behavior. It imports the
-[type vocabulary](../package/package.lumen.md) and supplies the exact
+[type vocabulary](../model/model.lumen.md) and supplies the exact
 [wire formats](wire.lumen.md) for [Protocol](../../protocol.lumen.md).
 
 ```lumen!
-using package
+using model
 ```
 
-## Graph and names
+## Sequence transfer
 
-Relationships constrain endpoints. Aliases and alias support are features of the data model.
+A Call can take one `seq<T>` or `stream<T>` parameter and return one sequence, either
+directly or in a result record. The directions are independent. Other
+arguments and result fields are ordinary values. See the
+[signature rules](../model/model.lumen.md#signature),
+[import example](wire.lumen.md#request) and
+[Call framing](../../protocol.lumen.md#s5-5).
 
-```lumen!
-type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
+For example, a query can return a snapshot identifier before delivering
+any matching rows. The identifier is usable immediately, even if the
+caller never collects the entire result.
+
+```lumen
+readonly operation matches(prefix: string)
+    -> { snapshot: string, hits: seq<integer> }
 ```
+
+A finite `seq<T>` supports a complete JSON or Markdown result. A
+`stream<T>` may stay open. Even if it ends immediately, use JSONL or
+SSE for its result. For example, the following Call has JSONL input
+and JSONL or SSE output. Its arguments and results need no annotations.
+
+```lumen
+readonly operation follow(prefix: string, events: stream<string>)
+    -> stream<string>
+```
+
+These rules apply to Call. Intrinsic GET collection formats and the
+backup file keep their own framing. An ordinary `[T]` remains one value.
+
+## Names
+
+Aliases provide alternate names within a scope.
+
+### Alias
+
+An alias gives another resource a local name.
 
 ```lumen!
 type Alias is Bead {
@@ -33,51 +67,69 @@ type Alias is Bead {
 }
 ```
 
-```lumen!
-type RelationshipType is BeadType {
-  source?:               TypeRef
-  target?:               TypeRef
-  referentialIntegrity?: "cascade" | "dangle"
-  unique?:               bool
-  acyclic?:              bool
-  symmetric?:            bool
-  reflexive?:            bool
-}
-```
+#### Requirements
+
+##### [alias-single-hop] Resolve an alias once
+
+An alias MUST identify a non-alias target in the same scope. Read the stored alias at its own ID. An overlay lookup returns the target’s identity and respects any pin. A dangling alias does not create its target.
+
+### AliasCaps
+
+The presence of this record advertises alias support.
 
 ```lumen!
 type AliasCaps {}
 ```
 
+## Computed properties
+
+Storage and computation affect how a property participates in revision history.
+
 ### Requirements
 
-#### [relationship-identity] Use structural endpoints
-
-The service MUST enforce endpoint types and relationship constraints on every write path. A unique edge is keyed by the declaring type, source and target. A subtype inheriting that declaration shares its key. Without uniqueness, distinct edges can have the same endpoints.
-
-#### [relationship-lifetime] Apply deletion policy to edges
-
-Deleting an endpoint MUST apply the relationship type’s cascade or dangle policy to incident edges. Neither arbitrary references nor the spelling of an ID create a cascade.
-
-#### [relationship-constraints] Enforce graph constraints
-
-An acyclic type MUST reject cycles, including self-edges. A symmetric type relates both directions. Enforce uniqueness at the declaring type as specified in [structural endpoints](#graph-and-names). Graph validation and the mutation must agree at commit.
-
-#### [alias-single-hop] Resolve an alias once
-
-An alias MUST identify a non-alias target in the same scope. Read the stored alias at its own ID. An overlay lookup returns the target’s identity and respects any pin. A dangling alias does not create its target.
-
-## Computed properties
+#### [core-computed-properties] Separate computed values from stored state
 
 A read-only property can be stored. A computed property derives its value at
 read time. Both appear in representations. Exclude computed values from
 stored revision identity. A change in a computed value alone creates no
 history entry or resource change event. The response validator accounts
-for the value returned.
+for the value returned. Evaluate list, query, count and write predicates
+against the same visible whole resource as a point read, including its
+computed values, before selection or limiting. For a guard compute that
+view inside the transaction that checks and applies the write.
 
-## Selection
+## show
 
-Use flat predicates for guards and simple lists. Recursive expressions stay in the optional library.
+Read a resource at its current or pinned revision. Supply a [selector](#selector) to retrieve a projection.
+
+```lumen!
+---bdp.path: core/show
+readonly operation show(target: ref<any>, select?: selector) -> ProjectedResource
+```
+
+### selector
+
+Choose which locations to include or omit and which references to expand.
+
+```lumen!
+type selector {
+  include?: [ JsonPointer ],
+  omit?:    [ JsonPointer ],
+  expand?:  [ LocalName ]
+}
+```
+
+### JsonPointer
+
+A JSON Pointer identifies a location within the representation.
+
+```lumen!
+type JsonPointer is string
+```
+
+### ProjectedResource
+
+The result retains the resource identity and type. A projection can omit the body or individual fields.
 
 ```lumen!
 ---jsonschema: { projected: true }
@@ -94,21 +146,60 @@ type ProjectedResource {
 }
 ```
 
-```lumen!
-type JsonPointer is string
-```
+### Requirements
+
+#### [core-show-get] Read one resource by GET
+
+Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2).
+Identify it by Core authority and member name, even under a different
+installation path. An unrelated operation named `show` keeps its own binding.
+Clients MUST use GET for Core Show with every combination of arguments.
+To obtain the declared result, clients MUST send `Accept: application/json`.
+An HTTP reader can instead request the [Markdown projection](../../protocol.lumen.md#s4-2)
+directly from the same URL.
+The service MUST refuse an attempted Call of Core Show before dispatch.
+
+Resolve the target scope at the client. Use `target.id` as the resource
+path and, when pinned, send `target.rev` as `revision`. For example,
+`{"id":"issues/42","rev":"r7"}` reads `GET /issues/42?revision=r7`.
+When supplied, encode `select` once as a UTF-8 JSON query value on that
+same GET. Without `select`, the JSON response is the whole resource.
+[Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
+representation. A 304 reuses the matching cached result.
+
+Apply `include` first and subtract `omit`. Preserve `id` and `type`,
+ignore absent pointers and compact arrays in order. Expand only authorized
+local references. Reject unsupported selections with 400. A projected
+result may be incomplete and cannot establish the full replacement state.
+
+A client offering multi-ID show issues one GET per input against the
+appropriate service. Preserve input order, duplicate positions, pins
+and each individual miss, including the distinction between 404 and 410.
+The reads share no snapshot guarantee.
+
+## list
+
+Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
+[Protocol List](../../protocol.lumen.md#s4-3) remains the flat ID walk.
 
 ```lumen!
-type selector {
-  include?: [ JsonPointer ],
-  omit?:    [ JsonPointer ],
-  expand?:  [ LocalName ]
-}
+---extern.bdp.limits: ListLimits
+---bdp.path: core/list
+readonly operation list(where?: Filter, sort?: [SortKey],
+                      limit?: integer, select?: selector) -> seq<ProjectedResource>
 ```
 
+### Filter
+
+All conditions in the array must match. The same predicate language applies to write guards.
+
 ```lumen!
-type FieldPath is [ string ]
+type Filter is [ listCondition ]
 ```
+
+### listCondition
+
+A single predicate tests a field, checks the type or negates a condition.
 
 ```lumen!
 type listCondition is union {
@@ -124,9 +215,17 @@ type listCondition is union {
 }
 ```
 
+### FieldPath
+
+Each segment names a field, starting at the resource envelope.
+
 ```lumen!
-type Filter is [ listCondition ]
+type FieldPath is [ string ]
 ```
+
+### SortKey
+
+A sort key selects a field and an optional direction.
 
 ```lumen!
 type SortKey {
@@ -135,49 +234,11 @@ type SortKey {
 }
 ```
 
-## Reads
+### ListLimits
 
-### Show
-
-```lumen!
----bdp.path: core/show
-fn show(target: ref<any>, select?: selector) -> ProjectedResource
-```
-
-###### [core-show-get] Read one resource by GET
-
-Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2).
-Identify it by Core authority and member name, even under a different
-installation path. An unrelated operation named `show` keeps its own binding.
-Clients MUST use GET for Core Show with every combination of arguments.
-The service MUST refuse an attempted Call of Core Show before dispatch.
-
-Resolve the target scope at the client. Use `target.id` as the resource
-path and, when pinned, send `target.rev` as `revision`. For example,
-`{"id":"issues/42","rev":"r7"}` reads `GET /issues/42?revision=r7`.
-When supplied, encode `select` once as a UTF-8 JSON query value on that
-same GET. The response is the resource itself, whole by default.
-[Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
-representation. A 304 reuses the matching cached result.
-
-Apply `include` first and subtract `omit`. Preserve `id` and `type`,
-ignore absent pointers and compact arrays in order. Expand only authorized
-local references. Reject unsupported selections with 400. A projected
-result may be incomplete and cannot establish the full replacement state.
-
-A client offering multi-ID show issues one GET per input against the
-appropriate service. Preserve input order, duplicate positions, pins
-and each individual miss, including the distinction between 404 and 410.
-The reads share no snapshot guarantee.
-
-### List
-
-Call the installed Core list operation for a filtered or ordered result.
-[Protocol List](../../protocol.lumen.md#s4-3) remains the flat ID walk.
+The installed operation can restrict predicates, sorting, projection and result size.
 
 ```lumen!
-type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
-
 type ListLimits {
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
@@ -188,12 +249,15 @@ type ListLimits {
 }
 ```
 
+### ConditionKind
+
+These names identify the wire forms of conditions in the installed limits.
+
 ```lumen!
----extern.bdp.limits: ListLimits
----bdp.path: core/list
-fn list(where?: Filter, sort?: [SortKey],
-                      limit?: integer, select?: selector) -> [ProjectedResource]
+type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
 ```
+
+### Requirements
 
 #### [core-list-selection] Select before limiting
 
@@ -208,7 +272,7 @@ Order all matches by the supplied keys, primary first, using ascending
 order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
-matches. Return one array, including `[]` for no matches.
+matches. Return a finite sequence without a continuation. JSON materializes it as an array. With no matches return `[]` in JSON or zero items and the successful terminal Reply in JSONL or SSE.
 
 #### [core-list-limits] Enforce the installed restrictions
 
@@ -225,33 +289,59 @@ and the result would exceed that bound, fail with `limit-exceeded`.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
 
+## export
+
+Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
+
+```lumen!
+---bdp.path: core/export
+readonly operation export(history?: bool) -> seq<ExportRecord>
+```
+
+### Requirements
+
+#### [core-export-binding] Preserve the backup file
+
+Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
+Pass an explicit history choice as the `history` query parameter. Use
+JSONL only. If using continuation, keep the same snapshot and present
+one logical file. Verify its closing record and clean end before reporting
+success. Do not add a Call opening or terminal Reply.
+
+## import
+
+Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
+[ImportReport](wire.lumen.md#importreport).
+
+```lumen!
+---bdp.path: core/import
+operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPolicy) -> ImportReport
+```
+
+### Requirements
+
+#### [core-import-binding] Preserve import controls
+
+Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
+Send the original JSONL backup as the body and supplied `dryRun` and
+`conflict` as query parameters. Return the JSON report directly. Never
+retry an interrupted upload as a new import without reconciling accepted
+records. Both backup bindings follow Protocol availability and refusal
+rules. Neither uses Call framing or changes the binding of a same-named
+operation from another package.
+
 ## Writes
+
+The following rules apply to [create](#create), [update](#update) and [delete](#delete).
+
+### Requirements
+
+#### [write-scope] Address one resource in the local scope
 
 Each Core write addresses one resource through [Call](../../protocol.lumen.md#s5-2).
 Create allocates in the addressed scope. Show, update and delete operate
 only on targets in that scope. For example, an update can store a foreign
 reference in `body` but cannot use it as `target`.
-Stdlib can offer plural update and delete with one outcome per input.
-Core reports a refusal through Call and returns the following values on success.
-
-```lumen!
----bdp.path: core/create
-operation create(type: PathString, authority?: Authority | null,
-                 body?: any, metadata?: Metadata, requestedId?: RequestedId)
-  -> rep<any>
-
----bdp.path: core/update
-operation update(target: unpinned<any>, type?: PathString | null,
-                 authority?: Authority | null, body?: Edit<any>,
-                 metadata?: Edit<Metadata>, ifRevision?: Rev,
-                 precondition?: Filter, upsert?: bool)
-  -> rep<any>
-
----bdp.path: core/delete
-operation delete(target: unpinned<any>, ifRevision?: Rev,
-                 precondition?: Filter, cascade?: bool, dryRun?: bool)
-  -> DeleteResult
-```
 
 #### [write-atomic] Commit the complete operation together
 
@@ -263,15 +353,29 @@ the resulting representation, including service-managed fields. Apply the
 [revision rules](../../protocol.lumen.md#s2-1) to each affected resource.
 
 Update and delete take an unpinned target. Reject a supplied revision pin.
-Both guards apply to the current live target before editing or retiring it.
+The revision and predicate guards require a live target.
 Compare `ifRevision` by equality and require every `precondition` clause
 to match. Fail a mismatch with `revision-mismatch` or `precondition-failed`,
 respectively. Reject a revision guard on an unversioned scope. Neither
 guard can succeed without a live target. After request validation and
 authorization, report `resource-not-found` for an absent target and
 `resource-erased` for a retired one before comparing guards, except for
-unguarded upsert. On a live target check revision before precondition.
+upsert with neither guard. On a live target check revision before precondition.
 The guards apply only to the requested target.
+
+#### [write-guard-limits] Advertise each guard independently
+
+Update and delete each declare their own [operation limits](../model/model.lumen.md#operation-limits).
+In a verified limits contract, false disables the corresponding guard.
+An omitted restriction permits it. An unversioned installation MUST
+publish `ifRevision: false`. A service unable to check a condition at
+commit MUST disable that guard for the entire installed operation,
+including every type-specific handler. Other guards remain independent.
+
+Refuse a well-formed unsupported guard before dispatch with a bare 501
+`capability-not-supported` Problem under the [Protocol guard rule](../../protocol.lumen.md#s5-2).
+A supported guard that fails during execution returns a 412 Reply fault.
+Never retry without the guard.
 
 ## Type resolution and dispatch
 
@@ -279,12 +383,14 @@ A type name can be convenient locally while its definition has an identity
 that survives installation elsewhere. For example, a client can submit
 `issue/bug` without looking up the defining authority.
 
+### Requirements
+
 #### [write-type-resolution] Resolve names when writing
 
 | Input | Effect |
 |---|---|
 | Create, including creation or revival by upsert | Require a type name. Resolve an omitted authority. |
-| Live update with type omitted or unchanged | Retain the current authority including any pin unless explicitly supplied. |
+| Live update with type omitted or unchanged | Retain the current authority unless explicitly supplied. |
 | Live update with a different name | Resolve an omitted authority against the new name. |
 | Explicit authority | Use that authority with the supplied or retained name. |
 | Explicit null authority | Clear qualification. The resulting type is informal. |
@@ -297,7 +403,9 @@ key in the Package's members, then read the descriptor at its local ID.
 Reject a missing member or a member other than a BeadType. Record the
 descriptor body's `memberName` and `packageAuthority` as the resolved
 pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
-registry types such as IANA `image/png`. Leave other names informal.
+registry types such as IANA `image/png`. For an unbound name apply Model shorthand lookup. Leave a name
+informal only when no visible candidate exists and informal creation is
+allowed. Resolve an exact installed type address before prefix lookup.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
@@ -311,9 +419,8 @@ Store the resolved pair with the revision. Reads MUST preserve it even if a
 binding changes. Installing a package over informal resources leaves them
 informal. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
-Never substitute a same-named type for a missing authority or definition
-pin. Preserve the incident-edge policy needed to delete orphans. Refuse
-deletion if that policy cannot be enforced. Refuse ordinary edits under
+Never substitute a same-named type for a missing definition.
+Refuse ordinary edits under
 the missing definition. Permit an authorized
 change to an available type. A known external registry and an informal
 type do not require installed package code.
@@ -347,20 +454,20 @@ internal create path as Core. Internal dispatch requires no extra request.
 | Live update, including retyping | Resulting type's update |
 | Deletion, including a dependent | Current stored type's delete |
 
-Compute the proposed state once. A change from task to bug preserves
-unmodified properties and metadata. Validate the entire result against
-the destination definition. Authorize the transition from the old state
-as well as the resulting state. Local policy can restrict transitions.
-A type change produces one successor revision on a versioned store.
+## create
 
-The type parameter of `ref<T>` expresses intent. It creates no automatic
-constraint on the referent. Do not infer an enforced schema constraint
-(`Ref.to`) from that notation alone. An explicit schema target or relationship
-declaration can require enforcement. Preserve incident relationships on update.
-Reject an edit that violates enforced reference or endpoint constraints.
-Update never cascades.
+Create a resource with the supplied type and initial values. The service returns the resulting representation, including assigned fields. See the [shared write rules](#writes).
 
-## Create
+```lumen!
+---bdp.path: core/create
+operation create(type: PathString, authority?: Authority | null,
+                 body?: any, metadata?: Metadata, requestedId?: RequestedId)
+  -> rep<any>
+```
+
+### RequestedId
+
+Ask the service for an exact ID or an ID with a particular prefix.
 
 ```lumen!
 type RequestedId {
@@ -369,17 +476,34 @@ type RequestedId {
 }
 ```
 
+### Requirements
+
+#### [write-create] Allocate the ID and validate the initial state
+
 Omit `requestedId` to delegate allocation. An exact request requires
-that ID. A prefix constrains service allocation. The spelling of these
-two forms is provisional. Create MUST fail on an occupied or retired
+that ID. A prefix constrains service allocation. Create MUST fail on an occupied or retired
 permanent ID. Use upsert for revival. Apply creation defaults and validate
 the result, including when the caller omits the body.
 
-## Update
+## update
 
-The editable values are the type reference, body and metadata. Assign
-the name and authority independently as above. Each supplied edit selects
+Update one live resource or request an upsert. The editable values are the type reference, body and metadata. See the [shared write rules](#writes) for revision and [filter](#filter) guards. Assign
+the name and authority independently as described in [type resolution](#type-resolution-and-dispatch). Each supplied edit selects
 one transformation of its own value. Omitted edits preserve existing values.
+
+```lumen!
+---extern.bdp.limits: UpdateLimits
+---bdp.path: core/update
+operation update(target: unpinned<any>, type?: PathString | null,
+                 authority?: Authority | null, body?: Edit<any>,
+                 metadata?: Edit<Metadata>, ifRevision?: Rev,
+                 precondition?: Filter, upsert?: bool, ifAbsent?: bool)
+  -> rep<any>
+```
+
+### Edit
+
+Choose one transformation for a body or metadata value. Each edit applies to its own input.
 
 ```lumen!
 ---jsonschema: { open: true }
@@ -389,6 +513,33 @@ type Edit<T> is union {
   jsonpatch { operations: JsonPatch }
 }
 ```
+
+### UpdateLimits
+
+The installation describes support for revision and predicate guards independently.
+
+```lumen!
+type UpdateLimits {
+  ifAbsent?: bool,
+  ifRevision?: bool,
+  precondition?: bool
+}
+```
+
+### Requirements
+
+#### [write-type-change] Validate the resulting state
+
+Compute the proposed state once. A change from task to bug preserves
+unmodified properties and metadata. Validate the entire result against
+the destination definition. Authorize the transition from the old state
+as well as the resulting state. Local policy can restrict transitions.
+A type change produces one successor revision on a versioned store.
+
+The type parameter of `ref<T>` expresses intent. It creates no automatic
+constraint on the referent. Do not infer an enforced schema constraint
+(`Ref.to`) from that notation alone. An explicit schema target can require enforcement.
+Reject an edit that violates an enforced constraint.
 
 #### [write-edit] Apply independent edits
 
@@ -424,6 +575,15 @@ the whole settings object and remove a metadata entry.
 
 #### [write-upsert] Distinguish a new state from a restored state
 
+`ifAbsent` defaults to false. True requires `upsert: true` and excludes
+`ifRevision` and `precondition`. Reject incompatible arguments before
+dispatch with 400 `invalid-parameter`. When supported, check for a live
+target after authorization in the same transaction as allocation or
+revival. A live target fails with 412 `precondition-failed` before any
+type-specific write. A missing ID or tombstone satisfies the guard.
+Two concurrent attempts cannot both succeed without an intervening
+retirement. Explicit false imposes no guard.
+
 `upsert` defaults to false. A live target always follows normal update
 semantics. Without upsert, fail on a missing or retired target. With
 upsert, require an explicit type and apply creation semantics at the
@@ -435,9 +595,36 @@ enables revival. Apply defaults and require a complete valid result.
 Replace supplies a value and merge starts from an
 empty record. Reject JSON Patch without a live target. Revival MUST
 continue the same permanent identity and history with fresh editable
-state. No prior properties, metadata or type are implicitly restored.
+state. Preserve the original `createdAt` when recorded. The new revision
+has its own commit time and `inception: "revive"`. No prior properties,
+metadata or type are implicitly restored.
 
-## Delete
+## delete
+
+Retire one target and handle declared dependents. Use a dry run to inspect the affected resources before deciding whether to proceed. The [shared write rules](#writes) define revision and [filter](#filter) guards.
+
+```lumen!
+---extern.bdp.limits: DeleteLimits
+---bdp.path: core/delete
+operation delete(target: unpinned<any>, ifRevision?: Rev,
+                 precondition?: Filter, cascade?: bool, dryRun?: bool)
+  -> DeleteResult
+```
+
+### DeleteLimits
+
+The installation describes which guards can protect a deletion.
+
+```lumen!
+type DeleteLimits {
+  ifRevision?: bool,
+  precondition?: bool
+}
+```
+
+### DeleteResult
+
+The result lists the affected resources and records whether the request was a preview and whether a cascade requires consent.
 
 ```lumen!
 type DeleteResult {
@@ -447,19 +634,18 @@ type DeleteResult {
 }
 ```
 
+### Requirements
+
 #### [write-delete] Apply graph policy once per resource
 
-Both flags default to false. Start with the live target. At either endpoint
-of a relationship, apply its declared `referentialIntegrity` policy,
-inherited from its parent and defaulting to `dangle` at the root.
-With `cascade`, add the relationship itself to the set of dependents.
-With `dangle`, leave it in place. Never traverse to the opposite endpoint
-merely because it is connected. Relationships can themselves be endpoints.
+Both flags default to false. Start with the live target. Only add dependents
+when a package explicitly defines a deletion policy. Without one the
+target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.
 Neither ID prefixes nor ordinary references imply dependency.
 
 Include each resource to be retired once in `affected`,
-including the root and retiring relationships. Preview references are
+including the root. Preview references are
 unpinned. For committed deletes return tombstone pins on versioned
 stores and unpinned references otherwise. Set `cascadeRequired` exactly
 when the set contains a resource besides the root.
@@ -485,9 +671,9 @@ It MUST NOT commit effects or allocate revisions. Refuse a preview that
 would disclose an unauthorized dependency. Execution recomputes the set
 and rechecks all conditions. A preview confers no rights or reservation.
 
-## Stdlib integration notes
+## Client integration notes
 
-Stdlib owns plural outcomes. These cases guide its adapters.
+These examples apply to higher-level adapters that combine several single-resource writes.
 
 - Submit one call with ordered unpinned targets. Reject pins and a shared
   `ifRevision` on multiple targets before any effects. Keep one result per
@@ -514,16 +700,12 @@ Stdlib owns plural outcomes. These cases guide its adapters.
    explicitly adopt the type and verify dispatch. Remove the package.
    Refuse ordinary update and allow explicit retyping or deletion.
 3. Merge a nested object and patch metadata in one call. A failing patch
-   leaves both unchanged. Retype with an incompatible incident edge and
-   verify neither the edge nor the endpoint changes.
+   leaves both unchanged. Retype with an incompatible body and verify no change.
 4. Revive a tombstone by merge. Check fresh state, retained history and
    create dispatch. Repeat on separate tombstones with a guard or JSON
    Patch and require refusal.
-5. In a scope permitting cycles, use cascade edges E(A,F), F(A,E) and
-   G(E,F). Preview A and expect exactly A, E, F and G, each visited once,
-   with no new revisions. Hide G and require refusal without disclosure
-   for all flag pairs. Restore access and change a guard before execution.
-   Verify atomic refusal.
+5. Store a reference from A to B. Preview deleting B with both cascade
+   settings. Without a declared policy only B is affected.
 6. Rebind a prefix from A to B. Test both name spellings above, then
    replace a registered implementation with an incompatible signature.
    Verify no write runs under the wrong authority or signature.
