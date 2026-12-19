@@ -40,7 +40,7 @@ document is about that gap and nothing wider.
 
 This is the part Core specifies well, and it is the part with security consequences.
 
-**In force** ([core.lumen `get`](../../specs/generated/core.md#get), and store guarantee 13): a resource outside the caller's
+**In force** ([core.lumen `get`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/generated/core.md#get), and store guarantee 13): a resource outside the caller's
 authorization view is reported *exactly* as a missing one, by every operation that resolves
 an existing resource — `get`, `list`, `revisions`, `pull`, `patch`, `delete`. Identical
 status, on every operation and every stream. A service never reveals that a hidden resource
@@ -55,7 +55,7 @@ indistinguishable to the caller on purpose.
 
 ### 1.2 Identity and provenance
 
-**In force** ([core.lumen `CallerPrincipal`](../../specs/generated/core.md#callerprincipal), [core.lumen `CallerProvenance`](../../specs/generated/core.md#callerprovenance)): a caller may
+**In force** ([core.lumen `CallerPrincipal`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/generated/core.md#callerprincipal), [core.lumen `CallerProvenance`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/generated/core.md#callerprovenance)): a caller may
 attest who took part in a change, and the service records it. What the caller may *not* do
 is assert how that identity was established. `basis` and the channel-authenticated
 `authority` are service-assigned and absent from the caller's input shape; sending one is
@@ -73,7 +73,7 @@ Core carry this, and both are worth keeping in mind when designing an authorizat
 
 ### 1.3 The codes and statuses that exist
 
-**In force** ([core.lumen `ProblemCode`](../../specs/generated/core.md#problemcode), Appendix D.8): `unauthenticated` and `forbidden`
+**In force** ([core.lumen `ProblemCode`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/generated/core.md#problemcode), Appendix D.8): `unauthenticated` and `forbidden`
 are both in Core's closed set of problem codes, each with a stable problem-type URI. Their
 statuses are `401` and `403`.
 
@@ -151,7 +151,7 @@ where it is not an answer to the person asking.
 
 ### 2.4 Divide `403` from "missing" on visibility
 
-**In force** ([core.lumen `get`](../../specs/generated/core.md#get)): the authorization view already decides this. A target
+**In force** ([core.lumen `get`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/generated/core.md#get)): the authorization view already decides this. A target
 outside the caller's view is reported as a missing one.
 
 **Proposed:** say so where `403` is defined, because today the two rules sit in different

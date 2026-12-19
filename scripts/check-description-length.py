@@ -13,6 +13,7 @@ import importlib.util
 import os
 import re
 import sys
+import subprocess
 
 LIMIT = 120
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +23,7 @@ _spec.loader.exec_module(mdx)
 
 # (source, extract options) — the same options the generators use
 SOURCES = {
-    'specs/src/core/core.lumen.md': dict(attrs=True, markers=True),
+    'rc6/core.lumen.md': dict(attrs=True, markers=True),
     'specs/src/packages/proposed/proposed.lumen.md': dict(lower=True),
     'specs/src/packages/issue/issue.lumen.md': dict(lower=True),
     'specs/src/packages/memory/memory.lumen.md': dict(lower=True),
@@ -38,7 +39,13 @@ _DESC = re.compile(r'^\s*/// description: (.*)$', re.M)
 def main():
     failed = False
     for src, opts in SOURCES.items():
-        text = mdx.extract(open(os.path.join(ROOT, src), encoding='utf-8').read(),
+        if src == 'rc6/core.lumen.md':
+            source = subprocess.check_output([sys.executable, 'scripts/rc6-source.py', 'core'],
+                                             cwd=ROOT, text=True)
+        else:
+            with open(os.path.join(ROOT, src), encoding='utf-8') as f:
+                source = f.read()
+        text = mdx.extract(source,
                            os.path.basename(src), **opts)
         long = [d for d in _DESC.findall(text) if len(d) > LIMIT]
         enforced = src in ENFORCED

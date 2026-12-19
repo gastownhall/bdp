@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -26,22 +27,18 @@ def run(cmd):
 
 
 def regenerate():
-    # Core is authored as literate specs/src/core/core.lumen.md; its lumen! fences are
-    # extracted to the committed specs/generated/core.lumen, which every core consumer
-    # (generators, conformance gate, provider kit, specRevision) reads. Drift-checked below.
-    run(["python3", "scripts/lumen-md-extract.py", "--attrs", "--markers",
-         "specs/src/core/core.lumen.md", "specs/generated/core.lumen"])
-    # core.md renders from the literate source: its prose is the commentary the extract no longer carries.
-    run(["python3", "scripts/lumen-to-markdown.py",
-         "specs/src/core/core.lumen.md", "specs/generated/core.md"])
-    # The narrative is authored with wikilinks; this light pass resolves them to
-    # core.md anchors. It reads the core.md produced just above, so it runs after it.
-    run(["python3", "scripts/generate-bdp-narrative.py",
-         "specs/src/bdp.md", "specs/generated/core.md", "specs/generated/bdp.md"])
-    run(["python3", "scripts/generate-schema-bundles.py"])
-    run(["python3", "scripts/lumen-to-openapi.py",
-         "specs/generated/core.lumen", "specs/generated/openapi/core.openapi.json",
-         "specs/src/core/core.lumen.md"])
+    # The old generator still supplies machine inputs for compatibility consumers.
+    with tempfile.TemporaryDirectory() as directory:
+        core = os.path.join(directory, "core.lumen.md")
+        with open(core, "wb") as source:
+            subprocess.run(["python3", "scripts/rc6-source.py", "core"],
+                           cwd=ROOT, stdout=source, check=True)
+        run(["python3", "scripts/lumen-md-extract.py", "--attrs", "--markers",
+             core, "specs/generated/core.lumen"])
+        run(["python3", "scripts/generate-schema-bundles.py"])
+        run(["python3", "scripts/lumen-to-openapi.py",
+             "specs/generated/core.lumen", "specs/generated/openapi/core.openapi.json", core,
+             "specs/src/core/core.lumen.md"])
     os.makedirs(os.path.join(ROOT, "specs/generated/callables"), exist_ok=True)
     # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
     # pack_sources). Each extract is also committed, in the legacy plain-`.lumen` form, at

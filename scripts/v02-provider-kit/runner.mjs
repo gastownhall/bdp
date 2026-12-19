@@ -79,7 +79,8 @@ export async function runV02Provider(target, options = {}) {
   const report = {
     kit: "bdp-v0.2-read-only",
     qualificationScope: "Core read-only; advertised read-only stdlib operations",
-    specification: "specs/src/core/core.lumen.md",
+    specification:
+      "https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md",
     profile: "read-only",
     scope: target.scope,
     qualificationComplete: false,
