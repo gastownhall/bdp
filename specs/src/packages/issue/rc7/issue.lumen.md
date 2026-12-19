@@ -421,6 +421,14 @@ the stored set. Never store it twice. Adding a second parent refuses
 with `existingParent`. Reparent through a single parent edit. Reject
 thread or metadata payloads on parent entries.
 
+For example, if C has parent P and a blocking dependency on B, an
+outgoing [Stdlib graph](../../stdlib/stdlib.lumen.md#graph) read from C
+at depth one with both targets visible and no path filter reaches P
+and B. The occurrence pointers are `/parent` and, for a single
+dependency, `/dependencies/0/target`. Selecting `parent` reaches only
+P. A service that cannot follow a requested path must refuse the read.
+The dependency kind `blocks` is data on the entry, not a path.
+
 #### [issue-dependency-write] Return the changed owner
 
 The default kind is `blocks`. Repeating an add of the same kind preserves
