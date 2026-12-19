@@ -8,7 +8,8 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import Client, ProtocolError, Settlement, encode
+from . import Client, ProtocolError, Settlement
+from .metadata import BUILTINS, Options, encode, is_bool
 
 CORE = "https://pkg.gastownhall.dev/core"
 STDLIB = "https://pkg.gastownhall.dev/stdlib"
@@ -75,12 +76,13 @@ def convert(t, text):
     return json.loads(text)
 
 
-def bind(params, tokens):
-    values = {}
+def parameter_flags(params):
     flags = {}
     positions = {}
 
     def register(flag, p, file=False):
+        if flag in BUILTINS:
+            return
         if flag in flags and flags[flag] != (p, file):
             raise ValueError(f"ambiguous option {flag}")
         flags[flag] = (p, file)
@@ -102,6 +104,15 @@ def bind(params, tokens):
         if "file" in source:
             register("--" + source["file"], p, True)
 
+    return flags, positions
+
+
+def bind(params, tokens, policy):
+    flags, positions = parameter_flags(params)
+    service = policy.flags(flags)
+    options = Options()
+    values = {}
+
     def add(p, value):
         name = p["name"]
         if name in values:
@@ -114,6 +125,8 @@ def bind(params, tokens):
     pos = 0
     it = iter(tokens)
     for token in it:
+        if options.consume(token, it, service):
+            continue
         file = False
         if token.startswith("-"):
             flag, eq, text = token.partition("=")
@@ -163,17 +176,69 @@ def bind(params, tokens):
                 else:
                     add(p, convert(p["type"], data))
                 continue
+        if "default" in p:
+            continue
         if "default" in h:
             values[name] = h["default"]
         elif p.get("required"):
             raise ValueError(f"missing {name}")
-    return values
+    return values, options.values
+
+
+def service_help(policy, occupied):
+    print("--request-metadata JSON", "--output-mode FORMAT")
+    for flag, p in policy.flags(occupied).items():
+        default = " (default " + encode(p["default"]) + ")" if "default" in p else ""
+        print(flag, p.get("about", "") + default)
+
+
+def command_offset(tokens, policy):
+    # Only determine global option widths here. The selected operation's
+    # flags take precedence during binding, including for prefix flags.
+    flags = policy.flags()
+    i = 0
+    while i < len(tokens):
+        flag, eq, _ = tokens[i].partition("=")
+        if flag not in flags and flag not in ("--output-mode", "--request-metadata"):
+            break
+        i += 1
+        if not eq and (flag not in flags or not is_bool(flags[flag]["type"])):
+            i += 1
+    if i and i >= len(tokens):
+        raise ValueError("missing command")
+    return i
+
+
+def emit(client, value, metadata):
+    if client.last_transfer is not None:
+        sys.stdout.buffer.write(client.last_transfer)
+    elif metadata.get("outputMode") == "markdown":
+        sys.stdout.write(value)
+    else:
+        print(encode(value))
 
 
 def project(client, tokens, *, reflected=False):
+    caps = client.bootstrap()
+    offset = command_offset(tokens, client.policy)
+    prefix, tokens = tokens[:offset], tokens[offset:]
+    direct = {
+        "discover": client.discover,
+        "capabilities": lambda **kw: client.show("sys/capabilities", **kw),
+        "types": client.types,
+        "operations": client.operations,
+    }
+    if not reflected and tokens and tokens[0] in direct:
+        if "--help" in tokens:
+            service_help(client.policy, ())
+            return
+        _, metadata = bind([], prefix + tokens[1:], client.policy)
+        value = direct[tokens[0]](metadata=metadata)
+        emit(client, value, metadata)
+        return
     commands = {}
     modes = {}
-    for row in client.catalog(allow_legacy=reflected):
+    for row in client._catalog(caps, reflected):
         body = row["body"]
         h = hints(row) or hints(body)
         member = body["memberName"]
@@ -209,12 +274,15 @@ def project(client, tokens, *, reflected=False):
     if len(commands[words]) != 1:
         raise ValueError("ambiguous operation")
     row = commands[words][0]
-    args = tokens[len(words) :]
+    args = prefix + tokens[len(words) :]
     path = row["id"]["id"].removeprefix("sys/packages/")
     modes = modes.get(path, {})
     if "--help" in args:
         print(*words, path, *modes)
-        for p in row["body"]["signature"]["parameters"]:
+        params = row["body"]["signature"].get("parameters", [])
+        flags, _ = parameter_flags(params)
+        service_help(client.policy, flags)
+        for p in params:
             print("--" + kebab(hints(p).get("flag", p["name"])), p["name"])
         return
     selected = [
@@ -226,7 +294,9 @@ def project(client, tokens, *, reflected=False):
         row = selected[0]
     if row["id"].get("scope") is not None:
         raise ValueError("expected local operation")
-    args = bind(row["body"]["signature"].get("parameters", []), args)
+    args, metadata = bind(
+        row["body"]["signature"].get("parameters", []), args, client.policy
+    )
     body = row["body"]
     if (
         body.get("packageAuthority", {}).get("id") == CORE
@@ -236,12 +306,18 @@ def project(client, tokens, *, reflected=False):
         if ref.get("scope") is not None:
             raise ValueError("expected local target")
         value = client.show(
-            ref["id"], revision=ref.get("rev"), select=args.get("select")
+            ref["id"],
+            revision=ref.get("rev"),
+            select=args.get("select"),
+            metadata=metadata,
         )
     else:
+        mode = metadata.get("outputMode")
+        if mode is not None and mode not in body.get("responseFormat", ["json"]):
+            raise ValueError("requested format unavailable")
         key = uuid.uuid4().hex if client.legacy or body.get("idempotency") else None
-        value = client.call(row["id"]["id"], args, key=key)
-    print(encode(value))
+        value = client.call(row["id"]["id"], args, key=key, metadata=metadata)
+    emit(client, value, metadata)
 
 
 def main():
@@ -266,10 +342,14 @@ def main():
         # Preserve flag values verbatim. JSON is already the default.
         if argv[-1:] == ["--json"]:
             argv.pop()
-        project(Client(url), argv, reflected=reflected)
+        client = Client(url)
+        project(client, argv, reflected=reflected)
         return 0
     except Settlement as exc:
-        print(encode(exc.body))
+        if client.last_transfer is not None:
+            sys.stdout.buffer.write(client.last_transfer)
+        else:
+            print(encode(exc.body))
         kind = exc.body.get("kind")
         if kind == "canceled":
             return 0

@@ -1,10 +1,12 @@
 """Synchronous, anonymous BDP client. No implicit retries or redirects."""
 
 import http.client
-import json
 import re
 import uuid
 from urllib.parse import quote, unquote, urlencode, urlsplit
+
+from .metadata import MEDIA, Metadata, decode, encode, validate
+from .sequence import sequence
 
 
 class ProtocolError(Exception):
@@ -18,10 +20,6 @@ class Settlement(Exception):
         super().__init__(status, body)
         self.status = status
         self.body = body
-
-
-def encode(value):
-    return json.dumps(value, allow_nan=False, separators=(",", ":"))
 
 
 def route(identifier):
@@ -47,10 +45,23 @@ class Client:
                 "expected an HTTP(S) scope root without credentials or query"
             )
         self.legacy = False
-        self.base = u
+        self._base = u
+        self.policy = None
+        self.last_reply = None
+        self.last_metadata = {}
+        self.last_transfer = None
         self.timeout = timeout
 
-    def _exchange(self, path, payload=None):
+    @property
+    def base(self):
+        return self._base
+
+    def _exchange(self, path, payload=None, *, metadata=None):
+        if metadata is not None and self.policy is None:
+            self.bootstrap()
+        self.last_reply = None
+        self.last_metadata = {}
+        self.last_transfer = None
         u = self.base
         connection = (
             http.client.HTTPSConnection
@@ -58,7 +69,18 @@ class Client:
             else http.client.HTTPConnection
         )
         conn = connection(u.hostname, u.port, timeout=self.timeout)
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": MEDIA["json"]}
+        if metadata is not None:
+            headers = self.policy.headers(
+                metadata,
+                read=payload is None,
+                bootstrap=path.partition("?")[0]
+                in ("", "sys/capabilities", "-/types", "-/operations"),
+            )
+            if payload is not None and metadata:
+                payload["metadata"] = metadata
+        mode = (metadata or {}).get("outputMode", "json")
+        stream = False
         if payload is not None:
             headers["Content-Type"] = "application/json"
         try:
@@ -70,17 +92,58 @@ class Client:
             )
             response = conn.getresponse()
             status = response.status
-            if 300 <= status < 400 or response.headers.get_content_type() not in (
-                "application/json",
-                "application/problem+json",
+            media = response.headers.get_content_type()
+            if (
+                300 <= status < 400
+                or (status == 200 and media != MEDIA[mode])
+                or (
+                    status != 200
+                    and media not in (MEDIA["json"], "application/problem+json")
+                )
             ):
-                raise ProtocolError(f"HTTP {status}: expected JSON")
+                raise ProtocolError(
+                    f"HTTP {status}: unexpected response format {media}"
+                )
+            stream = status == 200 and mode in ("sse", "jsonl")
+            if (
+                stream
+                and mode == "jsonl"
+                and not response.chunked
+                and response.length is None
+            ):
+                raise ProtocolError("JSONL requires explicit HTTP completion")
             size = response.length
             raw = response.read(16 * 1024 * 1024 + 1)
             if len(raw) > 16 * 1024 * 1024 or (size is not None and size != len(raw)):
                 raise ProtocolError("oversized or incomplete reply")
-            data = json.loads(raw.decode("utf-8"))
-        except (OSError, ValueError, http.client.HTTPException) as exc:
+            text = raw.decode("utf-8")
+            if status == 200 and payload is None:
+                if self.policy:
+                    self.last_metadata = self.policy.read_fields(
+                        response.headers.raw_items()
+                    )
+                if mode == "markdown":
+                    return text
+                if mode == "jsonl":
+                    if text and not text.endswith("\n"):
+                        raise ProtocolError("incomplete GET collection")
+                    self.last_transfer = raw
+                    return [decode(line) for line in text.split("\n")[:-1]]
+                if mode != "json":
+                    raise ProtocolError("unsupported GET representation")
+            if stream:
+                items, data = sequence(text, mode)
+            else:
+                data = decode(text)
+            if payload is not None and isinstance(data, dict) and "outcome" in data:
+                fields = data.get("metadata", {})
+                if self.policy:
+                    validate(self.policy.reply, fields)
+                self.last_reply = data
+                self.last_metadata = fields
+                if stream:
+                    self.last_transfer = raw
+        except (OSError, TypeError, ValueError, http.client.HTTPException) as exc:
             raise ProtocolError(str(exc)) from exc
         finally:
             conn.close()
@@ -102,28 +165,33 @@ class Client:
             raise Settlement(status, outcome)
         if status != 200 or "value" not in outcome:
             raise ProtocolError("invalid success")
+        if stream:
+            if outcome["value"] is not None:
+                raise ProtocolError("expected null terminal marker")
+            return items
         return outcome["value"]
 
-    def discover(self):
-        return self._exchange("")
+    def discover(self, *, metadata=None):
+        return self._exchange("", metadata=metadata)
 
-    def show(self, identifier, *, revision=None, select=None):
+    def show(self, identifier, *, revision=None, select=None, metadata=None):
         query = {}
         if revision is not None:
             query["revision"] = revision
         if select is not None:
             query["select"] = encode(select)
         return self._exchange(
-            route(identifier) + ("?" + urlencode(query) if query else "")
+            route(identifier) + ("?" + urlencode(query) if query else ""),
+            metadata=metadata,
         )
 
-    def operations(self):
-        return self._exchange("-/operations")
+    def operations(self, *, metadata=None):
+        return self._exchange("-/operations", metadata=metadata)
 
-    def types(self):
-        return self._exchange("-/types")
+    def types(self, *, metadata=None):
+        return self._exchange("-/types", metadata=metadata)
 
-    def call(self, operation, arguments, *, key=None):
+    def call(self, operation, arguments, *, key=None, metadata=None):
         if key is not None and (not isinstance(key, str) or not key):
             raise ValueError("expected a nonempty key")
         if not isinstance(arguments, dict):
@@ -131,13 +199,21 @@ class Client:
         request = {"arguments": arguments}
         if key is not None:
             request["idempotencyKey"] = key
-        return self._exchange(route(operation) + "/-/call", request)
+        return self._exchange(route(operation) + "/-/call", request, metadata=metadata)
 
-    def catalog(self, *, allow_legacy=True):
+    def bootstrap(self):
+        self.policy = None
         if self.discover().get("version") != "0.2.3":
             raise ProtocolError("expected BDP 0.2.3")
         caps = self.show("sys/capabilities")["body"]
         self.legacy = "basis" not in caps
+        self.policy = Metadata(caps)
+        return caps
+
+    def catalog(self, *, allow_legacy=True):
+        return self._catalog(self.bootstrap(), allow_legacy)
+
+    def _catalog(self, caps, allow_legacy):
         if not self.legacy:
             if "operations" not in caps["basis"]:
                 raise ProtocolError("operation discovery unavailable")
