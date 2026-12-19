@@ -132,6 +132,7 @@ jobs:
           node scripts/set1/check-writes.cjs --downstream --emit "$out/first"
           node scripts/set1/check-writes.cjs --emit "$out/second"
           diff -ru "$out/first" "$out/second"
+          node scripts/check-issue-sync.cjs "$out/first/split.schema.json"
           node scripts/check-sync-trace.cjs "$out/first/split.schema.json"
       - name: Compile operation twice and check all five named examples
         run: |
