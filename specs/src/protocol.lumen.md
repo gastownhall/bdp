@@ -1065,7 +1065,7 @@ An unbounded sequence may keep delivering without reaching settlement.
 
 ###### [call-format-selection] Negotiate both directions before dispatch
 
-Apply the [signature table](packages/model/model.lumen.md#signature-transfer)
+Apply the [signature table](packages/model/model.lumen.md#signature-transfer-negotiate-each-direction-independently)
 to the two directions independently. Check `Content-Type` first (415),
 then negotiate `Accept` under [§3.2](#s3-2) (406). The default is
 the first response offer. A stream therefore defaults to JSONL.
