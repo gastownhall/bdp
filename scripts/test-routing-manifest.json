@@ -1570,6 +1570,12 @@
       "reason": "Offline BDP package build, authority and dependency closure checks."
     },
     {
+      "path": "scripts/set1/test_cli_hints.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check universal CLI flag reservations and array input fixtures independently of live package audits."
+    },
+    {
       "path": "scripts/set1/test_rc7.py",
       "runner": "python",
       "lane": "artifact",
