@@ -61,7 +61,7 @@ commands (see §6).
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
 | `--output-mode <mode>` | Select the response format through Accept ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
 | `--request-metadata <json>` | Supply one request metadata object ([Core service flags](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)). |
-| `--if-revision <rev>` | optimistic-concurrency guard on a write (`If-Match`) |
+| `--if-revision <rev>` | Core update and delete bind the revision guard to `arguments.ifRevision` |
 
 > **`--principal` is a `call` flag, and this table used to claim otherwise.** It said the principal
 > "rides in a write/call's `provenance`". The write half is not merely unimplemented — it is
@@ -280,8 +280,13 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 `--type` and the edge sugar. The **mutators** (`--replace-*` / `--unset-*` /
 `--patch-*`, and raw `--patch`) presume existing state and are `update`-only.
 
-**Guards.** `--if-revision <rev>` (If-Match — whole-resource OCC) is accepted on `update` AND
-`put`. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
+**RC7 guards.** On Core update and delete, send `--if-revision <rev>`
+once as `arguments.ifRevision` in the Call request. Omit the argument
+when the flag is absent. Do not send an `If-Match` header for this guard.
+See [Core writes](packages/core/core.lumen.md#writes).
+
+**Legacy patch and put.** The compatibility routes use `If-Match` for
+whole-resource revision checks. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
 <key>=<value>` (both repeatable) are `update`-ONLY: each lowers to a JSON-Patch `test` op
 prepended to the patch (`{op:test, path:/body/<field>, value}`, resp. `/metadata/<key>`), so
 the write is refused — `expectation-mismatch` (422) — if the current value differs. That

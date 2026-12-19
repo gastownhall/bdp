@@ -104,7 +104,9 @@ Read a resource at its current or pinned revision. Supply a [selector](#selector
 
 ```lumen!
 ---bdp.path: core/show
-readonly operation show(target: ref<any>, select?: selector) -> ProjectedResource
+readonly operation show(target: ref<any>,
+                        ---extern.cli.flag: select
+                        select?: selector) -> ProjectedResource
 ```
 
 ### selector
@@ -186,7 +188,9 @@ Call the installed Core list operation to filter or order resources. Use the sam
 ---extern.bdp.limits: ListLimits
 ---bdp.path: core/list
 readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer, select?: selector) -> seq<ProjectedResource>
+                      limit?: integer,
+                        ---extern.cli.flag: select
+                        select?: selector) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -496,7 +500,9 @@ one transformation of its own value. Omitted edits preserve existing values.
 ---bdp.path: core/update
 operation update(target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
-                 metadata?: Edit<Metadata>, ifRevision?: Rev,
+                 metadata?: Edit<Metadata>,
+                 ---extern.cli.flag: if-revision
+                 ifRevision?: Rev,
                  precondition?: Filter, upsert?: bool, ifAbsent?: bool)
   -> rep<any>
 ```
@@ -606,7 +612,9 @@ Retire one target and handle declared dependents. Use a dry run to inspect the a
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
 ---bdp.path: core/delete
-operation delete(target: unpinned<any>, ifRevision?: Rev,
+operation delete(target: unpinned<any>,
+                 ---extern.cli.flag: if-revision
+                 ifRevision?: Rev,
                  precondition?: Filter, cascade?: bool, dryRun?: bool)
   -> DeleteResult
 ```

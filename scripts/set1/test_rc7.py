@@ -10,6 +10,27 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class Model(unittest.TestCase):
+    def test_explicit_universal_parameters(self):
+        files = build(ROOT)
+        for package, operation, order, name, flag, typ in (
+            ("core", "show", "target select", "select", "select", "selector"),
+            ("core", "list", "where sort limit select", "select", "select", "selector"),
+            ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
+            ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
+             "ifRevision", "if-revision", "model.Rev"),
+            ("core", "delete", "target ifRevision precondition cascade dryRun",
+             "ifRevision", "if-revision", "model.Rev"),
+        ):
+            with self.subTest(operation=operation):
+                doc = yaml.safe_load(files[package + ".yaml"])
+                params = doc["operations"][operation]["parameters"]
+                self.assertEqual(list(params), order.split())
+                field = params[name]
+                self.assertEqual(field["$metadata"]["extern.cli"], {"flag": flag})
+                self.assertEqual(field["type"], typ)
+                self.assertIs(field["optional"], True)
+                self.assertNotIn("default", field)
+
     def test_active_packages(self):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
