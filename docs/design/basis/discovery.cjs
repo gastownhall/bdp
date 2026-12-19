@@ -75,13 +75,15 @@ module.exports = (protocol) => {
   const example = (id, lang = "markdown") =>
     section(id).split(`\`\`\`${lang}\n`)[1].split("\n```")[0];
   const root = JSON.parse(example("s4-1", "json"));
+  assert.ok(!Object.hasOwn(root, "base"));
+  const publicRoot = "https://example.org/stores/a/";
   const caps = JSON.parse(example("s7-3", "json"));
   const overview = example("s4-1");
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
   assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
   for (const name of ["types", "operations"]) {
     assert.ok(Object.hasOwn(caps.basis, name));
-    assert.ok(overview.includes(`](${root.base}-/${name})`));
+    assert.ok(overview.includes(`](${publicRoot}-/${name})`));
   }
   const features = example("s7-1");
   assert.deepEqual(
@@ -134,28 +136,28 @@ module.exports = (protocol) => {
   const hidden = { ...member, id: "secret", name: "private", visible: false };
   const transient = { ...member, id: "scratch", installed: false };
   assert.equal(
-    index("Operations", root.base, [member, member, hidden, transient]),
+    index("Operations", publicRoot, [member, member, hidden, transient]),
     example("s4-7"),
   );
-  assert.equal(index("Types", root.base, [hidden]), example("s4-6"));
-  assert.equal(index("Operations", root.base, []), "# Operations\n\nNo operations are visible.");
+  assert.equal(index("Types", publicRoot, [hidden]), example("s4-6"));
+  assert.equal(index("Operations", publicRoot, []), "# Operations\n\nNo operations are visible.");
   const unnamed = { id: "items/(42)", visible: true, installed: true };
   assert.equal(
-    index("Types", root.base, [unnamed]),
+    index("Types", publicRoot, [unnamed]),
     "# Types\n\n- [items/\\(42\\)](https://example.org/stores/a/items/%2842%29) — Installed type",
   );
   assert.equal(
-    index("Operations", root.base, [{ ...member, name: " ", about: "\n" }]),
+    index("Operations", publicRoot, [{ ...member, name: " ", about: "\n" }]),
     "# Operations\n\n- [actions/42](https://example.org/stores/a/actions/42) — Installed operation",
   );
   const rich = { ...member, name: "go](other)\n# More", about: "*Now*\r\n[extra](here) <b>" };
   assert.equal(
-    index("Operations", root.base, [rich]),
+    index("Operations", publicRoot, [rich]),
     "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/actions/42) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
   );
   const twin = { ...member, id: "sys/packages/team/-/rename" };
   assert.equal(
-    index("Operations", root.base, [member, twin]),
+    index("Operations", publicRoot, [member, twin]),
     example("s4-7") +
       "\n- [rename](https://example.org/stores/a/sys/packages/team/%2D/rename) — Rename a ticket.",
   );

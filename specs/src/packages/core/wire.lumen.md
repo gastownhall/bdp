@@ -197,7 +197,7 @@ type Problem {
 This code lets clients recognize a fault without parsing its human-readable detail.
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable"
 ```
 
 ## Discovery · `GET /`
@@ -213,7 +213,7 @@ type ServiceDescriptor {
   revision?: Rev,
   supportedVersions?: [ SupportedVersion ],
   scope?: BdpScope,
-  base?:  AbsoluteHttpUrl,
+  metadata?: Metadata,
   links:  ServiceLinks
 }
 ```
@@ -701,7 +701,7 @@ The following is the resource’s `body`.
 ```json
 {
   "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent"},
-  "basis": {"show":{},"list":{},"call":{}},
+  "basis": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
   "requestMetadata": [
     {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
      "about":"Select the workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
@@ -787,8 +787,8 @@ type BasisCapabilities {
   list: ReadLimits,
   revisions?: ReadLimits,
   changes?: { sse: bool },
-  types?: {},
-  operations?: {},
+  types: {},
+  operations: {},
   export?: { history: bool },
   import?: { history: bool },
   call?: {}

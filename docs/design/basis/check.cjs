@@ -66,6 +66,7 @@ function checkWrites(validator) {
       "ifRevision?:Rev",
       "precondition?:Filter",
       "upsert?:bool",
+      "ifAbsent?:bool",
     ],
     delete: [
       "target:unpinned<any>",
@@ -173,6 +174,10 @@ try {
       items: { $ref: "#/$defs/ParameterDeclaration" },
     };
   }
+  delete original.ServiceDescriptor.properties.base;
+  original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
+  original.BasisCapabilities.required.push("types", "operations");
+  original.ProblemCode.enum.push("committed-result-unavailable");
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   fields.responseFormat = fields.produces;
@@ -205,6 +210,25 @@ try {
   if (changed.length) console.log("Changed descriptors:", changed.join(", "));
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
+  const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const inventory = { show: {}, list: {}, types: {}, operations: {} };
+  assert.ok(validate("BasisCapabilities")(inventory));
+  for (const key of Object.keys(inventory)) {
+    const partial = { ...inventory };
+    delete partial[key];
+    assert.ok(!validate("BasisCapabilities")(partial));
+  }
+  const root = {
+    version: "0.2.3",
+    links: { serviceMeta: "https://example.org/stores/a/sys/capabilities" },
+  };
+  assert.ok(
+    validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
+  );
+  assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
+  assert.ok(validate("ProblemCode")("committed-result-unavailable"));
+  assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
+  assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
   const aware = { ...base, limitsFor: "1.2.0" };
