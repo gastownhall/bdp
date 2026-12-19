@@ -242,7 +242,9 @@ except Exception:
 # there is one, else the plain source (argv[1]). Derived, not written in, so a source move cannot
 # leave the description naming a file that no longer exists (#768: it named the retired
 # `specs/src/core/core.lumen` after #751 moved core to `core.lumen.md`).
-source_name = (sys.argv[3] if len(sys.argv) > 3 else sys.argv[1]).replace(os.sep, '/')
+# A historical source extracted to a temporary directory retains its path at that revision.
+source_name = (sys.argv[4] if len(sys.argv) > 4 else
+               sys.argv[3] if len(sys.argv) > 3 else sys.argv[1]).replace(os.sep, '/')
 
 doc = {
     "openapi": "3.1.1",

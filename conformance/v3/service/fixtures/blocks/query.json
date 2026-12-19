@@ -1,0 +1,218 @@
+{
+  "body": {
+    "steps": [
+      {
+        "label": "rows",
+        "call": {
+          "op": {
+            "id": "sys/packages/stdlib/query"
+          },
+          "arguments": {
+            "scope": {
+              "kind": "literal",
+              "value": null
+            },
+            "where": {
+              "kind": "literal",
+              "value": {
+                "kind": "cond",
+                "condition": {
+                  "kind": "compare",
+                  "field": [
+                    "body",
+                    "suite"
+                  ],
+                  "op": "eq",
+                  "value": "blocks"
+                }
+              }
+            },
+            "sort": {
+              "kind": "literal",
+              "value": [
+                {
+                  "field": [
+                    "body",
+                    "rank"
+                  ]
+                },
+                {
+                  "field": [
+                    "body",
+                    "ordinal"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "label": "check",
+        "call": {
+          "op": {
+            "id": "sys/packages/stdlib/show"
+          },
+          "arguments": {
+            "scope": {
+              "kind": "literal",
+              "value": null
+            },
+            "refs": {
+              "kind": "list",
+              "items": [
+                {
+                  "kind": "bindingRef",
+                  "name": "rows",
+                  "path": [
+                    "0",
+                    "id"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "label": "mapped",
+        "call": {
+          "op": {
+            "id": "sys/packages/operation/map"
+          },
+          "arguments": {
+            "items": {
+              "kind": "literal",
+              "value": {
+                "kind": "bindingRef",
+                "name": "rows"
+              }
+            },
+            "item": {
+              "kind": "literal",
+              "value": "row"
+            },
+            "args": {
+              "kind": "record",
+              "fields": {
+                "rows": {
+                  "kind": "bindingRef",
+                  "name": "rows"
+                }
+              }
+            },
+            "apply": {
+              "kind": "literal",
+              "value": {
+                "kind": "block",
+                "body": {
+                  "steps": [
+                    {
+                      "label": "picked",
+                      "call": {
+                        "op": {
+                          "id": "sys/packages/operation/cond"
+                        },
+                        "arguments": {
+                          "test": {
+                            "kind": "literal",
+                            "value": {
+                              "kind": "bindingRef",
+                              "name": "row",
+                              "path": [
+                                "keep"
+                              ]
+                            }
+                          },
+                          "then": {
+                            "kind": "literal",
+                            "value": {
+                              "kind": "block",
+                              "body": {
+                                "steps": [],
+                                "result": {
+                                  "kind": "bindingRef",
+                                  "name": "row",
+                                  "path": [
+                                    "value"
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "args": {
+                            "kind": "record",
+                            "fields": {
+                              "row": {
+                                "kind": "bindingRef",
+                                "name": "row",
+                                "path": [
+                                  "body"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "result": {
+                    "kind": "record",
+                    "fields": {
+                      "key": {
+                        "kind": "bindingRef",
+                        "name": "row",
+                        "path": [
+                          "body",
+                          "key"
+                        ]
+                      },
+                      "value": {
+                        "kind": "bindingRef",
+                        "name": "picked"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "record",
+      "fields": {
+        "values": {
+          "kind": "bindingRef",
+          "name": "mapped"
+        },
+        "tags": {
+          "kind": "list",
+          "items": [
+            {
+              "kind": "literal",
+              "value": false
+            },
+            {
+              "kind": "literal",
+              "value": null
+            }
+          ]
+        },
+        "readback": {
+          "kind": "bindingRef",
+          "name": "check",
+          "path": [
+            "found",
+            "0",
+            "resource",
+            "body",
+            "ordinal"
+          ]
+        }
+      }
+    }
+  },
+  "args": {}
+}

@@ -1,0 +1,9 @@
+{
+  "publication": "pass",
+  "resolution": "fail",
+  "installation": "not-run",
+  "diagnostics": [
+    {"phase":"resolution","code":"non-consuming-alias-cycle","document":"chain.package.md","pointer":"/beadSchemas/Link/type"}
+  ],
+  "graph": null
+}

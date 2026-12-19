@@ -1,0 +1,215 @@
+{
+  "sha256": "40e61892825ad043d8f359015e8cb9d6a01b46050f654c2579476927fb6a8680",
+  "target": "334454a4fbece71f7b3c6ec14532acecd91de4b7",
+  "lookup": {
+    "404": 90
+  },
+  "installed": [
+    "sys/packages/issue/assign",
+    "sys/packages/issue/blocked",
+    "sys/packages/issue/close",
+    "sys/packages/issue/create",
+    "sys/packages/issue/defer",
+    "sys/packages/issue/dep/add",
+    "sys/packages/issue/dep/count",
+    "sys/packages/issue/dep/cycles",
+    "sys/packages/issue/dep/list",
+    "sys/packages/issue/dep/remove",
+    "sys/packages/issue/dep/tree",
+    "sys/packages/issue/duplicates",
+    "sys/packages/issue/edit",
+    "sys/packages/issue/epic/status",
+    "sys/packages/issue/findDuplicates",
+    "sys/packages/issue/gate/addWaiter",
+    "sys/packages/issue/gate/check",
+    "sys/packages/issue/gate/create",
+    "sys/packages/issue/gate/list",
+    "sys/packages/issue/heartbeat",
+    "sys/packages/issue/mol/advance",
+    "sys/packages/issue/mol/burn",
+    "sys/packages/issue/mol/current",
+    "sys/packages/issue/mol/distill",
+    "sys/packages/issue/mol/progress",
+    "sys/packages/issue/mol/squash",
+    "sys/packages/issue/note",
+    "sys/packages/issue/orphans",
+    "sys/packages/issue/priority",
+    "sys/packages/issue/promote",
+    "sys/packages/issue/purge",
+    "sys/packages/issue/q",
+    "sys/packages/issue/ready",
+    "sys/packages/issue/readyCount",
+    "sys/packages/issue/reclaim",
+    "sys/packages/issue/recomputeBlocked",
+    "sys/packages/issue/reopen",
+    "sys/packages/issue/setState",
+    "sys/packages/issue/state",
+    "sys/packages/issue/status",
+    "sys/packages/issue/unclaim",
+    "sys/packages/issue/undefer",
+    "sys/packages/issue/update",
+    "sys/packages/memory/forget",
+    "sys/packages/memory/memories",
+    "sys/packages/memory/prime",
+    "sys/packages/memory/recall",
+    "sys/packages/memory/remember",
+    "sys/packages/ops/config/get",
+    "sys/packages/ops/config/list",
+    "sys/packages/ops/config/set",
+    "sys/packages/ops/config/unset",
+    "sys/packages/ops/ping",
+    "sys/packages/stdlib/batch",
+    "sys/packages/stdlib/children",
+    "sys/packages/stdlib/comment",
+    "sys/packages/stdlib/comments",
+    "sys/packages/stdlib/count",
+    "sys/packages/stdlib/create",
+    "sys/packages/stdlib/createGraph",
+    "sys/packages/stdlib/delete",
+    "sys/packages/stdlib/dep/relate",
+    "sys/packages/stdlib/dep/unrelate",
+    "sys/packages/stdlib/events/export",
+    "sys/packages/stdlib/events/tail",
+    "sys/packages/stdlib/export",
+    "sys/packages/stdlib/graph",
+    "sys/packages/stdlib/history",
+    "sys/packages/stdlib/import",
+    "sys/packages/stdlib/kv/clear",
+    "sys/packages/stdlib/kv/get",
+    "sys/packages/stdlib/kv/list",
+    "sys/packages/stdlib/kv/set",
+    "sys/packages/stdlib/label/add",
+    "sys/packages/stdlib/label/list",
+    "sys/packages/stdlib/label/listAll",
+    "sys/packages/stdlib/label/remove",
+    "sys/packages/stdlib/link",
+    "sys/packages/stdlib/lint",
+    "sys/packages/stdlib/list",
+    "sys/packages/stdlib/metadata/compareAndSet",
+    "sys/packages/stdlib/query",
+    "sys/packages/stdlib/relationships",
+    "sys/packages/stdlib/search",
+    "sys/packages/stdlib/show",
+    "sys/packages/stdlib/stale",
+    "sys/packages/stdlib/tag",
+    "sys/packages/stdlib/types",
+    "sys/packages/stdlib/update",
+    "sys/packages/stdlib/versions"
+  ],
+  "cases": [
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": "operation"
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": null
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": false
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "memberType": 0
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {
+        "unlisted": true
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": [],
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/reflect/-/call",
+      "args": {},
+      "duplicate": true,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {},
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null
+      },
+      "duplicate": false,
+      "passed": true,
+      "binding": "accepted"
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null,
+        "limit": 1
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/list/-/call",
+      "args": {
+        "scope": null,
+        "limit": false
+      },
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {},
+      "duplicate": false,
+      "passed": true
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {
+        "scope": null
+      },
+      "duplicate": false,
+      "passed": true,
+      "binding": "accepted"
+    },
+    {
+      "path": "/sys/packages/stdlib/show/-/call",
+      "args": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "sys/packages/stdlib/show"
+          }
+        ],
+        "current": false
+      },
+      "duplicate": false,
+      "passed": true
+    }
+  ]
+}

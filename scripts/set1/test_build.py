@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -18,6 +19,11 @@ class SetOne(unittest.TestCase):
     def setUpClass(cls):
         cls.files = build(ROOT)
         cls.docs = {k: yaml.safe_load(cls.files[k + ".yaml"]) for k in ("model", "core", "stdlib")}
+
+    def test_stdlib_uses_current_read_and_write_names(self):
+        for name in ("stdlib.yaml", "stdlib.package.md"):
+            with self.subTest(name=name):
+                self.assertNotRegex(self.files[name], r"(?i)\b(?:EnumerateCaps|enumerate|put)\b")
 
     def test_only_explicit_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -43,14 +49,51 @@ class SetOne(unittest.TestCase):
                          "model.BeadType")
         self.assertEqual(self.docs["stdlib"]["operations"]["query"]["$metadata"]["extern.cli"]["name"],
                          "query")
-        self.assertIs(self.docs["stdlib"]["operations"]["deleteMany"]["parameters"]["dryRun"]["default"],
-                      False)
+        self.assertEqual(set(self.docs["stdlib"]["operations"]), {"query", "search", "graph", "count"})
+
+    def test_model_chapters(self):
+        model = self.docs["model"]
+        self.assertEqual(set(self.docs["core"]["imports"]), {"model"})
+        self.assertIn("Package", model["beadTypes"])
+        body = self.files["model.package.md"].split("---\n", 2)[2]
+        for group in ("beadTypes", "beadSchemas"):
+            for name in model[group]:
+                self.assertEqual(body.count(f"\n### {name}\n"), 1, name)
+        self.assertIn("#### [member-path]", body)
+        self.assertIn("**Fields**", body.split("### Package\n")[1].split("\n### ")[0])
+        self.assertNotIn("published/package", body)
+        self.assertNotIn("```lumen!", body)
+
+    def test_reading_editions(self):
+        for key in ("core", "stdlib"):
+            text = self.files[key + ".package.md"].split("---\n", 2)[2]
+            for name, op in self.docs[key]["operations"].items():
+                read = name not in {"create", "update", "delete"}
+                self.assertEqual(bool(op.get("safe")), read)
+                self.assertEqual(bool(op.get("idempotent")), read)
+                heading = f"\n## {name}\n"
+                self.assertEqual(text.count(heading), 1)
+                section = text.split(heading)[1].split("\n## ")[0]
+                decl = ("readonly " if read else "") + "operation " + name + "("
+                order = [section.index(x) for x in
+                         (decl, "**Parameters**", "**Returns**", "### Requirements\n")]
+                self.assertEqual(order, sorted(order))
+                self.assertRegex(section[order[-1]:], r"\n#### \[[a-z0-9-]+\] \S")
+                params = section[order[1]:order[2]]
+                self.assertEqual(re.findall(r"^\| `(\w+)` \|", params, re.M),
+                                 list(op["parameters"]))
+            ids = re.findall(r"^#+ \[([\w-]+)\]", text, re.M)
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertNotIn("```lumen!", text)
+        core = self.files["core.package.md"]
+        self.assertIn("### selector\n", core)
+        self.assertIn("### Capabilities\n", core)
+        self.assertIn("**Fields**", core.split("### Capabilities\n")[1].split("\n### ")[0])
 
     def test_operation_roots(self):
         ops = json.loads(self.files["operations.json"])
         core = {"show", "list", "create", "update", "delete"}
-        stdlib = {"query", "search", "graph", "count", "stale", "duplicates",
-                  "similar", "lint", "deleteMany", "reflect"}
+        stdlib = {"query", "search", "graph", "count"}
         expected = ({f"core/{name}" for name in core}
                     | {f"stdlib/{name}" for name in stdlib})
         self.assertEqual(set(ops), expected)
@@ -62,8 +105,9 @@ class SetOne(unittest.TestCase):
             self.assertEqual(op["packageAuthority"]["rev"], PIN)
         manifest = json.loads(self.files["manifest.json"])
         self.assertEqual(set(manifest["authorities"]), {"model", "core", "stdlib"})
-        self.assertFalse(any("stdlib-proposed" in source for source in manifest["sources"]))
-        self.assertFalse(any("stdlib-proposed" in path for path in self.files))
+        for excluded in ("stdlib-proposed", "beads-common"):
+            self.assertFalse(any(excluded in source for source in manifest["sources"]))
+            self.assertFalse(any(excluded in path for path in self.files))
         self.assertEqual([k for k, op in ops.items() if op["transport"] == "GET"], ["core/show"])
         self.assertEqual(ops["stdlib/query"]["responseFormat"], ["json", "jsonl"])
         self.assertIn("core.ListLimits", ops["core/list"]["limitsClosure"])

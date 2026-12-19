@@ -1,11 +1,67 @@
 # Set 1 offline engineering build
 
-This proof reads Protocol and the three source packages at BDP
-`5baf4c29815150d8900724c72c9cb1458f3fd232`. It maps the package directory
-to Model at publication, preserves the Package descriptor and imports
-Model from Core. Stdlib predates manifests. Its explicit compatibility
+## RC7 working tree
+
+Run `python3.11 -B scripts/set1/test_rc7.py` and
+`python3.11 -B scripts/set1/rc7.py "$out/all"` with the Python dependencies
+below and Lumen's `python` directory on `PYTHONPATH`. Use a fresh output path.
+The three-package snapshot and the five-operation `check-writes.cjs` fixture
+hash different input sets. Their engineering URIs are not interchangeable.
+The latter checks `rc7-split.json`. Its downstream test supplies the frozen
+`rel` declaration only to the temporary legacy bundle linker while Issue and
+Memory migrate. Neither RC7 artifact declares that type.
+
+### Beads 1.5 Memory snapshot
+
+Use Python 3.11, PyYAML 6.0.5 and Lumen
+`aa4f9a25e757c5e54079783f34af142636dd4501` for computed properties.
+Install this repository's Node dependencies for the independent schema check.
+
+```sh
+export PYTHONPATH="$LUMEN/python"
+python3.11 -B scripts/set1/rc7.py --memory "$out/first"
+python3.11 -B scripts/set1/rc7.py --memory "$out/second"
+diff -r "$out/first" "$out/second"
+node scripts/set1/check-memory.cjs "$out/first"
+```
+
+Supply the printed manifest digest independently to the provider. Verify
+each payload hash before use. The optional profile adds both Memory sources
+to the manifest, preserving the three existing authorities. It excludes Issue
+and uses no placeholder imports.
+
+- Load `memory.yaml` with the other registry files. Its direct field
+  declarations use the adapter spellings `ref<Memory>` and
+  `set<ref<Constraint>>`. Use record selectors `title` and `body` and
+  inherit them through `refines`.
+- Validate stored bodies against `memory.Memory`, `memory.Policy`, etc.
+  in `set1.schema.json`. Reject abstract construction in the registry.
+  Read schemas allow optional computed values. The adapter bundle omits
+  the non-asserting sequence marker. The package and operation index retain
+  sequence item types and transfer offers.
+- Verify and load `memory.members.json` separately for discovery and Calls.
+  It contains the local unversioned Package, six BeadTypes and 19 Operations.
+  Bind only supported handlers. Resolve each exact member key through
+  `Package.members`. For example, `supersedeMemory` maps to
+  `sys/packages/memory/supersede` in this installation. The compiler
+  migrates reviewed legacy paths to that binding and rejects path drift.
+  Use `operations.json` for argument, success and declared failure validators.
+
+This profile handles the current Memory declarations and their two inferred
+expression forms. The provider enforces target eligibility, successor
+uniqueness, cycles, visibility and traversal budgets. Loading validators alone
+does not install handlers or execute computed properties.
+
+## Frozen RC6 replay
+
+Use the `bdp-core-0.2.3-rc6` checkout for the remaining instructions.
+The RC6 builder and lock reject RC7 inputs by design.
+
+This proof reads Protocol and the three source packages with the RC6 wire authority
+`3cba332cfb16603cc965bd49fcd5eb4846c8948c`. Core imports Model directly.
+The Package descriptor describes installed bindings. Stdlib predates manifests. Its explicit compatibility
 profile imports Model and Core and binds lowercase resource to Core
-Resource. The Stdlib blob is `dcd91ba76c4bb671ab4d974711527be0829661f7`.
+Resource.
 Protocol stays outside packages. No generated catalogs or schemas are inputs.
 
 ## Reproduce
@@ -35,12 +91,27 @@ Keep RC5.1 replay at its original tooling and authority pins.
 
 ## Reading the outputs
 
+Open `model.package.md` for the complete vocabulary, expression and
+distribution chapters. Its front matter and `model.yaml` carry the same
+definitions. This replaces the standalone example publisher. The split
+checker retains its original synthetic installation IDs, including the
+local `package/Operation` path, for byte-for-byte fixture replay.
+
+
 - The manifest records ordered source hashes, engineering authorities,
   tooling and output hashes. These authorities are local fixture identities.
   No registry or installation is assumed. The Protocol source is copied.
 - Each package has a Markdown snapshot and matching YAML. Front matter
-  contains the contract projection. Use the original sources at the pin
-  for behavioral requirements. The generated headings are a navigation aid.
+  contains the contract projection. Model, Core (including Wire) and Stdlib
+  follow the [authoring guide](../../specs/authoring.md). Tables come from
+  the bound declarations.
+- The manifest identifies the reviewed source bytes separately from the
+  wire authority. `rc6-wire.json` preserves Core declaration order and the
+  hashes of seven Set 1 artifacts and three split fixtures. Relative to
+  `73342150`, only the `QueryExpr` description in `stdlib.yaml` changed
+  to remove a reference to the retired enumeration primitive (#988).
+  Both builders check their outputs against those hashes. A change to the
+  contract requires a new authority and a fresh comparison.
 - The operation index points to distribution declarations and into
   set1.schema.json. It identifies GET for Core show and Call for the rest.
   Resolve actual IDs from installed bindings. The index cannot prove that
@@ -63,7 +134,7 @@ grades publication and resolution. Installation, atomic rollback, reflective
 IDs and provider effects need separate evidence.
 
 Operations may use nested modules. This projection restricts type declarations
-to the root. See [Model member paths](../../specs/src/packages/package/member-paths.md)
+to the root. See [Model member paths](../../specs/src/packages/model/model.lumen.md#nested-member-addresses)
 for the Set 1 rule included in the generated Model reading edition.
 Run `python3.11 -B scripts/set1/example.py` with the same environment for
 a synthetic archive module and an unrelated settings binding. The example uses minimal signatures to test names alone.
@@ -85,9 +156,21 @@ and arbitrary refinement compatibility are outside the schema check.
 The bridge encodes generic parents as refines plus arguments. This remains
 a draft convention.
 
+## RC7 backup bindings
+
+The joined draft adds Core export and import to the nine RC6 operations.
+Use `rc7.py` for the sequence declarations, item schemas and binding-specific
+formats. Core list uses Call. The backup members use the Protocol file endpoints.
+The older Basis and split review checks materialize finite sequences as arrays
+for their legacy callable reader. Those arrays describe collected values only.
+
 ## RC6 boundary
 
-Set 1 includes the five Core operations and ten Stdlib root operations.
+Set 1 includes the five Core operations and four Stdlib operations
+(`query`, `search`, `graph`, `count`). Beads Common owns `duplicates`,
+`similar`, `stale` and `lint` outside this build. Clients dispatch each
+deletion to its remote via Core delete. Discovery uses Protocol
+`GET /-/types` and `GET /-/operations`.
 Keep `stdlib/graph`. The [stdlib-proposed draft](../../specs/src/packages/stdlib-proposed/stdlib-proposed.lumen.md)
 owns the deferred relationship and alias operations. Do not read its
 sources, emit its contracts or advertise its members in this build.
@@ -95,3 +178,15 @@ The nested addressing tests use synthetic declarations only.
 
 Archived tooling at `b5527d73` reproduces the earlier 15-operation profile.
 The experimental 21-operation snapshot at `e8dd2af1` is historical only.
+
+## Beads compatibility checks
+
+Run `python3.11 -B scripts/set1/test_beads_common.py -v` separately in a
+full checkout. It compares the four moved reads and their three result types
+with the pre-RC6 contract after qualifying imports. It checks module binding
+only. Lumen at the pinned revision rejects hyphenated manifest names.
+
+The RC4 Rust reflection checks use the Stdlib source and generated catalog
+from `7b0c7c0734efa3ad80bbf2b96a44ee873c0a245c` in
+`conformance/gate/tests/fixtures/pre-rc6`. They cover the old provider.
+RC6 discovery needs separate live evidence for both Protocol collections.

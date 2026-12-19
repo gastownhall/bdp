@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bdp-python-client"
+version = "0.1.0.dev0"
+description = "Synchronous BDP JSON client and projected CLI"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+bdp-python = "bdp.cli:main"

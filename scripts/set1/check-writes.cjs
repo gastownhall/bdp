@@ -1,0 +1,423 @@
+// From the repo root, run after node docs/design/basis/check.cjs.
+// Exercise the contract at the CLI boundary, after flag parsing and type lookup.
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const Ajv = require("ajv/dist/2020.js");
+
+const { createHash } = require("node:crypto");
+const verbs = ["show", "list", "create", "update", "delete", "export", "import"];
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const { parseArgs } = require("node:util");
+const read = (file) => readFileSync(file, "utf8");
+const run = (name, ...args) =>
+  execFileSync("python3", ["-B", `scripts/${name}.py`, ...args], { stdio: "pipe" });
+
+// Strict subset for these two manifests. Reject unrecognized composition
+// rather than quietly dropping a dependency or a listed source.
+function inputs(pkg) {
+  const root = join("specs/src/packages", pkg);
+  const manifest = `${pkg}.lumen.md`;
+  const header = read(join(root, manifest)).split("---\n", 2)[1];
+  const prefix =
+    "distribution: BDP\n" +
+    (pkg === "core" ? "status: candidate\n" : "status: draft\n") +
+    "implementation: partial\n" +
+    "package: " +
+    pkg +
+    "\nversion: 0.2.3\n" +
+    (pkg === "core" ? 'imports:\n  model: "^0.2"\n' : "") +
+    "files:\n";
+  assert.ok(header.startsWith(prefix), `review split manifest ${pkg}`);
+  const listed = header
+    .slice(prefix.length)
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      assert.match(line, /^ {2}- [\w-]+\.lumen\.md$/);
+      return line.slice(4);
+    });
+  const names = [...listed, manifest];
+  assert.equal(new Set(names).size, names.length);
+  return names.map((name) => join(root, name));
+}
+
+// Exercise the real bundle linker against the draft vocabulary. Give it a
+// private repository layout so it cannot replace release artifacts.
+function checkDownstream(dir, combined) {
+  for (const path of ["scripts", "specs/src/packages"]) {
+    cpSync(path, join(dir, path), { recursive: true });
+  }
+  const generated = join(dir, "specs/generated");
+  mkdirSync(generated);
+  // Only the legacy Issue and Memory sources still import rel. Supply the
+  // frozen declaration in this disposable linker input, never in Set 1.
+  const legacy = read("specs/generated/core.lumen").match(/^type rel<.*$/gm);
+  assert.equal(legacy.length, 1);
+  assert.doesNotMatch(combined, /^type rel</m);
+  writeFileSync(join(generated, "core.lumen"), combined + "\n" + legacy[0] + "\n");
+  const log = execFileSync("python3", ["-B", "scripts/generate-schema-bundles.py"], {
+    cwd: dir,
+    env: { ...process.env, TMPDIR: dir },
+    encoding: "utf8",
+  });
+  assert.doesNotMatch(log, /DANGLING/);
+  const schemas = join(generated, "schema");
+  const load = (name) => JSON.parse(read(join(schemas, `${name}.schema.json`))).$defs;
+  const published = JSON.parse(read("specs/generated/schema/core.schema.json")).$defs;
+  assert.deepEqual(load("core").Duration, published.Duration);
+  assert.equal(load("issue").Gate.properties.timeout.$ref, "core.schema.json#/$defs/Duration");
+  execFileSync(process.execPath, ["scripts/compile-generated-schemas.mjs", schemas], {
+    stdio: "inherit",
+  });
+}
+
+function contracts(dir, downstream) {
+  const parts = [];
+  const catalog = join(dir, "catalog.json");
+  const sources = [...inputs("model"), ...inputs("core")];
+  const declarations = new Set();
+  // Never stamp this fixture authority onto different contract inputs.
+  const sourceDigest = "7300a1630d3393ace9576b47fae1d4936eb8427ffe4b2a79f5257973aced94cc";
+  const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
+  const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
+  assert.equal(
+    hash(JSON.stringify(sourceHashes.map((entry) => entry.sha256))),
+    sourceDigest,
+    "review fixture revision against changed sources",
+  );
+  const attributes = new Map();
+  for (const [index, file] of sources.entries()) {
+    const input = join(dir, `${index}.lumen`);
+    run("lumen-md-extract", "--attrs", "--markers", file, input);
+    const plain = read(input).replace(/^using model$/gm, "");
+    assert.doesNotMatch(plain, /^using /m);
+    for (const [, name] of plain.matchAll(/^type (\w+)/gm)) {
+      assert.ok(!declarations.has(name), `duplicate type ${name}`);
+      declarations.add(name);
+    }
+    parts.push(plain);
+    if (file.endsWith("/core.lumen.md")) {
+      // The frozen catalog reader does not project draft attributes.
+      for (const [, comments, name] of plain.matchAll(
+        /^((?:\/\/\/ .*\n)*)(?:fn|(?:readonly )?operation) (\w+)\(/gm,
+      )) {
+        const hints = {};
+        for (const [, key, value] of comments.matchAll(/^\/\/\/ extern\.bdp\.(\w+): (.+)$/gm)) {
+          assert.ok(["limits"].includes(key), key);
+          assert.ok(!Object.hasOwn(hints, key), key);
+          hints[key] = value.trim();
+        }
+        attributes.set(name, hints);
+      }
+      writeFileSync(input, require("./finite-core.cjs")(read(input)));
+      run("lumen-to-callables", input, catalog);
+    }
+  }
+  if (downstream) checkDownstream(dir, parts.join("\n"));
+  // Derive the closed argument records from the actual public signatures.
+  const { callables } = JSON.parse(read(catalog));
+  assert.deepEqual(callables.map((op) => op.path).sort(), verbs.map((v) => `core/${v}`).sort());
+  const operations = {};
+  for (const verb of verbs) {
+    const op = callables.find((v) => v.path === `core/${verb}`);
+    assert.ok(op, verb);
+    const fields = op.parameters.map((p) => `${p.name + (p.required ? "" : "?")}: ${p.type}`);
+    parts.push(`type Args_${verb} { ${fields.join(", ")} }`);
+    parts.push(`type Success_${verb} is ${op.returns}`);
+    const hints = attributes.get(verb);
+    assert.ok(hints && !op.parameters.some((p) => p.name === "scope"), verb);
+    if (hints.limits) assert.ok(declarations.has(hints.limits), hints.limits);
+    operations[op.path] = {
+      transport: { show: "GET", export: "GET", import: "POST" }[verb] ?? "Call",
+      responseFormat: {
+        show: ["markdown", "json"],
+        export: ["jsonl"],
+        import: ["json"],
+        list: ["json", "markdown", "jsonl", "sse"],
+      }[verb] ?? ["json", "markdown"],
+      ...(verb === "import" ? { requestFormat: ["jsonl"] } : {}),
+      ...(hints.limits ? { limits: `#/$defs/${hints.limits}` } : {}),
+      arguments: `#/$defs/Args_${verb}`,
+      success: `#/$defs/Success_${verb}`,
+      parameters: op.parameters,
+      returns: op.returns,
+    };
+  }
+  const source = join(dir, "combined.lumen");
+  const output = join(dir, "schema.json");
+  writeFileSync(source, parts.join("\n"));
+  run("lumen-to-jsonschema", source, output);
+  const ajv = new Ajv({ strict: false, validateFormats: false });
+  const defs = JSON.parse(read(output)).$defs;
+  assert.doesNotMatch(JSON.stringify(defs), /UNLOWERED:/);
+  // Format is annotation-only for many 2020-12 consumers. Keep the "uri"
+  // scope sentinel disjoint from absolute URIs even without format checks.
+  assert.equal(defs.AbsoluteUri.format, "uri");
+  defs.AbsoluteUri.pattern = "^[A-Za-z][A-Za-z0-9+.-]*:";
+  // Preserve these constraints on the emitted inputs even for clients
+  // without our CLI. The generic release backend erases the arguments.
+  for (const verb of ["update", "delete"]) {
+    const fields = defs[`Args_${verb}`].properties;
+    assert.equal(
+      operations[`core/${verb}`].parameters.find((p) => p.name === "target").type,
+      "unpinned<any>",
+    );
+    fields.target = { $ref: "#/$defs/unpinned" };
+  }
+  const edits = defs.Args_update.properties;
+  for (const [field, arg] of [
+    ["body", "any"],
+    ["metadata", "Metadata"],
+  ]) {
+    assert.equal(
+      operations["core/update"].parameters.find((p) => p.name === field).type,
+      `Edit<${arg}>`,
+    );
+    const edit = structuredClone(defs.Edit);
+    // Keep open decoding in Edit, but reject unsupported commands before sending.
+    edit.oneOf = edit.oneOf.filter((arm) =>
+      ["replace", "merge", "jsonpatch"].includes(arm.properties.kind.const),
+    );
+    assert.equal(edit.oneOf.length, 3);
+    if (field === "metadata") {
+      edit.oneOf.find((arm) => arm.properties.kind.const === "replace").properties.value = {
+        $ref: "#/$defs/Metadata",
+      };
+    }
+    edits[field] = edit;
+  }
+  const lock = JSON.parse(read("scripts/set1/rc7-split.json"));
+  const document = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "urn:bdp:cli",
+    $defs: defs,
+  };
+  ajv.addSchema(document);
+  for (const key of Object.keys(defs)) assert.ok(ajv.getSchema(`urn:bdp:cli#/$defs/${key}`), key);
+  console.log(
+    Object.keys(defs).length,
+    "definitions compiled, including seven argument and seven result schemas",
+  );
+  const files = { "split.schema.json": json(document), "operations.json": json(operations) };
+  const schema = (name) => ajv.getSchema(`urn:bdp:cli#/$defs/${name}`);
+  files["adapter-cases.json"] = json(
+    require("./adapter-cases.cjs")(schema, operations, packageAuthority),
+  );
+  for (const [name, expected] of Object.entries(lock.split)) {
+    assert.equal(hash(files[name]), expected, `RC7 wire artifact drift: ${name}`);
+  }
+  files["manifest.json"] = json({
+    profile: "rc7-model-experiment",
+    packageAuthority,
+    sources: sourceHashes,
+    sha256: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)])),
+  });
+  return { schema, files };
+}
+
+// Input is a single resolved target. Product commands and plural writes
+// require their own operation. Never turn one plural command into N requests.
+function project(verb, flags, idempotencyKey) {
+  const { force, dryRun, cascade, ...args } = flags;
+  if (verb === "delete") {
+    args.dryRun = dryRun === true || force !== true;
+    args.cascade = cascade === true;
+  } else {
+    assert.equal(force ?? dryRun ?? cascade, undefined);
+  }
+  return JSON.parse(JSON.stringify({ arguments: args, idempotencyKey }));
+}
+
+// A small reference adapter for the illustrated flags, independent of
+// the installed product's (different) issue/create and issue/update calls.
+function command(verb, args) {
+  const string = { type: "string" };
+  const boolean = { type: "boolean" };
+  const options = {
+    create: { type: string, title: string, id: string, metadata: string },
+    update: { priority: string, "unset-metadata": string, "if-revision": string },
+    delete: { force: boolean, cascade: boolean, "dry-run": boolean },
+  };
+  const { values, positionals } = parseArgs({
+    args,
+    options: options[verb],
+    allowPositionals: true,
+  });
+  assert.equal(positionals.length, verb === "create" ? 0 : 1);
+  const target = { id: positionals[0] };
+  if (verb === "create") {
+    return project(
+      verb,
+      {
+        type: values.type,
+        body: { title: values.title },
+        requestedId: values.id && { kind: "exact", value: values.id },
+        metadata: values.metadata && JSON.parse(values.metadata),
+      },
+      "retry-1",
+    );
+  }
+  if (verb === "delete") {
+    return project(
+      verb,
+      { target, force: values.force, cascade: values.cascade, dryRun: values["dry-run"] },
+      "retry-1",
+    );
+  }
+  const change = { target, ifRevision: values["if-revision"] };
+  if (values.priority !== undefined) {
+    assert.match(values.priority, /^[0-4]$/);
+    change.body = { kind: "merge", value: { priority: Number(values.priority) } };
+  }
+  if (values["unset-metadata"] !== undefined) {
+    const key = values["unset-metadata"].replaceAll("~", "~0").replaceAll("/", "~1");
+    change.metadata = { kind: "jsonpatch", operations: [{ op: "remove", path: `/${key}` }] };
+  }
+  return project(verb, change, "retry-1");
+}
+
+function exercise(schema) {
+  let count = 0;
+  function check(verb, args, expected = true) {
+    const wire = JSON.parse(JSON.stringify({ arguments: args, idempotencyKey: "retry-1" }));
+    const input = wire.arguments;
+    const valid = schema("Request")(wire) && schema(`Args_${verb}`)(input);
+    assert.equal(valid, expected, `${verb} ${JSON.stringify(input)}`);
+    count++;
+  }
+
+  const target = { id: "work/42" };
+  assert.ok(schema("Args_show")({ target }));
+  assert.ok(!schema("Args_show")({ refs: [target] }));
+  assert.ok(schema("Args_list")({ limit: 1 }));
+  assert.ok(schema("Success_show")({ id: target, type: "task" }));
+  assert.ok(!schema("Success_show")({ found: [], missing: [] }));
+  assert.ok(schema("Success_list")([]));
+  for (const verb of ["create", "update"]) {
+    assert.ok(schema(`Success_${verb}`)({ id: target, type: "task", body: {} }));
+    assert.ok(!schema(`Success_${verb}`)({ id: target, type: "task" }));
+  }
+  const create = { type: "issue/task" };
+  const authority = "urn:example:issue:7";
+  const full = {
+    ...create,
+    body: { title: "A", priority: 0 },
+    metadata: { source: "cli" },
+    requestedId: { kind: "exact", value: target.id },
+  };
+  const made = command("create", [
+    "--type",
+    create.type,
+    "--title",
+    "A",
+    "--id",
+    target.id,
+    "--metadata",
+    '{"source":"cli"}',
+  ]);
+  assert.deepEqual(made.arguments, { ...full, body: { title: "A" } });
+  check("create", made.arguments);
+  const example = read("specs/src/packages/model/model.lumen.md").split("### CLI examples")[1];
+  const expectedUpdate = JSON.parse(example.split("```json\n")[1].split("```")[0]);
+  const changed = command("update", [
+    target.id,
+    "--priority",
+    "0",
+    "--if-revision",
+    "007",
+    "--unset-metadata",
+    "a/b",
+  ]);
+  assert.deepEqual(changed, expectedUpdate);
+  check("update", changed.arguments);
+  assert.throws(() => command("delete", [target.id, "work/43", "--force"]));
+  check("create", full);
+  check("create", { ...create, requestedId: { kind: "prefix", value: "work/" } });
+  check("create", { ...create, idempotencyKey: "inner" }, false);
+  check("create", { ...create, title: "misplaced" }, false);
+  check("create", {}, false);
+  check("create", { ...create, metadata: null }, false);
+  for (const verb of ["create", "update"]) {
+    check(
+      verb,
+      { ...(verb === "create" ? create : { target }), authority: { id: "pkg/issue", rev: "7" } },
+      false,
+    );
+    for (const qualification of [{}, { authority: null }, { authority }]) {
+      const flags = { ...(verb === "create" ? create : { target }), ...qualification };
+      const wire = project(verb, flags, "retry-1");
+      assert.deepEqual(wire, { arguments: flags, idempotencyKey: "retry-1" });
+      check(verb, wire.arguments);
+    }
+  }
+
+  const patch = {
+    kind: "jsonpatch",
+    operations: [
+      { op: "add", path: "/a~1b", value: false },
+      { op: "remove", path: "/old~0key" },
+    ],
+  };
+  const merge = { kind: "merge", value: { priority: 1, owner: null } };
+  const guard = { kind: "compare", field: ["body", "status"], op: "eq", value: "open" };
+  const update = { target, body: merge, metadata: patch, ifRevision: "007", precondition: [guard] };
+  assert.deepEqual(project("update", update, "retry-1").arguments, update);
+  check("update", update);
+  check("update", { target, body: patch, metadata: { kind: "replace", value: {} } });
+  check("update", { target, type: "issue/task", upsert: true, body: merge });
+  check("update", { target, body: { kind: "replace", value: null } });
+  check("update", { target, metadata: { kind: "replace", value: null } }, false);
+  check("update", { target, body: { kind: "merge", value: [] } }, false);
+  check("update", { target, body: { kind: "unknown" } }, false);
+  check("update", { target, set: {}, unset: [] }, false);
+  check("update", { target, type: "issue/task", upsert: true, ifAbsent: true, body: merge });
+  check("update", { target, ifAbsent: "true" }, false);
+  check("update", { target, ifRevision: 7 }, false);
+
+  for (const verb of ["update", "delete"]) {
+    check(verb, { refs: [target] }, false);
+    check(verb, { target: authority }, false);
+  }
+  for (const cascade of [false, true]) {
+    for (const [flags, expected] of [
+      [{}, true],
+      [{ force: true }, false],
+      [{ dryRun: true }, true],
+      [{ force: true, dryRun: true }, true],
+    ]) {
+      const argv = [target.id];
+      if (flags.force) argv.push("--force");
+      if (flags.dryRun) argv.push("--dry-run");
+      if (cascade) argv.push("--cascade");
+      const wire = command("delete", argv);
+      assert.deepEqual(wire.arguments, { target, cascade, dryRun: expected });
+      check("delete", wire.arguments);
+    }
+  }
+  check("delete", { target, force: true }, false);
+  check("delete", { target, ifRevision: "007", precondition: [guard], dryRun: true });
+  const receipt = { affected: [target], cascadeRequired: false, dryRun: true };
+  assert.ok(schema("Success_delete")(receipt));
+  assert.ok(!schema("DeleteResult")([{ ref: target, status: "would-delete" }]));
+  console.log(`${count} CLI argument cases and both delete receipt shapes checked`);
+}
+
+const dir = mkdtempSync(join(tmpdir(), "package-writes-"));
+try {
+  const { values } = parseArgs({
+    options: { downstream: { type: "boolean" }, emit: { type: "string" } },
+  });
+  const { schema, files } = contracts(dir, values.downstream);
+  exercise(schema);
+  if (values.emit !== undefined) {
+    mkdirSync(values.emit);
+    for (const [name, bytes] of Object.entries(files))
+      writeFileSync(join(values.emit, name), bytes, { flag: "wx" });
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

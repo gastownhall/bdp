@@ -726,13 +726,13 @@ export async function serveFixture(mutation = "none") {
               spec:
                 mutation === "supported-versions-bad-spec"
                   ? "core.lumen.md"
-                  : "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                  : "https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md",
             },
             ...(mutation === "supported-versions-duplicate"
               ? [
                   {
                     version: "0.2.3",
-                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                    spec: "https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md",
                   },
                 ]
               : []),

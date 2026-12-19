@@ -1,0 +1,19 @@
+{
+  "publication": "pass",
+  "resolution": "pass",
+  "installation": "not-run",
+  "diagnostics": [],
+  "graph": {
+    "authority": {"scope":"uri","id":"urn:example:chain"},
+    "package": "chain",
+    "version": "1.0.0",
+    "nodes": [
+      {"module":[],"kind":"beadSchemas","name":"Node","form":"record"},
+      {"module":[],"kind":"beadSchemas","name":"Link","form":"alias"}
+    ],
+    "edges": [
+      {"from":"Node","pointer":"/beadSchemas/Node/properties/next/type","to":"Link","optional":true},
+      {"from":"Link","pointer":"/beadSchemas/Link/type","to":"Node"}
+    ]
+  }
+}

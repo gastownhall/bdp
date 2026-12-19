@@ -94,7 +94,7 @@ From the repository root, generate the isolated schemas into a fresh directory.
 
 ```sh
 out=$(mktemp -d)
-node specs/src/packages/package/check-writes.cjs --emit "$out/contracts"
+node scripts/set1/check-writes.cjs --emit "$out/contracts"
 node scripts/check-sync-trace.cjs "$out/contracts/split.schema.json"
 ```
 

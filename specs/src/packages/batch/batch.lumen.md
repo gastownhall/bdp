@@ -6,14 +6,12 @@ implementation: none
 
 # batch — calls that run as one request
 
-**In development, kept apart.** This package specifies `batch/run`, the REPLACEMENT for
-`stdlib/batch`: a batch whose calls can use earlier calls' results (donnabox/lumen#61). It is a
-peer of `stdlib` while the design is developed, so the work stays isolated from the packages that
-ship (Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves elsewhere; that
-placement is decided then.
-
-Its declarations are in plain `lumen` blocks for now, so they generate nothing and no service is
-asked to offer them. The [former Stdlib §2.4](https://github.com/gastownhall/bdp/blob/334454a4fbece71f7b3c6ec14532acecd91de4b7/specs/src/packages/stdlib/stdlib.lumen.md#24-batch) records the original types and rules referenced below. Stdlib has retired that declaration.
+**Historical proposal.** The portable computation tree and its five operations
+now live in [operation](../operation/operation.lumen.md). Use its
+[examples](../operation/examples.lumen.md) for new callers. The material
+below records the earlier design for receipts, transaction policy and
+`batch/run`. It defines no installed members and its illustrative fences
+are excluded from generation.
 
 ## Batches: calls that use earlier results
 

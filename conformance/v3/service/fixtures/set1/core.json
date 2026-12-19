@@ -1,0 +1,125 @@
+{
+  "body": {
+    "steps": [
+      {
+        "label": "rows",
+        "call": {
+          "op": {
+            "id": "sys/packages/core/list"
+          },
+          "arguments": {
+            "where": {
+              "kind": "literal",
+              "value": [
+                {
+                  "kind": "compare",
+                  "field": [
+                    "type"
+                  ],
+                  "op": "eq",
+                  "value": "issue/task"
+                }
+              ]
+            },
+            "sort": {
+              "kind": "literal",
+              "value": [
+                {
+                  "field": [
+                    "body",
+                    "title"
+                  ]
+                }
+              ]
+            },
+            "limit": {
+              "kind": "literal",
+              "value": 2
+            }
+          }
+        }
+      },
+      {
+        "label": "hit",
+        "call": {
+          "op": {
+            "id": "sys/packages/core/show"
+          },
+          "arguments": {
+            "target": {
+              "kind": "bindingRef",
+              "name": "rows",
+              "path": [
+                "0",
+                "id"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "label": "names",
+        "call": {
+          "op": {
+            "id": "sys/packages/operation/map"
+          },
+          "arguments": {
+            "args": {
+              "kind": "record",
+              "fields": {
+                "rows": {
+                  "kind": "bindingRef",
+                  "name": "rows",
+                  "path": []
+                }
+              }
+            },
+            "items": {
+              "kind": "literal",
+              "value": {
+                "kind": "bindingRef",
+                "name": "rows",
+                "path": []
+              }
+            },
+            "apply": {
+              "kind": "literal",
+              "value": {
+                "kind": "block",
+                "body": {
+                  "steps": [],
+                  "result": {
+                    "kind": "bindingRef",
+                    "name": "item",
+                    "path": [
+                      "body",
+                      "title"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "record",
+      "fields": {
+        "titles": {
+          "kind": "bindingRef",
+          "name": "names",
+          "path": []
+        },
+        "first": {
+          "kind": "bindingRef",
+          "name": "hit",
+          "path": [
+            "body",
+            "title"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -67,7 +67,7 @@
       "additionalProperties": false
     },
     "QueryExpr": {
-      "description": "The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].",
+      "description": "A Boolean or traversal predicate built from Core [[core.lumen#Filter]] conditions.",
       "oneOf": [
         {
           "type": "object",
@@ -221,15 +221,14 @@
       "additionalProperties": false
     },
     "GraphEdge": {
-      "description": "One relationship traversed — the edge resource itself and its endpoints.",
       "type": "object",
       "properties": {
-        "edge": {
-          "description": "The edge resource.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
+        "pointer": {
+          "description": "JSON Pointer into the source body at the read snapshot.",
+          "type": "string"
         },
         "type": {
-          "description": "Its type path.",
+          "description": "Declared reference path.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "source": {
@@ -242,7 +241,7 @@
         }
       },
       "required": [
-        "edge",
+        "pointer",
         "type",
         "source",
         "target"
@@ -286,79 +285,8 @@
       ],
       "additionalProperties": false
     },
-    "DuplicateGroup": {
-      "description": "A set of resources sharing identical content.",
-      "type": "object",
-      "properties": {
-        "members": {
-          "description": "The duplicates.",
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/$defs/ResourceRef"
-          }
-        },
-        "contentKey": {
-          "description": "Optionally, the shared content key.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "members"
-      ],
-      "additionalProperties": false
-    },
-    "SimilarPair": {
-      "description": "One scored pair of similar resources.",
-      "type": "object",
-      "properties": {
-        "a": {
-          "description": "One resource of the pair.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "b": {
-          "description": "The other.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "score": {
-          "description": "How similar they are.",
-          "type": "number"
-        },
-        "reason": {
-          "description": "Optionally, why they were judged similar.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "a",
-        "b",
-        "score"
-      ],
-      "additionalProperties": false
-    },
-    "LintResult": {
-      "description": "One resource's lint findings — the resource and its list of issues (missing sections, warnings).",
-      "type": "object",
-      "properties": {
-        "resource": {
-          "description": "The resource checked.",
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "findings": {
-          "description": "What is wrong, such as missing sections or warnings.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "resource",
-        "findings"
-      ],
-      "additionalProperties": false
-    },
     "DeleteOutcome": {
-      "description": "The fate of one requested target in [[stdlib.lumen#deleteMany]].",
+      "description": "The outcome for one legacy deletion target.",
       "type": "object",
       "properties": {
         "ref": {

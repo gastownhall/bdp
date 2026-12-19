@@ -6,26 +6,28 @@ implementation: partial
 
 # BDP Protocol
 
-A scope exposes resources at HTTP addresses. Start at its base URL,
-list the current resources, and follow an ID to read one. These three
-reads are the minimum implementation. Every other intrinsic is optional.
+Start at the public scope URL. Every HTTP service offers root discovery,
+capabilities, the two descriptor inventories, the flat ID walk and
+individual resource reads. Other intrinsics are optional.
 
 **Draft specification** · [Contents](#contents) · [Wire formats](packages/core/wire.lumen.md)
 
-Paths are relative to the scope base. The first format is the default.
+Paths are relative to the scope base. The first format is the default when
+`Accept` is absent. For explicit preferences see [§3.2](#s3-2).
 
 | Method and path | Selection | Success value | Format |
 |---|---|---|---|
-| [`GET /`](#s4-1) | — | ServiceDescriptor | JSON |
-| [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; | JSON |
+| [`GET /`](#s4-1) | — | Service overview or ServiceDescriptor | Markdown, JSON |
+| [`GET /sys/capabilities`](#s7-1) | — | Features and limits or rep&lt;Capabilities&gt; | Markdown, JSON |
+| [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/list`](#s4-3) | `after`, `limit` | Array of current representations | JSON, JSONL |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
-| [`GET /-/types`](#s4-6) | — | Array of installed type representations | JSON, JSONL |
-| [`GET /-/operations`](#s4-7) | — | Array of installed operation representations | JSON, JSONL |
-| [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
-| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Negotiated JSON, JSONL or SSE |
-| [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
+| [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
+| [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
+| [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
+| [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation or opening outcome, items and settlement | JSON, Markdown, JSONL or SSE |
+| [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
 Call invokes a callable resource at its resource ID when the service
@@ -240,14 +242,19 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
+| `markdown` | `text/markdown` | Discovery pages, projected resources and finite Call successes |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
 
-Use the most specific matching media range to determine each offer’s
+When `Accept` is present, use the most specific matching media range to determine each offer’s
 quality. Exclude zero-quality offers. Choose the highest remaining
-quality, breaking ties in offered order. Missing `Accept` admits every
-offer. If none is acceptable return 406. A POST with missing or
+quality, breaking ties in offered order. If no offered format is acceptable, return 406.
+Use the route default only when `Accept` is absent. For discovery and
+projected Show responses the explicit tie order is JSON, JSONL when
+offered, then Markdown. Thus `Accept: */*` selects JSON on those reads.
+For other routes a missing `Accept` selects the first offer unless the
+route defines a different default. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
 
 ### 3.3  JSON and JSON Lines <a id="s3-3"></a>
@@ -270,7 +277,7 @@ Send UTF-8 event fields, ending each event with a blank line. Parse the
 combined data fields of one event as one JSON value. Comment lines can
 keep a connection alive without contributing a value. An incomplete
 event is never an item. Change events have resumable IDs. Invocation
-events use the terminal event name `reply` and have no implicit reconnect.
+events use the opening name `start` and terminal name `reply` and have no implicit reconnect.
 
 ### 3.5  Request and response headers <a id="s3-5"></a>
 
@@ -278,6 +285,7 @@ events use the terminal event name `reply` and have no implicit reconnect.
 |---|---|---|
 | `Accept` | Request | Preferences for successful responses |
 | `Content-Type` | Both | Actual body encoding |
+| `BDP-Meta-*` | Both | One declared scalar value per field |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
@@ -287,9 +295,58 @@ events use the terminal event name `reply` and have no implicit reconnect.
 | `Retry-After` | Response | Suggested delay where retry is permitted |
 
 Send `Vary: Accept` on negotiated responses. Include all other
-representation-selecting request headers in `Vary`. Application metadata
-and provenance belong in documents, with no application-specific size
-limit imposed by the HTTP header section.
+representation-selecting request headers in `Vary`, even when the request
+omits the field. Provenance and unrestricted metadata travel in documents.
+
+##### Requirements
+
+###### [http-metadata-fields] Carry service metadata on reads and invocations
+
+Use the [Core declarations](packages/core/wire.lumen.md#capabilities)
+from the addressed service. On every GET, including discovery, send each
+explicitly supplied declared value as `BDP-Meta-` followed by its declared
+name. For example, `BDP-Meta-workspaceId: "engineering"` carries a string.
+Map field names case-insensitively back to the exact declared key. Encode
+each value as one ASCII JSON scalar, escaping non-ASCII characters in
+strings with JSON Unicode escapes. Never join values with commas.
+
+Apply the same request defaults and checks on GET as on Call, with one
+exception for bootstrap. On `GET /`, `GET /sys/capabilities`,
+`GET /-/types` and `GET /-/operations`, apply defaults and validate
+supplied values, but waive missing required request metadata. The
+exception applies whether the client is discovering flags or the user
+requested the inventory directly. It does not bypass authorization or change visibility.
+Individual descriptor GETs and Calls retain normal requiredness.
+On successful GETs carrying a representation, return declared reply
+values using the same encoding and enforce reply requiredness. This
+does not change the representation body. Expose these response fields
+and allow request fields for permitted browser origins under [§3.9](#s3-9).
+
+On HTTP Call, send the complete supplied metadata in the Request and
+mirror explicitly supplied declared values in the same request fields.
+Services MUST accept body-only clients. A mirror MUST have a corresponding
+body value and agree by decoded JSON type and value. Reject unknown,
+malformed, duplicated or conflicting metadata fields with a bare
+400 `invalid-parameter` before executing the read or dispatching the Call.
+Reject duplicate JSON metadata keys after escape decoding. Keep undeclared
+metadata in the document only. A client MUST reject a GET that would
+drop such a supplied value. Use the bootstrap reads above to discover
+flags without forwarding user values. When a discovery read is itself
+the user's target, send the explicitly supplied values on that read.
+Keep Call reply metadata in the Reply,
+including the terminal Reply when headers have already been sent.
+
+Never transmit service values to an unrelated scope or reuse them for
+another account. Metadata cannot replace credentials. Respect HTTP field
+size limits and fail rather than truncate or silently drop a value.
+
+###### [http-output-mode] Bind the standard preference to Accept
+
+Use `Accept` alone for the response preference on GET and Call.
+Reject reserved `outputMode` metadata and its header mirror with
+400 `invalid-parameter`. An explicit CLI output mode requests exactly
+one [media type](#s3-2). Negotiate before dispatch and return 406
+if no offer is acceptable. A preference cannot add an offer.
 
 ### 3.6  Status codes and problems <a id="s3-6"></a>
 
@@ -353,7 +410,11 @@ For cross-origin clients, explicitly allow the request headers a supported
 read needs and expose response headers a reader needs for continuation.
 An origin policy cannot confer permission to read or invoke a resource.
 
-For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose `Link` and `ETag` when used. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
+For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose every response header specified by this protocol when present,
+including on errors. In particular, expose `Link`, `ETag`, `Allow`,
+`Retry-After`, `WWW-Authenticate` and advertised metadata fields.
+Permit `Authorization` on preflight for supported authenticated reads and
+Calls. The exposure rule requires no new header on the underlying response. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
 
 ## 4  Read intrinsics <a id="s4"></a>
 
@@ -372,23 +433,55 @@ All reads use the shared [HTTP rules](#s3). An array on a streaming route descri
 
 ### 4.1  Discovery · `GET /` <a id="s4-1"></a>
 
-`GET /` returns a small JSON document. A browser can follow
-`links.serviceMeta` to the capabilities resource using ordinary `show`.
-Both discovery reads are available anonymously. Authorization still
-applies to resources, reflected declarations, change records and calls.
-
-When supplied, the descriptor’s `base` echoes the public scope root. Its `about` field tells
-callers what the scope is for. No query parameters are defined.
+Start at the public scope URL. Follow the capabilities link to learn
+which reads the service supports. A client requesting JSON follows
+`links.serviceMeta` using ordinary Show.
+The root is public. Resources, inventories and capabilities may require
+authentication. The optional `about` field describes the scope's purpose.
+No query parameters are defined.
 
 ##### Requirements
+
+###### [discovery-media] Choose the discovery format
+
+For each supported route, serve the following formats under [§3.2](#s3-2).
+The last column gives the result for an explicit wildcard alone.
+
+| GET | No `Accept` | `application/json` | `application/jsonl` | `*/*` |
+|---|---|---|---|---|
+| `/` | Markdown | Descriptor | 406 | Descriptor |
+| `/sys/capabilities` | Markdown | Envelope | 406 | Envelope |
+| `/-/types` | Markdown | Array | Lines | Array |
+| `/-/operations` | Markdown | Array | Lines | Array |
+| `/-/list` | Array | Array | Lines | Array |
+
+All four discovery reads MUST also accept explicit `text/markdown`.
+Send `Vary: Accept` on negotiated responses, retaining other variation
+fields. Keep validators specific to the selected format and caller view.
+Use [§3.3](#s3-3) for JSON and JSONL. The discovery default does not
+extend to List, revisions, changes, export or other collections.
+
+Clients parsing discovery data MUST request a machine format explicitly.
+For example, a CLI honoring `--output-mode json` requests JSON. A supported
+`--output-mode jsonl` requests JSONL on either index. A client must not
+silently replace an explicit format with the Markdown default.
+
+###### [discovery-overview] Describe the service at its public root
+
+Render a Markdown heading, the protocol version and the visible `about`
+description when supplied. Link to `links.serviceMeta` and to each offered
+index the caller can discover. Resolve links against the public scope root
+including its full mount path ([§3.1](#s3-1)). Omit links the caller may not see.
+An empty visible inventory is still an offered index.
 
 ###### [discovery-scope-identity] Separate identity from location
 
 When present, `ServiceDescriptor.scope` identifies the logical scope by
 a stable absolute URI. Compare it exactly. The service MUST preserve it
 across base URL changes and MUST NOT reuse it for a different dataset.
-Omit it if continuity cannot be guaranteed. The `base` locates the
-service. An identity URI need not be fetchable. This discovery value does
+Omit it if continuity cannot be guaranteed. Use the effective public discovery URL, including the
+mount path and trailing slash, as the service base. Follow only trusted
+redirects. A legacy descriptor's `base` cannot retarget a client. An identity URI need not be fetchable. This discovery value does
 not change the allowed forms of a reference in [§1.1](#s1-1).
 
 An automated client resuming synchronization MUST verify the intended
@@ -399,8 +492,15 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [service-descriptor-root] Start from the scope URL
 
-Every scope MUST serve the descriptor and the `links.serviceMeta` target
-anonymously. The target MUST be the capabilities resource in that scope.
+Every scope MUST serve `GET /` anonymously. The `links.serviceMeta`
+target MUST be the capabilities resource in this scope. A protected
+target challenges missing credentials with 401 and `WWW-Authenticate`.
+Recheck authorization for the selected account. Keep protected and
+personalized discovery responses private with `Cache-Control: private, no-store`.
+The optional `metadata` object contains public namespaced hints only.
+Ignore unknown entries. Never use these hints as credentials or as
+authority to send credentials elsewhere.
+
 Where changes are offered, `links.changes` identifies the scope log.
 
 A service SHOULD include `about`, a brief Markdown description of this
@@ -414,12 +514,34 @@ with the scope’s reflected declarations and their HTTP bindings.
 
 #### Example
 
+A request without `Accept` could return these
+headers and this body. The service also varies by browser origin.
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown; charset=utf-8
+Vary: Origin, Accept
+```
+
+```markdown
+# Service overview
+
+BDP 1.0.0-example
+
+Issue tracking and project coordination for the Gas Town repository.
+
+- [Capabilities](https://example.org/stores/a/sys/capabilities)
+- [Types](https://example.org/stores/a/-/types)
+- [Operations](https://example.org/stores/a/-/operations)
+```
+
+The same request with `Accept: application/json` returns
+
 ```json
 {
   "version": "1.0.0-example",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
-  "base": "https://example.org/stores/a/",
   "links": {
     "serviceMeta": "https://example.org/stores/a/sys/capabilities",
     "changes": "https://example.org/stores/a/-/changes"
@@ -430,11 +552,45 @@ with the scope’s reflected declarations and their HTTP bindings.
 ### 4.2  Show · `GET /{id}` <a id="s4-2"></a>
 
 Read one resource. The optional `revision` query parameter specifies an
-exact revision. Return the whole representation unless the client sends
-`select`, a percent-encoded JSON [selector](packages/core/core.lumen.md#show).
-A client can use the result’s `id` as a reference.
+exact revision. For a resource envelope, send `Accept: application/json`.
+JSON returns the whole representation unless the client sends `select`,
+a percent-encoded JSON [selector](packages/core/core.lumen.md#show).
+A client can use the JSON result’s `id` as a reference.
 
 ##### Requirements
+
+###### [show-media] Negotiate a projected representation
+
+For a successful GET of a current or pinned resource covered by
+[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection), offer `application/json`
+and `text/markdown`, in that order. If the request omits `Accept`, the
+service MUST return `text/markdown`. For a present `Accept`, apply
+[§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
+JSON on a tie, and excluding both offers yields 406.
+
+Resolve the requested state, enforce visibility and apply any supported
+`select` before rendering. Render the visible properties as UTF-8 using the installed type’s
+presentation metadata for the title, body and front matter. Rendering
+MUST NOT restore excluded properties. Send `Vary: Accept` and keep
+validators specific to the selected representation ([§3.7](#s3-7)).
+
+This rule includes individual installed descriptors covered by that projection.
+For `sys/capabilities`, use the [features and limits view](#s7-1)
+in place of the ordinary Markdown projection. Other resources retain
+their existing offers. [Discovery](#s4-1), Calls and Problem responses
+have their own media rules.
+
+For the same projected resource at `GET /issues/42?revision=r7` the following
+requests illustrate the selection.
+
+| `Accept` | Response |
+|---|---|
+| Header absent | 200 `text/markdown` |
+| `application/json` | 200 `application/json` with revision `r7` |
+| `*/*` | 200 `application/json` |
+| `text/markdown, application/json;q=0.5` | 200 `text/markdown` |
+| `*/*, text/markdown;q=0` | 200 `application/json` |
+| `text/html` | 406 |
 
 ###### [show-service-link] Find the service from any resource URL
 
@@ -444,8 +600,7 @@ This includes pinned reads, selected representations, installed descriptors
 and `GET /sys/capabilities`. The link MUST resolve against the effective
 request URL to the public discovery URL for this resource, with its full
 mount prefix and trailing slash. There MUST be exactly one distinct
-service target. Other link relations may coexist. If discovery supplies
-`base`, it MUST identify that same root.
+service target. Other link relations may coexist.
 
 For example, a response to `GET /stores/a/issues/42?revision=r7` includes
 
@@ -453,7 +608,7 @@ For example, a response to `GET /stores/a/issues/42?revision=r7` includes
 Link: </stores/a/>; rel="service"
 ```
 
-A reader can qualify the returned local ID `issues/42` with the resolved
+A JSON reader can qualify the returned local ID `issues/42` with the resolved
 service URL. Preserve the request's pin when reconstructing the original
 reference. A resolved revision on a current read does not pin that request.
 The service link conveys location only. It grants no authority to forward
@@ -461,11 +616,11 @@ credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 
-Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST return its resolved revision. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
+Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection carries no envelope. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
 
 #### Example
 
-The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42?revision=r7` while retained.
+The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42?revision=r7` and `Accept: application/json` while retained.
 
 ### 4.3  List · `GET /-/list` <a id="s4-3"></a>
 
@@ -563,8 +718,8 @@ edits to the same resource in one commit yield one event. A failed
 attempt that committed nothing and a no-op produce no resource events.
 Any changes already committed remain visible even if a later step fails.
 
-A `ChangeEvent` carries an ordinal, commit time and transaction. Events
-in one transaction share its identity. A resource event identifies the
+A `ChangeEvent` carries an ordinal and timestamp. Resource events in
+one transaction share its commit time and transaction identity. A resource event identifies the
 subject and, when versioned, its new revision. Creation carries the
 post-image. An update carries the post-image or a declared delta.
 Retirement carries the tombstone identity and provenance. A reader unable
@@ -603,6 +758,21 @@ caught up. Neither format carries a terminal `Reply`. Send
 
 A resource event MUST be durable with its change. Publish exactly one event per changed resource per commit. Publish none for an uncommitted change. Expose post-images sufficient for replay. Apply a patch only to its matching predecessor.
 
+###### [changes-transaction-end] Identify the final visible resource event
+
+For a fixed authorized view, publish a commit's visible resource events
+contiguously. Mark exactly the last one `lastInTransaction: true`, even
+for a singleton. Mark all earlier ones false. Expose no marker for an
+invisible commit. Assign the markers before applying `after` or `limit`.
+Resume must preserve them. A page break, ordinal gap, quiet connection
+or invocation frame never signals completion. A finite catch-up cut
+cannot split publication of a transaction, though a page may split delivery.
+
+For example, after cut 42, transaction T can deliver A at ordinal 45
+with false and B at 49 with true. A limit of one returns A. Resume
+after 45 for B. A replica can publish both immediately on B even if
+the source never commits again.
+
 #### Example
 
 | Request | End of response |
@@ -613,17 +783,44 @@ A resource event MUST be durable with its change. Publish exactly one event per 
 
 ### 4.6  Installed types · `GET /-/types` <a id="s4-6"></a>
 
-Read the visible installed type descriptions. This read has no parameters. Each item is a whole descriptor at its existing ID.
+Read the visible installed type descriptions. This read has no parameters. The index links to each descriptor at its existing ID.
 
 ##### Requirements
 
 ###### [types-installed] Return each visible installation once
 
-Include each visible installed type once per installed ID. Return its complete representation. Use the collection framing in [§3.3](#s3-3). Access to an individual descriptor MUST NOT depend on this read being offered.
+Include each visible installed type once per installed ID. Return complete
+representations in JSON and JSONL. Check access to each descriptor independently.
+
+###### [discovery-index] Link each visible installed member
+
+Apply the same visibility and installation rules to Markdown, JSON and
+JSONL on both indexes. Filter before deriving any text, count or link.
+In Markdown, give the index a heading and each visible installed ID one
+linked title and a short description. Use visible member names and a
+plain-text summary of `about` when available. Fall back to the installed
+ID and a neutral description such as “Installed type” or “Installed
+operation”. Escape inline text so content cannot add links or headings.
+
+Each link MUST resolve to the member’s current GET under the public
+mount. Encode its installed ID by segment ([§3.1](#s3-1)). Never
+synthesize it from a binding and name or point to the invocation URL.
+Two installations with the same name keep their separate links.
+
+For an authorized Markdown read with no visible entries return 200 and
+an explicit empty message. See [§7.1](#s7-1) for machine encodings.
 
 #### Example
 
-A browser visiting `GET /-/types` gets a JSON array. A scope with no visible type declarations returns `[]`. The same empty read with `Accept: application/jsonl` returns zero lines.
+With no visible types, the default response reads
+
+```markdown
+# Types
+
+No types are visible.
+```
+
+Explicit JSON returns `[]`. Explicit JSONL returns zero lines.
 
 ### 4.7  Installed operations · `GET /-/operations` <a id="s4-7"></a>
 
@@ -633,11 +830,21 @@ Read the visible installed operations. No query parameters are defined. Reading 
 
 ###### [operations-installed] Distinguish installation from callability
 
-Include each visible installed operation once per installed ID as a whole representation. For callable resources, that ID supplies the Call target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections MUST be advertised independently.
+Apply the [index rules](#s4-6). Include each visible installed operation
+once per installed ID. Send whole representations in JSON and JSONL. For callable resources, that ID supplies the Call target. Exclude transient operations. Refuse unavailable encodings with 406. The two discovery collections are mandatory, independent of Call support.
 
 #### Example
 
-An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). The descriptor itself is readable at `GET /demo/matches`.
+For an operation named `rename` installed at `actions/42`, the default
+index under `https://example.org/stores/a/` could read
+
+```markdown
+# Operations
+
+- [rename](https://example.org/stores/a/actions/42) — Rename a ticket.
+```
+
+An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). Read the whole descriptor with `GET /demo/matches` and `Accept: application/json`. Omitting `Accept` returns its Markdown projection.
 
 ## 5  Invocation <a id="s5"></a>
 
@@ -657,7 +864,7 @@ neither commitment nor successful completion.
 
 ### 5.2  Call · `POST /{opPath}/-/call` <a id="s5-2"></a>
 
-The path identifies the callable resource. The body is a JSON Request. Its response is a Reply in JSON or a stream ending in a Reply. No query parameters are defined.
+The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply, a Markdown success or a stream ending in a Reply. No query parameters are defined.
 
 ##### Requirements
 
@@ -688,6 +895,7 @@ scope the client addresses that scope directly.
 A write that accepts a current-value guard MUST check it atomically
 with the mutation, including on an unversioned scope. For Core update
 and delete, `precondition` compares the addressed live representation.
+On Core update, `ifAbsent` tests for the absence of a live resource.
 A failed comparison during execution gives a 412 Reply fault with
 `precondition-failed` and no mutation. A matching value does not prove
 there was no intervening edit and reversal.
@@ -705,7 +913,7 @@ The service MUST NOT relay the caller’s credential to another service.
 
 ###### [call-dispatch-rule] Distinguish refusal from execution
 
-Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, including when execution faults.
+Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, except for a settled Markdown success.
 
 #### Example
 
@@ -713,8 +921,8 @@ A client with the address and input contract can send the [request in §5.5](#s5
 
 ### 5.3  Arguments and request context <a id="s5-3"></a>
 
-Send one `application/json` Request. Each supplied parameter is a property
-of `arguments`.
+For `application/json`, send one Request. Each supplied parameter is a property
+of `arguments`. Encode `seq<T>` as a complete array at its declared name. A `stream<T>` input requires JSONL.
 The caller sends only the names and values it binds.
 
 For example, a parameter `tags` of type `[string]` takes one array value.
@@ -722,13 +930,13 @@ A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
 arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
 [retry protection](#s5-8). See the [complete request](#s5-5).
 
-Provenance and metadata travel in the body. The credential terminates
+Provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
 identity or service-set commit facts.
 
 ##### Requirements
 
-###### [call-input] Bind one JSON request
+###### [call-input] Bind the Request
 
 The caller MUST supply an `arguments` object. Omit `idempotencyKey`
 when retry protection is unnecessary. Reject an explicit null or any
@@ -737,11 +945,43 @@ Reject missing or non-object `arguments`, including the former array of
 name/value pairs, with `400 malformed-request`. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
 binding. Reject them with the same fault. Property order has no significance.
-Bind names exactly against the declared parameters. Reject unknown names,
+Bind names exactly against the declared parameters. For a new invocation,
+apply declared [defaults](packages/model/model.lumen.md#parameterdeclaration)
+to omitted names before checking requiredness. Reject unknown names,
 missing required parameters and values outside their declared types with
-`400 invalid-parameter`. An omitted optional parameter remains absent.
+`400 invalid-parameter`. An omitted optional parameter without a default remains absent.
 An explicit `null` supplies a value and is valid only if the type allows it.
 Return all these faults before dispatch.
+
+###### [call-jsonl-input] Bind the remaining lines to one parameter
+
+For `application/jsonl`, send the ordinary [Request](packages/core/wire.lumen.md#request)
+on the first line, including any metadata and retry key. Omit exactly
+the sequence argument from the supplied bindings. Reserve its declared
+name before applying defaults and checking requiredness. Send
+`"arguments": {}` when there are no other bindings. Each later line is
+one unchanged item, even if its shape resembles a Request.
+
+Reject a missing or malformed first line or a repeated sequence binding
+with `400 malformed-request` before dispatch. Require LF on every line
+and clean HTTP completion under [§3.3](#s3-3). A Request alone supplies
+zero items. A blank line, malformed item or interrupted upload cannot
+complete successfully. Refuse invalid items detected before dispatch
+with 400. After dispatch report a fault if delivery is still possible.
+The operation's atomicity governs any earlier effects. A successful
+invocation must consume and validate the complete input. Streaming in
+both directions does not require simultaneous upload and download.
+
+For example, the [import operation](packages/core/wire.lumen.md#request)
+can consume a backup after its control line and return a JSON report.
+
+```jsonl
+{"arguments":{"dryRun":true,"conflict":"fail"}}
+{"kind":"export-begin","scope":"https://example.org/stores/a/","cursor":"cut-a","changeOrdinal":0}
+{"kind":"export-end","count":0}
+```
+
+The intrinsic [import route](#s6-3) takes the backup alone.
 
 ###### [caller-provenance-closed-input] Keep caller evidence distinct
 
@@ -757,13 +997,15 @@ outcome with correlation and optional transaction and metadata fields.
 |---|---|
 | Bare Problem before dispatch | The operation never ran |
 | JSON Reply with success | HTTP 200, including a call that created a resource |
+| Markdown success | HTTP 200 with a projected, settled value |
+| JSON Reply with canceled | HTTP 200 with `outcome.kind` equal to `canceled` |
 | JSON Reply with failure | HTTP 409 with the declared error E |
 | JSON Reply with fault | The enclosed Problem supplies the HTTP status |
 | Stream starts with HTTP 200 | Items can be consumed provisionally |
 | Terminal Reply | The final outcome is success, failure, fault or cancellation |
 | Missing or invalid settlement after dispatch | Outcome unknown |
 
-Read the envelope before interpreting the status. For example, an
+For machine replies, read the envelope before interpreting the status. For example, an
 unknown argument fails before dispatch. An operation that refuses a
 claim because another caller already holds it has run. If the operation
 declares that refusal, the client reads the error from `outcome.error`
@@ -771,15 +1013,15 @@ on the `failure` arm. A service failure during execution instead carries
 a Problem in `outcome.problem` on the `fault` arm. Once a stream starts,
 only the terminal Reply can distinguish those outcomes.
 
-> **Open** — [Call outcome review](https://github.com/gastownhall/bdp/issues/638#issuecomment-7721835198).
-> Should JSON cancellation use 200 with `outcome.kind` set to `canceled`?
-> Should an operation ever select an HTTP success status of its own?
+Protocol determines HTTP status. Operations cannot override it. A settled
+JSON cancellation MUST use HTTP 200 with a canceled Reply, including
+required reply metadata. Missing settlement is never cancellation.
 
 ##### Requirements
 
 ###### [reply-outcome-from-signature] Validate the declared outcome
 
-For JSON success validate `value` against the declared success type. For streamed success validate the items and the final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
+For JSON success validate `value` against the declared success type. For streamed success validate the opening value, items and final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
 
 ###### [outcome-open-non-domain-arms] Handle unfamiliar outcomes
 
@@ -787,51 +1029,72 @@ Readers MUST tolerate an unfamiliar non-domain outcome arm without treating it a
 
 ### 5.5  Streaming results <a id="s5-5"></a>
 
-An operation returning `[T]` or `Result<[T], E>` can offer streaming
-delivery. An array inside a record or on the failure arm
-does not enable streaming. A nested array result `[[T]]` delivers one
-whole inner array per item.
+Use the [declared sequence slot](packages/model/model.lumen.md#signature)
+to split a success into its ordinary fields and its items. Only the
+transfer changes. For example, the JSON success value for
+[Core’s matches example](packages/core/core.lumen.md#sequence-transfer)
+is `{"snapshot":"cut-a","hits":[17,23]}`.
 
-The request uses JSON regardless of the reply format. The ordered
-list of offered success formats is nonempty,
-contains no duplicates and defaults to `[json]`. Only advertise JSON
-for results that can finish. The client supplies `Accept`. Choose the
-most preferred acceptable format, breaking ties in declaration order.
-Reject an unacceptable selection with 406 before dispatch. An operation
-can choose its offered formats but cannot change their framing.
-
-| Format | Content-Type | Success |
+| Format | Content-Type | Successful delivery |
 |---|---|---|
-| `json` | `application/json` | One Reply containing the actual result, including the entire array |
-| `jsonl` | `application/jsonl` | LF-terminated items and a final unterminated Reply |
-| `sse` | `text/event-stream` | Ordinary message events and a final event named `reply` |
+| `json` | `application/json` | One Reply with the finite sequence as an array at its declared position |
+| `markdown` | `text/markdown` | Document or list after successful completion of a finite result |
+| `jsonl` | `application/jsonl` | Opening line, item lines and a final unterminated Reply |
+| `sse` | `text/event-stream` | A `start` event, ordinary message events and a final `reply` event |
 
 ##### Requirements
 
-###### [call-sequence-signature] Stream top-level array successes
+###### [call-sequence-signature] Deliver the non-sequence fields first
 
-Only a top-level array success permits JSONL or SSE. Deliver each element unchanged.
+Before starting a stream, send any refusal or unsuccessful outcome
+as ordinary JSON under [§5.4](#s5-4). On a streamed HTTP 200 the first
+record MUST be a [StreamStart](packages/core/wire.lumen.md#streamstart)
+with `outcome.kind` equal to `success`. This grants access to the stream.
+It does not commit a write or guarantee completion.
 
-###### [call-format-selection] Negotiate the successful response
+For a record result, `outcome.value` contains all supplied sibling
+properties and omits the sequence property. Validate the siblings
+against the success schema with just that property removed. Send `{}`
+for a record with no other values. For a direct sequence send `null`.
+Siblings must be known at stream start. An operation needing final totals
+must compute them first or use a different result contract.
 
-Select from the declared formats under [§3.2](#s3-2). Reject an unacceptable selection before dispatch.
+Deliver zero or more items, each unchanged and validated against T.
+Never infer framing from an item's shape. Even a Reply can be an item.
+A `stream<T>` may keep delivering without reaching settlement.
+
+###### [call-format-selection] Negotiate both directions before dispatch
+
+Apply the [signature table](packages/model/model.lumen.md#signature-transfer-negotiate-each-direction-independently)
+to the two directions independently. Check `Content-Type` first (415),
+then negotiate `Accept` under [§3.2](#s3-2) (406). The default is
+the first response offer. A stream therefore defaults to JSONL.
+
+For Markdown, settle the invocation before sending HTTP 200. Render
+only the successful value using [Model projection](packages/model/model.lumen.md#markdown-projection).
+A result record containing a finite sequence uses its ordinary record
+projection with that property materialized as an array. A direct finite
+sequence renders as bullets. Send `Content-Type: text/markdown` and
+vary on `Accept`. This presentation omits the Reply envelope, including
+transaction identity. A client requiring these fields must negotiate a
+machine representation. Failures, faults, cancellations and refusals keep
+their JSON envelopes and statuses from [§5.4](#s5-4) in every format.
 
 ###### [call-stream-settlement] Only the final Reply settles a streamed invocation
 
-Each item is exactly a T, even if T itself looks like a Reply. For
-JSONL, emit each complete LF-terminated line as an item immediately.
-Only the unterminated tail at a clean HTTP end can be the Reply. Use
-explicit HTTP completion framing. A syntactically complete tail followed
-by a missing final HTTP chunk cannot establish success. For SSE stop
-on the dispatched `reply` event. No data may follow settlement.
+In JSONL, terminate the opening and each item with LF. Only the
+unterminated tail at a clean HTTP end is the Reply. Require explicit
+completion framing. In SSE, dispatch one `start` event first and
+stop on `reply`. No data may follow settlement.
 
-A streamed success uses `value: null` because its array elements were
-delivered separately. Validate each item against T and the terminal
-marker separately. A successful empty stream still sends its Reply. A missing or malformed terminal Reply leaves the outcome unknown. A failure after any number of items still settles the invocation as failed.
+Require matching call ID and cause in both control records. The final
+Reply carries the transaction and reply metadata. On success send
+`value: null` even for an empty sequence. A late failure, fault or
+cancellation supersedes the provisional opening. A missing, malformed
+or mismatched settlement leaves the outcome unknown. Never infer
+successful completion from a prefix or retry automatically on disconnect.
 
 #### Example
-
-This request invokes the operation at `demo/matches`.
 
 ```http
 POST /demo/matches/-/call HTTP/1.1
@@ -843,10 +1106,11 @@ Content-Length: 57
 {"arguments":{"prefix":"ab"},"idempotencyKey":"search-7"}
 ```
 
-The JSONL response body below ends at the last closing brace. The
-newline used to close the Markdown fence is outside the body.
+The JSONL response ends at the last closing brace. The newline before
+the closing Markdown fence is outside the body.
 
 ```jsonl
+{"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
 17
 23
 {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
@@ -855,6 +1119,9 @@ newline used to close the Markdown fence is outside the body.
 The same delivery in SSE ends with a blank line after the reply event.
 
 ```text
+event: start
+data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
+
 data: 17
 
 data: 23
@@ -863,8 +1130,6 @@ event: reply
 data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
 
 ```
-
-An operation can declare a continuation argument and an explicit page result when its domain needs them. A caller cannot infer a continuation from the number of items received.
 
 ### 5.6  Correlation and causality <a id="s5-6"></a>
 
@@ -879,9 +1144,10 @@ operation does not by itself make the two operations atomic.
 
 Every Reply MUST carry its own `callId` and the `cause` of the initiating work. Use `calledBy` and `causedBy` for parent links. A transaction token identifies a commit, never a continuation or an invocation key.
 
-> **Open** — [Cause creation](https://github.com/gastownhall/bdp/issues/680).
-> May a root call use its fresh `callId` as its `cause`? Specify when a
-> detached invocation starts a new cause and how it records the parent.
+For a new root invocation the service MAY use its fresh call ID as the
+cause. Synchronous nested work inherits the cause and records its
+immediate caller. Detached work starting a new cause records the
+initiating cause in `causedBy`. Never mint a new cause on keyed replay.
 
 ### 5.7  Transactions and effects <a id="s5-7"></a>
 
@@ -909,20 +1175,39 @@ overlapping attempts, restarts and replicas. The service may retain
 protection longer. Bind the key to the authenticated caller within the
 addressed scope. Before the first effect, durably associate it with the
 operation binding, logical arguments and caller-supplied context. Compare
-decoded values. Object order and response preferences do not matter.
+decoded caller inputs before defaulting. Object order, HTTP mirrors and
+response preferences do not matter.
+Compare the remaining metadata as an open object, treating an omitted
+object as empty. Preserve the original effective arguments and metadata
+for an accepted key. Never reapply changed defaults on a retry.
 Array order, omission versus null and changed caller context do. Refuse
 conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
-Reauthorize every attempt before exposing any saved result.
+Authenticate and look up the existing binding before validating a retry
+against a replacement signature or routing to a new owner. Compare
+using the saved contract even after removal or upgrade. Reauthorize
+every attempt before exposing any saved result. A matching scope ID
+alone cannot prove continuity of retry protection after a restore.
+
+For a keyed upload, compare the entire ordered sequence as part of
+the logical arguments. JSON arrays and JSONL with the same items
+bind identically. Validate and stage the complete input before keyed
+dispatch. If this cannot be guaranteed, refuse the key before dispatch.
 
 ###### [call-create-retry] Reconcile a lost reply
 
-A retry with an available completed result MUST return the original Reply,
-including the original call ID. For example, a later edit cannot change
-the representation returned for a retried create. Streamed items need
-not be retained. Never report a complete sequence if items are missing.
-If an effect is possible and the full result cannot be recovered, refuse
-the retry before dispatch with a bare 503 `temporarily-unavailable`.
-This describes only the retry. The earlier outcome remains unknown.
+Return the original logical result, call ID, cause, transaction and reply
+metadata. When switching supported formats, encode that result under
+[§5.5](#s5-5). Preserve every item in order, reconstruct the sequence
+in JSON and use the terminal null success marker in a stream. Never
+redispatch to recreate missing items. Project a renegotiated Markdown
+success from the saved result under the original contract. Never present a prefix as complete.
+
+If a complete result cannot be recovered, refuse the retry before
+dispatch with a bare 503 Problem. Use `committed-result-unavailable`
+when at least one effect is known to have committed. This establishes
+neither complete success nor the outcome of later work. Use
+`temporarily-unavailable` when commitment remains unknown. Neither
+response authorizes a fresh key. Reconcile against authoritative state.
 A service may wait for an in-flight invocation to finish before replying.
 
 Before the first attempt, a retrying client MUST persist the key, logical
@@ -936,32 +1221,34 @@ a new key just because an earlier outcome is unknown.
 
 ### 5.9  Invocation and the change log <a id="s5-9"></a>
 
-When changes are offered, an unsafe operation opens a `CallEnter` frame
-and closes it with `CallLeave`. Unknown safety is treated as unsafe.
-Safe calls produce neither frame. Keep committed resource events
-independent of whether the client received the reply.
+Resource changes are independent of invocation tracing. A service
+offering changes MAY advertise `changes.tracing: true`. False or absence
+means no invocation frames. Tracing cannot be offered without changes.
 
 ##### Requirements
 
 ###### [change-event-call-frames-unsafe-only] Record unsafe execution
 
-For an unsafe or unspecified operation, emit an opening frame on dispatch and a closing frame on settlement, correlated by call ID. Safe operations and pre-dispatch refusals MUST NOT create frames. Resource changes remain observable even if delivery fails.
+With tracing enabled, emit one `CallEnter` on dispatch of an unsafe or
+unspecified operation and one `CallLeave` on settlement, even with no
+effects. Both MUST carry the same `callId` and `cause`. A safe invocation,
+a refusal before dispatch and a replay issue no frames. Commits made
+by the invocation occur between its frames and carry its call ID.
+Frames never delimit transactions. Preserve the committed changes
+regardless of tracing, caller disconnect or a later fault.
 
-#### Disconnected readers
-
-> **Open** — Proposed frame rule. Close the frame when execution settles,
-> even if the reader disconnected. Disconnection alone says nothing
-> about cancellation. For a streamed success, retain the terminal
-> outcome with its null marker and identify streamed delivery explicitly
-> so a log reader can distinguish a genuine null result. Decide whether
-> to suppress array payloads for JSON delivery too. The log should not
-> become a result archive or expose results to unauthorized readers.
+Disconnection alone does not cancel work. Close the frame when execution
+settles. Mark streamed delivery with `streamed: true` and record its
+terminal outcome without the items. For a finite document record the
+settled outcome. Expose frames only to readers authorized to see their
+contents. A frame is no substitute for a retry receipt.
 
 ## 6  Backup and restore <a id="s6"></a>
 
 ### 6.1  The backup format <a id="s6-1"></a>
 
-An export is an ordered JSON Lines file. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
+An export is an ordered JSON Lines file. `history: true` on the opening
+record denotes retained history. Omission or false denotes current state. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
 
 ##### Requirements
 
@@ -994,9 +1281,14 @@ and no events can return this complete backup.
 ### 6.2  Export · `GET /-/export` <a id="s6-2"></a>
 
 Capture one consistent snapshot of the scope's durable resources.
-Return one `application/jsonl` backup. The default carries current state.
+Return an `application/jsonl` backup. The default carries current state.
 Where advertised, `history=true` carries retained revisions and tombstones
-in replay order. A historical export reads the revision store even when
+in replay order. A historical export MUST include the original transaction on each
+resource record. Keep each source commit contiguous in replay order.
+On each ID mark the head at the cut with `current: true` and every
+other revision false. Include the head even when it is a tombstone.
+These fields are optional outside history. Do not infer a head from an
+omitted marker. A historical export reads the revision store even when
 the change log has been compacted. List is unsuitable for this job
 because successive windows see different states.
 
@@ -1004,17 +1296,30 @@ because successive windows see different states.
 
 ###### [export-snapshot] Hold one cut for the entire file
 
-The service MUST return one complete file at one commit boundary. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
+Without pagination the service MUST return one complete file at one
+commit boundary. Export always covers the entire scope. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
 
-#### Example
+###### [export-continuation] Resume only within the original snapshot
 
-Use `GET /-/export?history=true` for retained history. A complete response has the framing shown in [§6.1](#s6-1).
+When `basis.export.continuation` is true, a positive integer `limit` requests
+at most that many resource records per segment. Otherwise reject
+pagination controls with 400 `invalid-parameter`. Only the first segment
+contains the opening record. Each nonfinal segment MUST contain at least
+one resource record and a `Link` with relation `next` and an opaque
+`after` cursor. Only the final segment has the closing record and its
+count covers the entire file. Never split a record. Concatenating the
+segments in order produces exactly one valid file.
+
+Follow the supplied same-scope link without changing controls. Bind
+continuations to the original cut, ordering, history selection and
+caller view. Reauthorize each request. Reject mismatched controls with
+400 and an expired cut with 410 `cursor-expired`. Never silently select
+a new cut. Discard an interrupted segment and retry its original URL.
+If the opening segment fails, start over. Never combine cuts. Reject a
+missing continuation before the closing record or a next link on the
+closing segment. Only a cleanly completed final segment can settle the file.
 
 ### 6.3  Import · `POST /-/import` <a id="s6-3"></a>
-
-> **Open** — Import is provisional. Decide whether backup ingestion
-> needs its own intrinsic or can be expressed as an operation.
-> The following contract applies to services offering this binding.
 
 Send one complete backup as `application/jsonl`. Preserve source IDs.
 Do not follow arbitrary references or rewrite identifiers during import.
@@ -1041,7 +1346,53 @@ never change what an existing pin means.
 
 ###### [import-file] Require valid framing
 
-Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, continue without changing that record. Replacement still respects identity and integrity constraints.
+Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
+
+###### [import-inception] Separate ordinary writes from faithful restore
+
+For a current-state file, validate editable state under destination
+rules. Mint a destination revision where versioned for each actual
+change with `inception: "import"` and destination commit facts. Retain
+source provenance separately from the authenticated importing principal.
+Never present a source token as the destination revision by assignment.
+
+###### [import-faithful] Preserve the meaning of every restored pin
+
+A history file requires `import.history: true` and authorization for
+faithful restore. Refuse unsupported history before applying records
+with 501 `capability-not-supported`. Never downgrade it to ordinary
+import. Restore the exact IDs, revision tokens, original predecessor
+links, transaction grouping, timestamps, inception, provenance,
+read-only stored values and tombstones. Preserve references verbatim,
+including foreign and pinned values. Do not dereference them by default.
+Recompute derived values. The source history MUST mark exactly one
+head per ID. Reject missing commit identity or ambiguous heads.
+
+Accept identical overlap and compatible extension. Refuse a divergent
+successor or replacement of an existing pin, even with `replace`.
+Do not rewind a newer destination head on replay. An incompatible store
+must decline faithful restore. A restored scope need not share the
+source's change log, credentials or idempotency journal.
+
+###### [import-progress] Recover at complete source commits
+
+Always validate and apply a source transaction as a unit. Stage through
+its final member before publishing anything in that transaction. A new
+transaction token or a verified closing record delimits the group.
+Never treat an interrupted upload as a boundary. Never
+split it on a conflict or transport break. For current state the unit
+is a single resource. With `import.atomic: true` validate the entire
+file before publishing all or none. Otherwise a failed import may leave
+a committed prefix. An interrupted upload cannot report success.
+
+In a non-atomic partial report include `acceptedThrough`, the number of
+leading resource records durably resolved, including explicit skips.
+Zero means none. Never advance through a partially applied transaction.
+Omit this field for previews. The caller may resubmit the same complete
+file. Compare stored state before applying each unit, ignore identical
+replays and never mint a revision for unchanged content. If a receipt
+is lost, reconcile current state before attempting replacement. A count
+alone cannot establish that the entire backup was applied.
 
 #### Example
 
@@ -1052,30 +1403,6 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 {"imported":0,"skipped":0,"conflicts":[]}
 ```
 
-#### Restore decisions still open
-
-> **Open** — The following choices affect backup compatibility and are
-> independent of array delivery on calls.
-
-- **Inception.** Does a current-state import mint a destination revision
-  with `inception: "import"` and retain source provenance separately?
-  What must faithful history restore preserve about revision tokens,
-  original inception, timestamps, previous revisions and transactions?
-- **Forks.** The destination has `r1 → r2`. The file supplies
-  `r1 → r3`. Can replacement retain both branches and designate one
-  current head, or must a linear store refuse it? A pin to `r2` must
-  never start resolving to `r3`.
-- **Latest state from history.** Can the exporter tell which revision
-  is current at the cut while writing each record? A marker on the file
-  record would let a reader discard earlier revisions in one pass,
-  including when the last state is a tombstone. Grouping records by ID
-  permits one-record lookahead but can lose cross-ID commit order.
-  Decide whether to support this conversion before changing the file shape.
-- **Failure boundary.** Decide whether a malformed tail, conflict or
-  interruption leaves committed prefixes, how a caller reconciles them,
-  and whether a resume contract is needed. A partial file cannot count
-  as a successful restore.
-
 ### 6.4  Snapshot consistency and change replay <a id="s6-4"></a>
 
 1. Request a complete export. Suppose the opening record contains
@@ -1084,9 +1411,17 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
    Commits during transfer cannot move the cut.
 3. Read `GET /-/changes?after=42`. The first available change might be
    45. Use SSE to stay connected or JSONL for a finite catch-up.
-4. Persist progress with the effects of applying each event. If a reader
-   cannot do that atomically, it must tolerate redelivery. A 410 requires
-   a fresh baseline or another proven source of the missing events.
+4. To replicate atomically, require a source implementing
+   [transaction markers](#s4-5) and a destination able to commit a group
+   atomically. Start at a known boundary. Buffer a transaction until its
+   final visible event. Publish the group and its checkpoint together.
+   After interruption discard volatile partial work and resume from
+   the last published boundary, or durably retain the pending prefix
+   with its own receive position. Never publish that prefix alone.
+5. On expiry, missing markers, a changed transaction before completion,
+   loss of a pending prefix or broken view continuity, stop and recover
+   from the last proven boundary or establish a new baseline. Without
+   those guarantees decline atomic replication.
 
 This procedure assumes the same source scope and visibility throughout.
 An export alone cannot promise that the log will retain the cut until
@@ -1124,13 +1459,41 @@ The `body` of `GET /sys/capabilities` separates scope-wide traits from
 the intrinsics supported here. The presence of an optional intrinsic means the service offers
 it. Absence means unsupported. A supported intrinsic may still deny access.
 
-The minimum is discovery, show and list. A read-only service needs no invocation engine. Every implementation must support the default response for each offered route and both collection encodings where specified. Authentication cannot convert the absence of a capability into a successful empty result.
+Every HTTP scope MUST support all four discovery GETs in [§4.1](#s4-1),
+Show and List. Each authorized inventory read returns 200, even when
+empty. In that case return `[]` for JSON, zero lines for JSONL and the
+empty index for Markdown. Either inventory can be empty independently. A read-only service needs no invocation engine. Every implementation must support the default response for each offered route and both collection encodings where specified. Authentication cannot convert the absence of a capability into a successful empty result.
 
 ##### Requirements
 
 ###### [capabilities-served-as-rep] Expose the live capabilities document
 
-Every scope MUST serve `GET /sys/capabilities` as a whole `rep<Capabilities>`. Its body identifies the scope traits and offered intrinsics. The discovery link MUST resolve to this same resource.
+Every scope MUST serve `GET /sys/capabilities`. The discovery link
+MUST resolve to this resource. Request JSON without selection for the
+whole `rep<Capabilities>`.
+
+###### [capabilities-markdown] Show supported features and limits
+
+Render a readable Markdown summary of the visible scope traits, offered
+intrinsics and their declared limits. Preserve explicit values, including
+false. An absent maximum supplies no bound to print. Do not infer limits
+for individual Calls. Apply any supported selection before rendering.
+For example, the [body below](#s7-3) advertises a List maximum of 500
+and a revisions maximum of 100.
+
+```markdown
+# Capabilities
+
+Durable storage, versioned revisions, permanent IDs.
+
+- Show
+- List (up to 500 per page)
+- Revisions (up to 100 per page)
+- Changes (SSE supported)
+- Types
+- Operations
+- Call
+```
 
 ### 7.2  Scope capabilities <a id="s7-2"></a>
 
@@ -1150,7 +1513,7 @@ An empty capability record declares support without additional options. A limit 
 
 ###### [capabilities-presence-means-support] Make discovery reliable
 
-Always include `show` and `list`. Offer each optional intrinsic exactly when its member is present. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
+Always include `show`, `list`, `types` and `operations`. Offer each optional intrinsic exactly when its member is present. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
 
 #### Example
 

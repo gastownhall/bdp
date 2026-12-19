@@ -50,7 +50,11 @@ for (const [path, op] of Object.entries(ops)) {
   assert.equal(op.memberName, name);
   assert.deepEqual(op.packageAuthority, manifest.authorities[pack]);
   assert.equal(op.transport, path === "core/show" ? "GET" : "Call");
-  for (const role of ["arguments", "success", ...(op.limits ? ["limits"] : [])]) {
+  for (const role of [
+    "arguments",
+    "success",
+    ...["limits", "requestItem", "responseItem"].filter((role) => op[role]),
+  ]) {
     const key = [pack, ...parts, role].join(".");
     assert.equal(op[role], `#/$defs/${key}`);
     assert.deepEqual(reachable(key, graph), op[`${role}SchemaClosure`]);
@@ -60,7 +64,9 @@ for (const [path, op] of Object.entries(ops)) {
 }
 assert.equal(
   roots,
-  2 * Object.keys(ops).length + Object.values(ops).filter((op) => op.limits).length,
+  2 * Object.keys(ops).length +
+    Object.values(ops).filter((op) => op.limits).length +
+    (manifest.profile === "rc7-model-experiment" ? 1 : 0),
 );
 function check(name, value, valid = true) {
   const validate = validator(name);
@@ -87,7 +93,11 @@ for (const value of [
   { conditions: ["isType"] },
 ])
   check("core.ListLimits", value, false);
-const via = { kind: "via", edge: { type: "rel" }, direction: "in" };
+const via = {
+  kind: "via",
+  edge: manifest.profile === "rc7-model-experiment" ? "blocks" : { type: "rel" },
+  direction: "in",
+};
 const deep = { kind: "not", expr: via };
 check("model.GraphExpression", deep);
 check("model.BeadExpression", deep, false);
@@ -96,7 +106,13 @@ check("model.BeadExpression", { kind: "isType", type: { type: "task" }, match: "
 check("core.listCondition", { kind: "is-type", type: { type: "task" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "any" } });
 check("model.BeadSchema", { kind: "array", element: { kind: "bogus" } }, false);
-assert.equal(Object.keys(ops).length, 15);
+assert.equal(Object.keys(ops).length, 9);
+assert.deepEqual(
+  Object.keys(ops)
+    .filter((key) => key.startsWith("stdlib/"))
+    .sort(),
+  ["stdlib/count", "stdlib/graph", "stdlib/query", "stdlib/search"],
+);
 assert.ok(ops["stdlib/graph"]);
 for (const path of Object.keys(ops)) {
   assert.doesNotMatch(path, /^(stdlib-proposed\/|[^/]+\/(relationship|alias)\/)/);
