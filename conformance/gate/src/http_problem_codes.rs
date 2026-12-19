@@ -485,7 +485,8 @@ mod tests {
         //
         // 15 -> 14: `import`'s wrong media type now answers `415` `unsupported-media-type` (ruled
         // 2026-12-11) instead of `400` `bad-request`, so one `bad-request` site is gone.
-        const UNREGISTERED_SITES: usize = 12;
+        // 12 -> 11: malformed import framing now uses malformed-request.
+        const UNREGISTERED_SITES: usize = 11;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",
