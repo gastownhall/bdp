@@ -9,6 +9,8 @@ the package-aware build replaces the single-file generator.
 |---|---|---|
 | Model | [Type system and reflection](model/model.lumen.md) | [Shared values](model/values.lumen.md) · [Expressions](model/expressions.lumen.md) · [Distribution](model/distribution.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+| Issue (RC7) | [Issues and dependency values](issue/rc7/issue.lumen.md) | [Issue operations](issue/rc7/operations.lumen.md) |
+| Memory (RC7) | [Memories and constraints](memory/rc7/memory.lumen.md) | [Memory operations](memory/rc7/operations.lumen.md) |
 | operation | [Expressions and ordered blocks](operation/operation.lumen.md) | [Executable examples](operation/examples.lumen.md) |
 | beads-common | [Beads Common](beads-common/beads-common.lumen.md) | [Analysis](beads-common/analysis.lumen.md) |
 | stdlib-proposed | [Deferred operations](stdlib-proposed/stdlib-proposed.lumen.md) | [Relationships](stdlib-proposed/relationship.lumen.md) and [aliases](stdlib-proposed/alias.lumen.md), excluded from all builds |
@@ -42,3 +44,12 @@ enforces the length.
 
 The plain-`.lumen` sources that used to live in `specs/src/packs/` were retired on 2026-12-10;
 they had been stale since 2026-12-07.
+
+
+## BDP Common Packages candidates
+
+Issue and Memory version independently. The nested `rc7/` manifests are
+draft replacements. Load each instead of its older single-file source.
+Do not install overlapping operations from Proposed. The release generator
+continues to read the older files. See the [candidate checks](../../../scripts/domains/README.md)
+for the Annotation dependency and executable examples.
