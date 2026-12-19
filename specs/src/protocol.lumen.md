@@ -242,7 +242,7 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
-| Markdown | `text/markdown` | Discovery pages and projected resources |
+| `markdown` | `text/markdown` | Discovery pages and projected resources |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
@@ -285,6 +285,7 @@ events use the terminal event name `reply` and have no implicit reconnect.
 |---|---|---|
 | `Accept` | Request | Preferences for successful responses |
 | `Content-Type` | Both | Actual body encoding |
+| `BDP-Meta-*` | Both | One declared scalar value per field |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
@@ -294,9 +295,56 @@ events use the terminal event name `reply` and have no implicit reconnect.
 | `Retry-After` | Response | Suggested delay where retry is permitted |
 
 Send `Vary: Accept` on negotiated responses. Include all other
-representation-selecting request headers in `Vary`. Application metadata
-and provenance belong in documents, with no application-specific size
-limit imposed by the HTTP header section.
+representation-selecting request headers in `Vary`, even when the request
+omits the field. Provenance and unrestricted metadata travel in documents.
+
+##### Requirements
+
+###### [http-metadata-fields] Carry service metadata on reads and invocations
+
+Use the [Core declarations](packages/core/wire.lumen.md#capabilities)
+from the addressed service. On every GET, including discovery, send each
+explicitly supplied declared value as `BDP-Meta-` followed by its declared
+name. For example, `BDP-Meta-workspaceId: "engineering"` carries a string.
+Map field names case-insensitively back to the exact declared key. Encode
+each value as one ASCII JSON scalar, escaping non-ASCII characters in
+strings with JSON Unicode escapes. Never join values with commas.
+
+Apply the same request defaults and checks on GET as on Call. To allow
+bootstrap, `GET /` and `GET /sys/capabilities` MUST work without supplied
+metadata even if an input is required. Validate supplied fields there too.
+On successful GETs carrying a representation, return declared reply
+values using the same encoding and enforce reply requiredness. This
+does not change the representation body. Expose these response fields
+and allow request fields for permitted browser origins under [§3.9](#s3-9).
+
+On HTTP Call, send the complete supplied metadata in the Request and
+mirror explicitly supplied declared values in the same request fields.
+Services MUST accept body-only clients. A mirror MUST have a corresponding
+body value and agree by decoded JSON type and value. Reject unknown,
+malformed, duplicated or conflicting metadata fields with a bare
+400 `invalid-parameter` before executing the read or dispatching the Call.
+Reject duplicate JSON metadata keys after escape decoding. Keep undeclared
+metadata in the document only. A client MUST reject a GET that would
+drop such a supplied value. Apply flags to the target request, not to
+internal discovery requests used to construct it. Keep Call reply metadata in the Reply,
+including the terminal Reply when headers have already been sent.
+
+Never transmit service values to an unrelated scope or reuse them for
+another account. Metadata cannot replace credentials. Respect HTTP field
+size limits and fail rather than truncate or silently drop a value.
+
+###### [http-output-mode] Bind the standard preference to Accept
+
+Bind `outputMode` to `Accept` alone on GET and to both `Accept` and
+`Request.metadata.outputMode` on Call. Use the [media types](#s3-2)
+for `json`, `jsonl`, `sse` and `markdown`. Never send `BDP-Meta-outputMode`.
+An explicit mode requests exactly that format. With a body preference
+and no `Accept`, use the body preference. With both, negotiate normally
+and reject a different winning format with 400 `invalid-parameter`.
+Return 406 if the requested format is unavailable or no offer is
+acceptable. Apply these rules before dispatch. A format preference
+never creates a new offer. Markdown has no Call framing in [§5.5](#s5-5).
 
 ### 3.6  Status codes and problems <a id="s3-6"></a>
 
@@ -857,7 +905,7 @@ A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
 arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
 [retry protection](#s5-8). See the [complete request](#s5-5).
 
-Provenance and metadata travel in the body. The credential terminates
+Provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
 identity or service-set commit facts.
 
@@ -872,9 +920,11 @@ Reject missing or non-object `arguments`, including the former array of
 name/value pairs, with `400 malformed-request`. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
 binding. Reject them with the same fault. Property order has no significance.
-Bind names exactly against the declared parameters. Reject unknown names,
+Bind names exactly against the declared parameters. For a new invocation,
+apply declared [defaults](packages/model/model.lumen.md#parameterdeclaration)
+to omitted names before checking requiredness. Reject unknown names,
 missing required parameters and values outside their declared types with
-`400 invalid-parameter`. An omitted optional parameter remains absent.
+`400 invalid-parameter`. An omitted optional parameter without a default remains absent.
 An explicit `null` supplies a value and is valid only if the type allows it.
 Return all these faults before dispatch.
 
@@ -1044,7 +1094,11 @@ overlapping attempts, restarts and replicas. The service may retain
 protection longer. Bind the key to the authenticated caller within the
 addressed scope. Before the first effect, durably associate it with the
 operation binding, logical arguments and caller-supplied context. Compare
-decoded values. Object order and response preferences do not matter.
+decoded caller inputs before defaulting. Object order, HTTP mirrors and
+response preferences (including `metadata.outputMode`) do not matter.
+Compare the remaining metadata as an open object, treating an omitted
+object as empty. Preserve the original effective arguments and metadata
+for an accepted key. Never reapply changed defaults on a retry.
 Array order, omission versus null and changed caller context do. Refuse
 conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
 Reauthorize every attempt before exposing any saved result.
@@ -1052,7 +1106,7 @@ Reauthorize every attempt before exposing any saved result.
 ###### [call-create-retry] Reconcile a lost reply
 
 A retry with an available completed result MUST return the original Reply,
-including the original call ID. For example, a later edit cannot change
+including the original call ID and all original reply metadata. For example, a later edit cannot change
 the representation returned for a retried create. Streamed items need
 not be retained. Never report a complete sequence if items are missing.
 If an effect is possible and the full result cannot be recovered, refuse

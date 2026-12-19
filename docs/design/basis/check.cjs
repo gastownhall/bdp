@@ -164,7 +164,15 @@ try {
   // Compare against the frozen vocabulary after the two exact spelling changes.
   assert.ok(!Object.hasOwn(split, "OutputFormat"));
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
-  original.TransferFormat = original.OutputFormat;
+  original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown"] };
+  original.ParameterDeclaration.properties.default = {};
+  original.Request.properties.metadata = { $ref: "#/$defs/RequestMetadata" };
+  for (const name of ["requestMetadata", "replyMetadata"]) {
+    original.Capabilities.properties[name] = {
+      type: "array",
+      items: { $ref: "#/$defs/ParameterDeclaration" },
+    };
+  }
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   fields.responseFormat = fields.produces;
@@ -236,6 +244,9 @@ try {
     assert.ok(!guard({ precondition: null }));
     assert.ok(!guard({ unknown: true }));
   }
+  require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
+    validator.getSchema(`urn:bdp:split#/$defs/${name}`),
+  );
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

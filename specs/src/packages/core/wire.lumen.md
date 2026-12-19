@@ -378,7 +378,7 @@ type Request {
   calledBy?:      CallId,
   provenance?:    CallerProvenance,
   idempotencyKey?: IdempotencyKey,
-  metadata?:      Metadata
+  metadata?:      RequestMetadata
 }
 ```
 
@@ -387,6 +387,18 @@ type Request {
 ##### [wire-arguments] Use named arguments
 
 Bind arguments by name as defined in [Protocol §5.3](../../protocol.lumen.md#s5-3).
+
+### RequestMetadata
+
+An open invocation context carries service-defined values and an optional
+standard response preference. See [Capabilities](#capabilities).
+
+```lumen!
+type RequestMetadata {
+  outputMode?: TransferFormat,
+  ...: any
+}
+```
 
 ### CallerProvenance
 
@@ -600,8 +612,10 @@ The capabilities resource combines scope properties with the supported Protocol 
 
 ```lumen!
 type Capabilities is Bead {
-  scope: ScopeCapabilities,
-  basis: BasisCapabilities
+  scope:            ScopeCapabilities,
+  basis:            BasisCapabilities,
+  requestMetadata?: [ParameterDeclaration],
+  replyMetadata?:   [ParameterDeclaration]
 }
 ```
 
@@ -610,6 +624,133 @@ type Capabilities is Bead {
 ##### [wire-capabilities] Report the offered intrinsics
 
 Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live capabilities resource.
+
+##### [service-metadata] Describe the keys understood by this service
+
+Each list uses Model’s [ParameterDeclaration](../model/model.lumen.md#parameterdeclaration).
+An absent list is empty. Bind by exact name within each direction. Both
+records remain open. Preserve unfamiliar keys and values, including
+structured JSON, without treating them as arguments or credentials.
+These declarations do not describe stored resource metadata, caller
+provenance or an argument named `metadata`.
+
+A declared name MUST match `[A-Za-z][A-Za-z0-9-]*` in full and be unique
+ignoring ASCII case within its direction. Reserve `outputMode` and its
+case variants for Core. Declare a scalar string, integer, number, boolean
+or an enumeration of strings (a union of string literals). A declaration
+may also admit null. Reject conflicting or invalid declarations before
+publishing them. A metadata default must be a conforming scalar literal.
+
+##### [service-metadata-binding] Apply the same policy to every Call
+
+Apply request declarations to every operation in the scope. Operations
+cannot opt out or override them. Start with the supplied `Request.metadata`
+or an empty object. For a new Call the service applies
+[parameter defaults](../model/model.lumen.md#parameterdeclaration) to
+omitted keys, then checks requiredness and types. Reject a missing
+required key or invalid supplied value before dispatch with a bare
+400 `invalid-parameter` Problem. Never use metadata to establish
+identity, authorization or authenticated provenance.
+
+Check `Reply.metadata` against reply declarations on **every** Reply,
+including domain failures, faults, cancellations and the terminal Reply
+of a stream. Reply declarations cannot define defaults. Ignore their
+input hints. A bare Problem has no Reply obligations. Preserve metadata
+when exposing the full Reply without adding it to the operation result.
+[Protocol §3.5](../../protocol.lumen.md#s3-5) binds these values on HTTP,
+including for GETs that have no invocation envelope.
+
+##### [service-metadata-cli] Project provider flags at the selected scope
+
+Read the capabilities of the selected scope and caller as JSON. A client
+may cache that view under ordinary HTTP rules. Do not reuse declarations
+or values across scopes or accounts. Rebuild the flag table on a switch.
+The service remains authoritative.
+
+Only a request declaration with `metadata["extern.cli"].flag` suggests
+a long flag. Use a bare lowercase name matching `[a-z][a-z0-9-]*`.
+Expose it wherever global flags are legal. Ignore short aliases. Use
+`about` for help and show any advertised default. Built-in flags win
+over operation flags, which win over service flags. Suppress an invalid
+hint or every ambiguous service spelling. The underlying keys remain
+available through `--request-metadata`, which accepts one JSON object.
+
+Parse values by the declared type. A bare boolean flag means true, and
+`--trace=true` and `--trace=false` set explicit values. Preserve zero
+and empty strings. Reject duplicate keys, including after JSON escape
+decoding, repeated flags and conflicts between producers even when the
+values agree. Check supplied values and missing required inputs without
+defaults before sending. Never fill in an omitted default on the client.
+
+##### [service-output-mode] Use one standard format preference
+
+The built-in `--output-mode` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
+On Call put the requested value in `Request.metadata.outputMode` and
+send the corresponding `Accept`. On GET use only `Accept`. A raw
+`outputMode` supplied through the escape hatch follows the same rule.
+Omitting the preference leaves the metadata key absent. A client that
+needs a specific representation for internal processing can still
+negotiate it. Never send a second metadata header for this key or
+silently substitute a different format.
+
+#### Example
+
+A client reads `GET /sys/capabilities` with `Accept: application/json`.
+The following is the resource’s `body`.
+
+```json
+{
+  "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent"},
+  "basis": {"show":{},"list":{},"call":{}},
+  "requestMetadata": [
+    {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
+     "about":"Select the workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
+    {"name":"trace","type":{"kind":"scalar","of":"bool"},"default":true,
+     "metadata":{"extern.cli":{"flag":"trace"}}},
+    {"name":"budget","type":{"kind":"scalar","of":"integer"},"required":true,"default":10,
+     "metadata":{"extern.cli":{"flag":"budget"}}}
+  ],
+  "replyMetadata": [
+    {"name":"traceId","type":{"kind":"scalar","of":"string"},"required":true}
+  ]
+}
+```
+
+For Core List installed at `actions/42`, run
+
+```sh
+bd list --limit 2 --workspace engineering --trace=false --output-mode json
+```
+
+```http
+POST /actions/42/-/call HTTP/1.1
+Host: example.org
+Content-Type: application/json
+Content-Length: 100
+Accept: application/json
+BDP-Meta-workspaceId: "engineering"
+BDP-Meta-trace: false
+
+{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false,"outputMode":"json"}}
+```
+
+The service uses budget 10 and keeps tracing off. It can return this Reply
+even if the list is empty.
+
+```json
+{"callId":"c1","cause":"c1","outcome":{"kind":"success","value":[]},"metadata":{"traceId":"t1"}}
+```
+
+For `bd show issues/42 --workspace engineering --output-mode markdown`
+the corresponding request has no body. The CLI asks for the presentation
+directly. A client binding the typed Core Show result requests JSON.
+
+```http
+GET /issues/42 HTTP/1.1
+Host: example.org
+Accept: text/markdown
+BDP-Meta-workspaceId: "engineering"
+```
 
 ## Scope capabilities
 

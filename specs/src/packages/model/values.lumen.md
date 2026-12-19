@@ -147,12 +147,12 @@ type Duration is string
 A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with uppercase
 designators (`P30D`, `PT15M`, `P1DT12H`).
 
-## Reply formats
+## Transfer formats
 
 ### TransferFormat
 
-One of `json`, `jsonl` or `sse`.
+The binding determines which formats can carry a given document or stream.
 
 ```lumen!
-type TransferFormat is "json" | "jsonl" | "sse"
+type TransferFormat is "json" | "jsonl" | "sse" | "markdown"
 ```

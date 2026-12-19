@@ -325,12 +325,14 @@ type Signature {
 
 ### ParameterDeclaration
 
-One named input, including its schema and presence rule.
+A named value with a schema, presence rule and optional description.
+Core also uses these declarations for [service metadata](../core/wire.lumen.md#capabilities).
 
 ```lumen!
 type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
+  default?:  any,
   required?: bool,
   about?:    Markdown,
   metadata?: Metadata
@@ -364,13 +366,27 @@ to transient operations and operations without a limits declaration.
 
 An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
+#### [parameter-default] Apply literal defaults at the service
+
+A parameter may declare a `default` containing any JSON value that satisfies
+its schema, including a structured literal. Reject an invalid default when
+installing the declaration. Presence of the key matters, including when
+its value is null. Defaults are data and never evaluate as expressions.
+
+On a new invocation the service supplies the default for an omitted input
+before checking requiredness. A caller can omit a required input with a
+default. Preserve every explicit value, including false, zero, the empty
+string and schema-permitted null. Clients MAY display defaults in help
+and MUST leave unsupplied inputs absent on the wire. See the
+[retry rules](../../protocol.lumen.md#s5-8) for repeated invocations.
+
 #### [signature-binding] Bind a call by name
 
 An omitted parameter list is empty. A parameter is optional unless
 `required` is true. Bind the exact names in the Protocol arguments object,
 including when the object is empty. Optionality allows omission. Only
 the schema can admit an explicit null. Reject duplicate names, unknown
-arguments and missing required inputs as specified by
+arguments and required inputs still absent after defaulting as specified by
 [Protocol §5](../../protocol.lumen.md#s5-3).
 
 An absent success schema describes a void result. An absent failure
@@ -378,7 +394,9 @@ schema declares no domain failure. Neither excludes execution faults.
 Preserve the return clause's own description and metadata independently
 of success and failure. The informational `creates` flag changes no
 HTTP status. A declared `responseFormat` list MUST be nonempty and duplicate
-free. Only an array success permits JSONL or SSE. Its element schema
+free. Call offers only JSON, JSONL or SSE. A GET-bound operation can
+offer Markdown when its HTTP binding defines a projection. Only an
+array success permits JSONL or SSE. Its element schema
 describes one item even when that item is itself an array.
 
 In Lumen, `---extern.bdp.responseFormat: [json, jsonl]` declares the ordered
@@ -674,7 +692,7 @@ Absence of a registration selects the generic Core behavior. A broken
 registration MUST fail closed.
 
 At installation and replacement compare each implementation with its
-Core operation by parameter name, requiredness, schema, success and
+Core operation by parameter name, requiredness, default presence and value, schema, success and
 failure schemas and effective ordered result formats. Resolve aliases
 before comparison. Preserve the Core atomic guarantee. Flag names and
 help text do not participate in signature equality. A command with extra

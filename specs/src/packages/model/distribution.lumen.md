@@ -173,7 +173,9 @@ anonymous alternatives. A property or parameter is required unless
 each key as the corresponding property name, parameter name or arm tag.
 In particular, the distribution's `operations.rename.parameters.title`
 becomes a parameter named `title` in the installed Signature. Its metadata
-stays on that parameter. The installed Signature still uses an ordered
+stays on that parameter. Preserve a parameter’s `default` verbatim, including
+explicit null, independently of `optional`. Apply the [default rule](model.lumen.md#parameterdeclaration)
+when binding an invocation. The installed Signature still uses an ordered
 array of declarations.
 
 #### [package-operation-limits] Operation limits declaration

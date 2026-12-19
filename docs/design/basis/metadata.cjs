@@ -1,0 +1,204 @@
+// Executable Core examples. Exercise the mapping without a provider or product CLI.
+const assert = require("node:assert/strict");
+const { parseArgs } = require("node:util");
+
+function flagsFor(fields, reserved) {
+  const flags = new Map();
+  for (const field of fields) {
+    const flag = field.metadata?.["extern.cli"]?.flag;
+    if (!/^[a-z][a-z0-9-]*$/.test(flag ?? "") || reserved.has(flag)) continue;
+    flags.set(flag, flags.has(flag) ? null : field);
+  }
+  return new Map([...flags].filter(([, field]) => field));
+}
+
+// The illustrated provider advertises string, integer and boolean fields.
+function bind(fields, supplied) {
+  const effective = { ...supplied };
+  for (const field of fields) {
+    const { name, type, required } = field;
+    if (!Object.hasOwn(effective, name) && Object.hasOwn(field, "default"))
+      effective[name] = field.default;
+    if (!Object.hasOwn(effective, name)) {
+      assert.ok(!required, "missing required field");
+      continue;
+    }
+    const value = effective[name];
+    const accepts = {
+      string: typeof value === "string",
+      integer: Number.isInteger(value),
+      bool: typeof value === "boolean",
+    };
+    assert.ok(accepts[type.of], "invalid value");
+  }
+  return effective;
+}
+
+function project(caps, argv, get = false) {
+  const fields = caps.requestMetadata ?? [];
+  const options = {
+    "output-mode": { type: "string" },
+    "request-metadata": { type: "string" },
+    limit: { type: "string" },
+  };
+  const flags = flagsFor(fields, new Set(Object.keys(options)));
+  for (const flag of flags.keys()) options[flag] = { type: "string" };
+  const args = argv.map((arg) =>
+    flags.get(arg.slice(2))?.type.of === "bool" && arg.startsWith("--") ? arg + "=true" : arg,
+  );
+  const { tokens } = parseArgs({ args, options, tokens: true });
+  const metadata = Object.create(null);
+  const inputs = {};
+  const seen = new Set();
+  function supply(key, value) {
+    assert.ok(!Object.hasOwn(metadata, key), "duplicate key");
+    metadata[key] = value;
+  }
+  for (const { name, value } of tokens) {
+    assert.ok(!seen.has(name), "duplicate flag");
+    seen.add(name);
+    if (name === "limit") inputs.limit = Number(value);
+    else if (name === "output-mode") supply("outputMode", value);
+    else if (name === "request-metadata") {
+      const raw = JSON.parse(value);
+      assert.ok(raw && typeof raw === "object" && !Array.isArray(raw));
+      for (const [key, item] of Object.entries(raw)) supply(key, item);
+    } else {
+      const field = flags.get(name);
+      supply(field.name, field.type.of === "string" ? value : JSON.parse(value));
+    }
+  }
+  const effective = bind(fields, metadata);
+  const headers = {};
+  const media = new Map([
+    ["json", "application/json"],
+    ["jsonl", "application/jsonl"],
+    ["markdown", "text/markdown"],
+    ["sse", "text/event-stream"],
+  ]);
+  for (const [key, value] of Object.entries(metadata)) {
+    if (key === "outputMode") {
+      assert.ok(media.has(value), "invalid mode");
+      headers.Accept = media.get(value);
+    } else if (fields.some((f) => f.name === key)) {
+      headers["BDP-Meta-" + key] = JSON.stringify(value).replace(
+        /[^\x20-\x7e]/g,
+        (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+      );
+    } else assert.ok(!get, "unbound GET metadata");
+  }
+  return {
+    headers,
+    effective,
+    request: get ? undefined : { arguments: inputs, metadata: { ...metadata } },
+  };
+}
+
+function checkMirrors(fields, body, entries) {
+  const names = new Map(fields.map(({ name }) => ["bdp-meta-" + name.toLowerCase(), name]));
+  for (const [header, text] of entries) {
+    const lower = header.toLowerCase();
+    if (!lower.startsWith("bdp-meta-")) continue;
+    const key = names.get(lower);
+    assert.ok(key && Object.hasOwn(body, key), "unknown, repeated or absent mirror");
+    names.delete(lower);
+    assert.deepEqual(JSON.parse(text), body[key], "mirror mismatch");
+  }
+}
+
+module.exports = (wire, schema) => {
+  const section = wire.split("##### [service-metadata]")[1].split("## Scope capabilities")[0];
+  const blocks = (lang) =>
+    section
+      .split("```" + lang + "\n")
+      .slice(1)
+      .map((s) => s.split("\n```")[0]);
+  const [caps, reply] = blocks("json").map(JSON.parse);
+  const [post, get] = blocks("http");
+  const command = blocks("sh")[0].split(" ").slice(2);
+  const valid = (name, value) =>
+    assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
+  valid("Capabilities", caps);
+  valid("Reply", reply);
+  const { request, headers, effective } = project(caps, command);
+  valid("Request", request);
+  const check = (...pairs) => checkMirrors(caps.requestMetadata, request.metadata, pairs);
+  check();
+  check(...Object.entries(headers));
+  const workspace = ["bdp-meta-workspaceid", '"engineering"'];
+  check(workspace);
+  assert.throws(() => check(workspace, ["BDP-Meta-workspaceId", workspace[1]]), /repeated/);
+  assert.throws(() => check([workspace[0], "false"]), /mismatch/);
+  assert.throws(() => check(["BDP-Meta-budget", "10"]), /absent/);
+  for (const mode of ["json", "jsonl", "sse", "markdown"]) {
+    const projected = project({}, ["--output-mode", mode]);
+    valid("Request", projected.request);
+    assert.deepEqual(Object.keys(projected.headers), ["Accept"]);
+    assert.equal(projected.request.metadata.outputMode, mode);
+  }
+  const [head, body] = post.split("\n\n");
+  assert.deepEqual(request, JSON.parse(body));
+  assert.ok(head.includes("Content-Length: " + Buffer.byteLength(body)));
+  const read = project(caps, ["--workspace", "engineering", "--output-mode", "markdown"], true);
+  assert.equal(read.request, undefined);
+  for (const [text, values] of [
+    [head, headers],
+    [get, read.headers],
+  ]) {
+    const lines = text.split("\n").filter((line) => /^(Accept|BDP-Meta-)/.test(line));
+    assert.deepEqual(
+      lines.sort(),
+      Object.entries(values)
+        .map(([k, v]) => k + ": " + v)
+        .sort(),
+    );
+  }
+  assert.equal(effective.budget, 10);
+  assert.equal(effective.trace, false);
+  assert.equal(read.effective.trace, true);
+  assert.equal(bind(caps.replyMetadata, reply.metadata).traceId, "t1");
+  assert.throws(() => bind(caps.replyMetadata, {}), /missing/);
+  for (const outcome of [
+    { kind: "canceled" },
+    { kind: "failure", error: "conflict" },
+    {
+      kind: "fault",
+      problem: {
+        type: "tag:bdp.dev,2026:problem/invalid-parameter",
+        title: "Bad input",
+        status: 400,
+        code: "invalid-parameter",
+        retry: "never",
+      },
+    },
+  ])
+    valid("Reply", { ...reply, outcome });
+  const base = ["--workspace", ""];
+  assert.deepEqual(project(caps, [...base, "--trace", "--budget", "0"]).effective, {
+    workspaceId: "",
+    trace: true,
+    budget: 0,
+  });
+  assert.equal(project(caps, ["--workspace", "π"]).headers["BDP-Meta-workspaceId"], '"\\u03c0"');
+  assert.throws(() => project(caps, []), /missing/);
+  assert.throws(() => project(caps, [...base, "--trace=0"]), /invalid/);
+  assert.throws(() => project(caps, [...base, "--budget", "1.5"]), /invalid/);
+  assert.throws(() => project(caps, [...base, "--trace", "--trace=false"]), /duplicate/);
+  assert.throws(
+    () => project(caps, [...base, "--request-metadata", '{"workspaceId":""}']),
+    /duplicate/,
+  );
+  const extra = ["--request-metadata", '{"other":[1,null]}'];
+  valid("Request", project({}, extra).request);
+  assert.throws(() => project({}, extra, true), /unbound/);
+  assert.throws(() => project({}, base), /Unknown option/);
+  const hint = (flag) => ({ metadata: { "extern.cli": { flag } } });
+  assert.equal(
+    flagsFor(["output-mode", "limit", "team", "team"].map(hint), new Set(["output-mode", "limit"]))
+      .size,
+    0,
+  );
+  assert.ok(!schema("Request")({ arguments: {}, metadata: { outputMode: "text" } }));
+  valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
+  valid("Capabilities", { scope: caps.scope, basis: caps.basis });
+};
