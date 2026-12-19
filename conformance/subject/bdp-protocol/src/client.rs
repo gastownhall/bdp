@@ -333,10 +333,26 @@ async fn fetch_capabilities(
     }
 }
 
+// Slashes separate ID segments. A literal hyphen-only segment must never
+// become the raw action fence (core.lumen#PathString).
+fn id_path(id: &p::Id) -> String {
+    id.0.split('/').map(|segment| match segment {
+        "-" => "%2D".to_owned(),
+        _ => pct_encode(segment),
+    }).collect::<Vec<_>>().join("/")
+}
+
+#[test]
+fn point_reads_encode_the_id_and_revision_separately() {
+    let id = p::Id("a/-/b?c/%2D".into());
+    let rev = p::Rev("v/1".into());
+    assert_eq!(target_for(&id, Some(&rev)), "/a/%2D/b%3Fc/%252D?revision=v%2F1");
+}
+
 fn target_for(id: &p::Id, rev: Option<&p::Rev>) -> String {
     match rev {
-        Some(r) => format!("/{}?revision={}", pct_encode(&id.0), pct_encode(&r.0)),
-        None => format!("/{}", pct_encode(&id.0)),
+        Some(r) => format!("/{}?revision={}", id_path(id), pct_encode(&r.0)),
+        None => format!("/{}", id_path(id)),
     }
 }
 
@@ -805,7 +821,7 @@ impl BdpScope for RemoteScope {
         if page.from.is_some() {
             return Err(uncarried("revisions", "from"));
         }
-        let mut target = format!("/{}/-/revisions", pct_encode(&resource.id.0));
+        let mut target = format!("/{}/-/revisions", id_path(&resource.id));
         let mut q = Vec::new();
         if let Some(c) = &page.after { q.push(format!("after={}", pct_encode(&String::from_utf8_lossy(&c.0)))); }
         if let Some(limit) = page.limit { q.push(format!("limit={limit}")); }
@@ -816,7 +832,7 @@ impl BdpScope for RemoteScope {
 
     async fn call(&self, operation: &p::ResourceId, request: p::Request, mode: p::CallMode)
         -> Result<p::BdpResult<p::CallOutcome>, p::BdpError> {
-        let mut target = format!("/{}/-/call", pct_encode(&operation.id.0));
+        let mut target = format!("/{}/-/call", id_path(&operation.id));
         // The disposition rides the REQUEST LINE (see `p::CallMode`). `sync` is the declared
         // default, so it is left off rather than sent explicitly — a default that is also spelled
         // out is a second thing to keep in step with the first.

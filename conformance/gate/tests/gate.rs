@@ -2634,12 +2634,12 @@ const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 /// Exercise the raw JSON boundary. A map constructed by the client would hide duplicate keys.
 async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || ctype("application/json");
-    let status = raw_status(host, "PUT", "/named-echo", ct(),
+    let status = raw_status(host, "PUT", "/operations/%2D/named-echo", ct(),
         br#"{"type":"operation","body":{"implementation":"echo"},"metadata":{}}"#).await?;
     if !matches!(status, 200 | 201) {
         return Err(format!("cannot seed named-echo: {status}"));
     }
-    let path = "/named-echo/-/call";
+    let path = "/operations/%2D/named-echo/-/call";
     let mut causes = std::collections::HashSet::new();
     let mut calls = std::collections::HashSet::new();
     for (i, args) in [
