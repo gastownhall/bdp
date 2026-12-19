@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
 
 import { assertIdentityPin, IDENTITY_PIN, observationsDigest } from "./bd-baseline.mjs";
 
@@ -25,7 +26,7 @@ describe("baseline observations digest", () => {
   it("reduces the same records to the same digest regardless of creation order", () => {
     const forward = directory({ "00-a.json": "alpha", "01-b.json": "beta", "02-c.txt": "gamma" });
     const reverse = directory({ "02-c.txt": "gamma", "01-b.json": "beta", "00-a.json": "alpha" });
-    expect(observationsDigest(forward)).toBe(observationsDigest(reverse));
+    assert.equal(observationsDigest(forward), observationsDigest(reverse));
   });
 
   it("distinguishes content shifted across a filename boundary", () => {
@@ -33,29 +34,29 @@ describe("baseline observations digest", () => {
     // so this is the case that proves the framing is load-bearing rather than decorative.
     const left = directory({ "a.txt": "xy", "ab.txt": "y" });
     const right = directory({ "a.txt": "x", "ab.txt": "yy" });
-    expect(observationsDigest(left)).not.toBe(observationsDigest(right));
+    assert.notEqual(observationsDigest(left), observationsDigest(right));
   });
 
   it("changes when any observation's bytes change", () => {
     const before = directory({ "00-a.json": "alpha", "01-b.json": "beta" });
     const after = directory({ "00-a.json": "alpha", "01-b.json": "betaa" });
-    expect(observationsDigest(before)).not.toBe(observationsDigest(after));
+    assert.notEqual(observationsDigest(before), observationsDigest(after));
   });
 
   it("changes when an observation is added or removed", () => {
     const fewer = directory({ "00-a.json": "alpha" });
     const more = directory({ "00-a.json": "alpha", "01-b.json": "" });
-    expect(observationsDigest(fewer)).not.toBe(observationsDigest(more));
+    assert.notEqual(observationsDigest(fewer), observationsDigest(more));
   });
 
   it("is a 64-character lowercase hex SHA-256", () => {
-    expect(observationsDigest(directory({ "00-a.json": "alpha" }))).toMatch(/^[0-9a-f]{64}$/);
+    assert.match(observationsDigest(directory({ "00-a.json": "alpha" })), /^[0-9a-f]{64}$/);
   });
 });
 
 describe("baseline identity pin", () => {
   it("holds against the committed observations", () => {
-    expect(assertIdentityPin()).toEqual({
+    assert.deepEqual(assertIdentityPin(), {
       version: "1.0.5",
       schema_version: 1,
       observations_digest: IDENTITY_PIN.observations_digest,
@@ -63,8 +64,8 @@ describe("baseline identity pin", () => {
   });
 
   it("pins the exact release the cohort cites", () => {
-    expect(IDENTITY_PIN.version).toBe("1.0.5");
-    expect(IDENTITY_PIN.schema_version).toBe(1);
-    expect(IDENTITY_PIN.observations_digest).toMatch(/^[0-9a-f]{64}$/);
+    assert.equal(IDENTITY_PIN.version, "1.0.5");
+    assert.equal(IDENTITY_PIN.schema_version, 1);
+    assert.match(IDENTITY_PIN.observations_digest, /^[0-9a-f]{64}$/);
   });
 });

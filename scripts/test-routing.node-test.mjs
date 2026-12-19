@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { assertNoHistoricalAdmissionState } from "./current-shadow-admission-setup.mjs";
 import {
   discoveredTests,
   inferredRunner,
@@ -17,21 +16,14 @@ import {
 
 const manifest = readManifest(),
   paths = discoveredTests();
-test("every discovered test has one explicit assignment, with shared overlap declared", () => {
+test("every discovered test has one explicit assignment, including the historical inventory", () => {
   validateManifest(manifest, paths);
-  const current = routeEntries("current").map((entry) => entry.path),
-    legacy = routeEntries("legacy").map((entry) => entry.path);
-  assert.deepEqual(
-    current.filter((path) => legacy.includes(path)).sort(),
-    manifest.tests
-      .filter((entry) => entry.lane === "shared")
-      .map((entry) => entry.path)
-      .sort(),
-  );
+  assert.equal(manifest.tests.filter((entry) => entry.lane === "archive").length, 52);
+  assert.throws(() => routeEntries("archive"), /Unknown executable lane/);
   assert(
     manifest.tests.some(
       (entry) =>
-        entry.path === "scripts/canonical-call.node-test.mjs" &&
+        entry.path === "scripts/call-stream.node-test.mjs" &&
         entry.runner === "node" &&
         entry.lane === "current",
     ),
@@ -47,7 +39,7 @@ test("unassigned, stale, duplicate, unknown-lane and wrong-runner accounting fai
   assert.throws(() => validateManifest(manifest, paths.slice(1)));
   for (const entry of [
     { ...manifest.tests[0], lane: "future" },
-    { ...manifest.tests[0], runner: "node" },
+    { ...manifest.tests[0], runner: "python" },
     { ...manifest.tests[0], reason: "" },
   ]) {
     const changed = structuredClone(manifest);
@@ -59,10 +51,13 @@ test("unassigned, stale, duplicate, unknown-lane and wrong-runner accounting fai
   assert.throws(() => validateManifest(duplicate, paths));
   assert.throws(() => routeEntries("all"));
 });
-test("full command, CI and base config remain outside shadow routing", () => {
+test("full command covers every active Node file independently of shadow routing", () => {
   const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-  assert.equal(pkg.scripts.test, "pnpm build && vitest run && pnpm test:node");
+  assert.equal(pkg.scripts.test, "pnpm test:node");
   assert.equal(pkg.scripts["test:node"], 'node --test "scripts/**/*.node-test.mjs"');
+  for (const entry of manifest.tests) {
+    if (entry.runner === "node") assert.match(entry.path, /^scripts\/.+\.node-test\.mjs$/);
+  }
   for (const name of readdirSync(resolve(root, ".github/workflows")).filter((name) =>
     /\.ya?ml$/.test(name),
   )) {
@@ -84,16 +79,6 @@ test("full command, CI and base config remain outside shadow routing", () => {
     assert(workflow.includes(key + ": ${{ needs." + job + ".result }}"));
     assert(workflow.split('if [ "$EDITORIAL"')[0].includes('test "$' + key + '" = success'));
   }
-  const base = readFileSync(resolve(root, "vitest.config.ts"), "utf8");
-  assert(!base.includes('setupFiles: ["./packages/server/test-support/read-conformance-mock.ts"]'));
-  for (const lane of ["current", "legacy"]) {
-    const config = readFileSync(resolve(root, `vitest.${lane}-shadow.config.ts`), "utf8");
-    assert(config.includes("...base.test"));
-    assert.equal(
-      config.includes('setupFiles: ["./scripts/current-shadow-admission-setup.mjs"]'),
-      lane === "current",
-    );
-  }
 });
 
 test("shadow runner refuses an out-of-route file before launching its target suite", () => {
@@ -108,20 +93,12 @@ test("shadow runner refuses an out-of-route file before launching its target sui
   assert(!result.stdout.includes("RUN  v"));
 });
 
-test("current-worker admission guard rejects historical state without creating a grant", () => {
-  const marker = Symbol.for("bdp.test.read-conformance-mock");
-  const absent = {};
-  assertNoHistoricalAdmissionState(absent);
-  assert(!Reflect.has(absent, marker));
-  for (const grants of [new Map(), new Map([["bdptest", 1]])]) {
-    const present = { [marker]: { grants } };
-    assert.throws(
-      () => assertNoHistoricalAdmissionState(present),
-      /Historical admission setup leaked/,
-    );
-    assert.equal(Reflect.get(present, marker).grants, grants);
+test("archive entries cannot be promoted into active suites", () => {
+  for (const lane of ["current", "artifact"]) {
+    const changed = structuredClone(manifest);
+    changed.tests.find((entry) => entry.lane === "archive").lane = lane;
+    assert.throws(() => validateManifest(changed, paths));
   }
-  assertNoHistoricalAdmissionState(globalThis);
 });
 
 test("discovery and runner validation share Node variants and Python conventions", () => {
@@ -133,26 +110,32 @@ test("discovery and runner validation share Node variants and Python conventions
     ["scripts/other-test.py", "python"],
     ["scripts/other_test.py", "python"],
     ["scripts/test_other.py", "python"],
-    ["packages/new/src/new.test.ts", "vitest"],
+    ["apps/bdptest/src/example.test.ts", "archive"],
   ];
   for (const [path, runner] of examples) {
     assert(isTestPath(path));
     assert.equal(inferredRunner(path), runner);
     const changed = structuredClone(manifest);
-    changed.tests.push({ path, runner, lane: "legacy", reason: "Synthetic discovery control" });
+    changed.tests.push({
+      path,
+      runner,
+      lane: runner === "archive" ? "archive" : "artifact",
+      reason: "Synthetic discovery control",
+    });
     validateManifest(changed, [...paths, path]);
     assert.throws(() => validateManifest(manifest, [...paths, path]), /Unassigned new test/);
-    changed.tests.at(-1).runner = runner === "node" ? "vitest" : "node";
+    changed.tests.at(-1).runner = runner === "node" ? "python" : "node";
     assert.throws(() => validateManifest(changed, [...paths, path]), /Wrong runner/);
   }
   for (const path of ["scripts/check.py", "scripts/contest.py", "scripts/x.node-test.txt"])
     assert.equal(isTestPath(path), false);
 });
 
-test("artifact Vitest mappings refuse before dispatch, while each runner remains represented", () => {
+test("unsupported tests refuse before dispatch and both active runners are represented", () => {
+  const path = "scripts/new.test.mjs";
   const changed = structuredClone(manifest);
-  changed.tests.find((entry) => entry.runner === "vitest").lane = "artifact";
-  assert.throws(() => validateManifest(changed, paths), /Artifact routes require Node or Python/);
+  changed.tests.push({ path, lane: "artifact", runner: "archive", reason: "No active runner" });
+  assert.throws(() => validateManifest(changed, [...paths, path]), /Unsupported test runner/);
   for (const runner of runners) assert(manifest.tests.some((entry) => entry.runner === runner));
 });
 
