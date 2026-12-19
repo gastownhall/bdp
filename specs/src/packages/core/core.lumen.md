@@ -536,7 +536,7 @@ the destination definition. Authorize the transition from the old state
 as well as the resulting state. Local policy can restrict transitions.
 A type change produces one successor revision on a versioned store.
 
-The type parameter of `ref<T>` expresses intent. It creates no automatic
+Outside [relationship endpoints](../model/model.lumen.md#relationship), the type parameter of `ref<T>` expresses intent. It creates no automatic
 constraint on the referent. Do not infer an enforced schema constraint
 (`Ref.to`) from that notation alone. An explicit schema target can require enforcement.
 Reject an edit that violates an enforced constraint.
@@ -643,6 +643,9 @@ when a package explicitly defines a deletion policy. Without one the
 target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.
 Neither ID prefixes nor ordinary references imply dependency.
+Check [managed links](../model/model.lumen.md#relationship) against
+the final affected set for both preview and commit. A restriction is
+a refusal, never a request for cascade consent.
 
 Include each resource to be retired once in `affected`,
 including the root. Preview references are

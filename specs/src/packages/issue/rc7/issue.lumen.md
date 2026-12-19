@@ -129,6 +129,7 @@ type Issue is Bead {
   pinned?: bool,
 
   ---: Set or clear this issue's parent.
+  ---extern.bdp.relationship: ParentChild
   parent?: ref<Issue>,
   ---: Outgoing values. Only the dependency operations edit this set.
   readonly dependencies: set<Dependency>,
@@ -375,7 +376,9 @@ and target B. The pair has no separate ID, revision or delete receipt.
 The source revision identifies the version of the set.
 
 ```lumen!
-type Dependency {
+---extern.bdp.unique: true
+type Dependency is Relationship {
+  computed source: ref<Issue>,
   kind: DependencyKind,
   target: ref<Issue>,
   threadId?: text,
@@ -383,6 +386,12 @@ type Dependency {
   readonly createdBy?: text,
   readonly createdAt?: Timestamp
 }
+
+---extern.bdp.acyclic: true
+type SchedulingDependency is Dependency {}
+type Blocks is SchedulingDependency {}
+type ConditionalBlocks is SchedulingDependency {}
+type ParentChild is SchedulingDependency {}
 
 type DependencyKind is "blocks" | "conditional-blocks" | "waits-for"
   | "parent-child" | "related" | "discovered-from" | "replies-to"
@@ -397,6 +406,27 @@ type DependencyEntry {
 ```
 
 ### Requirements
+
+#### [issue-dependency-family] Interpret the existing kind
+
+| Stored form | Effective relationship |
+|---|---|
+| `dependencies` entry of kind `blocks` | Blocks |
+| `dependencies` entry of kind `conditional-blocks` | ConditionalBlocks |
+| `parent` | ParentChild with fixed kind `parent-child` |
+| All other supported stored kinds | Dependency |
+
+This mapping belongs to Issue. Keep the existing kind strings and
+payload. Never accept a second discriminator. A provider using native
+dependency rows applies the same mapping. Count a parent only once.
+The compact parent has no additional payload. DependencyEntry supplies
+its owner as the outer source. Never require another source in a stored
+dependency. A plain Issue reference elsewhere is not a dependency.
+
+Uniqueness spans all four rows. Only the first three share the scheduling
+cycle check. For example, if A blocks on B and B has parent C, C cannot
+conditionally block on A. A directional `related` return link is legal
+if its ordered pair is free.
 
 #### [issue-dependency-owner] Store one value per ordered pair
 
