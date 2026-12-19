@@ -105,7 +105,7 @@ type SyncIssue {
 ### Limits
 
 Each member advertises its own restrictions through the
-[installed operation](../../package/package.lumen.md). A read describes
+[installed operation](../../model/model.lumen.md#operation-limits). A read describes
 what it can report. A write describes what it accepts.
 
 ```lumen!
@@ -131,12 +131,12 @@ module sync {
   ---: Read one normalized issue by local native ID.
   ---extern.bdp.limits: SyncLimits
   ---bdp.path: issue/sync/fetchIssue
-  safe operation fetchIssue(target: SyncTarget) -> SyncIssue
+  readonly operation fetchIssue(target: SyncTarget) -> SyncIssue
 
   ---: Read visible issues, optionally since an inclusive modification time.
   ---extern.bdp.limits: SyncLimits
   ---bdp.path: issue/sync/fetchIssues
-  safe operation fetchIssues(since?: string) -> [SyncIssue]
+  readonly operation fetchIssues(since?: string) -> [SyncIssue]
 
   ---: Create one issue with optional links to existing peers.
   ---extern.bdp.limits: SyncLimits
@@ -160,13 +160,15 @@ module sync {
 
 ### [sync-binding] Discover the installed operations
 
-For this experiment use Issue version `0.2.3`, authority
-`{"scope":"uri","id":"https://pkg.gastownhall.dev/issue","rev":"<source revision>"}`.
-Pin the complete Git revision supplying this module and its Protocol and
-Model dependencies. Resolve the four relative member names, for example
-`sync/fetchIssue`, against that authority. Reject ambiguous bindings.
-POST a [Call](../../../protocol.lumen.md#s5-2) to the installed operation ID.
-Use JSON Request and Reply, including an idempotency key on every call.
+Use the independently pinned Issue authority URI for this experimental
+module and its resolved dependencies. Match it exactly as required by
+[Model](../../model/model.lumen.md#type-identity-use-the-authority-and-path-together).
+A historical ResourceRef requires a trusted mapping of the full identity.
+Resolve each relative member name, for example `sync/fetchIssue`, against
+that authority. Reject ambiguous bindings. POST a
+[Call](../../../protocol.lumen.md#s5-2) to the installed operation ID.
+Use JSON Request and Reply. Reads need no key. For automated writes
+verify keyed retry support on that particular installed operation.
 No argument selects the service. The caller addresses each endpoint
 directly. A service MUST NOT delegate a call based on a supplied reference.
 
@@ -288,7 +290,7 @@ version provides no automatic removal log.
 
 ### [sync-limits] Publish restrictions per member
 
-Apply [operation limits](../../package/package.lumen.md#operation-limits-install)
+Apply [operation limits](../../model/model.lumen.md#operation-limits#operation-limits-install)
 with `limitsFor` matching the installed Issue version. Missing restrictions
 on a verified installation mean full support. A legacy declaration without
 that evidence gives no such guarantee.
@@ -319,8 +321,12 @@ a 412 `precondition-failed` Reply fault without mutation. Never drop a
 guard. Require explicit single-writer selection for unguarded sync.
 
 Advertise atomic execution only when guaranteed. On partial or uncertain
-execution return a fault and require readback. Require advertised keyed
-retry support before automated writes. Supply a key for both writes and
+execution return a fault and require readback. Before recording a new intent or dispatching an automated write, require
+`idempotency: true` on the selected member. This includes link edits on
+`updateIssue`. Missing or false support prevents dispatch. If support
+disappears after a lost reply, retain the unresolved intent and do not
+retry until support and journal continuity are reestablished.
+Supply a key for both writes and
 apply [the retry rules](../../../protocol.lumen.md#s5-8), including original
 receipt replay, authorization checks, durable intent before external
 effects, conflicting reuse refusal and 503 on unresolved retry. A caller

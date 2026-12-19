@@ -45,19 +45,23 @@ run the isolated build in an empty temporary directory.
 
 ```sh
 out=$(mktemp -d)
-node specs/src/packages/package/check-writes.cjs --emit "$out/split"
+node scripts/set1/check-writes.cjs --emit "$out/split"
 node scripts/check-issue-sync.cjs "$out/split/split.schema.json"
 ```
 
 The checker compiles the four members from the literate module and tests
-portable records and GitHub limits. Add a second argument naming a private
-capture directory to check actual successful Calls. Supply `discovery.json`
+portable records and GitHub limits. For successful Calls, pass the private capture directory as the second argument
+and the expected immutable Issue URI from the installation lock as the third,
+followed by the pinned Issue version.
+Do not obtain that URI from the provider under test. Supply `discovery.json`
 with `descriptor` and `operations`, and one file per member such as
 `fetchIssue.json` containing `request` and `reply`. Capture no HTTP headers
 or credentials. Use synthetic records only. The checker tests one successful
 exchange per operation, not authentication, crash recovery or actual side
 effects. Verify those against the backing stores separately.
 
+For the historical ResourceRef profile at `073befc5`, use the checker and
+wire inputs from `c2fd5193`. Never relabel historical results as URI evidence.
 For the older incremental captures from authority `7d581486`, use the
 checker and sources at `73a11630`. Those captures predate explicit
 keyed-retry discovery. Keep their original identity when replaying them.

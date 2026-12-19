@@ -7,10 +7,9 @@ const { join } = require("node:path");
 const { tmpdir } = require("node:os");
 const Ajv = require("ajv/dist/2020.js");
 
-const [wire, capture] = process.argv.slice(2);
+const [wire, capture, authority, version] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const source = "specs/src/packages/issue/modules/sync.lumen.md";
-const revision = "073befc5a7f087d0dd0a227f6f75bcc7cbf0c22d";
 function lower() {
   const dir = mkdtempSync(join(tmpdir(), "issue-sync-"));
   const input = join(dir, "issue.lumen");
@@ -188,27 +187,61 @@ const negatives = [
 for (const test of negatives) assert.throws(test, assert.AssertionError);
 console.log("Issue sync: four signatures and", negatives.length, "negative controls passed");
 
+function bindingMatches(body, name, expected) {
+  return body.memberName === `sync/${name}` && body.packageAuthority === expected;
+}
+
+function checkRetry(op, body, request) {
+  if (!op.safe) {
+    assert.equal(body.idempotency, true);
+    assert.ok(request.idempotencyKey);
+  }
+  if (request.idempotencyKey !== undefined) assert.equal(body.idempotency, true);
+}
+
+const fixture = { memberName: "sync/fetchIssue", packageAuthority: "urn:example:issue:1" };
+assert.ok(bindingMatches(fixture, "fetchIssue", "urn:example:issue:1"));
+assert.ok(!bindingMatches(fixture, "fetchIssues", "urn:example:issue:1"));
+assert.ok(!bindingMatches(fixture, "fetchIssue", "urn:example:issue:2"));
+assert.ok(
+  !bindingMatches(
+    { ...fixture, packageAuthority: { id: fixture.packageAuthority } },
+    "fetchIssue",
+    fixture.packageAuthority,
+  ),
+);
+for (const op of ops) {
+  assert.equal(op.safe, ["fetchIssue", "fetchIssues"].includes(op.operation));
+  const keyed = { idempotencyKey: "original" };
+  checkRetry(op, { idempotency: true }, keyed);
+  for (const body of [{}, { idempotency: false }]) {
+    assert.throws(() => checkRetry(op, body, keyed), assert.AssertionError);
+    if (op.safe) checkRetry(op, body, {});
+    else assert.throws(() => checkRetry(op, body, {}), assert.AssertionError);
+  }
+  if (!op.safe)
+    assert.throws(() => checkRetry(op, { idempotency: true }, {}), assert.AssertionError);
+}
+
 if (capture) {
+  assert.ok(
+    authority && URL.canParse(authority),
+    "supply the independently pinned Issue authority URI",
+  );
+  assert.ok(version, "supply the pinned Issue version");
   const { descriptor, operations } = read(join(capture, "discovery.json"));
   check("ServiceDescriptor", descriptor);
   assert.ok(descriptor.scope);
   const ids = new Set();
   for (const op of ops) {
     const name = op.operation;
-    const matches = operations.filter(
-      ({ body: b }) =>
-        b.memberName === `sync/${name}` &&
-        b.packageAuthority?.id === "https://pkg.gastownhall.dev/issue" &&
-        b.packageAuthority.rev === revision &&
-        b.packageAuthority.scope === "uri",
-    );
+    const matches = operations.filter(({ body }) => bindingMatches(body, name, authority));
     assert.equal(matches.length, 1, name);
     const { id, body } = matches[0];
     assert.ok(id.id && !ids.has(id.id));
     ids.add(id.id);
     check("Operation", body);
-    if (!op.safe) assert.equal(body.idempotency, true);
-    assert.equal(body.limitsFor, "0.2.3");
+    assert.equal(body.limitsFor, version);
     check("SyncLimits", body.limits);
     if (name === "fetchIssues") assert.notEqual(body.limits.since, false);
     const expected = githubLimits(name);
@@ -224,6 +257,7 @@ if (capture) {
     );
     const { request, reply } = read(join(capture, `${name}.json`));
     check("Request", request);
+    checkRetry(op, body, request);
     supported(name, request.arguments);
     check("Reply", reply);
     assert.equal(reply.outcome.kind, "success");
