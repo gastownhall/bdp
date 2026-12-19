@@ -214,8 +214,7 @@ and array cases. To audit a compiled RC7 snapshot, run
 all reserved spellings and exits nonzero on any conflict. It reads the
 universal flag table in the [CLI specification](../../specs/src/bdp-cli.lumen.md).
 
-The auditor is opt-in during migration. The original RC7 declarations
-derive `--select` on Core show/list and Stdlib query, and `--if-revision`
-on Core update/delete. An explicit binding requires a semantic match.
-Review those operations before enabling the audit as a required gate.
-Service metadata precedence and the legacy generated catalogs are unchanged.
+The auditor is opt-in. Core show/list and Stdlib query bind `--select`
+to the projection. Core update/delete bind `--if-revision` to the Call
+argument `ifRevision`. These bindings preserve existing parameter order
+and omission. A matching spelling alone cannot establish equivalent meaning.
