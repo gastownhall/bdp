@@ -206,7 +206,7 @@ The **type drives the shape of the command**: the CLI reads a type's property de
 pack knowledge.
 
 **EXACT correspondence (normative).** For a pack like Issue, the rendered command shape — the
-verbs, their positionals, flags, short aliases, defaults, and edge sugar — MUST match the
+verbs, their positionals, flags, short aliases and defaults — MUST match the
 pack's declaration (issue.lumen's `cli` hints + op signatures) **exactly**: no command or flag
 the pack does not declare, none it declares missing. The only additions are the **universal
 flags** (§2), which layer on uniformly, and (deferred) the stdin/`--file` input mechanics.
@@ -277,7 +277,7 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 
 **create vs update.** On `create` (no prior state) only the **initializers** apply —
 `--properties` / `--set-property` / typed `--<prop>` (+ the `/metadata` mirror), plus
-`--type` and the edge sugar. The **mutators** (`--replace-*` / `--unset-*` /
+`--type`. The **mutators** (`--replace-*` / `--unset-*` /
 `--patch-*`, and raw `--patch`) presume existing state and are `update`-only.
 
 **RC7 guards.** On Core update and delete, send `--if-revision <rev>`
@@ -294,12 +294,11 @@ mechanism fits `update`'s patch, not `put`'s whole-rep replace; for a CAS'd whol
 use `update --replace-properties {…} --expect-property …`. The guards are **prepended**, so
 they compose with every modifier and are not subject to the whole-tree exclusivity.
 
-**Edge sugar.** A type's `cli.edge` hints render as repeatable create flags that also invoke an
-edge op (e.g. `--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` with `type: Blocks`).
-
-**Relationship field names.** `rel<F, T>` is `{ source, target }` (core.lumen) — so edge ops
-take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.target`. (Not
-`from`/`to`; that was the legacy link CLI.)
+**Dependency flags.** Native `bd` may offer create shortcuts such as
+`--blocks`. The CLI hint vocabulary has no `extern.cli.edge` member.
+A projected client uses the installed dependency operation and its
+declared arguments. A reference field alone does not authorize an
+additional Call during create.
 
 ### 6.1 The `extern.cli` hint vocabulary
 
@@ -640,8 +639,6 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - `--output-mode`: the `text` table/property view is specified (§5.1); the `jsonl`/`ids`
   modes, the `cli.summary` table-column hint, and stdin/`--file` input are the next pass.
 - `pack install`/`uninstall` lifecycle capability.
-- `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
-  `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
 - §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
   `computed` markers; see the note in §5.
@@ -965,7 +962,7 @@ doc-writing, not wire surgery. (§B.4.)
 | kv side-store | — | stdlib `KvEntry` (generic `get`/`put`/`list`/`delete`) | undocumented | **B-101** (doc) |
 | delete | `issues.delete` (batch) | core `delete`; stdlib `deleteResource` | §3 single ✓; **multi/cascade undocumented** | **A-002** + **B-101** |
 | issue workflow | `:claim`/`:release`/`:close`/`:reopen`/`:casMetadata`/`:claimNext`/`:sweep` | issue `claimIssue`/`releaseIssue`/`closeIssue`/… | §6 generic; `bdp claim` named | coherent **except close** (A-006) |
-| dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 edge sugar; **`graph` undocumented** | **A-007** + **B-101** |
+| dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 native dependency shortcuts; **`graph` undocumented** | **A-007** + **B-101** |
 | ready work / context | `ready.list`/`.count`, `context` | issue `listReadyWork`/`countReadyWork`/`getContext` | §6 generic | **coherent** |
 | config | `config.get`/`.set`/`.list`/`.unset` | ops `getConfig`/`setConfig`/`listConfig`/`unsetConfig` | §9 is `bdpd serve` only; **client cmds undocumented** | **B-103** (doc) |
 | admin | — (bd `compact`/`gc`/`purge`, non-v0) | ops `maintain`/`purge`/`recompute`/`health` | undocumented | **B-103** (doc; BDP-native extra) |
