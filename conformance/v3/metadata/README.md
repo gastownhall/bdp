@@ -2,7 +2,9 @@
 
 This opt-in RC7 experiment targets [BDP 9c54d47d](https://github.com/gastownhall/bdp/tree/9c54d47da9b9b1196a2f6f7a4c446989ebfad15a/specs/src).
 It leaves RC6 grading unchanged. Only Python 3.11 and the standard library
-are needed. Run these commands from this directory in the matching checkout.
+are needed. For a source ZIP, extract the whole repository, including
+`specs/src`, then open `conformance/v3/metadata`. The matching ZIP runs
+offline without Git. Run these commands from this directory.
 
 ```sh
 python3 -B run.py --controls
@@ -11,7 +13,9 @@ python3 -B run.py --lane service --inputs > service-inputs.json
 ```
 
 The runner verifies four source digests and resolves the cited headings to
-pinned line links. If the checkout predates this pin, the runner reads the exact Git objects.
+pinned line links. If a ZIP has different spec bytes, download the
+matching draft archive again. In a Git checkout with different spec
+bytes, the runner reads the exact Git objects.
 For a shallow checkout, first run
 `git fetch origin 9c54d47da9b9b1196a2f6f7a4c446989ebfad15a`. The
 default export includes expectations. Use `--inputs` for independent adapters.

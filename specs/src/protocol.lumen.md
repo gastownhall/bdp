@@ -310,9 +310,14 @@ Map field names case-insensitively back to the exact declared key. Encode
 each value as one ASCII JSON scalar, escaping non-ASCII characters in
 strings with JSON Unicode escapes. Never join values with commas.
 
-Apply the same request defaults and checks on GET as on Call. To allow
-bootstrap, `GET /` and `GET /sys/capabilities` MUST work without supplied
-metadata even if an input is required. Validate supplied fields there too.
+Apply the same request defaults and checks on GET as on Call, with one
+exception for bootstrap. On `GET /`, `GET /sys/capabilities`,
+`GET /-/types` and `GET /-/operations`, apply defaults and validate
+supplied values, but waive missing required request metadata. The
+exception applies whether the client is discovering flags or the user
+requested the inventory directly. It does not require an optional
+inventory to be offered or change authorization or visibility.
+Individual descriptor GETs and Calls retain normal requiredness.
 On successful GETs carrying a representation, return declared reply
 values using the same encoding and enforce reply requiredness. This
 does not change the representation body. Expose these response fields
@@ -326,8 +331,10 @@ malformed, duplicated or conflicting metadata fields with a bare
 400 `invalid-parameter` before executing the read or dispatching the Call.
 Reject duplicate JSON metadata keys after escape decoding. Keep undeclared
 metadata in the document only. A client MUST reject a GET that would
-drop such a supplied value. Apply flags to the target request, not to
-internal discovery requests used to construct it. Keep Call reply metadata in the Reply,
+drop such a supplied value. Use the bootstrap reads above to discover
+flags without forwarding user values. When a discovery read is itself
+the user's target, send the explicitly supplied values on that read.
+Keep Call reply metadata in the Reply,
 including the terminal Reply when headers have already been sent.
 
 Never transmit service values to an unrelated scope or reuse them for
