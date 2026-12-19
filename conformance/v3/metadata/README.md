@@ -1,0 +1,139 @@
+# V3 service metadata corpus
+
+This opt-in RC7 experiment targets [BDP f75a707c](https://github.com/gastownhall/bdp/tree/f75a707cd12397fde4738ccf2a3873e23a3e1572/specs/src).
+It leaves RC6 grading unchanged. Only Python 3.11 and the standard library
+are needed. Run these commands from this directory in the matching checkout.
+
+```sh
+python3 -B run.py --controls
+python3 -B run.py > corpus.json
+python3 -B run.py --lane service --inputs > service-inputs.json
+```
+
+The runner verifies four source digests and resolves the cited headings to
+pinned line links. A changed source requires review and a new pin. The
+default export includes expectations. Use `--inputs` for independent adapters.
+The corpus digest covers the ordered cases including expectations.
+The controls exercise the grader with 127 synthetic observations and 426
+deliberately damaged observations. These counts give no product credit.
+
+| Lane | Cases | Evidence |
+| --- | ---: | --- |
+| client | 35 | Fresh CLI, captured discovery and target HTTP |
+| session | 2 | Scope and account switches within a long-lived client |
+| install | 16 | Acceptance or rejection before publication |
+| service | 74 | Raw HTTP, effective inputs, handler and effect observations |
+
+## Client
+
+```sh
+python3 -B run.py --client /absolute/path/to/cli --save fresh.json
+python3 -B run.py --lane client --grade fresh.json
+```
+
+Pass a trusted executable accepting root commands with `BDP_SCOPE`. The
+peer creates a fresh home and a loopback scope mounted at `/demo/`.
+Use a wrapper for different command prefixes. The synthetic operation
+named list exercises binding and returns integers. It is a test signature,
+not a Core list result oracle. Show uses intrinsic GET. No live account
+or credentials are needed. The binary hash covers the entry file only.
+Record the source or installed package digest separately for script launchers.
+
+An invalid-input refusal earns no credit if the corresponding positive
+control fails. A CLI lacking all service flags would otherwise appear to
+pass the refusal cases. Wire assertions cover decoded header values, exact
+arguments and metadata, omission, and representation selection. Client
+presentation and client-side terminal Reply validation are outside this lane.
+
+## Adapters and offline replay
+
+```sh
+python3 -B run.py --lane service --adapter /absolute/path/to/adapter --save run.json
+python3 -B run.py --lane service --grade run.json
+```
+
+Each adapter process gets one JSON stimulus on stdin without expectations.
+Write one observation as JSON to stdout and exit zero even for a product
+refusal. A process failure or 30-second timeout stops the run. Use isolated
+stores and synthetic data. Captures can include raw headers and bodies.
+Never submit credentials. For existing captures, supply a JSON object with
+the exported `source` and `corpus` hashes and `observations` keyed by
+every case ID in the selected lane. Duplicate keys and missing or extra
+cases invalidate replay. Exit 0 means the selected check passed, 1 means
+mismatches and 2 indicates an incomplete run or invalid input.
+
+- **install** returns `{"accepted":true}` only after successful installation.
+  The fixture replaces each affected declaration or format list. Check
+  publication separately from service runtime support.
+- **session** starts in the first context, switches scope or account without
+  restarting, then invokes the second command and attempts the stale flag.
+  Capture the actual first and second request metadata objects, whether the
+  new caller view was loaded, and the stale command disposition and dispatch
+  count. For example, `{"first":{"workspaceId":"engineering"},"second":{"zone":"west"},"refreshed":true,"oldFlag":"reject","oldTargets":0}`.
+- **service** starts a disposable fixture per case, holds state across its steps
+  and returns one observation per step in order. Send the supplied body text
+  byte for byte. Preserve header pairs separately, even when names match.
+  Append paths to the scope root. An empty path requests discovery.
+  Do not add Accept when absent. Use independent instrumentation for reads,
+  handler entry, effective arguments, effective metadata and committed effects.
+  Counts are deltas. Rejected requests and recovered retries must not invoke
+  the handler. A fixture without instrumentation cannot claim these checks.
+- **client** can also use an adapter. Return `events` in wire order, each
+  with method, mount-relative path, header pairs and raw body string, plus
+  the process `exit` and `help` text.
+
+### Service fixture contract
+
+Install a controlled Call at `actions/42` with the supplied declarations.
+Use a counting handler with one effect on success and none on other
+settlements. Its normal result is `[17,23]`. Use each step's `settle` to
+select the final outcome. Domain failure carries `"declined"`, fault carries
+a 400 Problem, cancellation is final. For streams send both integers before
+settlement. Supply `{"traceId":"t1","extra":{"sequence":[1,2]}}` as Reply
+metadata through the fixture. Keep a completed keyed result available.
+Apply `newDefaults` to the current declarations before a retry without
+changing the installed identity. Set `authorized:false` to deny an
+authenticated caller. Return the original Reply on recovery.
+
+For GET provide the resource at `notes/a`, support Markdown projection and
+return a declared traceId of `t1`. Compare each successful representation
+with the fixture independently of its metadata headers. Expose the effective
+read context after binding. The GET paths for discovery and capabilities
+also accept missing required inputs.
+
+Example adapter observation for one successful Call follows.
+
+```json
+[{
+  "status": 200,
+  "media": "application/json",
+  "headers": [],
+  "dispatch": 1,
+  "effects": 1,
+  "effective": {"workspaceId":"engineering","trace":true,"budget":10,"label":"label","tone":"red","nil":null},
+  "arguments": {"limit":2},
+  "body": "{\"callId\":\"c1\",\"cause\":\"c1\",\"metadata\":{\"traceId\":\"t1\",\"extra\":{\"sequence\":[1,2]}},\"outcome\":{\"kind\":\"success\",\"value\":[17,23]}}"
+}]
+```
+
+Use the media type without parameters. On successful GET supply
+`representationUnchanged` and raw header pairs. For JSONL and SSE pass the
+raw UTF-8 text, preserving trailing newlines, and `complete` from the
+transport. JSONL needs explicit completion. SSE needs a dispatched terminal
+event. The service adapter owns transport capture. A bare Problem needs
+status, media, body and zero dispatch and effect counts.
+
+### Limits and open questions
+
+The JSON cancellation status remains open in Protocol §5.4. Check the
+Outcome and metadata without selecting a status. The preference retry
+changes omitted to explicit JSON so the same Reply is representable.
+Changing between JSON and stream framing needs a ruling on preserving
+the original Reply versus a terminal null marker and missing retained items.
+The bootstrap fixture exempts missing required fields while applying other
+defaults. The client peer uses the literal `extern.cli` key on service
+parameters per Core and the existing nested CLI hints on operation arguments.
+Confirm the canonical metadata encoding for both.
+
+No seven-day durability, restart, replica, overlap, authenticated identity,
+browser CORS, header-size boundary or live provider qualification is implied.

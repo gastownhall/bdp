@@ -8,3 +8,5 @@
 Run each suite from its own directory so its local Python modules resolve independently.
 Both are opt-in. A passing test of the harness says nothing about a deployed provider.
 The [existing Rust gate](../README.md) remains in place.
+
+The [RC7 metadata experiment](metadata/README.md) runs independently of the frozen profiles.
