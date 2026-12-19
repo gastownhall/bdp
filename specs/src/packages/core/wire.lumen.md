@@ -395,19 +395,16 @@ This example illustrates Call framing. The provisional backup route
 still accepts a raw backup file.
 
 ```lumen
----extern.bdp.requestFormat: [jsonl, json]
 operation importRecords(records: seq<ExportRecord>, dryRun?: bool,
                         conflict?: ImportPolicy) -> ImportReport
 ```
 
 ### RequestMetadata
 
-An open invocation context carries service-defined values and an optional
-standard response preference. See [Capabilities](#capabilities).
+An open invocation context carries service-defined values. See [Capabilities](#capabilities).
 
 ```lumen!
 type RequestMetadata {
-  outputMode?: TransferFormat,
   ...: any
 }
 ```
@@ -712,13 +709,13 @@ defaults before sending. Never fill in an omitted default on the client.
 ##### [service-output-mode] Use one standard format preference
 
 The built-in `--output-mode` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
-On Call put the requested value in `Request.metadata.outputMode` and
-send the corresponding `Accept`. On GET use only `Accept`. A raw
-`outputMode` supplied through the escape hatch follows the same rule.
-Omitting the preference leaves the metadata key absent. A client that
-needs a specific representation for internal processing can still
-negotiate it. Never send a second metadata header for this key or
-silently substitute a different format.
+For GET and Call set only the corresponding `Accept` header. Never put
+the preference into metadata or change the input encoding to match it.
+Reserve `outputMode` and reject it through the metadata escape hatch.
+If an explicit choice is unavailable, report the conflict before sending
+when known. Never silently substitute another representation. A client
+that needs a Reply for further processing should request JSON or a
+supported streaming encoding.
 
 #### Example
 
@@ -753,12 +750,12 @@ bd list --limit 2 --workspace engineering --trace=false --output-mode json
 POST /actions/42/-/call HTTP/1.1
 Host: example.org
 Content-Type: application/json
-Content-Length: 100
+Content-Length: 80
 Accept: application/json
 BDP-Meta-workspaceId: "engineering"
 BDP-Meta-trace: false
 
-{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false,"outputMode":"json"}}
+{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false}}
 ```
 
 The service uses budget 10 and keeps tracing off. It can return this Reply

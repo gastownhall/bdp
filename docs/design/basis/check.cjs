@@ -175,11 +175,7 @@ try {
   }
   delete original.OutputFormat;
   const fields = original.Operation.properties;
-  fields.responseFormat = fields.produces;
   delete fields.produces;
-  fields.responseFormat.items.$ref = "#/$defs/TransferFormat";
-  fields.requestFormat = structuredClone(fields.responseFormat);
-  fields.requestFormat.description = "Request encodings. Defaults to JSON.";
   // Pin the generic carrier exactly. A package-specific restriction schema
   // is checked at installation and must not leak into the portable Signature.
   // Keyed retry support and intrinsically idempotent behavior are independent.
@@ -218,10 +214,8 @@ try {
     { ...aware, limits: null },
     { ...aware, limits: {} },
     { ...aware, limits: { enabled: false, count: 0, choices: [] } },
-    { ...base, responseFormat: ["json"] },
     {
       ...base,
-      requestFormat: ["jsonl"],
       signature: {
         parameters: [
           { name: "rows", required: true, type: { kind: "sequence", element: { kind: "any" } } },
@@ -237,6 +231,8 @@ try {
     { ...aware, limits: [] },
     { ...base, signature: { limits: {} } },
     { ...base, produces: ["json"] },
+    { ...base, requestFormat: ["jsonl"] },
+    { ...base, responseFormat: ["json"] },
     { ...base, requestFormat: [] },
     { ...base, requestFormat: ["json", "json"] },
     { ...base, responseFormat: [] },

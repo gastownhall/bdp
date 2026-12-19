@@ -83,7 +83,7 @@ beadSchemas:
     minLength: 1
 beadTypes:
   ticket:
-    titleProperty: title
+    title: title
     properties:
       title:
         type: Title
@@ -135,7 +135,10 @@ and bind by exact name.
 
 Use `package` and `version` as the installed name and version.
 Bind an immutable authority URI at installation if the document omits it.
-Write `titleProperty` and `bodyProperty` beside `properties` on a bead type.
+On any record, including bead bodies, write `title`, `body`, `show` and
+`list` alongside `properties`. The first two contain property names and
+the other two contain ordered name arrays. These keys never occupy the
+property namespace. Preserve the distinction between omission and `[]`.
 Apply [Markdown Projection](model.lumen.md#markdown-projection) to these selectors. Derive computed
 supertypes after binding. Do not accept an author's computed chain.
 
@@ -367,27 +370,25 @@ check that constraint without understanding the source annotation.
 
 ## Sequence signatures
 
-A package writes `seq<T>` as `type: sequence` with `items` describing T.
-Keep this distinction through binding even when the JSON encoding is an
-array. Reflect the item schema under `element` on the `sequence` arm.
+Write `seq<T>` as `type: sequence` and `stream<T>` as `type: stream`.
+Lower `items` to `element` on the corresponding BeadSchema arm.
+Derive the media offers from the signature at binding time.
 For example, a transform can stream in both directions.
 
 ```yaml
 operations:
   transform:
-    requestFormat: [jsonl, json]
-    responseFormat: [jsonl, sse]
     parameters:
       strict: {type: bool}
       rows: {type: sequence, items: {type: integer}}
     success:
       properties:
         source: {type: string}
-        matches: {type: sequence, items: {type: integer}}
+        matches: {type: stream, items: {type: integer}}
 ```
 
 A JSON Schema for the buffered form describes an array at the sequence
-position. Generate a separate item schema for incremental readers.
+position for `seq<T>`. No buffered form exists for `stream<T>`. Generate a separate item schema for incremental readers.
 Check the [signature rules](model.lumen.md#signature) before projection.
 
 ## Generated views

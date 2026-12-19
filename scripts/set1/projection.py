@@ -169,6 +169,9 @@ class Projection:
             result = {"anyOf": [lower(v) for v in node["anyOf"]]}
         elif "const" in node:
             result = {"const": node["const"]}
+        elif node["type"] == "stream":
+            # The slot has an item schema but no complete JSON value.
+            result = {"not": {}, "x-bdp-stream": True}
         elif node["type"] in ("array", "sequence"):
             result = {"type": "array", "items": lower(node["items"], True)}
             if node["type"] == "sequence":
@@ -196,17 +199,25 @@ class Projection:
                 path = f"{package}/{name}"
                 entry = {"packageAuthority": doc["authority"], "memberName": name,
                          "transport": "GET" if path == "core/show" else "Call",
-                         "responseFormat": op["responseFormat"],
                          "memberPointer": pointer("body", "members", name),
                          "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
-                if "requestFormat" in op:
-                    entry["requestFormat"] = op["requestFormat"]
+                if "responseFormat" in op:
+                    entry["responseFormat"] = op["responseFormat"]
+                else:
+                    entry["responseFormat"] = ["json", "markdown"] if path != "core/show" else ["markdown", "json"]
+                    if path != "core/show":
+                        entry["requestFormat"] = ["json"]
                 roots = {"arguments": {"properties": op["parameters"]}, "success": op["success"]}
                 for role, key in (("arguments", "requestItem"), ("success", "responseItem")):
                     root = roots[role]
                     slots = [(None, root), *root.get("properties", {}).items()]
                     for field, schema in slots:
-                        if schema.get("type") == "sequence":
+                        if schema.get("type") in ("sequence", "stream"):
+                            offers = [] if schema["type"] == "stream" else ["json"]
+                            if role == "arguments":
+                                entry["requestFormat"] = offers + ["jsonl"]
+                            else:
+                                entry["responseFormat"] = (offers + ["markdown"] if offers else []) + ["jsonl", "sse"]
                             entry[key + "Field"] = field
                             roots[key] = schema["items"]
                 if "limits" in op:

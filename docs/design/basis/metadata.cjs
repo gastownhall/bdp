@@ -50,7 +50,9 @@ function project(caps, argv, get = false) {
   const metadata = Object.create(null);
   const inputs = {};
   const seen = new Set();
+  let mode;
   function supply(key, value) {
+    assert.notEqual(key.toLowerCase(), "outputmode", "reserved metadata");
     assert.ok(!Object.hasOwn(metadata, key), "duplicate key");
     metadata[key] = value;
   }
@@ -58,7 +60,7 @@ function project(caps, argv, get = false) {
     assert.ok(!seen.has(name), "duplicate flag");
     seen.add(name);
     if (name === "limit") inputs.limit = Number(value);
-    else if (name === "output-mode") supply("outputMode", value);
+    else if (name === "output-mode") mode = value;
     else if (name === "request-metadata") {
       const raw = JSON.parse(value);
       assert.ok(raw && typeof raw === "object" && !Array.isArray(raw));
@@ -76,11 +78,12 @@ function project(caps, argv, get = false) {
     ["markdown", "text/markdown"],
     ["sse", "text/event-stream"],
   ]);
+  if (mode !== undefined) {
+    assert.ok(media.has(mode), "invalid mode");
+    headers.Accept = media.get(mode);
+  }
   for (const [key, value] of Object.entries(metadata)) {
-    if (key === "outputMode") {
-      assert.ok(media.has(value), "invalid mode");
-      headers.Accept = media.get(value);
-    } else if (fields.some((f) => f.name === key)) {
+    if (fields.some((f) => f.name === key)) {
       headers["BDP-Meta-" + key] = JSON.stringify(value).replace(
         /[^\x20-\x7e]/g,
         (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
@@ -134,7 +137,7 @@ module.exports = (wire, schema) => {
     const projected = project({}, ["--output-mode", mode]);
     valid("Request", projected.request);
     assert.deepEqual(Object.keys(projected.headers), ["Accept"]);
-    assert.equal(projected.request.metadata.outputMode, mode);
+    assert.deepEqual(projected.request.metadata, {});
   }
   const [head, body] = post.split("\n\n");
   assert.deepEqual(request, JSON.parse(body));
@@ -198,7 +201,8 @@ module.exports = (wire, schema) => {
       .size,
     0,
   );
-  assert.ok(!schema("Request")({ arguments: {}, metadata: { outputMode: "text" } }));
+  assert.throws(() => project({}, ["--request-metadata", '{"outputMode":"json"}']), /reserved/);
+  assert.throws(() => project({}, ["--output-mode", "text"]), /invalid mode/);
   valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
   valid("Capabilities", { scope: caps.scope, basis: caps.basis });
 };

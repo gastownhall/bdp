@@ -190,11 +190,10 @@ The following codes identify package faults.
 
 ## query
 
-Return matching resources as a finite sequence. Choose JSON for a single array or JSON Lines for incremental delivery.
+Return matching resources as a finite sequence. Choose JSON for an array, Markdown for a list, or JSON Lines or SSE for incremental delivery.
 
 ```lumen!
 ---: Query current resources in order, with optional projection.
----extern.bdp.responseFormat: [json, jsonl]
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/query
 readonly operation query(
@@ -286,7 +285,7 @@ point. Reverse the order for `desc`.
 
 #### [query-delivery] Check the terminal reply
 
-For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines, consume the values and
+For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines and SSE, read the opening outcome, consume the values and
 check the terminal reply as specified in [Protocol Call](../../protocol.lumen.md#s5-2).
 
 ## search

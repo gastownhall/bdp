@@ -26,7 +26,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
-| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply or opening outcome, items and settlement | Negotiated JSON, JSONL or SSE |
+| [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation or opening outcome, items and settlement | JSON, Markdown, JSONL or SSE |
 | [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
@@ -242,7 +242,7 @@ Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain
 | Format | Media type | Use |
 |---|---|---|
 | `json` | `application/json` | A single document |
-| `markdown` | `text/markdown` | Discovery pages and projected resources |
+| `markdown` | `text/markdown` | Discovery pages, projected resources and finite Call successes |
 | `jsonl` | `application/jsonl` | One JSON value per line |
 | `sse` | `text/event-stream` | One JSON value in each dispatched event |
 | Problem | `application/problem+json` | A refusal outside an invocation |
@@ -343,15 +343,11 @@ size limits and fail rather than truncate or silently drop a value.
 
 ###### [http-output-mode] Bind the standard preference to Accept
 
-Bind `outputMode` to `Accept` alone on GET and to both `Accept` and
-`Request.metadata.outputMode` on Call. Use the [media types](#s3-2)
-for `json`, `jsonl`, `sse` and `markdown`. Never send `BDP-Meta-outputMode`.
-An explicit mode requests exactly that format. With a body preference
-and no `Accept`, use the body preference. With both, negotiate normally
-and reject a different winning format with 400 `invalid-parameter`.
-Return 406 if the requested format is unavailable or no offer is
-acceptable. Apply these rules before dispatch. A format preference
-never creates a new offer. Markdown has no Call framing in [§5.5](#s5-5).
+Use `Accept` alone for the response preference on GET and Call.
+Reject reserved `outputMode` metadata and its header mirror with
+400 `invalid-parameter`. An explicit CLI output mode requests exactly
+one [media type](#s3-2). Negotiate before dispatch and return 406
+if no offer is acceptable. A preference cannot add an offer.
 
 ### 3.6  Status codes and problems <a id="s3-6"></a>
 
@@ -847,7 +843,7 @@ neither commitment nor successful completion.
 
 ### 5.2  Call · `POST /{opPath}/-/call` <a id="s5-2"></a>
 
-The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply or a stream ending in a Reply. No query parameters are defined.
+The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply, a Markdown success or a stream ending in a Reply. No query parameters are defined.
 
 ##### Requirements
 
@@ -895,7 +891,7 @@ The service MUST NOT relay the caller’s credential to another service.
 
 ###### [call-dispatch-rule] Distinguish refusal from execution
 
-Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, including when execution faults.
+Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, except for a settled Markdown success.
 
 #### Example
 
@@ -904,7 +900,7 @@ A client with the address and input contract can send the [request in §5.5](#s5
 ### 5.3  Arguments and request context <a id="s5-3"></a>
 
 For `application/json`, send one Request. Each supplied parameter is a property
-of `arguments`. Encode a sequence as a complete array at its declared name.
+of `arguments`. Encode `seq<T>` as a complete array at its declared name. A `stream<T>` input requires JSONL.
 The caller sends only the names and values it binds.
 
 For example, a parameter `tags` of type `[string]` takes one array value.
@@ -979,13 +975,14 @@ outcome with correlation and optional transaction and metadata fields.
 |---|---|
 | Bare Problem before dispatch | The operation never ran |
 | JSON Reply with success | HTTP 200, including a call that created a resource |
+| Markdown success | HTTP 200 with a projected, settled value |
 | JSON Reply with failure | HTTP 409 with the declared error E |
 | JSON Reply with fault | The enclosed Problem supplies the HTTP status |
 | Stream starts with HTTP 200 | Items can be consumed provisionally |
 | Terminal Reply | The final outcome is success, failure, fault or cancellation |
 | Missing or invalid settlement after dispatch | Outcome unknown |
 
-Read the envelope before interpreting the status. For example, an
+For machine replies, read the envelope before interpreting the status. For example, an
 unknown argument fails before dispatch. An operation that refuses a
 claim because another caller already holds it has run. If the operation
 declares that refusal, the client reads the error from `outcome.error`
@@ -1017,7 +1014,8 @@ is `{"snapshot":"cut-a","hits":[17,23]}`.
 
 | Format | Content-Type | Successful delivery |
 |---|---|---|
-| `json` | `application/json` | One Reply with the entire sequence as an array at its declared position |
+| `json` | `application/json` | One Reply with the finite sequence as an array at its declared position |
+| `markdown` | `text/markdown` | Document or list after successful completion of a finite result |
 | `jsonl` | `application/jsonl` | Opening line, item lines and a final unterminated Reply |
 | `sse` | `text/event-stream` | A `start` event, ordinary message events and a final `reply` event |
 
@@ -1044,12 +1042,20 @@ An unbounded sequence may keep delivering without reaching settlement.
 
 ###### [call-format-selection] Negotiate both directions before dispatch
 
-Check `Content-Type` against `requestFormat` and select a successful
-response from `responseFormat` under [§3.2](#s3-2). Each list defaults
-to `[json]`. Reject missing or unsupported request media with 415 and
-unacceptable responses with 406 before dispatch. The response format
-does not determine the request format. Apply [§3.5](#s3-5) to the
-Request in either encoding.
+Apply the [signature table](packages/model/model.lumen.md#signature-transfer)
+to the two directions independently. Check `Content-Type` first (415),
+then negotiate `Accept` under [§3.2](#s3-2) (406). The default is
+the first response offer. A stream therefore defaults to JSONL.
+
+For Markdown, settle the invocation before sending HTTP 200. Render
+only the successful value using [Model projection](packages/model/model.lumen.md#markdown-projection).
+A result record containing a finite sequence uses its ordinary record
+projection with that property materialized as an array. A direct finite
+sequence renders as bullets. Send `Content-Type: text/markdown` and
+vary on `Accept`. This presentation omits the Reply envelope, including
+transaction identity. A client requiring these fields must negotiate a
+machine representation. Failures, faults, cancellations and refusals keep
+their JSON envelopes and statuses from [§5.4](#s5-4) in every format.
 
 ###### [call-stream-settlement] Only the final Reply settles a streamed invocation
 
@@ -1146,7 +1152,7 @@ protection longer. Bind the key to the authenticated caller within the
 addressed scope. Before the first effect, durably associate it with the
 operation binding, logical arguments and caller-supplied context. Compare
 decoded caller inputs before defaulting. Object order, HTTP mirrors and
-response preferences (including `metadata.outputMode`) do not matter.
+response preferences do not matter.
 Compare the remaining metadata as an open object, treating an omitted
 object as empty. Preserve the original effective arguments and metadata
 for an accepted key. Never reapply changed defaults on a retry.
@@ -1161,8 +1167,8 @@ dispatch. If this cannot be guaranteed, refuse the key before dispatch.
 
 ###### [call-create-retry] Reconcile a lost reply
 
-A retry with an available completed result MUST return the original Reply,
-including the original call ID and all original reply metadata. For example, a later edit cannot change
+A retry with an available completed result MUST use the original Reply,
+including the original call ID and all original reply metadata. Project a renegotiated Markdown success from that saved result. For example, a later edit cannot change
 the representation returned for a retried create. Streamed items need
 not be retained. Never report a complete sequence if items are missing.
 If an effect is possible and the full result cannot be recovered, refuse

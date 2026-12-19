@@ -74,8 +74,8 @@ def pack_sources():
                 before, marker, after = text.partition("readonly operation query(")
                 if not marker or text.count("seq<") != 1 or "-> seq<ProjectedResource>" not in after:
                     raise ValueError("unrecognized legacy sequence projection")
-                text = (before.replace("/// extern.bdp.responseFormat: [json, jsonl]",
-                                       "/// extern.bdp.produces: [json, jsonl]") + marker
+                text = (before.replace('/// extern.cli.name: "query"',
+                                       '/// extern.bdp.produces: [json, jsonl]\n/// extern.cli.name: "query"') + marker
                         + after.replace("-> seq<ProjectedResource>", "-> [ProjectedResource]"))
             fh.write(text)
         out.append((name, dst))

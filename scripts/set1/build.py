@@ -75,7 +75,7 @@ def packages(root):
         if (header["files"] != [s + ".lumen.md" for s in FILES[folder][1:]]
                 or header["version"] != VERSION or header["package"] != folder):
             raise ValueError(f"review manifest for {folder}")
-    ambient = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq")
+    ambient = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq", "stream")
     core = load_package((base / "core/core.lumen.md").resolve(), resolve=resolve, ambient=ambient)
     shared = core.imports["model"]
     # This Stdlib predates manifests. Make its entire ambient vocabulary explicit.
@@ -141,7 +141,8 @@ def tag(name):
 
 
 class Lower:
-    def __init__(self, packages):
+    def __init__(self, packages, *, legacy=False):
+        self.legacy = legacy
         self.types = unique((name, package) for package, bound in packages.items()
                             for name, symbol in bound.root.members.items()
                             if isinstance(symbol.node, ast.TypeDeclaration))
@@ -149,11 +150,11 @@ class Lower:
     def fields(self, fields, slots=False):
         def field(f):
             value = self.schema(f["type"], slot=slots) | annotations(f)
-            if value.get("type") == "sequence" and (value.get("optional") or "default" in value):
+            if value.get("type") in ("sequence", "stream") and (value.get("optional") or "default" in value):
                 raise ValueError("sequence must be required without default")
             return value
         result = unique((f["name"], field(f)) for f in fields)
-        if sum(v.get("type") == "sequence" for v in result.values()) > 1:
+        if sum(v.get("type") in ("sequence", "stream") for v in result.values()) > 1:
             raise ValueError("multiple sequences in one direction")
         return result
 
@@ -167,10 +168,10 @@ class Lower:
         (kind, node), = tree.items()
         if kind in ("TypeRef", "TypeApplication"):
             name, = node["name"]["path"]
-            if name == "seq":
+            if name in ("seq", "stream"):
                 if not slot or len(node.get("arguments", [])) != 1:
                     raise ValueError("invalid sequence position or arity")
-                return {"type": "sequence", "items": self.schema(node["arguments"][0])}
+                return {"type": "sequence" if name == "seq" else "stream", "items": self.schema(node["arguments"][0])}
             if name == "resource" and self.package == "stdlib":
                 name = "Resource"
             owner = self.types.get(name)
@@ -238,19 +239,13 @@ class Lower:
             md["extern.bdp.responseFormat"] = md.pop("extern.bdp.produces")
         result = {"parameters": self.fields(node["parameters"] or [], slots=not safe),
                   "success": self.schema(node["returns"], slot=not safe, success=not safe)}
-        for direction, fields, allowed in (
-            ("requestFormat", result["parameters"], {"json", "jsonl"}),
-            ("responseFormat", {"": result["success"], **result["success"].get("properties", {})},
-             {"json", "jsonl", "sse"}),
-        ):
-            formats = md.pop("extern.bdp." + direction, ["json"])
-            stream = any(v.get("type") == "sequence" for v in fields.values())
-            if (not isinstance(formats, list) or not formats
-                    or any(not isinstance(v, str) or v not in allowed for v in formats)
-                    or len(set(formats)) != len(formats) or (formats != ["json"] and not stream)):
-                raise ValueError(f"invalid {direction} on {path}")
-            if direction == "responseFormat" or stream:
-                result[direction] = formats
+        if any("extern.bdp." + key in md for key in ("requestFormat", "responseFormat")):
+            if not self.legacy or "extern.bdp.requestFormat" in md:
+                raise ValueError("invalid requestFormat or responseFormat on " + path)
+            # Frozen pre-RC7 packages retain their declared encodings.
+            result["responseFormat"] = md.pop("extern.bdp.responseFormat")
+        if self.legacy:
+            result.setdefault("responseFormat", ["json"])
         # Both pure functions and readonly service operations are safe reads.
         if safe or node.get("readonly"):
             result["safe"] = True
@@ -315,7 +310,7 @@ def build(root):
     packages_by_name = packages(root)
     authorities = {k: {"scope": "uri", "id": "https://pkg.gastownhall.dev/" + k, "rev": PIN}
                    for k in IMPORTS}
-    lower = Lower(packages_by_name)
+    lower = Lower(packages_by_name, legacy=True)
     docs = {k: lower.package_doc(k, v, authorities) for k, v in packages_by_name.items()}
     # An editorial change may reorder sections without reordering the published
     # RC6 definitions. Never use this ordering for fields or parameters.

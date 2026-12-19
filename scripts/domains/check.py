@@ -10,7 +10,7 @@ from lumen.bind import load_package
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[1] / "specs/src/packages"
-AMBIENT = ("any", "bool", "null", "number", "string", "Result", "Outcome", "set", "inverse", "value")
+AMBIENT = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq", "stream", "set", "inverse", "value")
 
 
 def resolve(_, key, requirement):

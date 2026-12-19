@@ -36,12 +36,13 @@ type text is string
 
 ```lumen!
 ---: Issue — a unit of work.
+---extern.bdp.title: title
+---extern.bdp.body: description
 type Issue is Bead {
   ---: The issue's one-line title. Required, 1–255 characters.
   ---extern.cli.positional: 0
   ---jsonschema: { minLength: 1, maxLength: 255 }
   ---extern.cli.filters: [ { flag: "title", arm: "matches" }, { flag: "title-contains", arm: "matches" } ]
-  ---extern.bdp.title: true
   title:    string,
 
   ---: A free, provider-configured status label such as `open` or `in_progress`.
@@ -61,7 +62,6 @@ type Issue is Bead {
   ---: The body of the issue.
   ---extern.cli.short: d
   ---extern.cli.filters: [ { flag: "desc-contains", arm: "matches" }, { flag: "empty-description", arm: "missing" } ]
-  ---extern.bdp.body: true
   description?:        Markdown,
 
   ---: What must be true for the issue to be done.

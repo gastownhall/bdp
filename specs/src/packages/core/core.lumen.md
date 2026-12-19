@@ -24,7 +24,7 @@ using model
 
 ## Sequence transfer
 
-A Call can take one `seq<T>` parameter and return one sequence, either
+A Call can take one `seq<T>` or `stream<T>` parameter and return one sequence, either
 directly or in a result record. The directions are independent. Other
 arguments and result fields are ordinary values. See the
 [signature rules](../model/model.lumen.md#signature),
@@ -36,9 +36,18 @@ any matching rows. The identifier is usable immediately, even if the
 caller never collects the entire result.
 
 ```lumen
----extern.bdp.responseFormat: [json, jsonl, sse]
 readonly operation matches(prefix: string)
     -> { snapshot: string, hits: seq<integer> }
+```
+
+A finite `seq<T>` supports a complete JSON or Markdown result. A
+`stream<T>` may stay open. Even if it ends immediately, use JSONL or
+SSE for its result. For example, the following Call has JSONL input
+and JSONL or SSE output. Its arguments and results need no annotations.
+
+```lumen
+readonly operation follow(prefix: string, events: stream<string>)
+    -> stream<string>
 ```
 
 These rules apply to Call. Intrinsic GET collection formats and the

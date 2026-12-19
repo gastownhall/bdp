@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "bad9b34528ddfe515fde50d1f070128726634009c15efe3cdde48330b974d7a5";
+  const sourceDigest = "cf15f1b20b3fd1bce85a90f08de9f58c772d434b822b77827770ac7c38606566";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -107,7 +107,7 @@ function contracts(dir, downstream) {
       )) {
         const hints = {};
         for (const [, key, value] of comments.matchAll(/^\/\/\/ extern\.bdp\.(\w+): (.+)$/gm)) {
-          assert.ok(["responseFormat", "limits"].includes(key), key);
+          assert.ok(["limits"].includes(key), key);
           assert.ok(!Object.hasOwn(hints, key), key);
           hints[key] = value.trim();
         }
@@ -129,18 +129,10 @@ function contracts(dir, downstream) {
     parts.push(`type Success_${verb} is ${op.returns}`);
     const hints = attributes.get(verb);
     assert.ok(hints && !op.parameters.some((p) => p.name === "scope"), verb);
-    const raw = hints.responseFormat ?? "[json]";
-    assert.match(raw, /^\[\s*(?:json|jsonl|sse)(?:\s*,\s*(?:json|jsonl|sse))*\s*\]$/);
-    const responseFormat = raw
-      .slice(1, -1)
-      .split(",")
-      .map((x) => x.trim());
-    assert.equal(new Set(responseFormat).size, responseFormat.length);
-    assert.ok(responseFormat.every((x) => x === "json") || op.returns.startsWith("["));
     if (hints.limits) assert.ok(declarations.has(hints.limits), hints.limits);
     operations[op.path] = {
       transport: verb === "show" ? "GET" : "Call",
-      responseFormat,
+      responseFormat: verb === "show" ? ["markdown", "json"] : ["json", "markdown"],
       ...(hints.limits ? { limits: `#/$defs/${hints.limits}` } : {}),
       arguments: `#/$defs/Args_${verb}`,
       success: `#/$defs/Success_${verb}`,

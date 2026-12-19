@@ -29,7 +29,7 @@ def example(stdlib=SOURCE["stdlib"]):
             raise ValueError(str(bound.diagnostics))
         packages[package] = bound
     authorities = {k: {"scope": "uri", "id": "urn:example:" + k, "rev": "demo"} for k in IMPORTS}
-    lower = Lower(packages)
+    lower = Lower(packages, legacy=True)
     docs = {k: lower.package_doc(k, v, authorities) for k, v in packages.items()}
     _, ops, _, _ = Projection(docs).compile()
     bindings = {"core": {}, "stdlib": {}}

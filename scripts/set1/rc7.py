@@ -7,20 +7,71 @@ import yaml
 from build import IMPORTS, ROOT, Lower, Projection, digest, encode, packages, sources
 
 
-def selectors(declaration):
-    """Normalize local annotations. Effective inherited fields bind at installation."""
-    for name, field in declaration.get("properties", {}).items():
-        for role in ("title", "body"):
+ROLES = ("title", "body", "show", "list")
+
+
+def selectors(docs):
+    """Keep authored selectors local and validate them against inherited fields."""
+    records = {package + "." + name: node for package, doc in docs.items()
+               for group in ("beadTypes", "beadSchemas")
+               for name, node in doc.get(group, {}).items()}
+
+    def qualified(package, name):
+        return name if "." in name else package + "." + name
+
+    def text(package, field, seen):
+        if "anyOf" in field:
+            variants = [v for v in field["anyOf"] if v.get("type") != "null"]
+            return bool(variants) and all(text(package, v, seen) for v in variants)
+        name = field.get("type", "")
+        if name == "string" or isinstance(field.get("const"), str):
+            return True
+        key = qualified(package, name)
+        return (key in records and key not in seen and
+                text(key.split(".")[0], records[key], seen | {key}))
+
+    for key, record in records.items():
+        md = record.get("$metadata", {})
+        for role in ROLES:
             flag = "extern.bdp." + role
-            metadata = field.get("$metadata", {})
-            if flag not in metadata:
-                continue
-            if metadata[flag] is not True:
-                raise ValueError(f"expected true for {flag}")
-            if declaration.setdefault(role + "Property", name) != name:
-                raise ValueError(f"conflicting {role} selectors")
-    if "titleProperty" in declaration and declaration["titleProperty"] == declaration.get("bodyProperty"):
-        raise ValueError("title and body must be distinct")
+            if flag in md:
+                if "properties" not in record or role in record:
+                    raise ValueError(f"invalid selector on {key}")
+                record[role] = md.pop(flag)
+        if not md:
+            record.pop("$metadata", None)
+        for field in record.get("properties", {}).values():
+            if any("extern.bdp." + role in field.get("$metadata", {}) for role in ROLES):
+                raise ValueError("presentation selectors belong on the record")
+
+    for key in records:
+        cursor, fields, roles, seen = key, {}, {}, set()
+        while cursor in records:
+            if cursor in seen:
+                raise ValueError("cyclic refinement")
+            seen.add(cursor)
+            package = cursor.split(".")[0]
+            node = records[cursor]
+            for name, field in node.get("properties", {}).items():
+                fields.setdefault(name, (package, field))
+            for role in ROLES:
+                if role in node:
+                    roles.setdefault(role, node[role])
+            if "refines" not in node:
+                break
+            cursor = qualified(package, node["refines"])
+        for role, value in roles.items():
+            names = [value] if role in ("title", "body") else value
+            if (not isinstance(names, list)
+                    or any(not isinstance(n, str) or n not in fields for n in names)
+                    or len(set(names)) != len(names)):
+                raise ValueError(f"invalid {role} selector on {key}")
+            if role in ("title", "body"):
+                package, field = fields[value]
+                if field.get("access") == "computed" or not text(package, field, set()):
+                    raise ValueError(f"{role} requires stored text on {key}")
+        if "title" in roles and roles["title"] == roles.get("body"):
+            raise ValueError("title and body must be distinct")
 
 
 def build(root):
@@ -31,9 +82,7 @@ def build(root):
     bound = packages(root)
     lower = Lower(bound)
     docs = {k: lower.package_doc(k, v, authorities) for k, v in bound.items()}
-    for doc in docs.values():
-        for bead in doc.get("beadTypes", {}).values():
-            selectors(bead)
+    selectors(docs)
     schema, operations, graph, wire = Projection(docs).compile()
     files = {k + ".yaml": yaml.safe_dump(doc, sort_keys=False) for k, doc in docs.items()}
     files.update({"set1.schema.json": encode(schema), "operations.json": encode(operations),

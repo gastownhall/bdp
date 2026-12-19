@@ -87,7 +87,6 @@ function installation(schema, installedId) {
       packageAuthority: source.packageAuthority,
       memberName,
       safe: false,
-      responseFormat: ["json"],
       signature: {
         parameters: [{ name: "dryRun", type: { kind: "scalar", of: "bool" }, required: false }],
       },
@@ -187,7 +186,6 @@ function listExample(schema, operations, packageAuthority) {
     memberName: "list",
     limitsFor: "0.2.3",
     limits,
-    responseFormat: list.responseFormat,
   };
 }
 
@@ -227,7 +225,6 @@ function dispatch(schema, operations) {
       packageAuthority: authority,
       revision: "install-1",
       atomic: true,
-      responseFormat: ["json"],
       signature: operations[`core/${verb}`],
     };
   }
@@ -259,7 +256,7 @@ function dispatch(schema, operations) {
         assert.equal(handler.memberName, name);
         assert.deepEqual(handler.packageAuthority, pkg.packageAuthority);
         assert.deepEqual(handler.signature, operations[`core/${verb}`]);
-        assert.deepEqual(handler.responseFormat, operations[`core/${verb}`].responseFormat);
+        assert.deepEqual(handler.signature.responseFormat, ["json", "markdown"]);
         assert.equal(handler.atomic, true);
         return ref;
       }

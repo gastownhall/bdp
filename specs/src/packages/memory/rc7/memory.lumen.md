@@ -27,12 +27,12 @@ using core
 
 ```lumen!
 ---: Durable Markdown content with an optional replacement.
+---extern.bdp.title: title
+---extern.bdp.body: body
 type Memory is Bead {
-  ---extern.bdp.title: true
   ---extern.cli.flag: title
   ---jsonschema: { minLength: 1 }
   title?: string,
-  ---extern.bdp.body: true
   ---extern.cli.flag: body
   body: Markdown,
   ---extern.cli.flag: status
