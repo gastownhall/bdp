@@ -1,0 +1,14 @@
+{
+  "bd": [
+    {"id":"seed", "call":"issue/create", "args":{"scope":null,"title":"V3 sample"}, "stop":true},
+    {"id":"initial","get":"$seed/id/id","eq":{"/body/title":"V3 sample"},"stop":true},
+    {"id":"plant","call":"issue/create","args":{"scope":null,"title":"V3 other"},"stop":true},
+    {"id":"other","get":"$plant/id/id","eq":{"/body/title":"V3 other"},"ne":{"/id/id":"$initial/id/id"},"stop":true}
+  ],
+  "bdp": [
+    {"id":"seed","put":"poppy","data":{"type":"sample","body":{"title":"V3 sample"}},"stop":true},
+    {"id":"initial","get":"poppy","eq":{"/body/title":"V3 sample"},"stop":true},
+    {"id":"plant","put":"violet","data":{"type":"sample","body":{"title":"V3 other"}},"stop":true},
+    {"id":"other","get":"violet","eq":{"/body/title":"V3 other"},"ne":{"/id/id":"$initial/id/id"},"stop":true}
+  ]
+}

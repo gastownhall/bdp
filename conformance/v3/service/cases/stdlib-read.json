@@ -1,0 +1,28 @@
+[
+  {
+    "id": "show",
+    "call": "stdlib/show",
+    "args": {
+      "scope": null,
+      "refs": [
+        {
+          "id": "$initial/id/id"
+        }
+      ]
+    },
+    "schema": {
+      "": "proposed.ShowResult"
+    },
+    "eq": {
+      "/found/0/ref": {
+        "id": "$initial/id/id"
+      },
+      "/found/0/resource/id/id": "$initial/id/id",
+      "/found/0/resource/body/title": "V3 sample",
+      "/missing": []
+    },
+    "size": {
+      "/found": 1
+    }
+  }
+]

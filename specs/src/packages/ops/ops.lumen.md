@@ -1,4 +1,7 @@
 ---
+distribution: Beads Common
+status: draft
+implementation: partial
 extern.cli.mount: /ops
 ---
 

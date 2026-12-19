@@ -1,4 +1,7 @@
 ---
+distribution: BDP Common Packages
+status: draft
+implementation: partial
 extern.cli.mount: /
 ---
 

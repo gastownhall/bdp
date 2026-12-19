@@ -12,8 +12,8 @@ name: conformance
 #
 #   specs/generated/openapi/core.openapi.json   -> the denominator (ops + declared >=400 faults)
 #   specs/generated/core.lumen                  -> the independent source-side witness
-#                                                  (extract of specs/src/core/core.lumen.md)
-#   specs/src/core/core.lumen.md                -> the prose checks (D.9 catalogue, codes the spec names)
+#                                                  (extract of frozen RC6 Core)
+#   frozen RC6 Core                -> the prose checks (D.9 catalogue, codes the spec names)
 #   specs/generated/schema/core.schema.json     -> the ProblemCode-register witness (2nd published artefact; #479)
 #   apps/bdptest/src/**                         -> the TS subsumption ledger's live file listing (walked, not include_str!'d)
 #
@@ -43,7 +43,7 @@ on:
       - "conformance/**"
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
-      - "specs/src/core/core.lumen.md"
+      - "scripts/rc6-source.py"
       - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "specs/src/packages/stdlib/stdlib.lumen.md"
@@ -59,7 +59,7 @@ on:
       - "conformance/**"
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
-      - "specs/src/core/core.lumen.md"
+      - "scripts/rc6-source.py"
       - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "specs/src/packages/stdlib/stdlib.lumen.md"
@@ -78,6 +78,8 @@ jobs:
         working-directory: conformance
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Build the gate workspace
         run: cargo build --workspace --locked
       - name: Run the reference + liveness gate

@@ -1,0 +1,431 @@
+"""Mounted JSON protocol controls for the Python client."""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from bdp import Client, ProtocolError, Settlement
+from bdp.cli import main
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        self.do_GET()
+
+    def do_GET(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.events.append(
+            (self.command, self.path, json.loads(raw) if raw else None)
+        )
+        self.server.headers.append(self.headers)
+        status, doc, *extra = self.server.responses.get(
+            self.path, (404, {"code": "resource-not-found", "status": 404})
+        )
+        data = doc if isinstance(doc, bytes) else json.dumps(doc).encode()
+        self.send_response(status)
+        for key, value in extra or [("Content-Type", "application/json")]:
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Mounted(unittest.TestCase):
+    def setUp(self):
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.responses = server.responses = {
+            "/store/": (200, {"version": "0.2.3"}),
+            "/store/sys/capabilities": (
+                200,
+                {"body": {"basis": {"operations": {}, "call": {}}}},
+            ),
+            "/store/-/operations": (200, []),
+            "/store/-/types": (200, []),
+        }
+        self.events = server.events = []
+        self.headers = server.headers = []
+        self.caps = self.responses["/store/sys/capabilities"][1]["body"]
+        worker = threading.Thread(
+            target=server.serve_forever, args=(0.01,), daemon=True
+        )
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}/store"
+        self.client = Client(self.url)
+
+    def test_empty_collections(self):
+        self.assertEqual(self.client.catalog(), [])
+        self.assertEqual(self.client.types(), [])
+        self.assertEqual([event[0] for event in self.events], ["GET"] * 4)
+
+    def test_redirect(self):
+        self.responses["/store/"] = (302, {})
+        with self.assertRaises(ProtocolError):
+            self.client.discover()
+        self.assertEqual(len(self.events), 1)
+
+    def test_problem(self):
+        with self.assertRaises(Settlement) as result:
+            self.client.show("missing")
+        self.assertEqual(result.exception.status, 404)
+
+    def test_keys(self):
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (
+            200,
+            {
+                "cause": "c",
+                "callId": "k",
+                "outcome": {"kind": "success", "value": False},
+            },
+        )
+        args = {"optional": None, "limit": 0}
+        self.assertIs(self.client.call("actions/42", args), False)
+        self.assertIs(self.client.call("actions/42", args, key="retry-me"), False)
+        self.assertEqual(
+            self.events,
+            [
+                ("POST", path, {"arguments": args}),
+                ("POST", path, {"arguments": args, "idempotencyKey": "retry-me"}),
+            ],
+        )
+
+    def test_local_only(self):
+        for path in ("../a", "/elsewhere", "a/-/call", "a//b", "foo/./bar"):
+            with self.assertRaises(ValueError):
+                self.client.call(path, {})
+        self.assertFalse(self.events)
+
+    def invoke(self, *words, status=0):
+        out = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["bdp-python", *words]),
+            patch.dict(os.environ, BDP_SCOPE=self.url),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
+            self.assertEqual(main(), status, out.getvalue())
+        return out.getvalue()
+
+    def install(self, package, name, ident=None):
+        row = {
+            "id": {"id": ident or f"sys/packages/{package}/{name}"},
+            "metadata": {"extern": {"cli": {"name": f"{package} {name}"}}},
+            "body": {
+                "packageAuthority": {
+                    "scope": "uri",
+                    "id": f"https://pkg.gastownhall.dev/{package}",
+                    "rev": "v1",
+                },
+                "memberName": name,
+                "signature": {"parameters": []},
+            },
+        }
+        self.responses["/store/-/operations"][1].append(row)
+        return row
+
+    def test_root_help(self):
+        names = [
+            "show",
+            "list",
+            "create",
+            "update",
+            "delete",
+            "query",
+            "search",
+            "graph",
+            "count",
+        ]
+        for name in names[:5]:
+            self.install("core", name)
+        for name in names[5:]:
+            self.install("stdlib", name)
+        self.install("other", "show")
+        self.install("other", "publish")
+        self.assertEqual(self.invoke("--help").splitlines(), sorted(names))
+        self.assertIn("core/show", self.invoke("show", "--help"))
+        self.assertIn("other publish", self.invoke("reflected", "--help"))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_calls_keep_installed_ids(self):
+        for package, name, ident in (
+            ("core", "list", "sys/packages/core/list"),
+            ("stdlib", "count", "sys/packages/stdlib/count"),
+            ("stdlib", "query", "actions/42"),
+        ):
+            self.install(package, name, ident)
+            path = "/store/" + ident + "/-/call"
+            self.responses[path] = (
+                200,
+                {
+                    "cause": "c",
+                    "callId": "id",
+                    "outcome": {"kind": "success", "value": 0},
+                },
+            )
+            for words in [(name,), ("reflected", package, name)]:
+                self.assertEqual(
+                    self.invoke("--scope", self.url, *words, "--json").strip(), "0"
+                )
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_root_ambiguity(self):
+        self.install("core", "list")
+        self.install("core", "list", "other/list")
+        self.assertIn("ambiguous", self.invoke("list", status=2))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_root_show(self):
+        row = self.install("core", "show")
+        row["body"]["signature"]["parameters"] = [
+            {
+                "name": "target",
+                "type": {"kind": "ref"},
+                "required": True,
+                "metadata": {"extern": {"cli": {"positional": 0}}},
+            }
+        ]
+        self.responses["/store/item"] = (200, {"id": {"id": "item"}})
+        self.assertEqual(
+            json.loads(self.invoke("show", "item")), {"id": {"id": "item"}}
+        )
+        self.assertEqual(self.events[-1], ("GET", "/store/item", None))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_show_is_intrinsic(self):
+        self.responses["/store/-/operations"] = (
+            200,
+            [
+                {
+                    "id": {"id": "custom/show"},
+                    "body": {
+                        "packageAuthority": {
+                            "scope": "uri",
+                            "id": "https://pkg.gastownhall.dev/core",
+                            "rev": "v1",
+                        },
+                        "memberName": "show",
+                        "signature": {
+                            "parameters": [
+                                {
+                                    "name": "target",
+                                    "type": {"kind": "ref"},
+                                    "required": True,
+                                }
+                            ]
+                        },
+                    },
+                }
+            ],
+        )
+        path = "/store/item%201?revision=r7"
+        self.responses[path] = (200, {"id": {"id": "item 1", "rev": "r7"}})
+        out = io.StringIO()
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["bdp-python", "reflected", "show", "--target", "item 1@r7"],
+            ),
+            patch.dict(os.environ, BDP_SCOPE=self.url),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(main(), 0)
+        self.assertEqual(json.loads(out.getvalue())["id"]["rev"], "r7")
+        self.assertEqual(self.events[-1], ("GET", path, None))
+        self.assertFalse(any(evt[0] == "POST" for evt in self.events))
+
+    def test_direct_discovery_and_refresh(self):
+        self.caps["requestMetadata"] = [
+            {
+                "name": "workspace",
+                "required": True,
+                "type": {"kind": "scalar", "of": "string"},
+            }
+        ]
+        self.client.catalog()
+        self.assertFalse(any("BDP-Meta-workspace" in h for h in self.headers))
+        self.client.operations(metadata={"workspace": "été"})
+        self.assertEqual(self.headers[-1]["BDP-Meta-workspace"], json.dumps("été"))
+        with self.assertRaises(ValueError):
+            self.client.show("note", metadata={})
+        self.caps["requestMetadata"] = []
+        self.client.bootstrap()
+        with self.assertRaises(ValueError):
+            self.client.operations(metadata={"workspace": "old"})
+        self.assertEqual(self.events[-1][1], "/store/sys/capabilities")
+
+    def test_mirrors(self):
+        self.caps["requestMetadata"] = [
+            {"name": "trace", "type": {"kind": "scalar", "of": "bool"}, "default": True}
+        ]
+        self.responses["/store/demo/-/call"] = (
+            200,
+            {"outcome": {"kind": "success", "value": 0}},
+        )
+        self.client.call("demo", {}, metadata={})
+        self.assertNotIn("metadata", self.events[-1][2])
+        values = {"trace": False, "extra": [0, None, ""]}
+        self.client.call("demo", {}, metadata=values)
+        self.assertEqual(self.events[-1][2]["metadata"], values)
+        self.assertEqual(self.headers[-1]["BDP-Meta-trace"], "false")
+        self.assertNotIn("BDP-Meta-extra", self.headers[-1])
+        before = len(self.events)
+        with self.assertRaises(ValueError):
+            self.client.call("demo", {}, metadata={"trace": 0})
+        self.assertEqual(len(self.events), before)
+
+    def test_duplicate_reply_header(self):
+        self.caps["replyMetadata"] = [
+            {"name": "trace", "type": {"kind": "scalar", "of": "string"}}
+        ]
+        self.responses["/store/note"] = (
+            200,
+            {},
+            ("Content-Type", "application/json"),
+            ("BDP-Meta-trace", '"a"'),
+            ("bdp-meta-Trace", '"a"'),
+        )
+        with self.assertRaises(ProtocolError):
+            self.client.show("note", metadata={})
+
+    def test_empty_readonly_indexes(self):
+        self.caps["basis"] = {"types": {}, "operations": {}, "list": {}, "show": {}}
+        self.assertEqual(self.client.catalog(), [])
+        self.assertEqual(self.client.types(), [])
+        for name in ("types", "operations"):
+            self.responses["/store/-/" + name] = (
+                200,
+                b"",
+                ("Content-Type", "application/jsonl"),
+            )
+            self.assertEqual(getattr(self.client, name)(mode="jsonl"), [])
+            self.assertEqual(self.headers[-1]["Accept"], "application/jsonl")
+        self.assertTrue(all(e[0] == "GET" for e in self.events))
+
+    def test_only_accept_selects_output(self):
+        path = "/store/demo/-/call"
+        self.responses[path] = (200, b"- 17\n", ("Content-Type", "text/markdown"))
+        self.assertEqual(self.client.call("demo", {}, mode="markdown"), "- 17\n")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+        self.assertEqual(self.headers[-1]["Accept"], "text/markdown")
+        self.assertEqual(self.headers[-1]["Content-Type"], "application/json")
+        self.assertNotIn("BDP-Meta-outputMode", self.headers[-1])
+        before = len(self.events)
+        for name in ("outputMode", "OUTPUTMODE", "outputmode"):
+            with self.assertRaises(ValueError):
+                self.client.call("demo", {}, metadata={name: "json"})
+        with self.assertRaises(ValueError):
+            self.client.types(metadata={"outputMode": "json"})
+        self.assertEqual(len(self.events), before)
+
+    def test_cancellation_before_opening(self):
+        path = "/store/demo/-/call"
+        reply = {
+            "cause": "a",
+            "callId": "c",
+            "outcome": {"kind": "canceled"},
+            "metadata": {"note": "stopped"},
+        }
+        self.responses[path] = (200, reply)
+        for mode in ("json", "markdown", "jsonl", "sse"):
+            with self.assertRaises(Settlement) as exc:
+                self.client.call("demo", {}, mode=mode)
+            self.assertEqual(exc.exception.status, 200)
+            self.assertEqual(self.client.last_metadata, reply["metadata"])
+            self.assertIsNone(self.client.last_transfer)
+        self.responses[path] = (409, reply)
+        with self.assertRaises(ProtocolError):
+            self.client.call("demo", {})
+
+    def test_sse_opening_and_settlement(self):
+        path = "/store/demo/-/call"
+        media = ("Content-Type", "text/event-stream")
+        opening = {
+            "callId": "c",
+            "cause": "a",
+            "outcome": {"kind": "success", "value": None},
+        }
+        for changed in ({}, {"callId": "other"}, {"cause": "other"}):
+            end = dict(opening, **changed)
+            body = f"event: start\ndata: {json.dumps(opening)}\n\ndata: 23\n\nevent: reply\ndata: {json.dumps(end)}\n\n"
+            self.responses[path] = (200, body.encode(), media)
+            if changed:
+                with self.assertRaises(ProtocolError):
+                    self.client.call("demo", {}, mode="sse")
+            else:
+                self.assertEqual(self.client.call("demo", {}, mode="sse"), [23])
+
+    def test_terminal_metadata(self):
+        self.caps["replyMetadata"] = [
+            {
+                "name": "trace",
+                "required": True,
+                "type": {"kind": "scalar", "of": "string"},
+            }
+        ]
+        path = "/store/demo/-/call"
+        media = ("Content-Type", "application/jsonl")
+        for kind in ("success", "failure", "fault", "canceled"):
+            outcome = {"kind": kind}
+            if kind == "success":
+                outcome["value"] = None
+            opening = b'{"callId":"c","cause":"a","outcome":{"kind":"success","value":null}}\nfalse\n'
+            reply = {
+                "callId": "c",
+                "cause": "a",
+                "outcome": outcome,
+                "metadata": {"trace": "done"},
+            }
+            self.responses[path] = (200, opening + json.dumps(reply).encode(), media)
+            if kind == "success":
+                self.assertEqual(
+                    self.client.call("demo", {}, mode="jsonl"),
+                    [False],
+                )
+            else:
+                with self.assertRaises(Settlement):
+                    self.client.call("demo", {}, mode="jsonl")
+            self.assertEqual(self.client.last_metadata, {"trace": "done"})
+            self.assertEqual(self.client.last_reply, reply)
+            del reply["metadata"]
+            self.responses[path] = (200, opening + json.dumps(reply).encode(), media)
+            with self.assertRaises(ProtocolError):
+                self.client.call("demo", {}, mode="jsonl")
+
+    def test_incomplete_streams(self):
+        for mode, media, raw in [
+            ("sse", "text/event-stream", b"data: 1\n\n"),
+            (
+                "jsonl",
+                "application/jsonl",
+                b'{"outcome":{"kind":"success","value":null}}\n',
+            ),
+            (
+                "jsonl",
+                "application/jsonl",
+                b'{"outcome":{"kind":"success","value":[]}}',
+            ),
+        ]:
+            self.responses["/store/demo/-/call"] = (200, raw, ("Content-Type", media))
+            with self.assertRaises(ProtocolError):
+                self.client.call("demo", {}, mode=mode)
+        self.assertEqual(sum(e[0] == "POST" for e in self.events), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

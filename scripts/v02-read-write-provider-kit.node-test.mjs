@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseV02Arguments, runReadWrite } from "./v02-provider-kit.mjs";
+import { defaultSubject, normalizeSubject } from "./v02-provider-kit/read-write/context.mjs";
 import { obligationIds, obligations } from "./v02-provider-kit/read-write/runner.mjs";
 import { serveReadWriteFixture } from "./test-support/v02-read-write-provider.mjs";
 
@@ -18,6 +18,17 @@ const notPassing = (report) =>
     .filter((o) => o.state !== "pass")
     .map((o) => `${o.id}: ${o.state}: ${o.reason}`);
 
+test("subject calls require a named argument object and preserve arrays and null as values", () => {
+  const subject = (args) => ({
+    ...defaultSubject,
+    call: { ...defaultSubject.call, arguments: args },
+  });
+  for (const args of [null, undefined, [], [{ name: "text", value: "probe" }]])
+    assert.throws(() => normalizeSubject(subject(args)), /arguments object/);
+  for (const args of [{}, { tags: ["bug", "urgent"], optional: null }])
+    assert.deepEqual(normalizeSubject(subject(args)).call.arguments, args);
+});
+
 test("the conformant scope passes every obligation", async () => {
   const report = await run();
   assert.deepEqual(notPassing(report), []);
@@ -31,6 +42,24 @@ test("the conformant scope passes every obligation", async () => {
   assert.equal(report.lifecycle.cleanup, "pass");
 });
 
+for (const [variant, state] of [
+  ["oneShotOnly", "not-applicable"],
+  ["tinyWindow", "pass"],
+  ["busyImport", "not-run"],
+  ["spentCredit", "not-run"],
+  ["badReplay", "fail"],
+]) {
+  test(`chunked import with ${variant} is ${state}`, async () => {
+    const id = "core.import.chunked";
+    const report = await run(variant, { only: [id] });
+    const row = report.obligations.find((o) => o.id === id);
+    assert.equal(row.state, state, row.reason);
+    if (variant === "busyImport") assert.match(row.reason, /deferred/);
+    if (variant === "spentCredit") assert.match(row.reason, /credit/);
+    if (variant === "badReplay") assert.match(row.reason, /Deduped/);
+  });
+}
+
 // Rev is opaque and per resource (core.lumen.md#Rev): two resources may share a token.
 test("a scope whose revisions are numbered per resource passes every obligation", async () => {
   assert.deepEqual(notPassing(await run("perResourceRevs")), []);
@@ -43,9 +72,10 @@ test("a scope whose revisions are numbered per resource passes every obligation"
 // appendix (`Appendix D`). An anchor that resolves to nothing means the spec moved under the
 // profile. Obligation-level precision comes with the stable obligation ids (#756).
 test("every obligation cites a Core anchor that exists", () => {
-  const md = readFileSync(
-    fileURLToPath(new URL("../specs/src/core/core.lumen.md", import.meta.url)),
-    "utf8",
+  const md = execFileSync(
+    "python3",
+    [fileURLToPath(new URL("./rc6-source.py", import.meta.url)), "core"],
+    { encoding: "utf8" },
   ).split("\n");
   // Each anchor form: the line shape that declares it, and the name a cite uses for it.
   const anchorForms = [
@@ -109,6 +139,11 @@ const broken = [
   ["noChangeByBytes", "core.put.no-change-json-equality"],
   ["camelConditions", "core.discovery"],
   ["projectionDropsIdentity", "core.projection"],
+  ["callEscapedDuplicate", "core.call.named-arguments"],
+  ["callIdOnRefusal", "core.call.named-arguments"],
+  ["callOutcome", "core.call.named-arguments"],
+  ["callLegacy", "core.call.named-arguments"],
+  ["callNull", "core.call.named-arguments"],
   ["callerProvenanceOpen", "core.call.provenance"],
   ["missingVary", "core.feed.negotiation"],
   ["freshSnapshot", "core.enumerate.continuation"],

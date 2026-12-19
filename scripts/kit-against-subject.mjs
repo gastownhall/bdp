@@ -17,7 +17,8 @@ const kit = path("scripts/current-provider-kit.mjs");
 const baselineFile = path("conformance/kit-baseline.json");
 const profiles = {
   "read-only": ["--allow-refusal-probes"],
-  "read-write": ["--allow-writes"],
+  // The reference installs reflect. The default test fixture calls search instead.
+  "read-write": ["--allow-writes", "--subject", path("conformance/kit-subject.json")],
 };
 
 // A fresh server for each profile: the read-write run changes what it serves. Port 0 lets the server
@@ -55,6 +56,9 @@ async function passing(profile, flags) {
       ),
     );
     const { obligations } = JSON.parse(stdout);
+    const errors = obligations.filter((o) => o.state === "harness-error");
+    if (errors.length)
+      throw new Error(`${profile} checker failed on ${errors.map((o) => o.id).join(", ")}`);
     return obligations
       .filter((o) => o.state === "pass")
       .map((o) => o.id)

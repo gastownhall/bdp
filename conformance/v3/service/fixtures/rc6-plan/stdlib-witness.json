@@ -1,0 +1,408 @@
+{
+  "inventory": [
+    {
+      "operation": "query",
+      "kind": "fn",
+      "path": "stdlib/query",
+      "source": "src/packages/stdlib/stdlib.lumen.md:257-278"
+    },
+    {
+      "operation": "search",
+      "kind": "fn",
+      "path": "stdlib/search",
+      "source": "src/packages/stdlib/stdlib.lumen.md:361-388"
+    },
+    {
+      "operation": "graph",
+      "kind": "fn",
+      "path": "stdlib/graph",
+      "source": "src/packages/stdlib/stdlib.lumen.md:469-497"
+    },
+    {
+      "operation": "count",
+      "kind": "fn",
+      "path": "stdlib/count",
+      "source": "src/packages/stdlib/stdlib.lumen.md:523-535"
+    },
+    {
+      "operation": "stale",
+      "kind": "fn",
+      "path": "stdlib/stale",
+      "source": "src/packages/stdlib/stdlib.lumen.md:596-610"
+    },
+    {
+      "operation": "duplicates",
+      "kind": "fn",
+      "path": "stdlib/duplicates",
+      "source": "src/packages/stdlib/stdlib.lumen.md:632-649"
+    },
+    {
+      "operation": "similar",
+      "kind": "fn",
+      "path": "stdlib/similar",
+      "source": "src/packages/stdlib/stdlib.lumen.md:674-699"
+    },
+    {
+      "operation": "lint",
+      "kind": "fn",
+      "path": "stdlib/lint",
+      "source": "src/packages/stdlib/stdlib.lumen.md:758-771"
+    },
+    {
+      "operation": "deleteMany",
+      "kind": "command",
+      "path": "stdlib/deleteMany",
+      "source": "src/packages/stdlib/stdlib.lumen.md:811-832"
+    },
+    {
+      "operation": "reflect",
+      "kind": "fn",
+      "path": "stdlib/reflect",
+      "source": "src/packages/stdlib/stdlib.lumen.md:918-929"
+    }
+  ],
+  "cases": [
+    {
+      "id": "missing-negated-equality",
+      "operation": "query",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Only A, B and C are visible current resources. A lacks body.rank, B has 2 and C has 1. Local scope accepts null and advertises compare."
+      ],
+      "request": {
+        "scope": null,
+        "where": {
+          "kind": "not",
+          "expr": {
+            "kind": "cond",
+            "condition": {
+              "kind": "compare",
+              "field": [
+                "body",
+                "rank"
+              ],
+              "op": "eq",
+              "value": 2
+            }
+          }
+        },
+        "sort": [
+          {
+            "field": [
+              "body",
+              "rank"
+            ]
+          }
+        ],
+        "limit": 1
+      },
+      "expect": {
+        "orderedIds": [
+          "A"
+        ],
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:257-278",
+        "src/packages/stdlib/stdlib.lumen.md:241-254",
+        "src/packages/stdlib/stdlib.lumen.md:292-304",
+        "src/packages/core/core.lumen.md:110-115",
+        "src/packages/core/core.lumen.md:132-135",
+        "src/packages/package/values.lumen.md:23-40"
+      ]
+    },
+    {
+      "id": "missing-inequality",
+      "operation": "count",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Only A, B and C are visible current resources. A lacks body.rank, B has 2 and C has 1. Local scope accepts null and advertises compare. Full QueryExpr supported."
+      ],
+      "request": {
+        "scope": null,
+        "where": {
+          "kind": "cond",
+          "condition": {
+            "kind": "compare",
+            "field": [
+              "body",
+              "rank"
+            ],
+            "op": "ne",
+            "value": 2
+          }
+        }
+      },
+      "expect": {
+        "result": 1,
+        "matchingIds": [
+          "C"
+        ],
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:523-535",
+        "src/packages/stdlib/stdlib.lumen.md:241-249",
+        "src/packages/stdlib/stdlib.lumen.md:518-520",
+        "src/packages/stdlib/stdlib.lumen.md:544",
+        "src/packages/core/core.lumen.md:114-115",
+        "src/packages/package/values.lumen.md:23-40"
+      ]
+    },
+    {
+      "id": "unoffered-search",
+      "operation": "search",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Local scope accepts null. Search advertises only lexical."
+      ],
+      "request": {
+        "scope": null,
+        "text": "cedar",
+        "mode": "semantic"
+      },
+      "expect": {
+        "problemCode": "search-mode-unsupported",
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:361-388",
+        "src/packages/stdlib/stdlib.lumen.md:319-329",
+        "src/packages/stdlib/stdlib.lumen.md:401",
+        "src/packages/package/values.lumen.md:23-40"
+      ]
+    },
+    {
+      "id": "cycle",
+      "operation": "graph",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "maxGraphDepth >= 2. The only edges are E from A to B and F from B to A, both type Link."
+      ],
+      "request": {
+        "roots": [
+          {
+            "id": "A"
+          }
+        ],
+        "depth": 2
+      },
+      "expect": {
+        "nodeDepths": {
+          "A": 0,
+          "B": 1
+        },
+        "nodesOnce": true,
+        "unorderedEdges": [
+          [
+            "E",
+            "Link",
+            "A",
+            "B"
+          ],
+          [
+            "F",
+            "Link",
+            "B",
+            "A"
+          ]
+        ],
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:469-497",
+        "src/packages/stdlib/stdlib.lumen.md:416-445",
+        "src/packages/stdlib/stdlib.lumen.md:453-460",
+        "src/packages/stdlib/stdlib.lumen.md:506-512",
+        "src/packages/package/values.lumen.md:23-40"
+      ]
+    },
+    {
+      "id": "last-write",
+      "operation": "stale",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "At 2026-01-20T12:00:00Z only A and B are visible. A last committed Jan 10 noon UTC with body.updatedAt Jan 20. B first committed Jan 1 and last committed Jan 20 at 11:00 UTC with body.updatedAt Jan 1. All dates in 2026."
+      ],
+      "request": {
+        "days": 7
+      },
+      "expect": {
+        "ids": [
+          "A"
+        ],
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:596-610",
+        "src/packages/stdlib/stdlib.lumen.md:613-619"
+      ]
+    },
+    {
+      "id": "content-tuples",
+      "operation": "duplicates",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Only Note instances A, B, C have body (title,lang,extra) respectively (elm,en,1), (elm,en,2), (elm,fr,1)."
+      ],
+      "request": {
+        "type": "Note",
+        "fields": [
+          [
+            "body",
+            "title"
+          ],
+          [
+            "body",
+            "lang"
+          ]
+        ]
+      },
+      "expect": {
+        "unorderedGroups": [
+          [
+            "A",
+            "B"
+          ]
+        ],
+        "contentKeyOptional": true,
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:632-649",
+        "src/packages/stdlib/stdlib.lumen.md:658-664",
+        "src/packages/stdlib/stdlib.lumen.md:737-741",
+        "src/packages/core/core.lumen.md:110"
+      ]
+    },
+    {
+      "id": "unoffered-similarity",
+      "operation": "similar",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Note is a valid type and similarityModes contains only lexical."
+      ],
+      "request": {
+        "type": "Note",
+        "mode": "semantic",
+        "fields": [
+          [
+            "body",
+            "title"
+          ]
+        ]
+      },
+      "expect": {
+        "problemCode": "similarity-mode-unsupported",
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:674-699",
+        "src/packages/stdlib/stdlib.lumen.md:706-710",
+        "src/packages/core/core.lumen.md:110"
+      ]
+    },
+    {
+      "id": "report-only",
+      "operation": "lint",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Type metadata requires a Summary section. A lacks Summary, B is clean. No other resources have findings."
+      ],
+      "request": {
+        "limit": 2
+      },
+      "expect": {
+        "resultCount": 1,
+        "resourceId": "A",
+        "findings": "Nonempty string list reporting missing Summary. Wording unconstrained.",
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:758-771",
+        "src/packages/stdlib/stdlib.lumen.md:753-755",
+        "src/packages/stdlib/stdlib.lumen.md:778-782",
+        "src/packages/stdlib/stdlib.lumen.md:791-796"
+      ]
+    },
+    {
+      "id": "cascade-preview",
+      "operation": "deleteMany",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Versioned store allows cascade and preview. Live cascade relationship E connects live A to live B. No other dependents. Z never existed."
+      ],
+      "request": {
+        "refs": [
+          {
+            "id": "A"
+          },
+          {
+            "id": "Z"
+          }
+        ],
+        "cascade": true,
+        "dryRun": true
+      },
+      "expect": {
+        "status": 200,
+        "orderedOutcomes": [
+          {
+            "id": "A",
+            "status": "would-delete",
+            "unorderedUnpinnedRetiredIds": [
+              "A",
+              "E"
+            ]
+          },
+          {
+            "id": "Z",
+            "status": "not-found"
+          }
+        ],
+        "revisionsAllocated": 0,
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:811-832",
+        "src/packages/stdlib/stdlib.lumen.md:881-883",
+        "src/packages/stdlib/stdlib.lumen.md:893-905",
+        "src/packages/core/core.lumen.md:452-459",
+        "src/packages/core/core.lumen.md:482-486",
+        "src/packages/package/values.lumen.md:23-40"
+      ]
+    },
+    {
+      "id": "authority-filter",
+      "operation": "reflect",
+      "requires": [
+        "The service offers this operation and authorizes the fixture and call.",
+        "Operations X and Y under separate bindings have packageAuthority https://a.example/pkg. Type T shares that authority. Operation Z belongs to https://b.example/pkg. No other matches."
+      ],
+      "request": {
+        "authority": "https://a.example/pkg",
+        "memberType": "operation"
+      },
+      "expect": {
+        "unorderedMemberNames": [
+          "X",
+          "Y"
+        ],
+        "representation": "Whole member beads including signatures.",
+        "writes": []
+      },
+      "sources": [
+        "src/packages/stdlib/stdlib.lumen.md:918-929",
+        "src/packages/stdlib/stdlib.lumen.md:940-952"
+      ]
+    }
+  ],
+  "questions": [
+    "Which split and binding names apply? Inventory uses provisional 0f52b3a482fbf9c87f0ef95a4354c559725b0f12 declarations only. Requests are logical arguments. src/packages/stdlib/stdlib.lumen.md:15-17,180-195",
+    "Are plural updates planned? src/packages/core/core.lumen.md:488-498 provides adapter guidance only. No updateMany declaration. Derived exists and multi-show (src/packages/stdlib/stdlib.lumen.md:189), excluded native commands (src/packages/stdlib/stdlib.lumen.md:550-553), kv sugar (src/packages/stdlib/stdlib.lumen.md:561-571), and issue examples (src/packages/stdlib/stdlib.lumen.md:619) add no operations.",
+    "Which historical text survives? src/packages/stdlib/stdlib.lumen.md:909,954 defers Package and typeof/istype. No extra verbs counted. src/packages/stdlib/stdlib.lumen.md:174-176,893 has 0.2.3 language. No release membership inferred.",
+    "Is query.scope required? src/packages/stdlib/stdlib.lumen.md:263,292 disagree on omission.",
+    "How should dryRun without cascade consent represent blocked roots and proposed sets? src/packages/stdlib/stdlib.lumen.md:893-901 versus src/packages/core/core.lumen.md:473-486,499-503.",
+    "Where is similarity-mode-unsupported registered? src/packages/stdlib/stdlib.lumen.md:706 specifies it but src/packages/stdlib/stdlib.lumen.md:199-207 omits it."
+  ]
+}

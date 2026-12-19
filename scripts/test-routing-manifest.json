@@ -1,0 +1,1135 @@
+{
+  "status": "SHADOW_ONLY",
+  "candidateBase": "c1a89eb0c2fe207ee56d80345a863d2e184c1d1f",
+  "scope": "Explicit source-file routing, not complete requirement coverage, performance or provider qualification. Legacy includes historical and conservatively retained mixed-purpose tests. Shared entries execute in both current and legacy routes.",
+  "tests": [
+    {
+      "path": "apps/bdp/src/canonical-call.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-callable-tree.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-core-reads.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-manual-pass.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-command.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-input.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-output.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-projection.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/canonical-runtime.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "apps/bdp/src/main.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "apps/bdptest/src/atomic-batch-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/canonical-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-contracts.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-disconnect.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-discovery.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-matrix.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/development-server.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/historical-update-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-read-fixture.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-read-oracles.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-closure.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-import.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference-startup.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/installed-schema-cohort.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/owned-wildcard.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/properties-provenance.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-matrix.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-artifact-execution.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-exact-client.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-guarded-overlap-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/read-update-matrix.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-aliases-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-links-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-point-read.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/retained-v01-reference.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/server-composition.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-alias-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-binding.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-changefeed-refusal-context-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-collection-minimum-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-depth-key-order-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-direct-refusal-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-discovery-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-event-missing-context-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-event-sse-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-fresh-depth-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-guarded-batch-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-matrix.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-minimum-current-resource-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-minimum-receiving-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-principal-key-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-receipt-missing-context-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-same-key-overlap-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-schema-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-selector-admission-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sequence-depth-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sequence-refusal-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-set-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-set-receipts.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-snapshot-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "apps/bdptest/src/transactional-sse-installed.test.ts",
+      "runner": "vitest",
+      "lane": "archive",
+      "reason": "Retained for the Rust subsumption inventory and historical replay only."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_cli_package.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI capture and dispatch controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_client_suite.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline projected CLI fixture and evidence controls."
+    },
+    {
+      "path": "packages/bd-domain/src/index.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/bd-domain/src/issue-callables.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/bd-domain/src/ready-output.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/callable.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/client/src/historical-update.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/client/src/history-session.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/history.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/index.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/read-session.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/read-update-read.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/read-update-transport.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/read-update.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/src/retained-read.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/client/src/retained-write.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/client/test-support/successor-read.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/client/test-support/testing.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/config/src/index.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/artifact-bundle.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/cohort-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/cohort-verification.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/conditional-header.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/cumulative-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/development-read-update.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/executable-manifest.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/historical-citation-source.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/history-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/http-executor.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/json-pointer-verifier.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Pure pointer/equality verifier mechanics shared by current and legacy runners; no provider-conformance claim."
+    },
+    {
+      "path": "packages/conformance/src/numeric-model-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/observed-binding-assertion.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/owned-wildcard-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/profile-catalog-boundaries.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/profile-contract-plan.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/raw-http-scenario-target.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/read-update-artifact-set.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/read-update-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/report.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/runner.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/schema-read-projection.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/schema-validator.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/current-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Current-contract row catalogs: citations and rows checked against the specification text; artifact consistency only."
+    },
+    {
+      "path": "packages/conformance/src/spec-layout.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/transactional-catalog.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/transactional-cumulative.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/transactional-digest-vectors.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/src/transactional-observation.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/test-support/bd-workspace.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/conformance/test-support/testing.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/affiliation-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/atomic-batch-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/client-handoff-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/contract-binding.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/historical-update-values.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/protocol/src/history-wire.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/delete-modes-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Paired delete-modes1 draft fixture and feature schema consistency, routed beside the id-root artifact suite because no artifact Vitest lane is selected; no provider, HTTP or recovery execution."
+    },
+    {
+      "path": "packages/protocol/src/id-root-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/index.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/json-admission-budget.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/json-admission.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/json-values.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/link-header.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/link-update-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/markdown-type-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/numeric-model.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/object-edit-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/owned-wildcard.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-delivery-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-update-numeric-schema.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-update-preflight.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-update-values.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-update-wire.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/read-values.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/reference-domain.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/resource-projection-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/retained-event-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/retained-profile-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/retained-read-values.test.ts",
+      "runner": "vitest",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "packages/protocol/src/schema-bundle.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/schema-formats.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/schema-isolation.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/schema-source-annotations.test.ts",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "packages/protocol/src/transaction-discovery-values.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/transactional-http-contracts.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/transactional-wire.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/type-conformance.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/type-definition-read-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "packages/protocol/src/types-profile-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "scripts/bd-baseline.test.mjs",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
+    },
+    {
+      "path": "scripts/call-stream.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Array call negotiation, incremental JSON Lines and SSE delivery, settlement and truncation."
+    },
+    {
+      "path": "scripts/canonical-call.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Canonical reference, SDK or CLI boundary; not arbitrary-provider conformance."
+    },
+    {
+      "path": "scripts/wire-discrimination.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Discrimination evidence (checker catches a broken optional wire behaviour) plus Chris Sells's compactFilter regression, preserved census-independent when the v02-provider-kit clause-census was retired (adbbdb20)."
+    },
+    {
+      "path": "scripts/v02-read-write-provider-kit.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "The Core 0.2.3 read/write provider-kit profile (#570): a conformant in-memory scope passes every obligation, each broken variant fails exactly its own obligation, every cite names existing core.lumen lines, and the CLI keeps its bearer token out of the report."
+    },
+    {
+      "path": "scripts/open-union-lowering.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Declared-open union projection (#523): the generator lowers an `open=true` union to an OPEN schema that validates an unrecognized arm (value union -> type:string; record union -> strict arms + kind-excluding fallback). Red/green plus Ajv2020 semantic cases, validated the way the conformance gate validates wire."
+    },
+    {
+      "path": "scripts/openapi-query-params.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated OpenAPI parameter schemas (#613): no parameter is untyped; array params carry their encoding (comma-separated scalars as style form / explode false; SortKey as URL-encoded JSON content); If-None-Match carries its literal."
+    },
+    {
+      "path": "scripts/nonsettable-required.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated required sets (#718): a non-settable member (computed / readonly) is never required, so a create validated against the one schema is never asked for a value core refuses; settable members keep their declared optionality."
+    },
+    {
+      "path": "scripts/cli-hints.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated CLI hints (bdp#699): every operation and parameter extern.cli.* hint in the packages is emitted at metadata.extern.cli on its callable, with the front-matter mount, and nothing else is; the generator refuses unknown keys, mistyped defaults, gapped positional slots, dashed flags and long shorts."
+    },
+    {
+      "path": "scripts/generic-instances.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Named generic instances (bdp#909): a generic carrying extern.jsonschema.name gets one named schema per use with its arguments substituted, a named alias is that instance, an unannotated generic still erases, and the generator refuses name clashes, templates missing a parameter and unnamed arguments."
+    },
+    {
+      "path": "scripts/check-spec-editorial-test.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline complete-diff editorial-classifier controls."
+    },
+    {
+      "path": "scripts/dependency-boundary-rules.test.mjs",
+      "runner": "vitest",
+      "lane": "shared",
+      "reason": "Shared value or test-safety mechanics; deliberately included in both shadow Vitest routes."
+    },
+    {
+      "path": "scripts/markdown-schema.node-test.mjs",
+      "runner": "node",
+      "lane": "artifact",
+      "reason": "Offline artifact/generator controls; no provider qualification."
+    },
+    {
+      "path": "scripts/set1/test_beads_common.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check declarations moved from Stdlib into the separate Beads Common draft."
+    },
+    {
+      "path": "scripts/set1/test_build.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline BDP package build, authority and dependency closure checks."
+    },
+    {
+      "path": "scripts/set1/test_memory_graph.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Verify the compiled Memory graph declarations and reject cycles across subtypes."
+    },
+    {
+      "path": "scripts/set1/test_rc7.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "RC7 URI authorities and Markdown projection of the active packages."
+    },
+    {
+      "path": "scripts/test-routing.node-test.mjs",
+      "runner": "node",
+      "lane": "artifact",
+      "reason": "Offline shadow routing safety controls."
+    },
+    {
+      "path": "packages/protocol/src/write-exceptions-artifact.test.ts",
+      "runner": "vitest",
+      "lane": "legacy",
+      "reason": "Paired delete-modes1 draft fixture and feature schema consistency, routed beside the id-root artifact suite because no artifact Vitest lane is selected; no provider, HTTP or recovery execution."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_blocks.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_corpus.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_heading_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_identity_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ledger_guards.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_nested_model.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_population.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_provider_catalog.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_ratchet.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_rust_surface.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_sequences.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_service_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_set1.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_vectors.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/test_provider.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Read-only provider command against isolated loopback fixtures."
+    },
+    {
+      "path": "python/test_client.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Python SDK and projected CLI against a disposable mounted HTTP peer."
+    }
+  ]
+}

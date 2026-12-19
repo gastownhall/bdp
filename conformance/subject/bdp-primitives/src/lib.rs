@@ -501,6 +501,8 @@ pub struct ExportEnd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportStrategy {
     SetCurrent,
+    /// Evaluate set-current against a private snapshot and return one complete ack.
+    SetCurrentDryRun,
     HistoryRestore,
 }
 

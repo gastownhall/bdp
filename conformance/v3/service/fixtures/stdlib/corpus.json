@@ -1,0 +1,535 @@
+{
+  "cases": [
+    {
+      "id": "show-absent",
+      "operation": "stdlib/show",
+      "arguments": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "witness-734"
+          }
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value/found": [],
+          "/outcome/value/missing/0/ref/id": "witness-734"
+        },
+        "absent": [
+          "/outcome/value/missing/0/retired",
+          "/outcome/value/missing/1"
+        ]
+      },
+      "sources": [
+        "proposed:616-634",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:637-662",
+        "core:224-237",
+        "core:251-265",
+        "proposed:3421",
+        "stdlib:734-749",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "show-mixed",
+      "operation": "stdlib/show",
+      "arguments": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "witness-734"
+          },
+          {
+            "id": "sys/capabilities"
+          }
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value/missing/0/ref/id": "witness-734",
+          "/outcome/value/found/0/ref/id": "sys/capabilities",
+          "/outcome/value/found/0/resource/type": "capabilities"
+        },
+        "absent": [
+          "/outcome/value/missing/0/retired",
+          "/outcome/value/found/1",
+          "/outcome/value/missing/1"
+        ]
+      },
+      "sources": [
+        "proposed:616-634",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:637-662",
+        "core:224-237",
+        "core:251-265",
+        "proposed:3421",
+        "stdlib:734-749",
+        "core:606-608",
+        "core:697-699",
+        "core:2256-2259",
+        "core:3959-3963",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "show-projection",
+      "operation": "stdlib/show",
+      "arguments": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "sys/capabilities"
+          }
+        ],
+        "select": {
+          "omit": [
+            "/body/scope"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value/found/0/ref/id": "sys/capabilities",
+          "/outcome/value/found/0/resource/type": "capabilities",
+          "/outcome/value/missing": []
+        },
+        "absent": [
+          "/outcome/value/found/0/resource/body/scope"
+        ]
+      },
+      "sources": [
+        "proposed:616-634",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:637-662",
+        "core:224-237",
+        "core:251-265",
+        "core:606-608",
+        "core:697-699",
+        "core:2256-2259",
+        "core:3959-3963",
+        "proposed:126",
+        "core:2973-2981",
+        "core:2991-3001",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "list-missing-id",
+      "operation": "stdlib/list",
+      "arguments": {
+        "scope": null,
+        "where": {
+          "kind": "all",
+          "of": [
+            {
+              "kind": "cond",
+              "condition": {
+                "kind": "missing",
+                "field": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        },
+        "limit": 1,
+        "select": {
+          "include": [
+            "/type"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value": []
+        },
+        "absent": []
+      },
+      "sources": [
+        "proposed:671-690",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:88",
+        "proposed:138",
+        "proposed:3421",
+        "stdlib:227-236",
+        "stdlib:252-254",
+        "core:432-434",
+        "core:3122-3125",
+        "core:3145-3151",
+        "proposed:126",
+        "core:2973-2981",
+        "core:2991-3001",
+        "proposed:125",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "list-empty-disjunction",
+      "operation": "stdlib/list",
+      "arguments": {
+        "scope": null,
+        "where": {
+          "kind": "any",
+          "of": []
+        }
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value": []
+        },
+        "absent": []
+      },
+      "sources": [
+        "proposed:671-690",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:88",
+        "proposed:125",
+        "proposed:138",
+        "proposed:3421",
+        "stdlib:227-234",
+        "stdlib:252-254",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "count-no-match",
+      "operation": "stdlib/count",
+      "arguments": {
+        "scope": null,
+        "where": {
+          "kind": "all",
+          "of": [
+            {
+              "kind": "cond",
+              "condition": {
+                "kind": "missing",
+                "field": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value/total": 0
+        },
+        "absent": [
+          "/outcome/value/groups"
+        ]
+      },
+      "sources": [
+        "proposed:731-742",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:88",
+        "proposed:138",
+        "proposed:3421",
+        "stdlib:227-236",
+        "stdlib:252-254",
+        "core:432-434",
+        "core:3122-3125",
+        "core:3145-3151",
+        "proposed:745-760",
+        "stdlib:653-655",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "count-grouped-no-match",
+      "operation": "stdlib/count",
+      "arguments": {
+        "scope": null,
+        "where": {
+          "kind": "all",
+          "of": [
+            {
+              "kind": "cond",
+              "condition": {
+                "kind": "missing",
+                "field": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        },
+        "groupBy": [
+          "body",
+          "status"
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "eq": {
+          "/outcome/kind": "success",
+          "/outcome/value/total": 0
+        },
+        "absent": []
+      },
+      "sources": [
+        "proposed:731-742",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:88",
+        "proposed:138",
+        "proposed:3421",
+        "stdlib:227-236",
+        "stdlib:252-254",
+        "core:432-434",
+        "core:3122-3125",
+        "core:3145-3151",
+        "proposed:745-760",
+        "stdlib:653-655",
+        "core:1880-1885",
+        "core:1899-1905",
+        "core:1955-1962"
+      ]
+    },
+    {
+      "id": "show-scalar-ref",
+      "operation": "stdlib/show",
+      "arguments": {
+        "scope": null,
+        "refs": [
+          "witness-734"
+        ]
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:616-634",
+        "core:129-142",
+        "core:2070-2082",
+        "core:224-237",
+        "core:251-265",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "show-null-current",
+      "operation": "stdlib/show",
+      "arguments": {
+        "scope": null,
+        "refs": [
+          {
+            "id": "witness-734"
+          }
+        ],
+        "current": null
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:616-634",
+        "core:129-142",
+        "core:2070-2082",
+        "core:224-237",
+        "core:251-265",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "count-dotted-group",
+      "operation": "stdlib/count",
+      "arguments": {
+        "scope": null,
+        "groupBy": "body.status"
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:731-742",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:747-748",
+        "core:3218-3223",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "count-unknown-all",
+      "operation": "stdlib/count",
+      "arguments": {
+        "scope": null,
+        "all": true
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:731-742",
+        "core:129-142",
+        "core:2070-2082",
+        "proposed:93",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "list-fractional-limit",
+      "operation": "stdlib/list",
+      "arguments": {
+        "scope": null,
+        "limit": 1.5
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:671-690",
+        "core:129-142",
+        "core:2070-2082",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "list-null-selector",
+      "operation": "stdlib/list",
+      "arguments": {
+        "scope": null,
+        "select": null
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:671-690",
+        "core:129-142",
+        "core:2070-2082",
+        "core:2973-2981",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    },
+    {
+      "id": "list-wrong-case",
+      "operation": "stdlib/list",
+      "arguments": {
+        "scope": null,
+        "Limit": 1
+      },
+      "expect": {
+        "status": 400,
+        "eq": {
+          "/code": "invalid-parameter",
+          "/type": "tag:bdp.dev,2026:problem/invalid-parameter",
+          "/status": 400
+        },
+        "absent": [
+          "/outcome"
+        ]
+      },
+      "sources": [
+        "proposed:671-690",
+        "core:129-142",
+        "core:2070-2082",
+        "core:2084-2091",
+        "core:2004-2010",
+        "core:2021-2025"
+      ]
+    }
+  ],
+  "questions": [
+    "Does absent scope bind as local before required-parameter checks? All three signatures require scope, so cases supply null explicitly (proposed:618,673,733; proposed:133; core:137-142,2077-2082).",
+    "Which intrinsics appear in unfiltered list and count? A fresh scope need not enumerate zero resources (core:916-918; proposed:88,125).",
+    "Does the proposed ResourceCount signature supersede the interim one-number wording and older integer signature? Cases follow the requested proposed signature (proposed:125,731-760; stdlib:637-646; core:1899-1903). Must grouped zero results include groups: [] despite the optional field (proposed:747-759)?",
+    "Does refusal of a well-typed via occur before or after dispatch? That determines the problem pointer (proposed:129; stdlib:238,312-314; core:2084-2091).",
+    "Can a base-enumerate service decline rich predicates for proposed count? Only flat conditions are tested there (stdlib:653-655; proposed:138,735-737).",
+    "Does show preserve missing order and multiplicity for repeated unresolved refs, and what does it return without refs or current? The explicit order wording covers found resources (proposed:620-626,639-649).",
+    "How is current handled without a matching assignment? Its availability depends on hosting the issue package (proposed:611,625-626)."
+  ]
+}

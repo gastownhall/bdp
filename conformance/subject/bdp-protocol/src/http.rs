@@ -9,7 +9,7 @@
 //! deciding status codes, content negotiation or routing for us — every such choice is the
 //! protocol code's own, which is what surfaces trait↔wire friction honestly.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -30,6 +30,8 @@ pub struct HttpRequest {
     /// crafted one. This field was previously computed one line above the decode and discarded.
     pub raw_path: String,
     pub query: HashMap<String, String>,
+    /// Decoded names supplied more than once. Scalar controls must not silently take the last value.
+    pub repeated_query: HashSet<String>,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
@@ -180,14 +182,18 @@ pub fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn parse_query(q: &str) -> HashMap<String, String> {
+fn parse_query(q: &str, repeated: &mut HashSet<String>) -> HashMap<String, String> {
     let mut m = HashMap::new();
     for pair in q.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = match pair.split_once('=') {
             Some((k, v)) => (k, v),
             None => (pair, ""),
         };
-        m.insert(pct_decode(k), pct_decode(v));
+        let key = pct_decode(k);
+        if m.contains_key(&key) {
+            repeated.insert(key.clone());
+        }
+        m.insert(key, pct_decode(v));
     }
     m
 }
@@ -253,8 +259,9 @@ pub async fn read_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpErr
     let mut parts = request_line.split_whitespace();
     let method = parts.next().ok_or_else(|| ioerr("no method"))?.to_string();
     let target = parts.next().ok_or_else(|| ioerr("no target"))?.to_string();
+    let mut repeated_query = HashSet::new();
     let (raw_path, query) = match target.split_once('?') {
-        Some((p, q)) => (p.to_string(), parse_query(q)),
+        Some((p, q)) => (p.to_string(), parse_query(q, &mut repeated_query)),
         None => (target, HashMap::new()),
     };
     let header_block: String = {
@@ -269,6 +276,7 @@ pub async fn read_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpErr
         path: pct_decode(&raw_path),
         raw_path,
         query,
+        repeated_query,
         headers,
         body,
     })

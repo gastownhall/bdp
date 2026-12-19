@@ -695,7 +695,7 @@ def meta_value(raw, where):
 
 def preceding_meta(k):
     """The type's metadata bag: every `/// key: value` line in the comment block directly above
-    line k, nested by its dotted key, except `description` (the type's `about`) and `extern.cli.*`
+    line k, nested by its dotted key, except repeatable normative prose, `description` (the type's `about`) and `extern.cli.*`
     (checked as type hints, then put back under `extern.cli`)."""
     lines, j = [], k - 1
     while j >= 0 and src[j].strip().startswith('//'):
@@ -704,7 +704,7 @@ def preceding_meta(k):
     bag = {}
     for j in reversed(lines):
         mm = META_RE.match(src[j])
-        if not mm or mm.group(1) == 'description' or mm.group(1).startswith('extern.cli.'):
+        if not mm or mm.group(1) in ('description', 'normative') or mm.group(1).startswith('extern.cli.'):
             continue
         *path, leaf = mm.group(1).split('.')
         node = bag
@@ -938,6 +938,18 @@ for op in ops:
         if op['cli']:
             fail(f"operation {op['name']}: a `modeOf` operation has no command of its own; drop `extern.cli.name`")
         target = by_path.get(mo['of'])
+        # Temporary bridge while createGraph lives in proposed and its base
+        # command lives in split Core. Do not emit a second create operation.
+        if not target and pack == 'proposed' and op['path'] == 'stdlib/createGraph' and mo['of'] == 'core/create':
+            from pathlib import Path
+            core = Path(__file__).resolve().parents[1] / 'specs/src/packages/core/core.lumen.md'
+            decl = re.search(r'^---bdp\.path: core/create\s+operation create\(([^()]*)\)',
+                             core.read_text(encoding='utf-8'), re.M)
+            if decl:
+                base_params, _ = signature([decl[0]])
+                if len(base_params) != len(split_top(decl[1])):
+                    fail("cannot determine Core create flags for createGraph")
+                target = {'name': 'create', 'params': base_params, 'param_hints': {}}
         if not target:
             fail(f"operation {op['name']}: `modeOf.of: {mo['of']}` names no operation in this source")
         if mo['flag'] in own_flags(target):
