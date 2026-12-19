@@ -1,0 +1,250 @@
+"""Match package values independently of transport. Objects are partial by default."""
+
+import json
+from datetime import datetime
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def check(actual, expected, path=""):
+    if isinstance(expected, dict):
+        if "$count" in expected:
+            need(type(actual) is int and actual >= 0, path + " expected count")
+        elif "$present" in expected:
+            need(actual is not None, path + " missing value")
+        elif "$time" in expected:
+            need(
+                isinstance(actual, str)
+                and datetime.fromisoformat(actual).tzinfo is not None,
+                path + " timestamp",
+            )
+        elif "$bool" in expected:
+            need(type(actual) is bool, path + " boolean")
+        elif "$set" in expected:
+            want = expected["$set"]
+            need(
+                isinstance(actual, list) and len(actual) == len(want),
+                path + " wrong cardinality",
+            )
+            remaining = list(actual)
+            for item in want:
+                for i, candidate in enumerate(remaining):
+                    try:
+                        check(candidate, item, path)
+                    except ValueError:
+                        continue
+                    remaining.pop(i)
+                    break
+                else:
+                    raise ValueError(path + " missing set member " + json.dumps(item))
+        elif "$layers" in expected:
+            need(isinstance(actual, list), path + " expected array")
+            i = 0
+            for layer in expected["$layers"]:
+                check(actual[i : i + len(layer)], {"$set": layer}, path + f"/level@{i}")
+                i += len(layer)
+            need(i == len(actual), path + " unexpected tree entries")
+        else:
+            need(isinstance(actual, dict), path + " expected object")
+            if isinstance(expected.get("id"), str) and expected["id"].startswith(
+                "demo-"
+            ):
+                need(actual.get("scope") is None, path + " expected local ID")
+                if path.endswith(("/target", "/parent")):
+                    need(
+                        actual.get("rev") is None, path + " unexpected destination pin"
+                    )
+            for k, v in expected.items():
+                p = path + "/" + k
+                if v == {"$clear": True}:
+                    need(actual.get(k) is None, p + " not cleared")
+                elif v == {"$absent": True}:
+                    need(k not in actual, p + " present")
+                else:
+                    need(k in actual, p + " missing")
+                    check(actual[k], v, p)
+    elif isinstance(expected, list):
+        need(
+            isinstance(actual, list) and len(actual) == len(expected),
+            path + " wrong array length",
+        )
+        for i, item in enumerate(expected):
+            check(actual[i], item, path + f"/{i}")
+    else:
+        need(
+            type(actual) is type(expected) and actual == expected,
+            f"{path} expected {expected!r}, got {actual!r}",
+        )
+
+
+def resolve(value, saved):
+    if isinstance(value, list):
+        return [resolve(v, saved) for v in value]
+    if isinstance(value, dict):
+        if "$rev" in value:
+            rev = saved[value["$rev"]]["id"]["rev"]
+            need(isinstance(rev, str) and rev, "missing revision")
+            return rev
+        return {k: resolve(v, saved) for k, v in value.items()}
+    return value
+
+
+def grade(step, response, saved):
+    status, doc = response["status"], response["body"]
+    media = response["media"]
+    want = resolve(step["expect"], saved)
+    resolve(step.get("arguments"), saved)
+    need(type(status) is int, "invalid HTTP status")
+    if "op" in step and isinstance(doc, dict) and "outcome" in doc:
+        need(
+            all(isinstance(doc.get(k), str) and doc[k] for k in ("callId", "cause")),
+            "missing Reply identity",
+        )
+    if "missing" in want:
+        need(
+            status == want["missing"]
+            and media == "application/problem+json"
+            and doc.get("status") == status
+            and isinstance(doc.get("code"), str)
+            and "outcome" not in doc,
+            "expected missing GET",
+        )
+        return
+    if "refuse" in want:
+        need(
+            status in (400, 404, 409, 410, 412, 422), f"expected refusal, got {status}"
+        )
+        problem = doc
+        if "outcome" in doc:
+            need(
+                media == "application/json" and doc["outcome"]["kind"] == "fault",
+                "expected fault",
+            )
+            problem = doc["outcome"]["problem"]
+        else:
+            need(media == "application/problem+json", "expected bare Problem")
+        need(
+            problem["status"] == status and isinstance(problem["code"], str),
+            "invalid Problem",
+        )
+        if want["refuse"] == "resource-not-found":
+            need(status == 404, "expected HTTP 404")
+        if want["refuse"] in ("revision-mismatch", "precondition-failed"):
+            need(status == 412, "expected HTTP 412")
+        if want["refuse"]:
+            check(problem["code"], want["refuse"], "/code")
+        else:
+            need(status not in (404, 410), "unexpected missing resource")
+        return
+    need(
+        media == "application/json",
+        f"HTTP {status} {media}: {doc.get('code') if isinstance(doc, dict) else ''}",
+    )
+    if "get" in step:
+        need(status == 200, f"GET {status}")
+        value = doc
+    else:
+        need(
+            isinstance(doc.get("callId"), str) and isinstance(doc.get("cause"), str),
+            "missing Reply identity",
+        )
+        outcome = doc["outcome"]
+        if "failure" in want:
+            need(
+                status == 409 and outcome["kind"] == "failure",
+                f"expected domain failure, got {status} {outcome['kind']}",
+            )
+            check(outcome["error"], want["failure"], "/error")
+            return
+        need(
+            status == 200 and outcome["kind"] == "success",
+            f"expected success, got {status} {outcome['kind']}",
+        )
+        value = outcome["value"]
+    expected = want["value"]
+    if isinstance(expected, dict) and "body" in expected:
+        until = (
+            expected["body"].get("leaseExpiresAt")
+            if isinstance(expected["body"], dict)
+            else None
+        )
+        if isinstance(until, dict) and "$later" in until:
+            before = saved[until["$later"]]["body"]["leaseExpiresAt"]
+            need(
+                datetime.fromisoformat(value["body"]["leaseExpiresAt"])
+                > datetime.fromisoformat(before),
+                "lease did not advance",
+            )
+            expected = {
+                **expected,
+                "body": {**expected["body"], "leaseExpiresAt": {"$time": True}},
+            }
+    check(value, expected, "/value")
+    if "revision" in step:
+        check(value["id"]["rev"], saved[step["revision"]]["id"]["rev"], "/id/rev")
+    if step.get("save") in ("new", "edited") and "original" in saved:
+        need(value["id"]["rev"] != saved["original"]["id"]["rev"], "revision unchanged")
+    if "same" in step:
+        need(
+            json.dumps(value, sort_keys=True)
+            == json.dumps(saved[step["same"]], sort_keys=True),
+            "state changed",
+        )
+    if "save" in step:
+        saved[step["save"]] = value
+
+
+def evaluate(case, responses):
+    errors = []
+    saved = {}
+    if len(case["steps"]) != len(responses):
+        return ["wrong step count"]
+    for i, (step, res) in enumerate(zip(case["steps"], responses, strict=True)):
+        try:
+            if "parallel" in step:
+                need(
+                    len(res) == 2 and sorted(x["status"] for x in res) == [200, 409],
+                    "race must produce one winner and one refusal",
+                )
+                for j, (attempt, out) in enumerate(
+                    zip(step["parallel"], res, strict=True)
+                ):
+                    args = attempt["arguments"]
+                    deps = {
+                        "$set": [{"kind": "blocks", "target": args["target"]}]
+                        if out["status"] == 200
+                        else []
+                    }
+                    expect = (
+                        {
+                            "value": {
+                                "id": args["source"],
+                                "body": {"dependencies": deps},
+                            }
+                        }
+                        if out["status"] == 200
+                        else {"failure": {"kind": "would-cycle"}}
+                    )
+                    grade({"expect": expect}, out, saved)
+                    check(
+                        responses[i + 1 + j]["body"],
+                        {"id": args["source"], "body": {"dependencies": deps}},
+                    )
+            else:
+                grade(step, res, saved)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
+            errors.append(f"{i + 1} {step.get('op', 'GET')}: {exc}")
+    return errors
+
+
+def loads(data):
+    def unique(pairs):
+        need(len(dict(pairs)) == len(pairs), "duplicate JSON key")
+        return dict(pairs)
+
+    value = json.loads(data, object_pairs_hook=unique)
+    json.dumps(value, allow_nan=False)
+    return value

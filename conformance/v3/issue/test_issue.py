@@ -1,0 +1,217 @@
+"""Independent controls. No backend required and no product evidence implied."""
+
+import json
+import re
+import unittest
+from copy import deepcopy
+
+from cases import KINDS, corpus
+from crosswalk import mapping
+from grade import check, evaluate, grade, loads
+from run import SPEC, inputs, inventory, pin, report, steps
+
+
+def http(body, status=200, media="application/json"):
+    return {"status": status, "media": media, "body": body}
+
+
+def success(value):
+    return http(
+        {"callId": "a", "cause": "b", "outcome": {"kind": "success", "value": value}}
+    )
+
+
+class Controls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = list(corpus())
+        cls.by_id = {c["id"]: c for c in cls.rows}
+
+    def test_pinned_inventory(self):
+        self.assertEqual(len(inventory(self.rows)), 25)
+        self.assertGreaterEqual(len(self.rows), 210)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 1224)
+        spec = (SPEC / "issue.lumen.md").read_text()
+        requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
+        self.assertEqual(len(requirements), 8)
+        self.assertEqual(
+            requirements,
+            {c["rule"] for c in self.rows if c["rule"].startswith("issue-")},
+        )
+        kinds = re.findall(
+            r'"([\w-]+)"',
+            spec.split("type DependencyKind is")[1].split("type DependencyEntry")[0],
+        )
+        self.assertCountEqual(kinds, KINDS)
+        for k in kinds:
+            self.assertIn("kind-" + k, self.by_id)
+        self.assertEqual(len(mapping(self.rows)), 156)
+
+    def test_argument_drift(self):
+        rows = deepcopy(self.rows)
+        rows[0]["steps"][2]["arguments"]["scope"] = None
+        with self.assertRaises(ValueError):
+            inventory(rows)
+
+    def test_blind_export(self):
+        wire = json.dumps(inputs(self.rows))
+        for key in ('"expect":', '"same":', '"$set":'):
+            self.assertNotIn(key, wire)
+        self.assertIn('"save":', wire)
+        self.assertEqual(pin(self.rows), pin(list(corpus())))
+
+    def test_closed_inventory(self):
+        rows = [self.by_id["show-missing"]]
+        data = {
+            **pin(rows),
+            "observations": {},
+            "skipped": {"show-missing": ["offline"]},
+        }
+        self.assertEqual(report(rows, data)["passed"], 0)
+        for change in (
+            {"corpus": "changed"},
+            {"skipped": {}},
+            {"observations": {"show-missing": []}},
+            {"skipped": {"other": ["x"]}},
+        ):
+            with self.assertRaises(ValueError):
+                report(rows, data | change)
+
+    def test_untrusted_capture(self):
+        for data in ('{"x":2,"x":1}', "[NaN]", "[1e400]"):
+            with self.assertRaises(ValueError):
+                loads(data)
+
+    def test_typed_equality(self):
+        for actual, want in [
+            (False, 0),
+            (True, 1),
+            ({}, {"x": None}),
+            ({"x": None}, {"x": {"$absent": True}}),
+            ([1, 1], {"$set": [1, 2]}),
+            ([2, 1], {"$layers": [[1], [2]]}),
+        ]:
+            with self.assertRaises(ValueError):
+                check(actual, want)
+        check([1, 3, 2], {"$layers": [[1], [2, 3]]})
+
+    def test_default_edge(self):
+        a, b = ({"id": "demo-default-kind-" + n} for n in "ab")
+
+        def seed(ref, name):
+            return success(
+                {
+                    "id": ref,
+                    "body": {
+                        "title": "work " + name,
+                        "priority": 2,
+                        "status": "open",
+                        "dependencies": [],
+                    },
+                }
+            )
+
+        answers = [
+            seed(a, "a"),
+            seed(b, "b"),
+            success({"id": a, "body": {}}),
+            http(
+                {"id": a, "body": {"dependencies": [{"target": b, "kind": "blocks"}]}}
+            ),
+        ]
+        case = self.by_id["default-kind"]
+        self.assertEqual(evaluate(case, answers), [])
+        self.assertTrue(evaluate(case, answers[:-1]))
+        answers[-1]["body"]["body"]["dependencies"][0]["target"] = a
+        self.assertTrue(evaluate(case, answers))
+
+    def test_race_requires_effect(self):
+        case = {"steps": self.by_id["race-opposite"]["steps"][2:]}
+        a, b = ({"id": "demo-race-opposite-" + n} for n in "ab")
+        winner = {"id": a, "body": {"dependencies": [{"target": b, "kind": "blocks"}]}}
+        loser = {"id": b, "body": {"dependencies": []}}
+        fault = http(
+            {
+                "callId": "c",
+                "cause": "d",
+                "outcome": {"kind": "failure", "error": {"kind": "would-cycle"}},
+            },
+            409,
+        )
+        replies = [[success(winner), fault], http(winner), http(loser)]
+        self.assertEqual(evaluate(case, replies), [])
+        self.assertTrue(
+            evaluate(case, [[success(winner), success(loser)], *replies[1:]])
+        )
+        loser["body"]["dependencies"].append({"target": a, "kind": "blocks"})
+        self.assertTrue(evaluate(case, replies))
+
+    def test_rejection_not_crash(self):
+        step = {"expect": {"refuse": None}}
+        for status in (401, 404, 503):
+            with self.assertRaises(ValueError):
+                grade(
+                    step,
+                    http(
+                        {"code": "invalid-parameter", "status": status},
+                        status,
+                        "application/problem+json",
+                    ),
+                    {},
+                )
+
+    def test_readback_includes_metadata(self):
+        step = {"get": "a", "expect": {"value": {"id": {"id": "a"}}}, "same": "before"}
+        with self.assertRaises(ValueError):
+            grade(
+                step,
+                http({"id": {"id": "a"}, "metadata": {"unexpected": True}}),
+                {"before": {"id": {"id": "a"}}},
+            )
+
+    def test_local_identity(self):
+        for extra in ({"rev": "r1"}, {"scope": "https://other.invalid/"}):
+            with self.assertRaises(ValueError):
+                check(
+                    {"target": {"id": "demo-a", **extra}}, {"target": {"id": "demo-a"}}
+                )
+
+    def test_failed_positive_control(self):
+        row = self.by_id["invalid-estimate"]
+        denied = http(
+            {"status": 400, "code": "invalid-parameter"},
+            400,
+            "application/problem+json",
+        )
+        missing = http(
+            {"status": 404, "code": "resource-not-found"},
+            404,
+            "application/problem+json",
+        )
+        capture = {
+            **pin([row]),
+            "observations": {row["id"]: [denied, missing]},
+            "skipped": {},
+        }
+        result = report([row], capture)
+        self.assertEqual(result["passed"], 0)
+        self.assertEqual(
+            result["inconclusive"], {"invalid-estimate": "field-estimate-zero"}
+        )
+
+    def test_revision(self):
+        saved = {"original": {"id": {"id": "a", "rev": "r1"}}}
+        step = {"get": "a", "revision": "original", "expect": {"value": {}}}
+        grade(step, http(saved["original"]), saved)
+        with self.assertRaises(ValueError):
+            grade(step, http({"id": {"id": "a", "rev": "r2"}}), saved)
+
+    def test_lease(self):
+        saved = {"old": {"body": {"leaseExpiresAt": "2026-01-01T00:00:00Z"}}}
+        step = {
+            "get": "a",
+            "expect": {"value": {"body": {"leaseExpiresAt": {"$later": "old"}}}},
+        }
+        with self.assertRaises(ValueError):
+            grade(step, http(saved["old"]), saved)
+        grade(step, http({"body": {"leaseExpiresAt": "2026-01-02T00:00:00Z"}}), saved)

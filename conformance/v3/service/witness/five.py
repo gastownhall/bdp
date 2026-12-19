@@ -101,7 +101,7 @@ def compare(report, previous):
 
 
 @contextmanager
-def disposable(binary):
+def disposable(binary, *, issue_snapshot=False):
     with ExitStack() as s:
         root = Path(s.enter_context(tempfile.TemporaryDirectory()))
         s.callback(
@@ -147,6 +147,11 @@ def disposable(binary):
             timeout=120,
             stdout=sys.stderr,
         )
+        if issue_snapshot:
+            env.update(
+                BD_EXPERIMENTAL_GENERIC_SNAPSHOT="builtin:rc7",
+                BD_EXPERIMENTAL_GENERIC_MODE="provision",
+            )
         port = s.enter_context(
             launch(
                 [binary, "serve", "--protocol", "bdp", "--addr"], root / "service", env

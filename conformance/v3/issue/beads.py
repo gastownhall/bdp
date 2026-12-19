@@ -1,0 +1,74 @@
+"""Optional live adapter. Start a private Beads and Dolt pair, never use an existing URL."""
+
+import http.client
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+from urllib.parse import quote
+
+from grade import loads, need
+
+
+def execute(port, rows):
+    def request(path, args=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        try:
+            conn.request(
+                "GET" if args is None else "POST",
+                "/" + quote(path, safe="/") + ("" if args is None else "/-/call"),
+                None if args is None else json.dumps({"arguments": args}).encode(),
+                {"Accept": "application/json", "Content-Type": "application/json"},
+            )
+            r = conn.getresponse()
+            return {
+                "status": r.status,
+                "media": r.headers.get_content_type(),
+                "body": loads(r.read()),
+            }
+        finally:
+            conn.close()
+
+    ops = request("-/operations")
+    need(ops["status"] == 200, "operation discovery failed")
+    installed = {op["id"]["id"] for op in ops["body"]}
+    report = {"operations": sorted(installed), "observations": {}, "skipped": {}}
+    for c in rows:
+        missing = sorted(
+            {
+                "sys/packages/" + s["op"]
+                for step in c["steps"]
+                for s in step.get("parallel", [step])
+                if "op" in s
+            }
+            - installed
+        )
+        if missing or c["requires"]:
+            report["skipped"][c["id"]] = missing + c["requires"]
+            continue
+        answers = []
+        for s in c["steps"]:
+            if "parallel" in s:
+                barrier = Barrier(2)
+
+                def attempt(step, barrier=barrier):
+                    barrier.wait(timeout=5)
+                    return request("sys/packages/" + step["op"], step["arguments"])
+
+                with ThreadPoolExecutor(2) as pool:
+                    answers.append(list(pool.map(attempt, s["parallel"])))
+            elif "get" in s:
+                answers.append(request(s["get"]))
+            else:
+                answers.append(request("sys/packages/" + s["op"], s["arguments"]))
+        report["observations"][c["id"]] = answers
+    return report
+
+
+def live(binary, rows):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "service"))
+    from witness.five import disposable
+
+    with disposable(str(binary.resolve()), issue_snapshot=True) as (_, _, _, port):
+        return execute(port, rows)
