@@ -2,13 +2,14 @@
 
 Start with the [Protocol](../protocol.lumen.md) for resource state and HTTP.
 The working drafts below use a manifest and a list of source files.
-The [current Core](../core/core.lumen.md) remains the release input until
-the package-aware build replaces the single-file generator.
+Use the Core manifest below. The [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
+retains the previous generator inputs.
 
 | Working draft | Manifest | Additional source |
 |---|---|---|
 | Model | [Type system and reflection](model/model.lumen.md) | [Shared values](model/values.lumen.md) · [Expressions](model/expressions.lumen.md) · [Distribution](model/distribution.lumen.md) |
 | Core | [Data model and five operations](core/core.lumen.md) | [Wire formats](core/wire.lumen.md) |
+| Stdlib | [Query, search, graph and count](stdlib/stdlib.lumen.md) | |
 | Issue (RC7) | [Issues and dependency values](issue/rc7/issue.lumen.md) | [Issue operations](issue/rc7/operations.lumen.md) |
 | Memory (RC7) | [Memories and constraints](memory/rc7/memory.lumen.md) | [Memory operations](memory/rc7/operations.lumen.md) |
 | operation | [Expressions and ordered blocks](operation/operation.lumen.md) | [Executable examples](operation/examples.lumen.md) |

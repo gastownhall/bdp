@@ -3,6 +3,7 @@
 // has no row and nothing counts it. This obligation is the standing check: it holds every fault
 // the kit provoked during the run against what the generated spec declares, read from the spec
 // itself so the check moves with it.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Violation } from "./errors.mjs";
@@ -24,10 +25,16 @@ export function declaredStatuses(lumen = generated("core.lumen")) {
 
 // The statuses Core states once for every operation rather than per operation (core.md D.8): a
 // CROSS-CUTTING status any operation may answer, and a CLIENT-REACTIVE one no origin declares.
-export function crossCuttingStatuses(md = generated("core.md")) {
+export function crossCuttingStatuses(
+  md = execFileSync(
+    "python3",
+    [fileURLToPath(new URL("../../rc6-source.py", import.meta.url)), "core"],
+    { encoding: "utf8" },
+  ),
+) {
   const d8 = md.slice(md.indexOf("## D.8 Status codes"), md.indexOf("## D.9"));
   const statuses = new Set();
-  for (const line of d8.split("\n")) {
+  for (const line of d8.replace(/\n +/g, " ").split("\n")) {
     const m = /^- \*\*([0-9]{3})\*\*/.exec(line);
     if (m && /CROSS-CUTTING|CLIENT-REACTIVE/.test(line)) statuses.add(Number(m[1]));
   }

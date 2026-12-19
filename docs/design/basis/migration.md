@@ -1,8 +1,8 @@
 # Core migration inventory
 
 Snapshot of [published Core at 334454a4](https://github.com/gastownhall/bdp/blob/334454a4/specs/src/core/core.lumen.md).
-Section references point to [Basis](../../../specs/src/core/basis.lumen.md).
-The [Core package](core-package.lumen.md) and the query destination are proposals.
+Section references point to [Basis](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/basis.lumen.md).
+The [Core package](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/docs/design/basis/core-package.lumen.md) and the query destination are proposals.
 Use [review cases](review.md) for decisions and cross-cutting tests.
 
 ## Operations
