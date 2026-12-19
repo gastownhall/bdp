@@ -1,6 +1,10 @@
-# Working on the Core specification
+# Working on the legacy single-file build
 
-This file is for anyone, person or agent, who changes the Core v0.2 specification. It covers three files: the authoritative source [`src/core/core.lumen`](src/core/core.lumen), the narrative [`src/bdp.md`](src/bdp.md), and the generated reference [`generated/core.md`](generated/core.md). (The old root `core.md` is retired to [`docs/history/obsolete-core.md`](../docs/history/obsolete-core.md) — harvest only, do not cite.)
+For current 0.2.3 work, use [Protocol](src/protocol.lumen.md) and the
+[package sources](src/packages/README.md). The instructions below apply
+only to the compatibility build.
+
+This file is for anyone, person or agent, who changes the Core v0.2 specification. It covers three files: the authoritative source [`src/core/core.lumen.md`](src/core/core.lumen.md), the narrative [`src/bdp.md`](src/bdp.md), and the generated reference [`generated/core.md`](generated/core.md). (The old root `core.md` is retired to [`docs/history/obsolete-core.md`](../docs/history/obsolete-core.md) — harvest only, do not cite.)
 
 ## Which file says what
 
@@ -57,7 +61,7 @@ build time. Treat both as a published interface, not as internal layout:
 
 - `generated/openapi/core.openapi.json` — the gate derives the tier-1 operation and fault
   surface (its denominator) from the `paths` block.
-- `src/core/core.lumen` — the gate independently re-derives that same surface from the
+- `src/core/core.lumen.md` — the gate independently re-derives that same surface from the
   `/// openapi =` annotations and asserts the two agree. That is a deliberate second
   witness: it checks the generator from the consumer side, in another language, with no
   shared code, so a generator bug cannot hide behind its own output.

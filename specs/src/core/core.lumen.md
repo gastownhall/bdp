@@ -1,29 +1,31 @@
 ---
 version: 0.2.3
 module: core
+distribution: BDP
+status: deprecated
+supersededBy:
+  - ../protocol.lumen.md
+  - ../packages/model/model.lumen.md
+  - ../packages/core/core.lumen.md
+  - ../packages/stdlib/stdlib.lumen.md
 ---
 
 # BDP Core
 
-The Beads Protocol Core, authored as literate Lumen. The `lumen!` blocks are the declarations;
-the build extracts them, in order, into `specs/generated/core.lumen`, which the generators read.
-The prose around them is the specification's text: its normative statements bind as much as the
-declarations do. The spec version is this file's front matter (`version`).
-
-Cite this file by name, never by line: `core.lumen.md#<Declaration>`, `#§3.1` (a section),
-`#D.6` (an Appendix D item).
+> **Deprecated single-file generator input.** For current 0.2.3 work, read
+> [Protocol](../protocol.lumen.md), [Model](../packages/model/model.lumen.md),
+> [Core](../packages/core/core.lumen.md) and [Stdlib](../packages/stdlib/stdlib.lumen.md).
+> Their version number alone does not distinguish these editions.
 
 ## Overview
 
-This single Lumen source is the Core spec. The toolchain projects it
-deterministically to the JSON Schema bundle and the OpenAPI catalog (both
-shipped as part of this specification), plus the generated Markdown reference,
-Go interfaces, and the canonical CLI. The Markdown under specs/generated/ is
-generated from this file, never hand-written.
+This reference describes the legacy single-file build. For current 0.2.3
+work, start with the [split specification](https://github.com/gastownhall/bdp/blob/main/specs/src/packages/README.md).
+To reproduce RC6, use the `bdp-core-0.2.3-rc6` tag.
 
-Source of record: gastownhall/bdp @ main. Owner: the spec owner (Lumen + BDP).
-Version: 0.2.3 — see specs/src/CHANGELOG.md. Pre-1.0 draft; the changelog marks
-what moved so an implementer tracking the spec in parallel can diff against it.
+The release generator still extracts the declarations below into
+`specs/generated/core.lumen` and renders this commentary into
+`specs/generated/core.md`. Keep those inputs available for compatibility.
 
 ### What BDP is
 

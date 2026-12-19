@@ -8,15 +8,18 @@ BDP also defines a kind of resource called a *Bead*. A bead is a resource whose 
 
 This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is the canonical source of truth for BDP. Any vendored copy originates here.
 
-**Status:** Core is at **v0.2.3** (release candidate); the Core wire protocol is frozen for 0.2.3 while implementations stabilize.
+**BDP 0.2.3** · Use [Protocol](specs/src/protocol.lumen.md) and
+[Model, Core and Stdlib](specs/src/packages/README.md) for current work.
+Use the [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
+for frozen RC6 behavior.
 
 ## Start here
 
-- **The specification.** The normative specification lives under [`specs/generated/`](specs/generated/): start with the narrative [`bdp.md`](specs/generated/bdp.md) (the model and the rules that span operations), then the Core reference [`core.md`](specs/generated/core.md) (types, primitives, HTTP mappings, and schemas), with the OpenAPI catalog and JSON Schema bundle beside it. The [`specs/`](specs/README.md) guide orients you.
+- **Legacy single-file build.** Its generated specification lives under [`specs/generated/`](specs/generated/): start with the narrative [`bdp.md`](specs/generated/bdp.md) (the model and the rules that span operations), then the Core reference [`core.md`](specs/generated/core.md) (types, primitives, HTTP mappings, and schemas), with the OpenAPI catalog and JSON Schema bundle beside it. The [`specs/`](specs/README.md) guide orients you.
 - **The conformance suite.** [`conformance/`](conformance/README.md) is the wire-level, black-box gate: cases run over HTTP against a reference endpoint, and a spec change that moves a wire shape with no covering case fails CI and cannot merge. It is how "conformant" is made checkable rather than asserted.
 - **Reference implementations.** The [bdp-rs](https://github.com/donnabox/bdp-rs) repository holds reference implementations of the protocol: a canonical CLI BDP client, and two reference BDP services (one on Postgres, one on filesystem + GitHub + Obsidian). These implementations are INFORMATIVE and not NORMATIVE. When they disagree, the spec and conformance suite in this repo are authoritative. Feel free to file GitHub issues noting discrepancies between the implementation and the spec. Spec bugs should be filed in this repo.
 
-The [`core.md`](specs/generated/core.md) reference specifies the HTTP conventions used by BDP.
+Current HTTP conventions live in [Protocol](specs/src/protocol.lumen.md).
 
 BDP also specifies a number of schemas, operations, and channels that provide useful domain-specific capabilities that are organized into profiles. Profiles do not specify ANY protocol specifics. They are just applications on top of the core protocol.
 

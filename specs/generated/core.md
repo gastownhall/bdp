@@ -1,8 +1,8 @@
 # Overview
 
-This single Lumen source is the Core spec. The toolchain projects it deterministically to the JSON Schema bundle and the OpenAPI catalog (both shipped as part of this specification), plus the generated Markdown reference, Go interfaces, and the canonical CLI. The Markdown under specs/generated/ is generated from this file, never hand-written.
+This reference describes the legacy single-file build. For current 0.2.3 work, start with the [split specification](https://github.com/gastownhall/bdp/blob/main/specs/src/packages/README.md). To reproduce RC6, use the `bdp-core-0.2.3-rc6` tag.
 
-Source of record: gastownhall/bdp @ main. Owner: the spec owner (Lumen + BDP). Version: 0.2.3 — see specs/src/CHANGELOG.md. Pre-1.0 draft; the changelog marks what moved so an implementer tracking the spec in parallel can diff against it.
+The release generator still extracts the declarations below into `specs/generated/core.lumen` and renders this commentary into `specs/generated/core.md`. Keep those inputs available for compatibility.
 
 ## What BDP is
 
