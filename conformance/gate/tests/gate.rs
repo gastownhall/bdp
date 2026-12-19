@@ -3267,17 +3267,24 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
         ));
     }
 
-    // The typo must be REFUSED, not read as `false`.
-    let got = raw_problem(host, "DELETE", "/dryrun-typo-target?dryRun=tru", Vec::new(), b"").await?;
-    expect_problem(got, 400, "malformed-request", "a non-bool `dryRun` value")?;
-
-    // SURVIVAL: the refusal committed nothing — the target is still there.
-    let (status, _) = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
-    if status != 200 {
-        return Err(format!(
-            "after a REFUSED `?dryRun=tru` the target must still exist, but GET answered {status} — \
-             the bad flag was read as `false` and the delete COMMITTED (silent data loss)"
-        ));
+    // Neither a malformed flag nor a repeated scalar may turn a preview
+    // into a commit. Compare the whole representation after each refusal.
+    let before = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+    if before.0 != 200 { return Err(format!("cannot read seeded target: {before:?}")); }
+    for query in [
+        "dryRun=tru",
+        "dryRun=true&dryRun=false",
+        "dryRun=false&dryRun=true",
+        "dryRun=true&dry%52un=false",
+        "dryRun=false&dryRun=false",
+        "cascade=false&cascade=true",
+        "cascade=true&cas%63ade=false",
+    ] {
+        let target = format!("/dryrun-typo-target?{query}");
+        let got = raw_problem(host, "DELETE", &target, Vec::new(), b"").await?;
+        expect_problem(got, 400, "malformed-request", query)?;
+        let after = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+        if after != before { return Err(format!("refused DELETE {target} changed the resource")); }
     }
     Ok(vec![fault("delete", 400)])
 }
@@ -3512,6 +3519,72 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
     }
 
     Ok(vec![op("import")])
+}
+
+/// [import-backpressure-not-error] A preview must evaluate the current state, including
+/// retired targets, and give the same complete report as the subsequent real import.
+#[tokio::test]
+async fn import_dry_run_is_one_shot_and_never_writes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = Server::new(InMemScope::new("preview")).with_public_base(format!("http://{addr}"));
+    tokio::select! {
+        result = server.serve(listener) => panic!("preview server stopped: {result:?}"),
+        result = check_import_preview(&addr) => result.unwrap(),
+    }
+}
+
+async fn check_import_preview(host: &str) -> Result<(), String> {
+    let remote = RemoteScope::connect(host.to_owned()).await.unwrap();
+    let live = missing("preview-live");
+    let retired = missing("preview-retired");
+    seed(&remote, &live, "original").await?;
+    seed(&remote, &retired, "retire me").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    assert_eq!(status, 200);
+    let records = remote
+        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
+        .await.unwrap().value.unwrap();
+    seed(&remote, &live, "updated").await?;
+    remote.delete(retired.clone(), None, false, false).await.unwrap();
+    let changes = || raw_body(host, "GET", "/-/changes", vec![("accept".into(), "application/jsonl".into())], b"");
+    let feed = changes().await?;
+    assert_eq!(feed.0, 200);
+    let read = || raw_body(host, "GET", "/preview-live", vec![], b"");
+    let before = read().await?;
+    assert_eq!(before.0, 200);
+    let ct = || ctype("application/jsonl");
+    let (status, preview) = raw_body(host, "POST", "/-/import?dryRun=true", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{preview}");
+    let ack: serde_json::Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(ack["complete"], true);
+    assert_eq!(ack["tallies"]["imported"], 1);
+    assert_eq!(ack["tallies"]["conflicts"][0]["id"]["id"], "preview-retired");
+    assert_eq!(read().await?, before, "preview overwrote a resource");
+    assert!(matches!(remote.get(&retired, None).await, Err(BdpError::Erased { .. })));
+
+    let typed = remote.import(&records, ImportStrategy::SetCurrentDryRun).await.unwrap().value.unwrap();
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&typed.0 .0).unwrap(), ack);
+    assert_eq!(read().await?, before, "typed preview overwrote a resource");
+
+    let unsupported = raw_problem(host, "POST", "/-/import?strategy=history-restore&dryRun=true",
+                                  ct(), stream.as_bytes()).await?;
+    expect_problem(unsupported, 400, "invalid-parameter", "history preview")?;
+    assert_eq!(read().await?, before);
+
+    for query in ["dryRun=tru", "dryRun=", "dryRun=true&dryRun=false",
+                  "dryRun=false&dryRun=true", "dryRun=true&dry%52un=false", "dryRun=true&dryRun=true"] {
+        let path = format!("/-/import?{query}");
+        let problem = raw_problem(host, "POST", &path, ct(), stream.as_bytes()).await?;
+        expect_problem(problem, 400, "malformed-request", query)?;
+        assert_eq!(read().await?, before, "refused {path} changed the resource");
+    }
+    assert_eq!(changes().await?, feed, "preview or refusal emitted changes");
+    let (status, committed) = raw_body(host, "POST", "/-/import?dryRun=false", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{committed}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&committed).unwrap(), ack);
+    assert!(read().await?.1.contains("original"));
+    Ok(())
 }
 
 /// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.

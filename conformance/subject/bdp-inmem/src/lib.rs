@@ -1936,7 +1936,12 @@ impl BdpScope for InMemScope {
     async fn import(&self, records: &[ExportRecord], strategy: ImportStrategy)
         -> Result<BdpResult<ImportReport>, BdpError> {
         match strategy {
-            ImportStrategy::SetCurrent => {
+            ImportStrategy::SetCurrent | ImportStrategy::SetCurrentDryRun => {
+                // Dry runs share one snapshot across records so later records see earlier
+                // successes. The private log and revision index are never published.
+                let mut preview = (strategy == ImportStrategy::SetCurrentDryRun).then(|| {
+                    (self.scope_capabilities().id_model, self.store.read().unwrap().clone())
+                });
                 // PER-RECORD application. core.lumen#import (the #645 line, A' ruling on
                 // gastownhall/bdp#452): a record the scope cannot apply — INCLUDING a non-tombstone
                 // record whose target id is RETIRED (the unpinned write a bare `put` would alone
@@ -1972,7 +1977,11 @@ impl BdpScope for InMemScope {
                         };
                         // Apply this record ALONE so a failure is isolated to it rather than
                         // aborting (or rolling back) the whole batch.
-                        match self.commit(&[write]) {
+                        let applied = match &mut preview {
+                            Some((model, store)) => self.commit_locked(store, &[write], *model),
+                            None => self.commit(&[write]),
+                        };
+                        match applied {
                             Ok(_) => {
                                 imported += 1;
                                 results.push(serde_json::json!({ "kind": "accepted", "ordinal": ordinal }));

@@ -712,10 +712,22 @@ impl<S: BdpScope> Server<S> {
             }
         };
 
+        let dry_run = match query_bool(req, "dryRun") {
+            Ok(flag) => flag,
+            Err(problem) => return problem,
+        };
         // `?strategy=` carries the merge mode. An unknown value is malformed rather than
         // unsupported: the vocabulary is closed, so a third name is not a capability question.
         let strategy = match req.query.get("strategy").map(|s| s.as_str()) {
+            None | Some("set-current") if dry_run => p::ImportStrategy::SetCurrentDryRun,
             None | Some("set-current") => p::ImportStrategy::SetCurrent,
+            // The primitive has no history preview. Never forward a preview as a real restore.
+            Some("history-restore") if dry_run => {
+                return problem_response(&p::BdpError::InvalidParameter {
+                    capability: "import.historyRestore".into(),
+                    detail: "history-restore does not support dryRun".into(),
+                });
+            }
             Some("history-restore") => p::ImportStrategy::HistoryRestore,
             Some(other) => {
                 return HttpResponse::json(
@@ -1297,16 +1309,16 @@ fn attach(mut resp: HttpResponse, meta: &p::ProtocolMeta) -> HttpResponse {
 /// them — mean `false`, which on `dryRun` turns a preview into a committed delete. A flag whose bad
 /// value changes what the operation DOES must be refused, not defaulted.
 fn query_bool(req: &HttpRequest, name: &str) -> Result<bool, HttpResponse> {
-    match req.query.get(name).map(|s| s.as_str()) {
+    match req.query.get(name).map(String::as_str) {
         None => Ok(false),
-        Some("true") => Ok(true),
-        Some("false") => Ok(false),
-        Some(other) => Err(HttpResponse::json(
+        Some("true") if !req.repeated_query.contains(name) => Ok(true),
+        Some("false") if !req.repeated_query.contains(name) => Ok(false),
+        Some(_) => Err(HttpResponse::json(
             400,
             problem_body(
                 400,
                 "malformed-request",
-                &format!("`{name}` must be `true` or `false`, got `{other}`"),
+                &format!("expected a single `true` or `false` value for `{name}`"),
             ),
         )),
     }

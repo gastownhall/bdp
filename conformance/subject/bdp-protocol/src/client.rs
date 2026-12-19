@@ -755,6 +755,7 @@ impl BdpScope for RemoteScope {
         let headers = vec![("content-type".into(), "application/jsonl".into())];
         let path = match strategy {
             p::ImportStrategy::SetCurrent => "/-/import?strategy=set-current",
+            p::ImportStrategy::SetCurrentDryRun => "/-/import?strategy=set-current&dryRun=true",
             p::ImportStrategy::HistoryRestore => "/-/import?strategy=history-restore",
         };
         let resp = self.request("POST", path, headers, payload).await?;
