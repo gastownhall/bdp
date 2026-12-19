@@ -1,10 +1,11 @@
 # V3 service metadata corpus
 
-This opt-in RC7 experiment targets [BDP 9c54d47d](https://github.com/gastownhall/bdp/tree/9c54d47da9b9b1196a2f6f7a4c446989ebfad15a/specs/src).
+This opt-in RC7 experiment targets [BDP 722d28ee](https://github.com/gastownhall/bdp/tree/722d28ee481657aa153a4b4e9b8445c3d5042317/specs/src).
 It leaves RC6 grading unchanged. Only Python 3.11 and the standard library
-are needed. For a source ZIP, extract the whole repository, including
-`specs/src`, then open `conformance/v3/metadata`. The matching ZIP runs
-offline without Git. Run these commands from this directory.
+are needed. Run from `conformance/v3/metadata`. For a source ZIP of the
+draft, also extract the [pinned spec archive](https://github.com/gastownhall/bdp/archive/722d28ee481657aa153a4b4e9b8445c3d5042317.zip)
+and append `--spec-root /path/to/extracted-repository/specs/src` to each
+command. This verifies all digests offline and never invokes Git.
 
 ```sh
 python3 -B run.py --controls
@@ -13,22 +14,21 @@ python3 -B run.py --lane service --inputs > service-inputs.json
 ```
 
 The runner verifies four source digests and resolves the cited headings to
-pinned line links. If a ZIP has different spec bytes, download the
-matching draft archive again. In a Git checkout with different spec
-bytes, the runner reads the exact Git objects.
+pinned line links. With no explicit directory, local files are used when
+their hashes match. Otherwise the runner reads pinned Git objects.
 For a shallow checkout, first run
-`git fetch origin 9c54d47da9b9b1196a2f6f7a4c446989ebfad15a`. The
+`git fetch origin 722d28ee481657aa153a4b4e9b8445c3d5042317`. The
 default export includes expectations. Use `--inputs` for independent adapters.
 The corpus digest covers the ordered cases including expectations.
-The controls exercise the grader with 141 synthetic observations and 476
+The controls exercise the grader with 144 synthetic observations and 520
 deliberately damaged observations. These counts give no product credit.
 
 | Lane | Cases | Evidence |
 | --- | ---: | --- |
 | client | 43 | Fresh CLI, captured discovery and target HTTP |
 | session | 2 | Scope and account switches within a long-lived client |
-| install | 16 | Acceptance or rejection before publication |
-| service | 80 | Raw HTTP, effective inputs, handler and effect observations |
+| install | 18 | Acceptance or rejection before publication |
+| service | 81 | Raw HTTP, effective inputs, handler and effect observations |
 
 ## Client
 
@@ -98,7 +98,10 @@ Install a controlled Call at `actions/42` with the supplied declarations.
 Use a counting handler with one effect on success and none on other
 settlements. Its normal result is `[17,23]`. Use each step's `settle` to
 select the final outcome. Domain failure carries `"declined"`, fault carries
-a 400 Problem, cancellation is final. For streams send both integers before
+a 400 Problem and JSON cancellation requires HTTP 200. The direct result
+is `seq<integer>`. Derive offers from the signature. Honor only `Accept`
+for output selection. Reject `outputMode` in metadata or a header mirror.
+For streams send a success opening with null value, then both integers before
 settlement. Supply `{"traceId":"t1","extra":{"sequence":[1,2]}}` as Reply
 metadata through the fixture. Keep a completed keyed result available.
 Apply `newDefaults` to the current declarations before a retry without
@@ -111,6 +114,10 @@ with the fixture independently of its metadata headers. Expose the effective
 read context after binding. All four bootstrap GETs (root, capabilities, types and
 operations) accept missing required metadata while validating supplied
 fields and applying defaults. Descriptor point reads still require it.
+
+For `emptyReadOnly`, use an authorized read-only scope with no visible types
+or operations. Omit the handler. Supply each raw JSON response in `body`.
+Capabilities must advertise both indexes and both GETs must return `[]`.
 
 Example adapter observation for one successful Call follows.
 
@@ -136,8 +143,9 @@ status, media, body and zero dispatch and effect counts.
 
 ## Advisory cross-format replay
 
-This experiment runs separately pending explicit wording in Protocol §5.8.
-Its results never enter the pinned 127 cases. Use the same switch for
+Protocol requires these semantics. The advisory switch keeps retention
+fixture coverage separate from ordinary service checks.
+Its results never enter the pinned 144 cases. Use the same switch for
 export, adapter execution and replay.
 
 ```sh
@@ -157,17 +165,15 @@ second request configure the fixture according to the step's `recovery`.
   and use a terminal null success value.
 - With `unavailable`, retain the key and evidence of the effect but make
   the complete result unrecoverable. Require a bare HTTP 503
-  `temporarily-unavailable` Problem before any new dispatch.
+  `committed-result-unavailable` Problem before any new dispatch.
 
 Neither retry may execute the operation or repeat the effect. The
-12 synthetic controls reject 144 mutations. Live evidence requires a
+12 synthetic controls reject 156 mutations. Live evidence requires a
 fixture that can control result retention.
 
 ### Limits and open questions
 
-The JSON cancellation status remains open in Protocol §5.4. Check the
-canceled Outcome and Reply metadata without imposing a status. Bootstrap
-waives only missing required keys. Other defaults still apply. The peer
+Bootstrap waives only missing required keys. Other defaults still apply. The peer
 uses literal `metadata["extern.cli"].flag` on service parameters and
 leaves the existing operation parameter hints unchanged.
 

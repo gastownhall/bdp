@@ -3,21 +3,27 @@
 import json
 from copy import deepcopy
 
-PIN = "9c54d47da9b9b1196a2f6f7a4c446989ebfad15a"
+PIN = "722d28ee481657aa153a4b4e9b8445c3d5042317"
 SOURCES = {
     "protocol.lumen.md": (
-        "e952cd2dfe0ab1d014ac8764d4072b742dc4526bc76431f56492847aaae844db",
+        "9c0ad5f6761a27d82bcae70a886a4b4ee8101e325d09d41c486c3746fcb339a7",
         [
             "http-metadata-fields",
             "http-output-mode",
+            "discovery-media",
+            "capabilities-presence-means-support",
+            "types-installed",
+            "operations-installed",
+            "reply-outcome-from-signature",
             "call-stream-retry",
             "call-create-retry",
             "call-stream-settlement",
             "call-format-selection",
+            "call-sequence-signature",
         ],
     ),
     "packages/core/wire.lumen.md": (
-        "3fd36018f3ebb07f4dc0d3ca5d985ad41972364b8ac4e538a4e0659ec3a39c87",
+        "5426cd85fe54646a12c71ffbd641b1565c73bdb246c240d2a798d6778e17d946",
         [
             "service-metadata",
             "service-metadata-binding",
@@ -26,8 +32,13 @@ SOURCES = {
         ],
     ),
     "packages/model/model.lumen.md": (
-        "f4f6f8330907f84267f9704ab4fdc8552135744589dff0cf5a5c01177bb33508",
-        ["parameter-default", "signature-binding"],
+        "b4cd67379522f309796b9cf976d585cf69bd2fee98cb9797c6808b331b3f015b",
+        [
+            "parameter-default",
+            "signature-binding",
+            "signature-transfer",
+            "signature-sequences",
+        ],
     ),
     "packages/model/values.lumen.md": (
         "a4737bb792c951ad9be0f2fd53832ea73f69a7cd9e9116caff2930b2d5e4f70f",
@@ -46,6 +57,7 @@ DEFAULT = ["parameter-default", "signature-binding"]
 FORMAT = [
     "http-output-mode",
     "service-output-mode",
+    "signature-transfer",
     "TransferFormat",
     "call-format-selection",
 ]
@@ -88,8 +100,7 @@ FIXTURE = {
     "requestMetadata": REQUEST,
     "replyMetadata": REPLY,
     "parameters": ARGS,
-    "responseFormat": ["json", "jsonl", "sse"],
-    "result": "array of integer",
+    "result": "seq<integer>",
     "failure": "string",
     "idempotency": True,
 }
@@ -148,6 +159,7 @@ def clients():
             if metadata is None
             else {
                 "action": "send",
+                "mode": kw.pop("mode", None),
                 "metadata": metadata,
                 "arguments": kw.pop("args", {}),
                 "path": kw.pop("path", CALL),
@@ -166,6 +178,8 @@ def clients():
                 "suppress-same": "precedence",
                 "suppress-Upper": "precedence",
             }.get(name, "raw")
+            if name.endswith("-raw") and name[:-4] in MEDIA:
+                control = name[:-4] + "-flag"
             expect["control"] = "client." + control
         return case("client", name, rules, dict(argv=argv, **kw), expect, fixture)
 
@@ -178,7 +192,8 @@ def clients():
         yield cli(
             "direct-" + command,
             [command, "--trace=false", "--output-mode", "json"],
-            {"trace": False, "outputMode": "json"},
+            {"trace": False},
+            mode="json",
             path=path,
             rules=FORMAT,
         )
@@ -264,7 +279,8 @@ def clients():
                 (["show", SHOW] if get else ["list"])
                 + ["--workspace", "engineering"]
                 + args,
-                dict(BASE, outputMode=mode),
+                BASE if spelling == "flag" else None,
+                mode=mode if spelling == "flag" else None,
                 path=SHOW if get else CALL,
                 rules=FORMAT,
             )
@@ -280,7 +296,8 @@ def clients():
     yield cli(
         "precedence",
         basic + ["--limit", "0", "--output-mode", "json"],
-        dict(BASE, outputMode="json"),
+        BASE,
+        mode="json",
         args={"limit": 0},
         fixture=collision,
         rules=FORMAT,
@@ -376,7 +393,9 @@ def installs():
         ),
         ("empty-offer", {"responseFormat": []}, False),
         ("duplicate-offer", {"responseFormat": ["json", "json"]}, False),
-        ("markdown-call", {"responseFormat": ["markdown"]}, False),
+        ("forbidden-offer", {"responseFormat": ["json", "markdown"]}, False),
+        ("forbidden-request", {"requestFormat": ["json"]}, False),
+        ("sequence", {"result": "seq<integer>"}, True),
         ("scalar-stream", {"result": "integer", "responseFormat": ["sse"]}, False),
     ]:
         yield case(
@@ -384,7 +403,7 @@ def installs():
             name,
             ["service-metadata", "service-metadata-binding"]
             + DEFAULT
-            + ["TransferFormat"],
+            + ["TransferFormat", "signature-transfer", "signature-sequences"],
             {},
             ok,
             dict(FIXTURE, **override),
@@ -430,6 +449,26 @@ def services():
     def post(**kw):
         return target(**dict({"metadata": BASE}, **kw))
 
+    yield run(
+        "empty-readonly",
+        *(
+            step(
+                target(path, headers=WORK, accept=MEDIA["json"]),
+                outcome="read",
+                args={},
+                effects=0,
+            )
+            for path in ("sys/capabilities", "-/types", "-/operations")
+        ),
+        fixture=dict(FIXTURE, emptyReadOnly=True),
+        rules=HTTP
+        + [
+            "discovery-media",
+            "capabilities-presence-means-support",
+            "types-installed",
+            "operations-installed",
+        ],
+    )
     for name, path, fields in [
         ("root", "", []),
         ("caps", "sys/capabilities", []),
@@ -520,7 +559,7 @@ def services():
     yield run(
         "absent-declarations",
         step(target(metadata=UNKNOWN), metadata=UNKNOWN),
-        fixture={"parameters": ARGS, "responseFormat": ["json"]},
+        fixture={"parameters": ARGS, "result": "array of integer"},
     )
     yield run(
         "explicit",
@@ -604,7 +643,7 @@ def services():
                     target(
                         path,
                         headers=WORK + fields,
-                        metadata=dict(BASE, trace=True, budget=0, outputMode="json"),
+                        metadata=dict(BASE, trace=True, budget=0),
                     )
                 ),
             )
@@ -613,28 +652,40 @@ def services():
             ("success", 200),
             ("failure", 409),
             ("fault", 400),
-            ("canceled", None),
+            ("canceled", 200),
         ]:
             yield run(
                 mode + "-" + kind,
                 step(
-                    post(accept=MEDIA[mode], metadata=dict(BASE, outputMode=mode)),
+                    post(accept=MEDIA[mode], metadata=BASE),
                     status if mode == "json" else 200,
                     mode=mode,
                     outcome=kind,
                     settle=kind,
-                    metadata=dict(EFFECTIVE, outputMode=mode),
+                    metadata=EFFECTIVE,
                     effects=int(kind == "success"),
                 ),
-                rules=HTTP + FORMAT + ["call-stream-settlement"],
+                rules=HTTP
+                + FORMAT
+                + [
+                    "call-sequence-signature",
+                    "call-stream-settlement",
+                    "reply-outcome-from-signature",
+                ],
             )
     for name, preference, accept, status, mode in [
-        ("body-format", "jsonl", None, 200, "jsonl"),
+        ("body-format", "jsonl", None, 400, None),
         ("tie", None, "application/jsonl, application/json", 200, "json"),
-        ("specificity", None, "application/json;q=0, */*;q=1", 200, "jsonl"),
-        ("weighted", "sse", "application/json;q=0.1, text/event-stream", 200, "sse"),
+        (
+            "specificity",
+            None,
+            "application/json;q=0, text/markdown;q=0, */*;q=1",
+            200,
+            "jsonl",
+        ),
+        ("weighted", None, "application/json;q=0.1, text/event-stream", 200, "sse"),
         ("conflict", "jsonl", "application/json, application/jsonl;q=0.5", 400, None),
-        ("unavailable", "markdown", None, 406, None),
+        ("unavailable", None, "application/xml", 406, None),
         ("unacceptable", None, "text/html", 406, None),
         ("excluded", None, "*/*;q=0", 406, None),
         ("invalid", "xml", None, 400, None),
@@ -667,7 +718,7 @@ def services():
         "preference",
         first,
         step(
-            post(key="k", metadata=dict(BASE, outputMode="json"), accept=MEDIA["json"]),
+            post(key="k", metadata=BASE, accept=MEDIA["json"]),
             dispatch=0,
             effects=0,
             replay=True,
@@ -733,12 +784,12 @@ def corpus():
 def cross_format():
     """Advisory only. Switch preferences without changing logical caller inputs."""
     modes = ("json", "jsonl", "sse")
-    rules = RETRY + HTTP + FORMAT + ["call-stream-settlement"]
+    rules = (
+        RETRY + HTTP + FORMAT + ["call-sequence-signature", "call-stream-settlement"]
+    )
 
     def request(mode):
-        return target(
-            metadata=dict(BASE, outputMode=mode), accept=MEDIA[mode], key="sequence"
-        )
+        return target(metadata=BASE, accept=MEDIA[mode], key="sequence")
 
     for first in modes:
         for second in modes:
@@ -765,7 +816,7 @@ def cross_format():
                             "status": 200,
                             "mode": first,
                             "outcome": "success",
-                            "metadata": dict(EFFECTIVE, outputMode=first),
+                            "metadata": EFFECTIVE,
                             "arguments": {"limit": 2},
                             "dispatch": 1,
                             "effects": 1,

@@ -12,12 +12,12 @@ from grade import decode, grade, require
 from peer import capture
 
 
-def verify(rows):
-    root = Path(__file__).resolve().parents[3] / "specs/src"
+def verify(rows, source=None):
+    root = source or Path(__file__).resolve().parents[3] / "specs/src"
     links = {}
     for path, (digest, names) in SOURCES.items():
         raw = (root / path).read_bytes()
-        if hashlib.sha256(raw).hexdigest() != digest:
+        if source is None and hashlib.sha256(raw).hexdigest() != digest:
             # A stacked corpus checkout may precede the exact specification tree.
             raw = subprocess.run(
                 ["git", "show", f"{PIN}:specs/src/{path}"],
@@ -60,10 +60,15 @@ def main():
         help="only cross-format keyed replay, separate from the pinned corpus",
     )
     parser.add_argument("--lane", choices=["install", "client", "service", "session"])
+    parser.add_argument(
+        "--spec-root",
+        type=Path,
+        help="exact pinned specs/src directory (offline, no Git fallback)",
+    )
     args = parser.parse_args()
     require(not args.save or args.client or args.adapter, "--save requires a live run")
     rows = corpus()
-    links = verify(rows)
+    links = verify(rows, args.spec_root)
     if args.advisory_replay:
         require(
             not args.client and args.lane in (None, "service"),

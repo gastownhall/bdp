@@ -101,10 +101,10 @@ def client(row, obs):
         {k.lower(): v for k, v in m.items() if k in declared},
         "declared metadata headers",
     )
-    if "outputMode" in m:
+    if want["mode"] is not None:
         equal(
             [v for k, v in req["headers"] if k.lower() == "accept"],
-            [MEDIA[m["outputMode"]]],
+            [MEDIA[want["mode"]]],
             "Accept",
         )
     if want["path"] != CALL:
@@ -133,13 +133,16 @@ def terminal(mode, obs):
     if mode == "jsonl":
         *lines, tail = raw.split("\n")
         require(tail, "no unterminated Reply")
-        items = [decode(line) for line in lines]
+        require(lines, "missing opening")
+        start = decode(lines[0])
+        items = [decode(line) for line in lines[1:]]
         reply = decode(tail)
     else:
         text = raw.replace("\r\n", "\n").replace("\r", "\n")
         require(text.endswith("\n\n"), "incomplete event")
         items = []
         reply = None
+        start = None
         for block in text.split("\n\n"):
             fields = [s.partition(":") for s in block.split("\n")]
             data = [v.removeprefix(" ") for k, _, v in fields if k == "data"]
@@ -151,12 +154,26 @@ def terminal(mode, obs):
                 "message",
             )
             obj = decode("\n".join(data))
-            if kind == "reply":
+            if start is None:
+                require(
+                    kind == "start" and isinstance(obj, dict), "expected opening event"
+                )
+                start = obj
+            elif kind == "reply":
                 reply = obj
             else:
                 require(kind == "message", "unexpected event name")
                 items.append(obj)
         require(reply is not None, "missing reply event")
+    equal(
+        start,
+        {
+            "callId": reply["callId"],
+            "cause": reply["cause"],
+            "outcome": {"kind": "success", "value": None},
+        },
+        "sequence opening",
+    )
     equal(items, [17, 23], "stream items")
     return reply
 
@@ -189,7 +206,7 @@ def service(row, obs):
                 400: "invalid-parameter",
                 403: "forbidden",
                 501: "capability-not-supported",
-                503: "temporarily-unavailable",
+                503: "committed-result-unavailable",
             }.get(got["status"])
             if code:
                 equal(doc["code"], code, "Problem code")
@@ -201,6 +218,20 @@ def service(row, obs):
             equal(got["arguments"], want["arguments"], "effective arguments")
         if kind == "read":
             equal(metadata(got["headers"]), {"traceid": "t1"}, "GET reply metadata")
+            if row["input"]["fixture"].get("emptyReadOnly"):
+                doc = decode(got["body"])
+                if step["request"]["path"] == "sys/capabilities":
+                    require(
+                        isinstance(doc, dict) and isinstance(doc.get("body"), dict),
+                        "missing capabilities",
+                    )
+                    basis = doc["body"].get("basis", {})
+                    for key in ("show", "list", "types", "operations"):
+                        require(
+                            isinstance(basis.get(key), dict), "missing basis." + key
+                        )
+                else:
+                    equal(doc, [], "empty inventory")
             require(got["representationUnchanged"] is True, "GET body changed")
             continue
         reply = terminal(mode, got)

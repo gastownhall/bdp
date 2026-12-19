@@ -26,7 +26,7 @@ def example(row):
                     m,
                     want["arguments"],
                     fields,
-                    MEDIA[m.get("outputMode", "json")],
+                    MEDIA[want["mode"] or "json"],
                 )
             )
         return {
@@ -52,6 +52,9 @@ def example(row):
         if kind == "problem":
             obs.update(media="application/problem+json", body=dumps(problem(status)))
         elif kind == "read":
+            if row["input"]["fixture"].get("emptyReadOnly"):
+                basis = {k: {} for k in ("show", "list", "types", "operations")}
+                obs["body"] = dumps({"body": {"basis": basis}} if not result else [])
             obs.update(
                 headers=[("bdp-meta-traceid", '"t1"')], representationUnchanged=True
             )
@@ -82,12 +85,35 @@ def mutations(row, obs):
                 stripped = deepcopy(obs)
                 stripped["events"][-1]["headers"] = [("Accept", MEDIA["json"])]
                 yield stripped
+            if row["expect"]["mode"]:
+                stripped = deepcopy(obs)
+                last = stripped["events"][-1]
+                last["headers"] = [(k, v) for k, v in last["headers"] if k != "Accept"]
+                yield stripped
             if row["expect"]["path"] == CALL:
+                altered = deepcopy(obs)
+                last = altered["events"][-1]
+                last["body"] = dumps(
+                    {
+                        "arguments": row["expect"]["arguments"],
+                        "metadata": dict(row["expect"]["metadata"], outputMode="json"),
+                    }
+                )
+                yield altered
                 altered = deepcopy(obs)
                 altered["events"][-1]["body"] = dumps({"arguments": {"limit": 99}})
                 yield altered
     else:
         for i, step in enumerate(row["expect"]):
+            if row["input"]["fixture"].get("emptyReadOnly"):
+                for value in ("{}", "null", "[1]"):
+                    bad = deepcopy(obs)
+                    bad[i]["body"] = value
+                    yield bad
+            if step["outcome"] == "canceled":
+                bad = deepcopy(obs)
+                bad[i]["status"] = 409
+                yield bad
             for field in ("effects", "dispatch"):
                 bad = deepcopy(obs)
                 bad[i][field] += 1
@@ -103,6 +129,11 @@ def mutations(row, obs):
             yield bad
             if step["mode"] in ("jsonl", "sse"):
                 bad = deepcopy(obs)
+                bad[i]["body"] = bad[i]["body"].replace(
+                    '"cause":"c"', '"cause":"different"', 1
+                )
+                yield bad
+                bad = deepcopy(obs)
                 bad[i]["complete"] = False
                 yield bad
                 bad = deepcopy(obs)
@@ -116,7 +147,7 @@ def mutations(row, obs):
                 if step["status"] == 503:
                     bad = deepcopy(obs)
                     bad[i]["body"] = bad[i]["body"].replace(
-                        "temporarily-unavailable", "other"
+                        "committed-result-unavailable", "other"
                     )
                     yield bad
                     bad = deepcopy(obs)

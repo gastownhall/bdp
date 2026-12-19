@@ -25,7 +25,7 @@ def problem(status):
         400: "invalid-parameter",
         403: "forbidden",
         501: "capability-not-supported",
-        503: "temporarily-unavailable",
+        503: "committed-result-unavailable",
         406: "not-acceptable",
     }[status]
     return {
@@ -38,11 +38,24 @@ def problem(status):
 
 
 def frames(mode, doc):
+    start = dumps(
+        {
+            "callId": doc["callId"],
+            "cause": doc["cause"],
+            "outcome": {"kind": "success", "value": None},
+        }
+    )
     tail = dumps(doc)
     if mode == "jsonl":
-        return "17\n23\n" + tail
+        return start + "\n17\n23\n" + tail
     if mode == "sse":
-        return "data: 17\n\ndata: 23\n\nevent: reply\ndata: " + tail + "\n\n"
+        return (
+            "event: start\ndata: "
+            + start
+            + "\n\ndata: 17\n\ndata: 23\n\nevent: reply\ndata: "
+            + tail
+            + "\n\n"
+        )
     return tail
 
 
@@ -62,13 +75,10 @@ def member(name, params):
             },
             "memberName": name,
             "safe": True,
-            "responseFormat": ["json", "jsonl", "sse"]
-            if name == "list"
-            else ["json", "markdown"],
             "signature": {
                 "parameters": params,
                 "success": {
-                    "kind": "array",
+                    "kind": "sequence",
                     "element": {"kind": "scalar", "of": "integer"},
                 }
                 if name == "list"
