@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
+const { isJsonSchemaUri } = require("../../packages/protocol/src/schema-formats.ts");
 
 const bytes = (file) => readFileSync(join(process.argv[2], file));
 const read = (file) => JSON.parse(bytes(file));
@@ -12,13 +13,28 @@ for (const [file, hash] of Object.entries(manifest.sha256)) {
   assert.equal(createHash("sha256").update(bytes(file)).digest("hex"), hash);
 }
 const schema = read("set1.schema.json");
-const ajv = new Ajv({ strict: false, validateFormats: false });
+const ajv = new Ajv({ strict: false, logger: false });
+ajv.addFormat("uri", { type: "string", validate: isJsonSchemaUri });
 ajv.addSchema(schema, "urn:bdp:memory");
 const validator = (key) => ajv.getSchema(`urn:bdp:memory#/$defs/${key}`);
+const authority = validator("model.Authority");
+for (const uri of Object.values(manifest.authorities)) assert.ok(authority(uri), uri);
+for (const bad of [
+  "relative/path",
+  "https://example.test/%zz",
+  "urn:bad space",
+  { id: "urn:old", rev: "1" },
+])
+  assert.ok(!authority(bad), JSON.stringify(bad));
+assert.ok(authority("https://example.test/contracts/1"));
+assert.ok(authority("urn:example:offline"));
 const graph = read("schema-refs.json");
 const source = read("closure.json");
 for (const [key, def] of Object.entries(schema.$defs)) {
   assert.ok(validator(key), key);
+  for (const slot of [def, ...Object.values(def.properties ?? {})]) {
+    assert.ok(!Object.hasOwn(slot, "x-bdp-sequence"), key);
+  }
   const refs = new Set();
   JSON.stringify(def, (name, value) => {
     if (name === "$ref") refs.add(value.split("/").pop());
@@ -86,6 +102,20 @@ for (const bad of [
   { body: "", references: [a, a] },
 ])
   assert.ok(!memory(bad), JSON.stringify(bad));
+// An inherited computation must stay forbidden at every storage boundary.
+for (const type of ["Memory", "Constraint", "Policy", "Requirement", "Scenario", "Specification"]) {
+  const validate = validator(`memory.${type}`);
+  assert.ok(validate({ body: "" }), type);
+  for (const computed of [
+    { current: a },
+    { isSuperseded: false },
+    { supersedes: [] },
+    { requiredBy: [] },
+    { subrequirements: [] },
+  ]) {
+    assert.ok(!validate({ body: "", ...computed }), JSON.stringify({ type, computed }));
+  }
+}
 const args = validator("memory.supersedeMemory.arguments");
 assert.ok(args({ old: a, new: b }));
 assert.ok(!args({ old: a }));
