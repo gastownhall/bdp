@@ -1,35 +1,13 @@
-# Working on the legacy single-file build
+# Working on the Core specification
 
-For current 0.2.3 work, use [Protocol](src/protocol.lumen.md) and the
-[package sources](src/packages/README.md). The instructions below apply
-only to the compatibility build.
+Edit [Protocol](src/protocol.lumen.md) and the [package sources](src/packages/README.md).
+Follow the [authoring guide](authoring.md) and [Set 1 checks](../scripts/set1/README.md).
+Never hand-edit generated artifacts.
 
-This file is for anyone, person or agent, who changes the Core v0.2 specification. It covers three files: the authoritative source [`src/core/core.lumen.md`](src/core/core.lumen.md), the narrative [`src/bdp.md`](src/bdp.md), and the generated reference [`generated/core.md`](generated/core.md). (The old root `core.md` is retired to [`docs/history/obsolete-core.md`](../docs/history/obsolete-core.md) — harvest only, do not cite.)
-
-## Which file says what
-
-`core.lumen` is the source for the schemas and the primitive operations. It is the authoritative source. The Markdown reference, the JSON Schema and the OpenAPI document are generated from it — and that generated output under `generated/` is what readers cite as the normative specification (a deterministic projection of this source; CI enforces agreement). You change the spec by editing the source, never by hand-editing `generated/`.
-
-`bdp.md` holds the broad meaning of the protocol: the model, the rules that span operations, and the reasons. It does not repeat the shape of a record or the HTTP form of an operation.
-
-When the two disagree about a shape, an operation, a parameter or a status code, `core.lumen` is right and `bdp.md` is to be fixed.
-
-## Generated files
-
-`generated/core.md` is the Markdown reference. It is generated from `core.lumen`, and its first line says so. The JSON Schema bundle (`generated/schema/`) and the OpenAPI catalog (`generated/openapi/`) are generated from the same source and ship in this repository alongside it.
-
-Do not edit a generated file by hand. Change `core.lumen` and generate again.
-
-The reference generator **is** in this repository: `scripts/lumen-to-markdown.py`, which follows the format in [`formats/lumendoc-markdown-reference.md`](formats/lumendoc-markdown-reference.md). (A Rust `lumendoc` is a *speculative* future replacement — not yet used in the product; today it has no reference renderer.) Regenerate with:
-
-```
-python3 scripts/lumen-md-extract.py specs/src/core/core.lumen.md specs/generated/core.lumen
-python3 scripts/lumen-to-markdown.py specs/generated/core.lumen specs/generated/core.md
-```
-
-Core is authored as literate `specs/src/core/core.lumen.md`; edit that, never `specs/generated/core.lumen` (its extract, which the generators, the conformance gate and the provider kit read).
-
-`scripts/check-generated.py` regenerates every artifact under `generated/` from the source and fails on any drift or hand-edit, so the generated specification and its source cannot silently disagree — CI enforces it. Still regenerate locally after every `core.lumen` change so your commit carries current output; the gate rejects it otherwise. When a generated file disagrees with the source, the generated file is stale: regenerate it, never hand-edit it.
+The legacy generator and conformance checks use frozen RC6 source from Git.
+For a shallow clone fetch `git fetch origin tag bdp-core-0.2.3-rc6`.
+Run `python3 -B scripts/check-generated.py` to verify compatibility artifacts.
+The remaining conventions below concern that compatibility surface.
 
 ## Rules for `core.lumen`
 
@@ -61,7 +39,7 @@ build time. Treat both as a published interface, not as internal layout:
 
 - `generated/openapi/core.openapi.json` — the gate derives the tier-1 operation and fault
   surface (its denominator) from the `paths` block.
-- `src/core/core.lumen.md` — the gate independently re-derives that same surface from the
+- RC6 Core from Git history — the gate independently re-derives that same surface from the
   `/// openapi =` annotations and asserts the two agree. That is a deliberate second
   witness: it checks the generator from the consumer side, in another language, with no
   shared code, so a generator bug cannot hide behind its own output.

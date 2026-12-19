@@ -8,8 +8,6 @@ const { isDeepStrictEqual } = require("node:util");
 const Ajv = require("ajv/dist/2020.js");
 const read = (file) => readFileSync(file, "utf8");
 const local = (file) => read(join(__dirname, file));
-const basis = "specs/src/core/basis.lumen.md";
-const draft = join(__dirname, "core-package.lumen.md");
 const dir = mkdtempSync(join(tmpdir(), "basis-review-"));
 
 function lower(sources) {
@@ -120,8 +118,14 @@ function checkWrites(validator) {
   assert.ok(!result({ ...preview, dryRun: undefined }));
 }
 
+const frozen = (name) =>
+  execFileSync("python3", ["scripts/rc6-source.py", name], { encoding: "utf8" });
 let defs;
 try {
+  const basis = join(dir, "basis.lumen.md");
+  const draft = join(dir, "core-package.lumen.md");
+  writeFileSync(basis, frozen("basis"));
+  writeFileSync(draft, frozen("sketch"));
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
   require("./discovery.cjs")(protocol);
@@ -295,9 +299,7 @@ assert.equal(terminal.outcome.kind, "failure");
 const inventory = local("migration.md");
 const quote = String.fromCharCode(96);
 const core = read("specs/generated/core.lumen");
-const rules = [...read("specs/src/core/core.lumen.md").matchAll(/^###### \[(.*?)\]/gm)].map(
-  (m) => m[1],
-);
+const rules = [...frozen("core").matchAll(/^###### \[(.*?)\]/gm)].map((m) => m[1]);
 const table = inventory.split("## Requirement ledger")[1].split("## CLI inventory")[0];
 assert.deepEqual(
   table

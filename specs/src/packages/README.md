@@ -2,8 +2,8 @@
 
 Start with the [Protocol](../protocol.lumen.md) for resource state and HTTP.
 The working drafts below use a manifest and a list of source files.
-Use the Core manifest below for current work. The [deprecated single-file
-Core](../core/core.lumen.md) remains an input to the compatibility build.
+Use the Core manifest below. The [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
+retains the previous generator inputs.
 
 | Working draft | Manifest | Additional source |
 |---|---|---|

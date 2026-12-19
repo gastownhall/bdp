@@ -13,12 +13,12 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
-# The canonical human reference in the v0.2.3 layout is the GENERATED Markdown
-# (emitted from specs/generated/core.lumen) plus the CLI design doc. The old
-# per-profile documents are retired to docs/history/ (see check-generated.py for the
-# src -> generated drift/consistency gate that makes the generated reference load-bearing).
+# Check the current split specification directly.
 CANONICAL = (
-    "specs/generated/core.md",
+    "specs/src/protocol.lumen.md",
+    "specs/src/packages/core/core.lumen.md",
+    "specs/src/packages/core/wire.lumen.md",
+    "specs/src/packages/model/model.lumen.md",
     "specs/src/bdp-cli.lumen.md",
 )
 ENTRY_POINTS = ("README.md", "specs/README.md", "docs/spec-review/README.md")

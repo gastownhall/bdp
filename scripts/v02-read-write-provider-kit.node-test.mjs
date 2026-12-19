@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseV02Arguments, runReadWrite } from "./v02-provider-kit.mjs";
 import { obligationIds, obligations } from "./v02-provider-kit/read-write/runner.mjs";
@@ -43,9 +42,10 @@ test("a scope whose revisions are numbered per resource passes every obligation"
 // appendix (`Appendix D`). An anchor that resolves to nothing means the spec moved under the
 // profile. Obligation-level precision comes with the stable obligation ids (#756).
 test("every obligation cites a Core anchor that exists", () => {
-  const md = readFileSync(
-    fileURLToPath(new URL("../specs/src/core/core.lumen.md", import.meta.url)),
-    "utf8",
+  const md = execFileSync(
+    "python3",
+    [fileURLToPath(new URL("./rc6-source.py", import.meta.url)), "core"],
+    { encoding: "utf8" },
   ).split("\n");
   // Each anchor form: the line shape that declares it, and the name a cite uses for it.
   const anchorForms = [

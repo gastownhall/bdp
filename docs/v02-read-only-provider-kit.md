@@ -12,7 +12,7 @@ node --test scripts/wire-discrimination.node-test.mjs
 ```
 
 The default entry point retains its existing v0.1 behavior when `--spec` is absent.
-The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source in
+The v0.2 profile follows [RC6 Core](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md) and the stdlib source in
 `specs/src/packages/stdlib/stdlib.lumen.md`. It uses structured
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,
 internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.
