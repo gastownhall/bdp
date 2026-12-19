@@ -12,7 +12,7 @@ files:
 
 # Core
 
-[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [Wire formats](wire.lumen.md)
+[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [export](#export) · [import](#import) · [Wire formats](wire.lumen.md)
 
 Core defines application data behavior. It imports the
 [type vocabulary](../model/model.lumen.md) and supplies the exact
@@ -93,7 +93,10 @@ A read-only property can be stored. A computed property derives its value at
 read time. Both appear in representations. Exclude computed values from
 stored revision identity. A change in a computed value alone creates no
 history entry or resource change event. The response validator accounts
-for the value returned.
+for the value returned. Evaluate list, query, count and write predicates
+against the same visible whole resource as a point read, including its
+computed values, before selection or limiting. For a guard compute that
+view inside the transaction that checks and applies the write.
 
 ## show
 
@@ -183,7 +186,7 @@ Call the installed Core list operation to filter or order resources. Use the sam
 ---extern.bdp.limits: ListLimits
 ---bdp.path: core/list
 readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer, select?: selector) -> [ProjectedResource]
+                      limit?: integer, select?: selector) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -269,7 +272,7 @@ Order all matches by the supplied keys, primary first, using ascending
 order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
-matches. Return one array, including `[]` for no matches.
+matches. Return a finite sequence without a continuation. JSON materializes it as an array. With no matches return `[]` in JSON or zero items and the successful terminal Reply in JSONL or SSE.
 
 #### [core-list-limits] Enforce the installed restrictions
 
@@ -285,6 +288,47 @@ negative limits and positive requests above `maxLimit` with
 and the result would exceed that bound, fail with `limit-exceeded`.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
+
+## export
+
+Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
+
+```lumen!
+---bdp.path: core/export
+readonly operation export(history?: bool) -> seq<ExportRecord>
+```
+
+### Requirements
+
+#### [core-export-binding] Preserve the backup file
+
+Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
+Pass an explicit history choice as the `history` query parameter. Use
+JSONL only. If using continuation, keep the same snapshot and present
+one logical file. Verify its closing record and clean end before reporting
+success. Do not add a Call opening or terminal Reply.
+
+## import
+
+Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
+[ImportReport](wire.lumen.md#importreport).
+
+```lumen!
+---bdp.path: core/import
+operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPolicy) -> ImportReport
+```
+
+### Requirements
+
+#### [core-import-binding] Preserve import controls
+
+Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
+Send the original JSONL backup as the body and supplied `dryRun` and
+`conflict` as query parameters. Return the JSON report directly. Never
+retry an interrupted upload as a new import without reconciling accepted
+records. Both backup bindings follow Protocol availability and refusal
+rules. Neither uses Call framing or changes the binding of a same-named
+operation from another package.
 
 ## Writes
 
@@ -309,14 +353,14 @@ the resulting representation, including service-managed fields. Apply the
 [revision rules](../../protocol.lumen.md#s2-1) to each affected resource.
 
 Update and delete take an unpinned target. Reject a supplied revision pin.
-Both guards apply to the current live target before editing or retiring it.
+The revision and predicate guards require a live target.
 Compare `ifRevision` by equality and require every `precondition` clause
 to match. Fail a mismatch with `revision-mismatch` or `precondition-failed`,
 respectively. Reject a revision guard on an unversioned scope. Neither
 guard can succeed without a live target. After request validation and
 authorization, report `resource-not-found` for an absent target and
 `resource-erased` for a retired one before comparing guards, except for
-unguarded upsert. On a live target check revision before precondition.
+upsert with neither guard. On a live target check revision before precondition.
 The guards apply only to the requested target.
 
 #### [write-guard-limits] Advertise each guard independently
@@ -326,7 +370,7 @@ In a verified limits contract, false disables the corresponding guard.
 An omitted restriction permits it. An unversioned installation MUST
 publish `ifRevision: false`. A service unable to check a condition at
 commit MUST disable that guard for the entire installed operation,
-including every type-specific handler. The other guard remains independent.
+including every type-specific handler. Other guards remain independent.
 
 Refuse a well-formed unsupported guard before dispatch with a bare 501
 `capability-not-supported` Problem under the [Protocol guard rule](../../protocol.lumen.md#s5-2).
@@ -437,8 +481,7 @@ type RequestedId {
 #### [write-create] Allocate the ID and validate the initial state
 
 Omit `requestedId` to delegate allocation. An exact request requires
-that ID. A prefix constrains service allocation. The spelling of these
-two forms is provisional. Create MUST fail on an occupied or retired
+that ID. A prefix constrains service allocation. Create MUST fail on an occupied or retired
 permanent ID. Use upsert for revival. Apply creation defaults and validate
 the result, including when the caller omits the body.
 
@@ -454,7 +497,7 @@ one transformation of its own value. Omitted edits preserve existing values.
 operation update(target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
                  metadata?: Edit<Metadata>, ifRevision?: Rev,
-                 precondition?: Filter, upsert?: bool)
+                 precondition?: Filter, upsert?: bool, ifAbsent?: bool)
   -> rep<any>
 ```
 
@@ -477,6 +520,7 @@ The installation describes support for revision and predicate guards independent
 
 ```lumen!
 type UpdateLimits {
+  ifAbsent?: bool,
   ifRevision?: bool,
   precondition?: bool
 }
@@ -531,6 +575,15 @@ the whole settings object and remove a metadata entry.
 
 #### [write-upsert] Distinguish a new state from a restored state
 
+`ifAbsent` defaults to false. True requires `upsert: true` and excludes
+`ifRevision` and `precondition`. Reject incompatible arguments before
+dispatch with 400 `invalid-parameter`. When supported, check for a live
+target after authorization in the same transaction as allocation or
+revival. A live target fails with 412 `precondition-failed` before any
+type-specific write. A missing ID or tombstone satisfies the guard.
+Two concurrent attempts cannot both succeed without an intervening
+retirement. Explicit false imposes no guard.
+
 `upsert` defaults to false. A live target always follows normal update
 semantics. Without upsert, fail on a missing or retired target. With
 upsert, require an explicit type and apply creation semantics at the
@@ -542,7 +595,9 @@ enables revival. Apply defaults and require a complete valid result.
 Replace supplies a value and merge starts from an
 empty record. Reject JSON Patch without a live target. Revival MUST
 continue the same permanent identity and history with fresh editable
-state. No prior properties, metadata or type are implicitly restored.
+state. Preserve the original `createdAt` when recorded. The new revision
+has its own commit time and `inception: "revive"`. No prior properties,
+metadata or type are implicitly restored.
 
 ## delete
 

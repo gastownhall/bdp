@@ -13,12 +13,48 @@ class Model(unittest.TestCase):
     def test_active_packages(self):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
-        self.assertEqual(len(json.loads(files["operations.json"])), 9)
+        ops = json.loads(files["operations.json"])
+        self.assertEqual(len(ops), 11)
+        backup, restore = ops["core/export"], ops["core/import"]
+        self.assertEqual(backup["transport"], "GET")
+        self.assertNotIn("requestFormat", backup)
+        self.assertEqual(backup["responseFormat"], ["jsonl"])
+        self.assertEqual(restore["transport"], "POST")
+        self.assertEqual(restore["requestFormat"], ["jsonl"])
+        self.assertEqual(restore["responseFormat"], ["json"])
+        self.assertEqual(restore["requestItemField"], "records")
+        self.assertIsNone(backup["responseItemField"])
+        self.assertEqual(defs["core.export.responseItem"], defs["core.import.requestItem"])
+        self.assertEqual(ops["core/list"]["transport"], "Call")
         self.assertEqual(defs["model.Authority"]["$ref"], "#/$defs/model.AbsoluteUri")
         self.assertFalse(any(k.startswith(("core.rel__", "core.RelationshipType")) for k in defs))
         self.assertIn("pointer", defs["stdlib.GraphEdge"]["required"])
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
+
+    def test_stdlib_limits(self):
+        files = build(ROOT)
+        doc = yaml.safe_load(files["stdlib.yaml"])
+        self.assertFalse(doc.get("beadTypes"))
+        self.assertFalse({"Annotation", "Comment", "Label", "KvEntry", "DeleteOutcome"} &
+                         doc["beadSchemas"].keys())
+        ops = json.loads(files["operations.json"])
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        for verb in ("query", "search", "count", "graph"):
+            with self.subTest(verb=verb):
+                name = verb.title() + "Limits"
+                self.assertEqual(doc["operations"][verb]["limits"], {"type": name})
+                key = ops["stdlib/" + verb]["limits"].split("/")[-1]
+                self.assertEqual(defs[key], {"$ref": "#/$defs/stdlib." + name})
+                schema = defs["stdlib." + name]
+                self.assertFalse(schema.get("required"))
+                self.assertFalse(schema["additionalProperties"])
+                fields = schema["properties"]
+                if verb != "graph":
+                    self.assertTrue(fields["conditions"]["uniqueItems"])
+                if verb in ("query", "search"):
+                    self.assertEqual(fields["maxLimit"]["minimum"], 1)
+        self.assertEqual(defs["stdlib.GraphLimits"]["properties"]["maxGraphDepth"]["minimum"], 1)
 
     def test_sequences(self):
         with tempfile.TemporaryDirectory() as d:
@@ -43,7 +79,7 @@ class Model(unittest.TestCase):
             self.assertEqual(ops["core/follow"]["requestFormat"], ["jsonl"])
             self.assertEqual(ops["core/follow"]["responseFormat"], ["jsonl", "sse"])
             self.assertEqual(ops["core/matches"]["responseFormat"], ["json", "markdown", "jsonl", "sse"])
-            self.assertEqual(ops["core/list"]["responseFormat"], ["json", "markdown"])
+            self.assertEqual(ops["core/list"]["responseFormat"], ["json", "markdown", "jsonl", "sse"])
             self.assertNotIn("responseFormat", yaml.safe_load(files["core.yaml"])["operations"]["follow"])
             self.assertEqual(json.loads(files["set1.schema.json"])["$defs"]["core.follow.success"]["not"], {})
             self.assertIn("core.ExportRecord", ops["core/importRecords"]["requestItemClosure"])

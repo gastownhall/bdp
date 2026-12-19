@@ -156,6 +156,14 @@ and arbitrary refinement compatibility are outside the schema check.
 The bridge encodes generic parents as refines plus arguments. This remains
 a draft convention.
 
+## RC7 backup bindings
+
+The joined draft adds Core export and import to the nine RC6 operations.
+Use `rc7.py` for the sequence declarations, item schemas and binding-specific
+formats. Core list uses Call. The backup members use the Protocol file endpoints.
+The older Basis and split review checks materialize finite sequences as arrays
+for their legacy callable reader. Those arrays describe collected values only.
+
 ## RC6 boundary
 
 Set 1 includes the five Core operations and four Stdlib operations

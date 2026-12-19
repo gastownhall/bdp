@@ -8,8 +8,6 @@ const { isDeepStrictEqual } = require("node:util");
 const Ajv = require("ajv/dist/2020.js");
 const read = (file) => readFileSync(file, "utf8");
 const local = (file) => read(join(__dirname, file));
-const basis = "specs/src/core/basis.lumen.md";
-const draft = join(__dirname, "core-package.lumen.md");
 const dir = mkdtempSync(join(tmpdir(), "basis-review-"));
 
 function lower(sources) {
@@ -38,6 +36,7 @@ function checkWrites(validator) {
     source,
     input,
   ]);
+  writeFileSync(input, require("../../../scripts/set1/finite-core.cjs")(read(input)));
   execFileSync("python3", ["-B", "scripts/lumen-to-callables.py", input, output], {
     stdio: "pipe",
   });
@@ -48,6 +47,8 @@ function checkWrites(validator) {
     assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
   }
   const expected = {
+    export: ["history?:bool"],
+    import: ["records:[ExportRecord]", "dryRun?:bool", "conflict?:ImportPolicy"],
     show: ["target:ref<any>", "select?:selector"],
     list: ["where?:Filter", "sort?:[SortKey]", "limit?:integer", "select?:selector"],
     create: [
@@ -66,6 +67,7 @@ function checkWrites(validator) {
       "ifRevision?:Rev",
       "precondition?:Filter",
       "upsert?:bool",
+      "ifAbsent?:bool",
     ],
     delete: [
       "target:unpinned<any>",
@@ -79,6 +81,8 @@ function checkWrites(validator) {
     const op = callables.find((entry) => entry.path === `core/${verb}`);
     assert.ok(op, verb);
     const results = {
+      export: "[ExportRecord]",
+      import: "ImportReport",
       show: "ProjectedResource",
       list: "[ProjectedResource]",
       delete: "DeleteResult",
@@ -120,8 +124,14 @@ function checkWrites(validator) {
   assert.ok(!result({ ...preview, dryRun: undefined }));
 }
 
+const frozen = (name) =>
+  execFileSync("python3", ["scripts/rc6-source.py", name], { encoding: "utf8" });
 let defs;
 try {
+  const basis = join(dir, "basis.lumen.md");
+  const draft = join(dir, "core-package.lumen.md");
+  writeFileSync(basis, frozen("basis"));
+  writeFileSync(draft, frozen("sketch"));
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
   require("./discovery.cjs")(protocol);
@@ -173,6 +183,10 @@ try {
       items: { $ref: "#/$defs/ParameterDeclaration" },
     };
   }
+  delete original.ServiceDescriptor.properties.base;
+  original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
+  original.BasisCapabilities.required.push("types", "operations");
+  original.ProblemCode.enum.push("committed-result-unavailable");
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
@@ -192,6 +206,28 @@ try {
     delete original[name];
   }
   original.Authority = { $ref: "#/$defs/AbsoluteUri" };
+  original.rep.properties.current = { type: "boolean" };
+  original.rep.properties.transaction = { $ref: "#/$defs/Transaction" };
+  for (const name of ["ChangeEnvelope", "CallEnter", "CallLeave"]) {
+    const shape = original[name];
+    delete shape.properties.transaction;
+    shape.required = shape.required.filter((key) => key !== "transaction");
+  }
+  for (const name of ["ResourceChange", "Created", "Updated", "Deleted"]) {
+    const shape = original[name];
+    shape.properties.lastInTransaction = { type: "boolean" };
+    shape.required.splice(shape.required.indexOf("subject"), 0, "lastInTransaction");
+  }
+  original.CallLeave.properties.streamed = { type: "boolean" };
+  original.ExportBegin.properties.history = { type: "boolean" };
+  original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
+  for (const [route, field] of [
+    ["changes", "tracing"],
+    ["export", "continuation"],
+    ["import", "atomic"],
+  ]) {
+    original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
+  }
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -203,6 +239,25 @@ try {
   if (changed.length) console.log("Changed descriptors:", changed.join(", "));
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
+  const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  const inventory = { show: {}, list: {}, types: {}, operations: {} };
+  assert.ok(validate("BasisCapabilities")(inventory));
+  for (const key of Object.keys(inventory)) {
+    const partial = { ...inventory };
+    delete partial[key];
+    assert.ok(!validate("BasisCapabilities")(partial));
+  }
+  const root = {
+    version: "0.2.3",
+    links: { serviceMeta: "https://example.org/stores/a/sys/capabilities" },
+  };
+  assert.ok(
+    validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
+  );
+  assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
+  assert.ok(validate("ProblemCode")("committed-result-unavailable"));
+  assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
+  assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
   const aware = { ...base, limitsFor: "1.2.0" };
@@ -259,6 +314,25 @@ try {
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  // Every documented Stdlib refusal must fit the same portable Problem.
+  const stdlib = read("specs/src/packages/stdlib/stdlib.lumen.md");
+  const table = stdlib.split("| stdlibReason | When |")[1].split("\n\n")[0];
+  const reasons = [...table.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]);
+  assert.equal(new Set(reasons).size, 5);
+  const problem = validator.getSchema("urn:bdp:split#/$defs/Problem");
+  for (const stdlibReason of reasons) {
+    const refusal = {
+      type: "tag:bdp.dev,2026:problem/invalid-parameter",
+      title: "Invalid parameter",
+      status: 400,
+      code: "invalid-parameter",
+      retry: "never",
+      stdlibReason,
+    };
+    assert.ok(problem(refusal));
+    assert.ok(!problem({ ...refusal, code: stdlibReason }));
+  }
+  require("./recovery.cjs")(validate);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
@@ -318,9 +392,7 @@ assert.equal(terminal.outcome.kind, "failure");
 const inventory = local("migration.md");
 const quote = String.fromCharCode(96);
 const core = read("specs/generated/core.lumen");
-const rules = [...read("specs/src/core/core.lumen.md").matchAll(/^###### \[(.*?)\]/gm)].map(
-  (m) => m[1],
-);
+const rules = [...frozen("core").matchAll(/^###### \[(.*?)\]/gm)].map((m) => m[1]);
 const table = inventory.split("## Requirement ledger")[1].split("## CLI inventory")[0];
 assert.deepEqual(
   table
