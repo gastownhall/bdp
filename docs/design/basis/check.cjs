@@ -38,6 +38,7 @@ function checkWrites(validator) {
     source,
     input,
   ]);
+  writeFileSync(input, require("../../../scripts/set1/finite-core.cjs")(read(input)));
   execFileSync("python3", ["-B", "scripts/lumen-to-callables.py", input, output], {
     stdio: "pipe",
   });
@@ -48,6 +49,8 @@ function checkWrites(validator) {
     assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
   }
   const expected = {
+    export: ["history?:bool"],
+    import: ["records:[ExportRecord]", "dryRun?:bool", "conflict?:ImportPolicy"],
     show: ["target:ref<any>", "select?:selector"],
     list: ["where?:Filter", "sort?:[SortKey]", "limit?:integer", "select?:selector"],
     create: [
@@ -80,6 +83,8 @@ function checkWrites(validator) {
     const op = callables.find((entry) => entry.path === `core/${verb}`);
     assert.ok(op, verb);
     const results = {
+      export: "[ExportRecord]",
+      import: "ImportReport",
       show: "ProjectedResource",
       list: "[ProjectedResource]",
       delete: "DeleteResult",

@@ -8,7 +8,7 @@ const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020.js");
 
 const { createHash } = require("node:crypto");
-const verbs = ["show", "list", "create", "update", "delete"];
+const verbs = ["show", "list", "create", "update", "delete", "export", "import"];
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const { parseArgs } = require("node:util");
@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "aacaeb18e2f7dbc79a13b59b321bdf3fd0c76b7cb80845f1dc80ec6c496e4ecf";
+  const sourceDigest = "88dd03ed038a36df024ca887ae8a09d9b2f22efa1168334949f7cd8c9b0cdf30";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -113,6 +113,7 @@ function contracts(dir, downstream) {
         }
         attributes.set(name, hints);
       }
+      writeFileSync(input, require("./finite-core.cjs")(read(input)));
       run("lumen-to-callables", input, catalog);
     }
   }
@@ -131,8 +132,14 @@ function contracts(dir, downstream) {
     assert.ok(hints && !op.parameters.some((p) => p.name === "scope"), verb);
     if (hints.limits) assert.ok(declarations.has(hints.limits), hints.limits);
     operations[op.path] = {
-      transport: verb === "show" ? "GET" : "Call",
-      responseFormat: verb === "show" ? ["markdown", "json"] : ["json", "markdown"],
+      transport: { show: "GET", export: "GET", import: "POST" }[verb] ?? "Call",
+      responseFormat: {
+        show: ["markdown", "json"],
+        export: ["jsonl"],
+        import: ["json"],
+        list: ["json", "markdown", "jsonl", "sse"],
+      }[verb] ?? ["json", "markdown"],
+      ...(verb === "import" ? { requestFormat: ["jsonl"] } : {}),
       ...(hints.limits ? { limits: `#/$defs/${hints.limits}` } : {}),
       arguments: `#/$defs/Args_${verb}`,
       success: `#/$defs/Success_${verb}`,
@@ -193,7 +200,7 @@ function contracts(dir, downstream) {
   for (const key of Object.keys(defs)) assert.ok(ajv.getSchema(`urn:bdp:cli#/$defs/${key}`), key);
   console.log(
     Object.keys(defs).length,
-    "definitions compiled, including five argument and five result schemas",
+    "definitions compiled, including seven argument and seven result schemas",
   );
   const files = { "split.schema.json": json(document), "operations.json": json(operations) };
   const schema = (name) => ajv.getSchema(`urn:bdp:cli#/$defs/${name}`);

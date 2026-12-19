@@ -12,7 +12,7 @@ files:
 
 # Core
 
-[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [Wire formats](wire.lumen.md)
+[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [export](#export) · [import](#import) · [Wire formats](wire.lumen.md)
 
 Core defines application data behavior. It imports the
 [type vocabulary](../model/model.lumen.md) and supplies the exact
@@ -186,7 +186,7 @@ Call the installed Core list operation to filter or order resources. Use the sam
 ---extern.bdp.limits: ListLimits
 ---bdp.path: core/list
 readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer, select?: selector) -> [ProjectedResource]
+                      limit?: integer, select?: selector) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -272,7 +272,7 @@ Order all matches by the supplied keys, primary first, using ascending
 order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
-matches. Return one array, including `[]` for no matches.
+matches. Return a finite sequence without a continuation. JSON materializes it as an array. With no matches return `[]` in JSON or zero items and the successful terminal Reply in JSONL or SSE.
 
 #### [core-list-limits] Enforce the installed restrictions
 
@@ -288,6 +288,47 @@ negative limits and positive requests above `maxLimit` with
 and the result would exceed that bound, fail with `limit-exceeded`.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
+
+## export
+
+Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
+
+```lumen!
+---bdp.path: core/export
+readonly operation export(history?: bool) -> seq<ExportRecord>
+```
+
+### Requirements
+
+#### [core-export-binding] Preserve the backup file
+
+Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
+Pass an explicit history choice as the `history` query parameter. Use
+JSONL only. If using continuation, keep the same snapshot and present
+one logical file. Verify its closing record and clean end before reporting
+success. Do not add a Call opening or terminal Reply.
+
+## import
+
+Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
+[ImportReport](wire.lumen.md#importreport).
+
+```lumen!
+---bdp.path: core/import
+operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPolicy) -> ImportReport
+```
+
+### Requirements
+
+#### [core-import-binding] Preserve import controls
+
+Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
+Send the original JSONL backup as the body and supplied `dryRun` and
+`conflict` as query parameters. Return the JSON report directly. Never
+retry an interrupted upload as a new import without reconciling accepted
+records. Both backup bindings follow Protocol availability and refusal
+rules. Neither uses Call framing or changes the binding of a same-named
+operation from another package.
 
 ## Writes
 

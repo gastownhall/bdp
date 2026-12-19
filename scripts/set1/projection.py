@@ -198,7 +198,8 @@ class Projection:
                 tokens = [t for module in parts[:-1] for t in ("modules", module)]
                 path = f"{package}/{name}"
                 entry = {"packageAuthority": doc["authority"], "memberName": name,
-                         "transport": "GET" if path == "core/show" else "Call",
+                         "transport": {"core/show": "GET", "core/export": "GET",
+                                       "core/import": "POST"}.get(path, "Call"),
                          "memberPointer": pointer("body", "members", name),
                          "declaration": package + ".yaml#" + pointer(*tokens, group, parts[-1])}
                 if "responseFormat" in op:
@@ -220,6 +221,14 @@ class Projection:
                                 entry["responseFormat"] = (offers + ["markdown"] if offers else []) + ["jsonl", "sse"]
                             entry[key + "Field"] = field
                             roots[key] = schema["items"]
+                # Backup files already contain their own opening and closing
+                # records. Their intrinsic bindings override Call offers.
+                if path == "core/export":
+                    entry.pop("requestFormat", None)
+                    entry["responseFormat"] = ["jsonl"]
+                elif path == "core/import":
+                    entry["requestFormat"] = ["jsonl"]
+                    entry["responseFormat"] = ["json"]
                 if "limits" in op:
                     roots["limits"] = op["limits"]
                 for role, value in roots.items():
