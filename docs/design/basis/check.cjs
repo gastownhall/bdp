@@ -259,6 +259,24 @@ try {
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  // Every documented Stdlib refusal must fit the same portable Problem.
+  const stdlib = read("specs/src/packages/stdlib/stdlib.lumen.md");
+  const table = stdlib.split("| stdlibReason | When |")[1].split("\n\n")[0];
+  const reasons = [...table.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]);
+  assert.equal(new Set(reasons).size, 5);
+  const problem = validator.getSchema("urn:bdp:split#/$defs/Problem");
+  for (const stdlibReason of reasons) {
+    const refusal = {
+      type: "tag:bdp.dev,2026:problem/invalid-parameter",
+      title: "Invalid parameter",
+      status: 400,
+      code: "invalid-parameter",
+      retry: "never",
+      stdlibReason,
+    };
+    assert.ok(problem(refusal));
+    assert.ok(!problem({ ...refusal, code: stdlibReason }));
+  }
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

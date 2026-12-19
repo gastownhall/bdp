@@ -20,6 +20,30 @@ class Model(unittest.TestCase):
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
 
+    def test_stdlib_limits(self):
+        files = build(ROOT)
+        doc = yaml.safe_load(files["stdlib.yaml"])
+        self.assertFalse(doc.get("beadTypes"))
+        self.assertFalse({"Annotation", "Comment", "Label", "KvEntry", "DeleteOutcome"} &
+                         doc["beadSchemas"].keys())
+        ops = json.loads(files["operations.json"])
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        for verb in ("query", "search", "count", "graph"):
+            with self.subTest(verb=verb):
+                name = verb.title() + "Limits"
+                self.assertEqual(doc["operations"][verb]["limits"], {"type": name})
+                key = ops["stdlib/" + verb]["limits"].split("/")[-1]
+                self.assertEqual(defs[key], {"$ref": "#/$defs/stdlib." + name})
+                schema = defs["stdlib." + name]
+                self.assertFalse(schema.get("required"))
+                self.assertFalse(schema["additionalProperties"])
+                fields = schema["properties"]
+                if verb != "graph":
+                    self.assertTrue(fields["conditions"]["uniqueItems"])
+                if verb in ("query", "search"):
+                    self.assertEqual(fields["maxLimit"]["minimum"], 1)
+        self.assertEqual(defs["stdlib.GraphLimits"]["properties"]["maxGraphDepth"]["minimum"], 1)
+
     def test_sequences(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

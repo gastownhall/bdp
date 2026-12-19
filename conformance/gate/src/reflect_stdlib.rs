@@ -459,7 +459,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rc6_stdlib_retains_only_portable_reads() {
+    fn stdlib_retains_only_portable_reads() {
         let current = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
         let ids = requirement_ids(current);
         // These rules were inline prose before the RC6 editorial pass.
@@ -477,7 +477,22 @@ mod tests {
         .collect();
         let legacy = stdlib_requirement_ids();
         assert_eq!(ids.difference(&legacy).cloned().collect::<BTreeSet<_>>(), scoped);
-        assert_eq!(ids.intersection(&legacy).count(), 27, "review RC6 Stdlib requirement changes");
+        // RC7 excludes the 12 annotation and 3 KV requirements.
+        let retained = BTreeSet::from([
+            "count-predicate",
+            "graph-breadth-first",
+            "graph-depth-bound",
+            "query-checked-on-call",
+            "query-combinators",
+            "query-malformed",
+            "query-result",
+            "query-safe",
+            "queryexpr-wire-encoding",
+            "search-modes",
+            "search-not-paged",
+            "search-score-scope",
+        ]);
+        assert_eq!(ids.intersection(&legacy).map(String::as_str).collect::<BTreeSet<_>>(), retained);
         assert!(REFLECT_OBLIGATIONS.iter().all(|r| !ids.contains(r.id)));
         let catalog: serde_json::Value = serde_json::from_str(include_str!(
             "../../../specs/generated/callables/stdlib.callables.json"
