@@ -24,6 +24,35 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Check Label retirement and re-add on a versioned store
+
+This separate [Annotation](../../../specs/src/packages/annotation/rc7/annotation.lumen.md)
+check covers the single-writer behavior in `label-key-upsert`,
+`label-remove-absent` and `label-new-application`. Use the PostgreSQL
+prerequisites below with the reviewed combined authorities, one visible
+binding each for Core create and Annotation addLabels and removeLabels,
+and permission to create a Task. The runner provisions a disposable store
+and resolves operation IDs from discovery. Use a fresh capture path.
+The capture includes the complete operation inventory and all test responses.
+
+```sh
+V3_CORE_PROFILE=named python3.11 conformance/v3/issue/label_lifecycle.py --pg "$BDP" --save labels.json
+python3.11 conformance/v3/issue/label_lifecycle.py --grade labels.json
+```
+
+Both runs must exit zero. Expect four applications, two live and two
+retired with readable historic pins. The runner exercises `area/cli`
+and the literal name `area%2Fcli` on one Task. Each repeat add must
+return the existing application, each repeat removal must return an
+empty list, and the Task revision must stay fixed as its labels change.
+Offline grading checks the recorded requests in order, including the
+old pinned reads. Independently verify the provider digest before using
+a capture as evidence.
+
+The check requires retained history. It gives no credit for concurrent
+writers, visibility across callers, import, the change feed or computed
+fields on historical Task reads. It leaves the main matrix unchanged.
+
 ## Check a qualified type against the installed Memory vocabulary
 
 The [Model lookup rule](../../../specs/src/packages/model/model.lumen.md#type-lookup-resolve-shorthand-once)
