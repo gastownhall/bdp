@@ -52,7 +52,7 @@ nested `via`, even when an earlier branch determines the answer.
 The four reads declare no domain error. Malformed Call envelopes follow Protocol.
 
 After access checks, refuse malformed predicate values and violations of
-advertised limits before dispatch with a bare 400 `invalid-parameter`
+advertised argument limits before dispatch with a bare 400 `invalid-parameter`
 Problem. Keep the standard `type` and `code`. Use the following values
 in the `stdlibReason` extension to distinguish these cases. Execution
 faults after dispatch still use the Reply envelope.
@@ -125,12 +125,18 @@ type SearchLimits {
 ### GraphLimits
 
 A positive `maxGraphDepth` bounds the requested depth. The selector
-restriction applies to inline expansion.
+restriction applies to inline expansion. Advertise each applicable result
+ceiling on the installed graph operation. Omission imposes no ceiling on
+that dimension. Zero permits none.
 
 ```lumen!
 type GraphLimits {
   ---jsonschema: { minimum: 1 }
   maxGraphDepth?: integer,
+  ---jsonschema: { minimum: 0 }
+  maxNodes?: integer,
+  ---jsonschema: { minimum: 0 }
+  maxEdges?: integer,
   selector?: bool
 }
 ```
@@ -387,7 +393,10 @@ type GraphNode {
   resource: ref<resource>,
 
   ---: The fewest hops from any root at which it was found.
-  depth: integer
+  depth: integer,
+
+  ---: The selected representation of this node.
+  representation?: ProjectedResource
 }
 ```
 
@@ -427,6 +436,31 @@ type Subgraph { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 Include each node once at its lowest depth. Retain edges that close cycles. Return the bounded graph in one result.
 
 ### Requirements
+
+#### [graph-visible-neighborhood] Traverse the caller's visible graph
+
+Include each visible root at depth zero, even when isolated. Traverse only
+visible reference occurrences between visible resources. Never reach another
+node through a hidden resource. With `direction: "both"` and `depth: 1`,
+follow incoming and outgoing references at every root. Preserve the original
+source and target. Count each occurrence once by source and pointer, even
+when visited in both directions. Distinct pointers remain distinct edges.
+
+#### [graph-selection] Project each reached node
+
+Without `select`, omit `representation`. With `select`, include it on every
+node, roots included. Apply the same selector as [Core show](../core/core.lumen.md#show)
+to that node's visible representation at the traversal snapshot. Preserve
+identity. Projection neither changes membership nor hides traversal edges.
+Reject `select` before dispatch when `selector` is false.
+
+#### [graph-result-bounds] Return the complete neighborhood or fault
+
+Compare the distinct visible node and edge counts with the installed
+`maxNodes` and `maxEdges` independently. Include roots, self-links and
+cycle-closing edges in their respective counts. Equality fits. If either
+count exceeds its ceiling, return a `limit-exceeded` execution fault in the
+Reply with no graph, partial output or continuation. Never page a graph.
 
 #### [graph-depth-bound] Too deep faults rather than truncating
 

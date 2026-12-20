@@ -32,6 +32,65 @@ class Model(unittest.TestCase):
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
 
+    def test_graph_wire(self):
+        files = build(ROOT)
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        node = defs["stdlib.GraphNode"]
+        self.assertEqual(node["required"], ["resource", "depth"])
+        self.assertEqual(node["properties"]["representation"],
+                         {"$ref": "#/$defs/core.ProjectedResource"})
+        for name in ("maxNodes", "maxEdges"):
+            self.assertEqual(defs["stdlib.GraphLimits"]["properties"][name]["minimum"], 0)
+        args = defs["stdlib.graph.arguments"]["properties"]
+        self.assertIn({"const": "both"}, args["direction"]["anyOf"])
+        self.assertEqual(args["select"]["$ref"], "#/$defs/core.selector")
+        self.assertEqual(set(defs["stdlib.Subgraph"]["properties"]), {"nodes", "edges"})
+
+    def test_graph_visible_neighborhood(self):
+        # graph-visible-neighborhood, graph-selection, graph-result-bounds.
+        # One-hop reference case with two roots, a self-link and parallel occurrences.
+        visible = {"a", "b", "c", "isolated"}
+        occurrences = [("a", "/0", "b"), ("a", "/1", "b"), ("c", "/0", "a"),
+                       ("a", "/2", "a"), ("hidden", "/0", "a"), ("a", "/3", "hidden")]
+
+        def both(roots, limits, select=None):
+            if select is not None and limits.get("selector") is False:
+                raise ValueError("invalid-parameter")
+            depths = dict.fromkeys(roots, 0)
+            edges = {}
+            for root in roots:
+                for src, pointer, dst in occurrences:
+                    if root in (src, dst) and {src, dst} <= visible:
+                        edges[src, pointer] = dst
+                        depths.setdefault(dst if root == src else src, 1)
+            for name, items in (("maxNodes", depths), ("maxEdges", edges)):
+                if name in limits and len(items) > limits[name]:
+                    raise ValueError("limit-exceeded")
+            nodes = {}
+            for key, depth in depths.items():
+                nodes[key] = {"depth": depth, "resource": {"id": key}}
+                if select is not None:
+                    body = {"title": key.upper(), "detail": "omitted"}
+                    nodes[key]["representation"] = {
+                        "id": {"id": key}, "type": "item", "body": {k: body[k] for k in select}}
+            return nodes, edges
+
+        roots = ["a", "a", "b"]
+        nodes, edges = both(roots, {"maxNodes": 3, "maxEdges": 4}, ["title"])
+        self.assertEqual({k: n["depth"] for k, n in nodes.items()}, {"a": 0, "b": 0, "c": 1})
+        self.assertEqual(edges, {("a", "/0"): "b", ("a", "/1"): "b",
+                                 ("c", "/0"): "a", ("a", "/2"): "a"})
+        for key, node in nodes.items():
+            self.assertEqual(node["representation"]["body"], {"title": key.upper()})
+        plain, empty = both(["isolated"], {"maxEdges": 0})
+        self.assertEqual(plain, {"isolated": {"depth": 0, "resource": {"id": "isolated"}}})
+        self.assertFalse(empty)
+        for limits in ({"maxNodes": 2}, {"maxEdges": 3}, {"maxNodes": 0}):
+            with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                both(roots, limits)
+        with self.assertRaisesRegex(ValueError, "invalid-parameter"):
+            both(roots, {"selector": False}, ["title"])
+
     def test_stdlib_limits(self):
         files = build(ROOT)
         doc = yaml.safe_load(files["stdlib.yaml"])
