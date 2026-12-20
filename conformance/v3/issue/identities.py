@@ -126,8 +126,96 @@ def bindings(authorities, expected, packages, types, operations):
     }
 
 
+# Reviewed direct imports in the combined RC7 snapshot. An import alias is
+# a declaration key, never a convention for constructing an installed ID.
+IMPORT_MANIFEST = "ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab"
+VERSIONS = {
+    "model": "0.2.3",
+    "core": "0.2.3",
+    "issue": "0.1.0-draft.1",
+    "memory": "0.1.0-draft.1",
+    "annotation": "0.1.0",
+}
+
+
+def import_errors(authorities, packages, reads):
+    """Check direct imports per installed domain Package against captured GETs."""
+    owners = {authorities[name]: name for name in PACKAGES}
+    mounted = {p["id"]["id"]: p for p in packages}
+    need(isinstance(reads, dict) and reads.keys() == mounted.keys(), "import mounts")
+    errors = []
+    # A floating read and its resolved pin must agree. An older revision
+    # of that same address may legitimately describe different members.
+    observed = {}
+
+    def record(scope, address, pin, row):
+        revision = row["id"].get("rev")
+        value = (revision, row["body"])
+        for rev in (pin, revision):
+            key = (scope, address, rev)
+            if observed.setdefault(key, value) != value:
+                return False
+        return True
+
+    for address, package in mounted.items():
+        record(None, address, None, package)
+    for address, package in mounted.items():
+        body = package["body"]
+        name = owners[body["packageAuthority"]]
+        if body.get("version") != VERSIONS[name]:
+            errors.append([address, None, "version"])
+        targets = reads[address]
+        imports = body.get("imports")
+        aliases = {"core", "model"}
+        if name == "issue":
+            aliases.add("annotation")
+        if not all(
+            isinstance(x, dict) and x.keys() == aliases for x in (imports, targets)
+        ):
+            errors.append([address, None, "aliases"])
+            continue
+        for alias in sorted(aliases):
+            ref, target = imports[alias], targets[alias]
+            need(isinstance(target, dict), "expected Package GET")
+            actual = target.get("id")
+            data = target.get("body")
+            need(
+                isinstance(actual, dict) and isinstance(data, dict),
+                "invalid Package GET",
+            )
+            if (
+                not isinstance(ref, dict)
+                or not isinstance(ref.get("id"), str)
+                or not ref["id"]
+                or not isinstance(ref.get("scope"), (str, type(None)))
+                or ("rev" in actual and not isinstance(actual["rev"], str))
+                or ref["id"] != actual.get("id")
+                or ref.get("scope") != actual.get("scope")
+            ):
+                errors.append([address, alias, "target"])
+            elif "rev" in ref and (
+                not isinstance(ref["rev"], str) or ref["rev"] != actual.get("rev")
+            ):
+                errors.append([address, alias, "revision"])
+            elif (
+                target.get("type") != "Package"
+                or target.get("authority") != authorities["model"]
+                or data.get("packageAuthority") != authorities[alias]
+                or data.get("version") != VERSIONS[alias]
+            ):
+                errors.append([address, alias, "identity"])
+            elif not record(ref.get("scope"), ref["id"], ref.get("rev"), target):
+                errors.append([address, alias, "inconsistent"])
+    return errors
+
+
 def incomplete(result):
-    return bool(result["errors"] or result["missingPackages"] or result["unbound"])
+    return bool(
+        result["errors"]
+        or result["missingPackages"]
+        or result["unbound"]
+        or result.get("importErrors")
+    )
 
 
 def reviewed_index(path, digest):
@@ -257,7 +345,12 @@ def main():
     parser.add_argument(
         "--packages", type=Path, help="array of installed domain Package GETs"
     )
+    parser.add_argument(
+        "--import-reads", type=Path, help="direct Package GETs by mount and import alias"
+    )
     args = parser.parse_args()
+    if args.import_reads and not args.packages:
+        parser.error("--import-reads requires --packages")
     if args.snapshot.is_file():
         manifest, expected = reviewed_index(args.snapshot, args.digest)
         pins = {"index": args.digest, "manifest": manifest["manifest"]}
@@ -275,13 +368,19 @@ def main():
     )
     maps = None
     if args.packages:
+        packages = loads(args.packages.read_bytes())
         maps = bindings(
             manifest["authorities"],
             expected,
-            loads(args.packages.read_bytes()),
+            packages,
             types,
             operations,
         )
+        if args.import_reads:
+            need(pins["manifest"] == IMPORT_MANIFEST, "review import profile")
+            maps["importErrors"] = import_errors(
+                manifest["authorities"], packages, loads(args.import_reads.read_bytes())
+            )
     print(
         json.dumps(
             {

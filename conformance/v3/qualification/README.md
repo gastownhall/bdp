@@ -194,6 +194,28 @@ target errors and unbound descriptors. Without these GETs, bindings are
 untested and reported as null. Bundle mode also checks the fixture maps. The public identity
 index contains no local addresses. This does not prove the server can install arbitrary aliases.
 
+### Verify direct imports
+
+For the combined `ffd5072a` profile, add `--import-reads reads.json`
+alongside `--packages packages.json` to check direct imports. Without this
+option, a passing member map says nothing about the imported definitions.
+Use one principal and one installation snapshot. For each domain Package
+GET, follow every reference in `body.imports`, preserving its scope and
+revision. Record the returned Package under the importing Package's
+full local ID and the literal alias. For example, if the Package at
+`projects/42` imports Annotation as `annotation`, put that unmodified
+JSON response at `reads["projects/42"]["annotation"]`. Include a separate
+entry for each mount, even when two mounts share an authority.
+
+The checker compares the direct target ID, scope and any requested pin,
+the Model envelope, defining authority and package version. It also
+compares repeated observations of the same target. An older pinned
+Package may have a different binding map from the current one. Omitted
+and null scopes both mean local. Use explicit matching scope evidence for
+nonlocal reads. Inspect `bindings.importErrors` for mismatches. A clean
+result covers direct import identities only. It cannot verify the act
+of installation, transitive bindings or the authenticity of a capture.
+
 For #991 and #997 retain separate evidence for installation changes.
 On a disposable fixture capture both inventories, each Package map, one
 typed resource, a pinned GET when supported and a passing and failing type

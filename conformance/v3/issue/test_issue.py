@@ -969,6 +969,119 @@ class IdentityControls(unittest.TestCase):
         self.assertIn("specs/src/packages/issue/rc7/issue.lumen.md", result["missing"])
 
 
+class ImportReads(unittest.TestCase):
+    def setUp(self):
+        from identities import PACKAGES, ROOT, reviewed_index
+        from whole_reads import INDEX
+
+        manifest, _ = reviewed_index(
+            ROOT / "conformance/v3/qualification/identities.json", INDEX
+        )
+        self.auth = manifest["authorities"]
+
+        def package(key, version="0.2.3"):
+            return {
+                "id": {"id": "mount/" + key, "rev": "r2"},
+                "type": "Package",
+                "authority": self.auth["model"],
+                "body": {
+                    "name": key,
+                    "version": version,
+                    "packageAuthority": self.auth[key],
+                    "members": {},
+                    "imports": {},
+                },
+            }
+
+        self.packages = [
+            package(p, "0.1.0" if p == "annotation" else "0.1.0-draft.1")
+            for p in PACKAGES
+        ]
+        self.reads = {}
+        for source in self.packages:
+            address = source["id"]["id"]
+            self.reads[address] = {}
+            for alias in ("core", "model"):
+                ref = {"id": "mount/" + alias}
+                source["body"]["imports"][alias] = ref
+                self.reads[address][alias] = package(alias)
+        # The import uses an older revision, not the current Annotation map.
+        self.issue = self.packages[0]
+        self.issue["body"]["imports"]["annotation"] = {
+            "id": "mount/annotation",
+            "rev": "r1",
+        }
+        prior = package("annotation", "0.1.0")
+        prior["id"]["rev"] = "r1"
+        self.reads["mount/issue"]["annotation"] = prior
+
+    def check(self):
+        from identities import import_errors
+
+        return import_errors(self.auth, self.packages, self.reads)
+
+    def test_pinned_import_per_alias(self):
+        alias = deepcopy(self.issue)
+        alias["id"]["id"] = "extra"
+        self.packages.append(alias)
+        self.reads["extra"] = deepcopy(self.reads["mount/issue"])
+        self.assertEqual(self.check(), [])
+        self.reads["extra"]["annotation"]["id"]["rev"] = "r2"
+        self.assertEqual(self.check(), [["extra", "annotation", "revision"]])
+
+    def test_explicit_scope_and_version(self):
+        ref = self.issue["body"]["imports"]["annotation"]
+        target = self.reads["mount/issue"]["annotation"]
+        ref["scope"] = None
+        self.assertEqual(self.check(), [])
+        ref["scope"] = "https://example.org/catalog/"
+        self.assertTrue(self.check())
+        target["id"]["scope"] = ref["scope"]
+        self.assertEqual(self.check(), [])
+        self.issue["body"]["version"] = "0.2.0"
+        self.assertEqual(self.check(), [["mount/issue", None, "version"]])
+
+    def test_disagreeing_shared_import(self):
+        from identities import incomplete
+
+        core = self.reads["mount/memory"]["core"]
+        core["body"]["members"]["unknown"] = {"id": "unexpected"}
+        errors = self.check()
+        self.assertTrue(errors)
+        self.assertTrue(
+            incomplete(dict(errors=[], missingPackages=[], unbound=[], importErrors=errors))
+        )
+
+    def test_wrong_import_target(self):
+        target = self.reads["mount/issue"]["annotation"]
+        for path, key, value in (
+            ("id", "id", "unrelated"),
+            ("id", "scope", "https://other.example/"),
+            ("body", "version", "9.0.0"),
+            ("body", "packageAuthority", self.auth["memory"]),
+        ):
+            with self.subTest(key=key):
+                saved = deepcopy(target[path])
+                target[path][key] = value
+                self.assertTrue(self.check())
+                target[path] = saved
+        target["authority"] = self.auth["issue"]
+        self.assertTrue(self.check())
+
+    def test_incomplete_and_redirected_reads(self):
+        source = self.issue["body"]["imports"]
+        ref = source.pop("annotation")
+        target = self.reads["mount/issue"].pop("annotation")
+        self.assertTrue(self.check())
+        source["annotation"] = ref
+        self.assertTrue(self.check())
+        self.reads["mount/issue"]["annotation"] = target
+        self.assertFalse(self.check())
+        ref["id"] = target["id"]["id"] = "mount/memory"
+        ref.pop("rev")
+        self.assertTrue(self.check())
+
+
 class TypeLookupControls(unittest.TestCase):
     def test_unresolved_is_not_known_false(self):
         from type_lookup import cases
