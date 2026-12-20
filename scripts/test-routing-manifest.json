@@ -376,6 +376,12 @@
       "reason": "Generated CLI hints (bdp#699): every operation and parameter extern.cli.* hint in the packages is emitted at metadata.extern.cli on its callable, with the front-matter mount, and nothing else is; the generator refuses unknown keys, mistyped defaults, gapped positional slots, dashed flags and long shorts."
     },
     {
+      "path": "scripts/domains/test_annotation.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check Annotation bindings and replay independent lifecycle and Issue visibility examples."
+    },
+    {
       "path": "scripts/generic-instances.node-test.mjs",
       "runner": "node",
       "lane": "current",
