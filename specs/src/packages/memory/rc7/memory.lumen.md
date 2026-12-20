@@ -23,6 +23,38 @@ using model
 using core
 ```
 
+## Managed links
+
+Keep the existing reference values in storage and on the wire. Each
+annotated field binds one [compact relationship](../../model/model.lumen.md#relationship).
+Succession links an older Memory to its replacement. Containment links
+a narrower Constraint to its parent. Governance records direct obligations.
+Requires connects peer constraints and permits mutual obligations.
+
+```lumen!
+---extern.bdp.acyclic: true
+type Supersession is Relationship {
+  computed source: ref<Memory>,
+  target: ref<Memory>
+}
+
+---extern.bdp.acyclic: true
+type Containment is Relationship {
+  computed source: ref<Constraint>,
+  target: ref<Constraint>
+}
+
+type Governance is Relationship {
+  computed source: ref<Memory>,
+  target: ref<Constraint>
+}
+
+type Requires is Relationship {
+  computed source: ref<Constraint>,
+  target: ref<Constraint>
+}
+```
+
 ## Memory
 
 ```lumen!
@@ -39,7 +71,7 @@ type Memory is Bead {
   ---jsonschema: { minLength: 1 }
   status?: string,
 
-  ---extern.bdp.acyclic: true
+  ---extern.bdp.relationship: Supersession
   supersededBy?: ref<Memory>,
   computed supersedes { inverse(Memory.supersededBy) },
   computed isSuperseded { value.supersededBy != null },
@@ -47,6 +79,7 @@ type Memory is Bead {
 
   references?: set<ResourceRef>,
   externalSources?: set<ResourceRef>,
+  ---extern.bdp.relationship: Governance
   subjectTo?: set<ref<Constraint>>
 }
 ```
@@ -88,8 +121,9 @@ justify omitting `current` or silently dropping A from a filtered list.
 ```lumen!
 ---: An obligation. Only concrete refinements can be instantiated.
 abstract type Constraint is Memory {
+  ---extern.bdp.relationship: Requires
   requirements?: set<ref<Constraint>>,
-  ---extern.bdp.acyclic: true
+  ---extern.bdp.relationship: Containment
   subrequirementOf?: ref<Constraint>,
   computed requiredBy { inverse(Constraint.requirements) },
   computed subrequirements { inverse(Constraint.subrequirementOf) }
@@ -163,14 +197,9 @@ subject S is subject to A, its result includes both A and B.
 
 #### [memory-acyclic-fields] Check each declared reference graph
 
-The property annotation `extern.bdp.acyclic: true` declares an acyclic
-graph for one stored reference field. Carry it in the property's
-`$metadata` in the package and its inline `metadata` in the installed
-BeadType. In this profile the only legal value is boolean true. Omit the
-annotation when this rule does not apply.
-
-Each graph is identified by the defining authority, declaring type and
-field name. Include inherited occurrences in the same graph. Each present
+The `extern.bdp.acyclic` constraint belongs to Supersession and
+Containment separately. Resolve each by defining authority and nominal
+type. Include inherited occurrences in the same graph. Each present
 field adds an arc from its owner to its target. An absent field adds none.
 Reject self-links and cycles of any length. For example, a Policy and
 a Scenario cannot supersede each other. A supersession from A to B and
@@ -191,7 +220,11 @@ a pin or map a foreign ID to a local namesake. A pin on the owner
 argument guards its current revision. A successful change advances
 only the storing owner's revision. No-op writes, refusals and recomputed
 inverses leave every revision unchanged. Reject retirement that would
-break a surviving stored link. Preserve access checks on every hop.
+break a surviving managed link. Context citations in `references` and
+`externalSources` are ordinary references. Validate their endpoints on
+insertion, but allow later retirement without a cascade or a rewrite.
+A dangling citation does not identify a live result. Preserve access
+checks on every hop.
 
 #### [memory-traversal-depth] Bound and deduplicate expansion
 

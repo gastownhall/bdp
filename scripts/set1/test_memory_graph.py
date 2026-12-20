@@ -52,6 +52,23 @@ class Graph(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(self.members, [self.row("a", supersededBy=target), self.row("b")])
 
+    def test_compact_bindings(self):
+        from copy import deepcopy
+
+        for field in ("subjectTo", "requirements"):
+            for invalid in ([ref("missing")], [ref("b")], [ref("c"), ref("c")]):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    check(self.members, [self.row("a", **{field: invalid}),
+                                         self.row("b", "Memory"), self.row("c")])
+        # A citation is traversable but does not restrict retirement.
+        check(self.members, [self.row("a", references=[ref("retired")])])
+        members = deepcopy(self.members)
+        memory = next(m["body"] for m in members if m["body"].get("memberName") == "Memory")
+        prop = next(p for p in memory["bodySchema"]["properties"] if p["name"] == "supersededBy")
+        prop["type"]["relationship"]["authority"] = "urn:other"
+        with self.assertRaisesRegex(ValueError, "invalid graph declaration"):
+            check(members, [])
+
     def test_bad_annotations(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

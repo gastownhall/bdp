@@ -34,6 +34,11 @@
     "model.Markdown": {
       "type": "string"
     },
+    "model.Relationship": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
     "model.Content": {
       "type": "object",
       "properties": {},
@@ -353,6 +358,26 @@
           },
           "additionalProperties": false,
           "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "relationship": {
+              "$ref": "#/$defs/model.TypeRef"
+            },
+            "compact": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "link"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "relationship",
+            "compact",
             "kind"
           ]
         },

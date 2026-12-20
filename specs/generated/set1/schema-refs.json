@@ -10,6 +10,7 @@
   "model.AbsoluteUri": [],
   "model.PathString": [],
   "model.Markdown": [],
+  "model.Relationship": [],
   "model.Content": [],
   "model.BeadSchema": [
     "model.BeadSchema",
