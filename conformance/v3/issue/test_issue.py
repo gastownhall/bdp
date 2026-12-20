@@ -245,6 +245,62 @@ class Controls(unittest.TestCase):
             )
             self.assertEqual(connect.return_value.call_count, 6)
 
+    def test_beads_upsert_signature_survives_skipped_fixture(self):
+        from unittest.mock import call, patch
+
+        from beads import execute
+
+        rows = [self.by_id["core-absent-fresh"]]
+        address = "sys/packages/core/update"
+        inventory = http(
+            [{"id": {"id": path}} for path in ("sys/packages/core/create", address)]
+        )
+
+        def signature(*names):
+            return http(
+                {
+                    "body": {
+                        "packageAuthority": "urn:core",
+                        "signature": {"parameters": [{"name": n} for n in names]},
+                    }
+                }
+            )
+
+        for descriptor, expected in (
+            (
+                signature("upsert"),
+                {"missingParameter": "ifAbsent", "packageAuthority": "urn:core"},
+            ),
+            (signature("upsert", "ifAbsent"), None),
+            (
+                http({}, 404, "application/problem+json"),
+                "installed signature unavailable",
+            ),
+        ):
+            with (
+                self.subTest(expected=expected),
+                patch("beads.connect_http") as connect,
+            ):
+                request = connect.return_value
+                request.side_effect = [inventory, descriptor]
+                capture = execute(1, rows)
+                self.assertEqual(
+                    request.call_args_list, [call("-/operations"), call(address)]
+                )
+                self.assertEqual(capture["updateDescriptor"], descriptor)
+                result = report(rows, {**pin(rows), **capture})
+                self.assertEqual(result["contractGaps"].get("core/update"), expected)
+                self.assertEqual(
+                    result["skipped"], {"core-absent-fresh": ["generic", "upsert"]}
+                )
+                self.assertEqual(result["executed"], 0)
+
+        with patch("beads.connect_http") as connect:
+            connect.return_value.return_value = http([])
+            capture = execute(1, rows)
+            connect.return_value.assert_called_once_with("-/operations")
+            self.assertNotIn("updateDescriptor", capture)
+
     def test_closed_inventory(self):
         rows = [self.by_id["show-missing"]]
         data = {

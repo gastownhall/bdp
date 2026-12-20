@@ -73,6 +73,10 @@ def execute(port, rows, *, context=None):
     need(ops["status"] == 200, "operation discovery failed")
     installed = {op["id"]["id"] for op in ops["body"]}
     report = {"operations": sorted(installed), "observations": {}, "skipped": {}}
+    # The installed signature is observable even without a generic write fixture.
+    update = "sys/packages/core/update"
+    if update in installed and any("upsert" in c["requires"] for c in rows):
+        report["updateDescriptor"] = request(update)
     unversioned = False
     if any(c["requires"] == ["unversioned"] for c in rows):
         cap = request("sys/capabilities")
