@@ -1,0 +1,455 @@
+package: model
+version: 0.2.3
+authority: urn:bdp:rc7:b02560d4862220e75d5cc29c52e3f828043c7dca713da586adc933fe7458061a:model
+beadSchemas:
+  LocalName:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    type: string
+  TypeRef:
+    properties:
+      authority:
+        type: Authority
+        optional: true
+      type:
+        type: PathString
+  Markdown:
+    type: string
+  Relationship:
+    properties: {}
+  Content:
+    properties: {}
+  BeadSchema:
+    arms:
+      scalar:
+        properties:
+          of:
+            anyOf:
+            - const: string
+            - const: number
+            - const: integer
+            - const: bool
+            - const: bytes
+          constraints:
+            properties:
+              minimum:
+                type: number
+                optional: true
+              maximum:
+                type: number
+                optional: true
+              exclusiveMinimum:
+                type: number
+                optional: true
+              exclusiveMaximum:
+                type: number
+                optional: true
+              multipleOf:
+                type: number
+                optional: true
+              minLength:
+                type: integer
+                optional: true
+              maxLength:
+                type: integer
+                optional: true
+              pattern:
+                type: string
+                optional: true
+              format:
+                type: string
+                optional: true
+            optional: true
+      any:
+        properties: {}
+      literal:
+        properties:
+          value:
+            type: any
+      record:
+        properties:
+          properties:
+            type: array
+            items:
+              properties:
+                name:
+                  type: string
+                type:
+                  type: BeadSchema
+                required:
+                  type: bool
+                access:
+                  anyOf:
+                  - const: computed
+                  - const: readonly
+                  optional: true
+                about:
+                  type: Markdown
+                  optional: true
+                metadata:
+                  type: Metadata
+                  optional: true
+          open:
+            type: bool
+          title:
+            type: LocalName
+            optional: true
+          body:
+            type: LocalName
+            optional: true
+          show:
+            type: array
+            items:
+              type: LocalName
+            optional: true
+          list:
+            type: array
+            items:
+              type: LocalName
+            optional: true
+      d-u:
+        properties:
+          arms:
+            type: array
+            items:
+              properties:
+                tag:
+                  type: string
+                payload:
+                  type: BeadSchema
+                  optional: true
+      union:
+        properties:
+          options:
+            type: array
+            items:
+              type: BeadSchema
+      array:
+        properties:
+          element:
+            type: BeadSchema
+          constraints:
+            properties:
+              minItems:
+                type: integer
+                optional: true
+              maxItems:
+                type: integer
+                optional: true
+              uniqueItems:
+                type: bool
+                optional: true
+            optional: true
+      sequence:
+        properties:
+          element:
+            type: BeadSchema
+      stream:
+        properties:
+          element:
+            type: BeadSchema
+      set:
+        properties:
+          element:
+            type: BeadSchema
+          'on':
+            type: array
+            items:
+              type: LocalName
+            optional: true
+      ref:
+        properties:
+          to:
+            type: TypeRef
+            optional: true
+      link:
+        properties:
+          relationship:
+            type: TypeRef
+          compact:
+            type: bool
+      json-type:
+        properties:
+          jsonSchema:
+            type: JsonSchemaSource
+          id:
+            type: string
+            optional: true
+  JsonSchemaSource:
+    arms:
+      inline:
+        properties:
+          text:
+            type: string
+      url:
+        properties:
+          url:
+            type: string
+  Signature:
+    properties:
+      parameters:
+        type: array
+        items:
+          type: ParameterDeclaration
+        optional: true
+      success:
+        type: BeadSchema
+        optional: true
+      failure:
+        type: BeadSchema
+        optional: true
+      returns:
+        properties:
+          about:
+            type: Markdown
+            optional: true
+          metadata:
+            type: Metadata
+            optional: true
+        optional: true
+      creates:
+        type: bool
+        optional: true
+  ParameterDeclaration:
+    properties:
+      name:
+        type: string
+      type:
+        type: BeadSchema
+      default:
+        type: any
+        optional: true
+      required:
+        type: bool
+        optional: true
+      about:
+        type: Markdown
+        optional: true
+      metadata:
+        type: Metadata
+        optional: true
+  AbsoluteUri:
+    $metadata:
+      jsonschema:
+        format: uri
+    format: uri
+    type: string
+  BdpScope:
+    type: AbsoluteUri
+  Scope:
+    $metadata:
+      description: "The decoder ring for every id \u2014 the namespace an `id` resolves\
+        \ in, and so how to read the `id`."
+    anyOf:
+    - type: 'null'
+    - type: BdpScope
+    - const: uri
+  ResourceId:
+    properties:
+      scope:
+        type: Scope
+        optional: true
+      id:
+        type: string
+      rev:
+        type: Rev
+        optional: true
+  ResourceRef:
+    type: ResourceId
+  Rev:
+    type: string
+  Metadata:
+    properties: {}
+    additionalProperties:
+      type: any
+  Authority:
+    type: AbsoluteUri
+  integer:
+    $metadata:
+      jsonschema:
+        type: integer
+    multipleOf: 1
+    type: number
+  PathString:
+    type: string
+  SemVer:
+    type: string
+  Duration:
+    $metadata:
+      description: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+      jsonschema:
+        format: duration
+    format: duration
+    type: string
+  TransferFormat:
+    anyOf:
+    - const: json
+    - const: jsonl
+    - const: sse
+    - const: markdown
+  LocalNode:
+    typeParameters:
+      E: {}
+    arms:
+      literal:
+        properties:
+          value:
+            type: any
+      field:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      has:
+        properties:
+          path:
+            type: array
+            items:
+              type: string
+      isType:
+        properties:
+          type:
+            type: TypeRef
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+      compare:
+        properties:
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+          left:
+            type: E
+          right:
+            type: E
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: E
+      not:
+        properties:
+          expr:
+            type: E
+  BeadExpression:
+    type: LocalNode
+    arguments:
+    - type: BeadExpression
+  Traversal:
+    typeParameters:
+      E: {}
+    arms:
+      via:
+        properties:
+          edge:
+            type: PathString
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+          where:
+            type: E
+            optional: true
+  GraphExpression:
+    anyOf:
+    - type: LocalNode
+      arguments:
+      - type: GraphExpression
+    - type: Traversal
+      arguments:
+      - type: GraphExpression
+beadTypes:
+  Bead:
+    properties: {}
+  BeadType:
+    refines: PackageMember
+    properties:
+      refines:
+        type: TypeRef
+        optional: true
+      abstract:
+        type: bool
+        optional: true
+      bodySchema:
+        type: BeadSchema
+      supertypes:
+        type: array
+        items:
+          type: TypeRef
+        access: computed
+  PackageMember:
+    refines: Bead
+    properties:
+      packageAuthority:
+        type: Authority
+        optional: true
+      memberName:
+        type: PathString
+      about:
+        type: Markdown
+        optional: true
+  Operation:
+    refines: PackageMember
+    properties:
+      signature:
+        type: Signature
+      limitsFor:
+        type: SemVer
+        optional: true
+      limits:
+        anyOf:
+        - properties: {}
+          additionalProperties:
+            type: any
+        - type: 'null'
+        optional: true
+      pure:
+        type: bool
+        optional: true
+      safe:
+        type: bool
+        optional: true
+      idempotent:
+        type: bool
+        optional: true
+      idempotency:
+        type: bool
+        optional: true
+      atomic:
+        type: bool
+        optional: true
+  Package:
+    refines: Bead
+    properties:
+      name:
+        type: LocalName
+      version:
+        type: SemVer
+      packageAuthority:
+        type: Authority
+      imports:
+        properties: {}
+        additionalProperties:
+          type: ResourceRef
+      members:
+        properties: {}
+        additionalProperties:
+          properties:
+            id:
+              type: string

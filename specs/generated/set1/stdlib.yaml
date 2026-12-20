@@ -1,0 +1,509 @@
+package: stdlib
+version: 0.2.3
+authority: urn:bdp:rc7:b02560d4862220e75d5cc29c52e3f828043c7dca713da586adc933fe7458061a:stdlib
+imports:
+  model:
+    authority: urn:bdp:rc7:b02560d4862220e75d5cc29c52e3f828043c7dca713da586adc933fe7458061a:model
+    version: 0.2.3
+  core:
+    authority: urn:bdp:rc7:b02560d4862220e75d5cc29c52e3f828043c7dca713da586adc933fe7458061a:core
+    version: 0.2.3
+$metadata:
+  extern.cli:
+    mount: /
+beadSchemas:
+  QueryLimits:
+    properties:
+      filterFields:
+        type: array
+        items:
+          type: core.FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      sortFields:
+        type: array
+        items:
+          type: core.FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      conditions:
+        type: array
+        items:
+          type: core.ConditionKind
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      matchModes:
+        type: array
+        items:
+          type: MatchMode
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      via:
+        type: bool
+        optional: true
+      sort:
+        type: bool
+        optional: true
+      selector:
+        type: bool
+        optional: true
+      maxLimit:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+  MatchMode:
+    anyOf:
+    - const: substring
+    - const: glob
+    - const: regex
+  SearchLimits:
+    properties:
+      filterFields:
+        type: array
+        items:
+          type: core.FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      conditions:
+        type: array
+        items:
+          type: core.ConditionKind
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      matchModes:
+        type: array
+        items:
+          type: MatchMode
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      via:
+        type: bool
+        optional: true
+      selector:
+        type: bool
+        optional: true
+      maxLimit:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      modes:
+        type: array
+        items:
+          type: SearchMode
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+  GraphLimits:
+    properties:
+      maxGraphDepth:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxNodes:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      maxEdges:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      selector:
+        type: bool
+        optional: true
+  CountLimits:
+    properties:
+      filterFields:
+        type: array
+        items:
+          type: core.FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      conditions:
+        type: array
+        items:
+          type: core.ConditionKind
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      matchModes:
+        type: array
+        items:
+          type: MatchMode
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      via:
+        type: bool
+        optional: true
+      flatOnly:
+        type: bool
+        optional: true
+  QueryExpr:
+    $metadata:
+      description: A Boolean or traversal predicate built from Core [[core.lumen#Filter]]
+        conditions.
+    arms:
+      all:
+        properties:
+          of:
+            type: array
+            items:
+              type: QueryExpr
+        $metadata:
+          description: "Conjunction \u2014 every sub-expression must hold (an empty\
+            \ `of` is vacuously true)."
+      any:
+        properties:
+          of:
+            type: array
+            items:
+              type: QueryExpr
+        $metadata:
+          description: "Disjunction \u2014 at least one sub-expression must hold."
+      not:
+        properties:
+          expr:
+            type: QueryExpr
+        $metadata:
+          description: Negation.
+      cond:
+        properties:
+          condition:
+            type: core.listCondition
+        $metadata:
+          description: "A leaf \u2014 one base field condition ([[core.lumen#listCondition]])."
+      via:
+        properties:
+          edge:
+            type: model.PathString
+          direction:
+            anyOf:
+            - const: out
+            - const: in
+            optional: true
+            default: out
+          where:
+            type: QueryExpr
+            optional: true
+        $metadata:
+          description: Follow a declared reference and test the other endpoint.
+  SearchMode:
+    $metadata:
+      description: "How a search matches \u2014 `lexical` (substring / full-text,\
+        \ the floor for any `search` service)."
+    anyOf:
+    - const: lexical
+      $metadata:
+        description: Substring or full-text. This is the floor for any `search` service.
+    - const: semantic
+      $metadata:
+        description: Embedding similarity.
+    - const: hybrid
+      $metadata:
+        description: Both, fused.
+  SearchHit:
+    $metadata:
+      description: "One ranked search result \u2014 the matched resource."
+    properties:
+      resource:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: The matched resource.
+      score:
+        type: number
+        $metadata:
+          description: 'Its relevance: higher is better. The scale is set by the service
+            and is comparable only within one response.'
+      snippet:
+        type: string
+        optional: true
+        $metadata:
+          description: An optional highlighted excerpt.
+  GraphNode:
+    $metadata:
+      description: One resource reached by a traversal, with the fewest hops from
+        any root at which it was found.
+    properties:
+      resource:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: The resource.
+      depth:
+        type: model.integer
+        $metadata:
+          description: The fewest hops from any root at which it was found.
+      representation:
+        type: core.ProjectedResource
+        optional: true
+        $metadata:
+          description: The selected representation of this node.
+  GraphEdge:
+    properties:
+      pointer:
+        type: string
+        $metadata:
+          description: JSON Pointer into the source body at the read snapshot.
+      type:
+        type: model.PathString
+        $metadata:
+          description: Declared reference path.
+      source:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: Its source endpoint.
+      target:
+        type: core.ref
+        arguments:
+        - type: core.Resource
+        $metadata:
+          description: Its target endpoint.
+  Subgraph:
+    $metadata:
+      description: "The result of a `graph` traversal \u2014 the reachable nodes and\
+        \ the edges among them."
+    properties:
+      nodes:
+        type: array
+        items:
+          type: GraphNode
+      edges:
+        type: array
+        items:
+          type: GraphEdge
+operations:
+  query:
+    parameters:
+      where:
+        type: QueryExpr
+        $metadata:
+          description: The predicate.
+      sort:
+        type: array
+        items:
+          type: core.SortKey
+        optional: true
+        $metadata:
+          description: The sort keys, primary first, as core's `SortKey`.
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Projects each resource.
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: Maximum number of matches to deliver.
+    success:
+      type: sequence
+      items:
+        type: core.ProjectedResource
+    safe: true
+    idempotent: true
+    limits:
+      type: QueryLimits
+    about: Query current resources in order, with optional projection.
+    $metadata:
+      extern.cli:
+        name: query
+    returns:
+      $metadata:
+        description: Matching resources in order.
+  search:
+    parameters:
+      text:
+        type: string
+        $metadata:
+          description: What to search for (positional).
+          extern.cli:
+            positional: 0
+      where:
+        type: QueryExpr
+        optional: true
+        $metadata:
+          description: Pre-filters the corpus, with the same predicate language as
+            `query`.
+          extern.cli:
+            flag: where
+      mode:
+        type: SearchMode
+        optional: true
+        default: lexical
+        $metadata:
+          description: Lexical (the default), semantic or hybrid.
+          extern.cli:
+            flag: mode
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Expands each hit's resource inline.
+          extern.cli:
+            flag: select
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: The most hits to return (`-n`).
+          extern.cli:
+            short: n
+    success:
+      type: array
+      items:
+        type: SearchHit
+    safe: true
+    idempotent: true
+    limits:
+      type: SearchLimits
+    about: Rank matching resource bodies in the addressed store, best first.
+    $metadata:
+      extern.cli:
+        name: search
+    returns:
+      $metadata:
+        description: Up to `limit` hits, best first.
+  graph:
+    parameters:
+      roots:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: core.Resource
+        $metadata:
+          description: Where to start (positional).
+          extern.cli:
+            positional: 0
+      edgeTypes:
+        type: array
+        items:
+          type: model.PathString
+        optional: true
+        $metadata:
+          description: Reference paths to follow. Absent means all.
+          extern.cli:
+            flag: edge-types
+      direction:
+        anyOf:
+        - const: out
+        - const: in
+        - const: both
+        optional: true
+        default: out
+        $metadata:
+          description: '`out` follows source to target (the default), `in` follows
+            target to source, and `both` follows either.'
+          extern.cli:
+            flag: direction
+      depth:
+        type: model.integer
+        optional: true
+        default: 1.0
+        $metadata:
+          description: The most hops to take (`-d`). The default is 1.
+          extern.cli:
+            flag: depth
+            short: d
+      select:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Expands each node's resource inline.
+          extern.cli:
+            flag: select
+      rootSelect:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Override select for roots.
+      neighborSelect:
+        type: core.selector
+        optional: true
+        $metadata:
+          description: Override select for all non-root nodes.
+    success:
+      type: Subgraph
+    safe: true
+    idempotent: true
+    limits:
+      type: GraphLimits
+    about: Follow declared references from one or more roots into a `Subgraph`.
+    $metadata:
+      extern.cli:
+        name: graph
+    returns:
+      $metadata:
+        description: The `Subgraph` reached.
+  count:
+    parameters:
+      where:
+        type: QueryExpr
+        optional: true
+        $metadata:
+          description: The predicate (`--where`).
+          extern.cli:
+            flag: where
+    success:
+      type: model.integer
+    safe: true
+    idempotent: true
+    limits:
+      type: CountLimits
+    about: Count current resources matching the optional predicate.
+    $metadata:
+      extern.cli:
+        name: count
+    returns:
+      $metadata:
+        description: The count.

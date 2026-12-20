@@ -12,7 +12,7 @@
  * and `$ref`), each filled with a minimal value for its own schema (`const`/`enum` → the first
  * value, string → "x" (repeated to `minLength`), integer/number → `minimum` or 0, boolean → false,
  * array → `minItems` witnesses, object → recursively, `oneOf`/`anyOf` → the first option whose
- * witness validates). Then validate it with Ajv 2020, the validator `packages/conformance` uses.
+ * witness validates). Then validate it with the root Ajv 2020 dependency.
  *
  * A def whose witness cannot be built is SKIPPED, and the skips are counted and named: a string
  * `pattern` (no regex inversion here), or a recursion that does not bottom out. So a clean run says

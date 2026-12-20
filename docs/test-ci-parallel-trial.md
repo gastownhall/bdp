@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Required full regression CI in parallel
 
 This candidate promotes the measured full-regression partition into the existing

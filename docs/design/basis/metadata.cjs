@@ -34,7 +34,7 @@ function bind(fields, supplied) {
   return effective;
 }
 
-function project(caps, argv, get = false) {
+function project(caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
     "output-mode": { type: "string" },
@@ -78,6 +78,11 @@ function project(caps, argv, get = false) {
     ["markdown", "text/markdown"],
     ["sse", "text/event-stream"],
   ]);
+  if (offers) {
+    if (mode !== undefined) assert.ok(offers.includes(mode), "unsupported format");
+    else
+      mode = (terminal ? ["markdown", "json"] : ["json"]).find((format) => offers.includes(format));
+  }
   if (mode !== undefined) {
     assert.ok(media.has(mode), "invalid mode");
     headers.Accept = media.get(mode);
@@ -123,6 +128,104 @@ module.exports = (wire, schema) => {
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
   valid("Reply", reply);
+
+  // [service-actor-hint] Use the advertised key without forging provenance.
+  const actor = {
+    name: "attribution",
+    type: { kind: "scalar", of: "string" },
+    metadata: { "extern.cli": { flag: "actor" } },
+  };
+  const advertised = { ...caps, requestMetadata: [actor] };
+  valid("Capabilities", advertised);
+  const args = ["--actor", "writer"];
+  const attributed = project(advertised, args).request;
+  valid("Request", attributed);
+  assert.deepEqual(attributed, { arguments: {}, metadata: { attribution: "writer" } });
+  assert.throws(() => project({}, args), /Unknown option/);
+  assert.throws(
+    () => project(advertised, [...args, "--request-metadata", '{"attribution":"writer"}']),
+    /duplicate key/,
+  );
+
+  // [cli-human-output] A single dispatch, including on refusal or lost settlement.
+  const sent = [];
+  function run(offers, argv = [], dispatch = () => "ok", terminal = true) {
+    const { headers, request } = project({}, argv, false, offers, terminal);
+    sent.push(headers.Accept);
+    const value = dispatch(request);
+    if (
+      terminal &&
+      headers.Accept === "application/json" &&
+      !argv.some((arg) => arg === "--output-mode" || arg.startsWith("--output-mode="))
+    )
+      return `Local: ${value.target}`;
+    return value;
+  }
+  const finite = ["json", "markdown", "jsonl", "sse"];
+  const result = Object.freeze({ target: "issues/42" });
+  assert.equal(
+    run(finite, [], () => "# Service"),
+    "# Service",
+  );
+  assert.equal(
+    run(["json"], [], () => result),
+    "Local: issues/42",
+  );
+  assert.equal(
+    run(finite, ["--output-mode", "json"], () => result),
+    result,
+  );
+  run(finite, ["--output-mode", "jsonl"]);
+  assert.equal(
+    run(finite, [], () => result, false),
+    result,
+  );
+  run(["markdown", "json"], [], undefined, false);
+  run(finite, ["--output-mode=markdown"], undefined, false);
+  assert.equal(
+    run(["json"], ["--output-mode=json"], () => result),
+    result,
+  );
+  run(["jsonl", "sse"]);
+  run(["jsonl", "sse"], [], undefined, false);
+  run(["jsonl", "sse"], ["--output-mode=sse"], undefined, false);
+  assert.throws(() => run(["jsonl", "sse"], ["--output-mode=json"]), /unsupported format/);
+  assert.throws(() => run(["json"], ["--output-mode", "markdown"]), /unsupported format/);
+  for (const reason of ["406", "unknown"]) {
+    assert.throws(
+      () =>
+        run(finite, [], () => {
+          throw new Error(reason);
+        }),
+      { message: reason },
+    );
+  }
+  assert.deepEqual(sent, [
+    "text/markdown",
+    "application/json",
+    "application/json",
+    "application/jsonl",
+    "application/json",
+    "application/json",
+    "text/markdown",
+    "application/json",
+    undefined,
+    undefined,
+    "text/event-stream",
+    "text/markdown",
+    "text/markdown",
+  ]);
+
+  // [service-ref-title] Only an authorized title may supplement the ID.
+  function label(value, visibleTitles) {
+    const title = visibleTitles.get(value.target);
+    const suffix = title ? ` · ${title}` : "";
+    return `[${value.target}${suffix}](/${value.target})`;
+  }
+  const titles = new Map([["issues/42", "Build"]]);
+  assert.equal(label(result, titles), "[issues/42 · Build](/issues/42)");
+  assert.equal(label(result, new Map()), "[issues/42](/issues/42)");
+  assert.deepEqual(result, { target: "issues/42" });
   const { request, headers, effective } = project(caps, command);
   valid("Request", request);
   const check = (...pairs) => checkMirrors(caps.requestMetadata, request.metadata, pairs);

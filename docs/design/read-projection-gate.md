@@ -32,7 +32,7 @@ cleanliness check. This is separate from the schema's named projection: later
 profile definitions outside that projection still do not force a Read re-seal.
 
 This document is the decision record. The evidence law lives in
-[`packages/conformance/matrices/README.md`](../../packages/conformance/matrices/README.md);
+[`packages/conformance/matrices/README.md`](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/packages/conformance/matrices/README.md);
 if the two disagree, the law governs and this record must be corrected.
 
 ## Problem

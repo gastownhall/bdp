@@ -59,7 +59,8 @@ commands (see §6).
 | `--scope <uri>` | the target scope (§1) |
 | `--principal <id>` | the acting principal — `call` ONLY, see below |
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
-| `--output-mode <mode>` | `json` (default, pretty) · `raw` (compact) · `text` (shape-aware: lists → table, singletons → property view — §5.1). *Deferred:* `jsonl`, `ids` |
+| `--output-mode <mode>` | Select the response format through Accept ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
+| `--request-metadata <json>` | Supply one request metadata object ([Core service flags](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)). |
 | `--if-revision <rev>` | optimistic-concurrency guard on a write (`If-Match`) |
 
 > **`--principal` is a `call` flag, and this table used to claim otherwise.** It said the principal
@@ -128,6 +129,42 @@ unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
 Nothing is guessed from how a value looks. A guess turned a title of `true` into a boolean (gastownhall/bdp#677). bdp-rs implements this at `ea2c6ac`.
 
+### Batch commit message
+
+For example, `bd batch -m "Cleaning up backlog"` supplies a comment on
+the outer [Call request](packages/core/wire.lumen.md#request). Here is the
+message placement for an illustrative [ordered block](packages/operation/operation.lumen.md)
+with a locally resolved step. This example only shows framing. Running
+`exec` alone does not guarantee rollback of earlier successful steps.
+
+```json
+{
+  "arguments": {
+    "body": {
+      "steps": [{
+        "call": {
+          "op": {"id": "work/close"},
+          "arguments": {"issue": {"kind": "literal", "value": {"id": "work/42"}}}
+        }
+      }]
+    }
+  },
+  "provenance": {"message": "Cleaning up backlog"}
+}
+```
+
+#### Requirements
+
+##### [cli-batch-message] Bind the message once to caller provenance
+
+When submitting a batch through Call, the CLI MUST copy the supplied
+`-m` or `--message` text unchanged to the existing
+[CallerProvenance](packages/core/wire.lumen.md#callerprovenance) field
+`Request.provenance.message`. Preserve other caller context. Do not
+duplicate the message in individual steps, operation arguments or
+service-defined request metadata. The flag supplies no principal and
+changes neither authentication nor the batch's execution guarantees.
+
 ## 4. Scope in a resource id
 
 A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
@@ -185,7 +222,36 @@ A client therefore loops while a `cursor` is present and MUST NOT treat a null o
 spins. `head` is the same fact in positive form, for a reader that would rather test a
 boolean than a field's presence.
 
-### 5.1 The `text` output mode — tables & property views
+### 5.1 Human output
+
+#### Requirements
+
+##### [cli-human-output] Choose the representation before dispatch
+
+An explicit `--output-mode` MUST take precedence over terminal detection.
+Reject an unavailable explicit format under
+[Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
+Otherwise choose from the route's offers or derive them from the installed
+signature before dispatch.
+
+- When standard output is a terminal, request `text/markdown` if offered
+  and display the service's Markdown on success. Otherwise request
+  `application/json` if offered and render the successful value locally.
+- When standard output is redirected or piped, request `application/json`
+  if offered and preserve the machine result without local formatting.
+
+These defaults cover ordinary results and finite sequences, including
+`seq<T>` even when streaming encodings are also available. A `stream<T>`
+Call offers neither Markdown nor JSON. Keep its JSONL default or an
+explicit supported streaming choice and require the terminal Reply.
+Preserve the route default when neither preferred format is offered.
+
+Choose once before sending. Never repeat an operation to obtain another
+format, even after a 406, a lost response or a rendering failure. Never
+issue an extra GET to enrich output. Preserve the original failure or
+unknown outcome.
+
+### Legacy local formatting
 
 `--output-mode text` renders by the **shape of the response**:
 
@@ -195,8 +261,8 @@ boolean than a field's presence.
 - A **single resource** → a **property view**: `id` and `type` first, then the body properties
   as aligned `key: value` lines, grouped, with empty computed collections omitted.
 
-Both honor the default shaping (§5) and any `--include`/`--omit`. `text` is the natural TTY
-mode; `json` stays the default and the scripting form.
+Both honor the default shaping (§5) and any `--include`/`--omit`. These legacy
+modes describe local formatting. For RC7, `text` is not a transfer format.
 
 ## 6. Typed commands — `create`, `update`, pack operations
 
@@ -431,6 +497,7 @@ type CliSelector {
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
 - [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
+- [cli-universal-bind] Reserve the §2 spellings on every command. Reject collisions from derived parameter flags, property flags, aliases, file inputs, modes, filters and selectors, including short flags. A parameter with the same meaning as a universal flag can bind it once per command through an explicit `flag` hint. For example, `flag: select` binds the projection parameter to `--select`. A matching derived name never establishes a binding. The client handles `--output-mode` and `--request-metadata` directly. Neither can bind an operation argument. Service hints retain Core's built-in, operation, then service precedence.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -477,7 +544,8 @@ module issue {
 - [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
-- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
+- [cli-array-spelling] For an array parameter or property, read each flag occurrence as a CSV record and append its elements in occurrence order. For example, `--labels a --labels b,c` supplies `["a","b","c"]`. Use CSV double quotes around an element containing a comma, as in `--labels '"a,b",c'`. Each positional argument supplies one whole element, including any commas. This rule applies to package arguments and properties. Core's duplicate-key rule still applies to service request metadata.
+- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. An explicit universal binding under `cli-universal-bind` supplies the argument without creating another flag. Otherwise a non-positional parameter without a `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection
 
@@ -629,8 +697,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 ### Open / deferred (tracked for the review)
 
-- `--output-mode`: the `text` table/property view is specified (§5.1); the `jsonl`/`ids`
-  modes, the `cli.summary` table-column hint, and stdin/`--file` input are the next pass.
+- The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
 - `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
   `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
