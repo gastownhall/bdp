@@ -7,10 +7,50 @@ after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md). The [storage comparison](STORAGE.md)
 records the separate cross-provider Memory and guard exercises.
 
+## Beads 83fec9ee retest
+
+The [matrix](rc7-361.tsv) now includes three more independent selections.
+All 237 earlier default passes held and all seven earlier failures passed.
+Across the three selections, 263 distinct cases passed, 98 were untested
+and 12 of 25 Issue paths had a pass. The unchanged PostgreSQL d9629977
+capture shares 240 default passes and 259 passes across the selections.
+These are intersections of case IDs. Each Beads command exited 2 because
+it skipped cases. RC7 qualification remains open.
+
+| Selection | Pass | Fail | Skip | Inconclusive | Whole GETs with findings | Matching adjacent writes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | 244 | 0 | 117 | 0 | 0/696 | 258/258 |
+| Queues | 12 | 0 | 349 | 0 | 0/10 | 5/5 |
+| Metadata | 7 | 0 | 354 | 0 | 0/25 | 13/13 |
+
+Use the [Issue runner](../issue/README.md) at 56130381 with a fresh
+disposable Dolt setup for each selection. Regrading all five captures
+at 5f690994 reproduced the reports byte for byte. The two binding runs
+each passed three cases and skipped twelve, leaving nine distinct binding
+cases untested. They are outside the 361 cases.
+
+- Beads source `83fec9eecaf25937b131d146e5001b0dc9ba6bae`
+- Binary SHA-256 `2416dc22ce9f9124b6353b148d9ee0b3ff36c4748f2b326dfc47031488ef5881`
+- Snapshot manifest SHA-256 `ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab`
+
+| Selection | Report SHA-256 |
+| --- | --- |
+| --bd | `609e5b197cecc8de9314e6f87f08a85f1ce34600e6e2860b33ff48f4fc2333f6` |
+| --bd-queues | `447b97ad87a3aa6ddf7a223c3b32506607bb96c3c21602040ba93d57e8de2a0c` |
+| --bd-cas | `03c94010ccc0871196ed6e5d7a2b83fa4e365211271c07f1a869f4edc1df0776` |
+| --bindings --bd-queues | `d8e520a3359013d2ef3bda1602212f2ab10701b75f057281c45a37e254de9c95` |
+| --bindings --bd-cas | `4cac4d6c954f0bc5a2a974ea62c546c806b886e313a26d65f74c76fb4e97f150` |
+
+Separate inventory checks matched 53 of 73 Common members. All 23
+advertised types and 35 operations matched their point GETs. Installed
+package maps remain unverified. The [register](DISCREPANCIES.md#beads-83fec9ee-and-postgresql-upgrade-retests)
+records the Policy fix, open Memory receipt failures and focused PostgreSQL
+upgrade result separately.
+
 ## Replacement builds on the 361-case inventory
 
-[Per-case results](rc7-361.tsv) preserve each selection. The two latest
-full profiles share 233 passing cases. Neither qualifies RC7. Whole-read
+[Per-case results](rc7-361.tsv) preserve each selection. The two
+full profiles at 35bcddd6 and d9629977 share 233 passing cases. Neither qualifies RC7. Whole-read
 and immediate write comparisons inspect the same captures independently
 and do not add scenarios to the totals.
 
