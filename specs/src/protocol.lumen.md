@@ -364,6 +364,7 @@ the stable code. The retry hint does not override invocation safety.
 | 410 | Retired resource or expired continuation, distinguished by code |
 | 415 | Unsupported request media type |
 | 501 | Recognized capability absent from this scope |
+| 502 | Upstream fault with no more specific mapping (`upstream-failure`) |
 
 A dispatched domain failure uses 409 with a Reply as defined in [§5.4](#s5-4). An unavailable service can return 503. A status alone cannot establish whether invocation occurred.
 
@@ -1070,6 +1071,47 @@ required reply metadata. Missing settlement is never cancellation.
 
 For JSON success validate `value` against the declared success type. For streamed success validate the opening value, items and final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
 
+###### [upstream-outcome] Map an upstream error by meaning <a id="upstream-outcome"></a>
+
+After dispatch, a service calling another service MUST translate an
+upstream domain error to `failure` only when it means a failure declared
+by this operation. In that case return the matching error in the declared
+shape. Neither a matching HTTP status nor a matching code alone suffices.
+Otherwise return a `fault` Reply. Use a specific protocol Problem when
+its meaning fits. If none fits, use `upstream-failure` with status 502.
+For a JSON fault this is also the HTTP status. In a stream already
+opened with 200, report the fault in the terminal Reply. An upstream
+error after dispatch is never a bare pre-dispatch refusal.
+
+The Problem MAY include an `upstream` extension for diagnostics. Include
+only information safe for this caller. Omit credentials, private data
+and internal addresses. Never forward an unreviewed upstream payload.
+Clients MUST NOT rely on the extension for classification or infer
+retry safety from a 502.
+
+For example, suppose a claim operation declares an `already-held` error.
+An upstream 412 meaning another caller holds the claim becomes this
+HTTP 409 Reply.
+
+```json
+{"callId":"c1","cause":"a1","outcome":{"kind":"failure","error":{"code":"already-held"}}}
+```
+
+An upstream 409 describing an unrelated, unmappable conflict becomes
+this HTTP 502 Reply. The diagnostic status describes only the upstream
+response.
+
+```json
+{"callId":"c2","cause":"a2","outcome":{"kind":"fault","problem":{"type":"tag:bdp.dev,2026:problem/upstream-failure","title":"Upstream failure","status":502,"code":"upstream-failure","retry":"never","upstream":{"status":409}}}}
+```
+
+An unknown argument detected before dispatch instead returns a bare
+HTTP 400 Problem.
+
+```json
+{"type":"tag:bdp.dev,2026:problem/invalid-parameter","title":"Unknown argument","status":400,"code":"invalid-parameter","retry":"never"}
+```
+
 ###### [outcome-open-non-domain-arms] Handle unfamiliar outcomes
 
 Readers MUST tolerate an unfamiliar non-domain outcome arm without treating it as success. A fault carries a Problem. A canceled outcome is a final cancellation, independent of whether the caller received every item.
@@ -1406,6 +1448,25 @@ never change what an existing pin means.
 
 Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
+###### [import-current-counts] Count current-state outcomes <a id="import-current-counts"></a>
+
+For a current-state file the service MUST include `created`, `updated`
+and `unchanged` in every ImportReport, including zero counts. Classify
+each successfully applied resource record once against destination
+state immediately before that record.
+
+- `created` counts new resources.
+- `updated` counts existing resources whose stored state changes.
+- `unchanged` counts identical replays that require no change.
+
+Exclude skipped conflicts, unresolved records and rolled-back work.
+For a partial result count only outcomes in the committed prefix.
+For `dryRun`, predict the same three counts under the selected conflict
+policy without publishing writes or reporting `acceptedThrough`.
+These counts supplement the existing totals and conflict positions.
+For a history file omit all three fields and retain the existing
+restore statistics.
+
 ###### [import-inception] Separate ordinary writes from faithful restore
 
 For a current-state file, validate editable state under destination
@@ -1458,7 +1519,18 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 `POST /-/import?dryRun=true` and returns the following report.
 
 ```json
-{"imported":0,"skipped":0,"conflicts":[]}
+{"imported":0,"skipped":0,"conflicts":[],"created":0,"updated":0,"unchanged":0}
+```
+
+For example, a current-state preview with one new resource, one changed
+resource and one identical replay predicts `created: 1`, `updated: 1` and
+`unchanged: 1`. A fourth record skipped because of a conflict contributes
+to none of those three counts.
+
+A partial history restore can still return this report.
+
+```json
+{"imported":2,"skipped":0,"conflicts":[],"acceptedThrough":2}
 ```
 
 ### 6.4  Snapshot consistency and change replay <a id="s6-4"></a>

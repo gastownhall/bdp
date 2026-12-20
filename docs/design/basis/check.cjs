@@ -194,7 +194,7 @@ try {
   delete original.ServiceDescriptor.properties.base;
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
-  original.ProblemCode.enum.push("committed-result-unavailable");
+  original.ProblemCode.enum.push("committed-result-unavailable", "upstream-failure");
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
@@ -228,6 +228,8 @@ try {
   }
   original.CallLeave.properties.streamed = { type: "boolean" };
   original.ExportBegin.properties.history = { type: "boolean" };
+  for (const name of ["created", "updated", "unchanged"])
+    original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
   original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
   for (const [route, field] of [
     ["changes", "tracing"],
@@ -418,7 +420,50 @@ try {
     assert.ok(problem(refusal));
     assert.ok(!problem({ ...refusal, code: stdlibReason }));
   }
-  require("./recovery.cjs")(validate);
+  // [upstream-outcome] Check the actual examples against the split wire schemas.
+  const mapping = protocol.split("###### [upstream-outcome]")[1].split("###### ")[0];
+  const [held, unmapped, refused] = [...mapping.matchAll(/^```json\n([\s\S]*?)\n```/gm)].map(
+    ([, body]) => JSON.parse(body),
+  );
+  assert.ok(validate("Reply")(held));
+  assert.ok(validate("Reply")(unmapped));
+  assert.ok(validate("Problem")(refused));
+  assert.ok(!validate("Reply")(refused));
+  assert.ok(!validate("Problem")(unmapped));
+  assert.equal(refused.code, "invalid-parameter");
+  assert.equal(refused.status, 400);
+  // The example operation declares only the claim conflict.
+  const claim = (upstream, declared) => {
+    if (declared && upstream.meaning === "claim held")
+      return { kind: "failure", error: { code: "already-held" } };
+    const specific = upstream.meaning === "service unavailable";
+    const code = specific ? "temporarily-unavailable" : "upstream-failure";
+    return {
+      kind: "fault",
+      problem: {
+        type: `tag:bdp.dev,2026:problem/${code}`,
+        title: specific ? "Service unavailable" : "Upstream failure",
+        status: specific ? 503 : 502,
+        code,
+        retry: "never",
+        upstream: { status: upstream.status },
+      },
+    };
+  };
+  const conflict = { meaning: "claim held", status: 412 };
+  assert.deepEqual(claim(conflict, true), held.outcome);
+  assert.equal(claim(conflict, false).problem.code, "upstream-failure");
+  assert.deepEqual(
+    claim({ status: 409, code: "already-held", meaning: "other", token: "private" }, true),
+    unmapped.outcome,
+  );
+  assert.equal(claim({ status: 500, meaning: "other" }, true).problem.status, 502);
+  assert.equal(claim({ status: 500, meaning: "service unavailable" }, true).problem.status, 503);
+  const { upstream, ...portable } = unmapped.outcome.problem;
+  assert.deepEqual(upstream, { status: 409 });
+  assert.ok(validate("Problem")(portable));
+  assert.ok(!validate("Problem")({ ...portable, code: "already-held" }));
+  require("./recovery.cjs")(validate, protocol);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

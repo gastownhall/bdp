@@ -44,7 +44,13 @@ It is a named entry point over `query` that builds the staleness predicate, so c
 
 ### Duplicate detection
 
-These ops **detect** only, and never merge. The resolve or merge action (re-parenting edges, closing sources) is domain-specific and stays in the owning package, such as `issue`. Beads Common reports matches. The owning package handles resolution.
+Use the installed Beads Common reads for both reports. The native
+`bd duplicates` command uses `duplicates` for exact matches. Native
+`bd find-duplicates` uses `similar` for ranked pairs. The historical
+Proposed Issue commands do not supply additional installed bindings.
+
+> **Open** — Whether and how to support `bd duplicates --auto-merge`
+> remains undecided. Neither read authorizes a merge.
 
 #### `duplicates`
 
@@ -102,6 +108,7 @@ fn similar(
     mode: string = "lexical",
 
     ---: The lowest score to report.
+    ---jsonschema: { minimum: 0, maximum: 1 }
     threshold?: number,
 
     ---: The fields to compare.
@@ -141,6 +148,7 @@ type SimilarPair {
   b: core.ref<core.Resource>,
 
   ---: How similar they are.
+  ---jsonschema: { minimum: 0, maximum: 1 }
   score: number,
 
   ---: Optionally, why they were judged similar.
@@ -148,7 +156,30 @@ type SimilarPair {
 }
 ```
 
+For example, with a threshold of 0.75 the service can return this pair
+even when the two titles differ.
+
+```json
+[
+  {
+    "a": {"id": "issues/7", "rev": "r-k"},
+    "b": {"id": "issues/9", "rev": "r-t"},
+    "score": 0.75,
+    "reason": "Matching error messages"
+  }
+]
+```
+
 #### Requirements
+
+##### [duplicate-report-facts] Return references and detection facts
+
+The service MUST return resource references for each group member and
+each end of a pair. Keep the optional shared content key on the group
+and the required score and optional reason on the pair. Never embed full
+resources or add presentation fields such as titles, statuses or priorities
+to the machine result. A service rendering Markdown MAY use authorized
+context to explain matches without changing that result.
 
 ##### [duplicates-grouping] What makes a duplicate group
 
@@ -160,7 +191,16 @@ Only the owning package may merge resources.
 
 ##### [similar-score-scope] Scores rank one response only
 
-Scores order one response only.
+For every mode the service MUST return scores in the inclusive interval
+[0, 1], with higher scores indicating greater similarity. Order pairs by
+nonincreasing score. Scores rank one response only. The scale provides
+no guarantee of comparability across providers, modes or requests.
+
+##### [similar-threshold] Include matches on the boundary
+
+A supplied threshold MUST be a number in [0, 1]. Reject out-of-range
+values. Exclude scores below the threshold before applying the result
+limit. Equality passes, including at zero and one.
 
 ### Validation
 
