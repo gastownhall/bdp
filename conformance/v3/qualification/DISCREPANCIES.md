@@ -230,3 +230,98 @@ controls. Its two negative examples were inconclusive and the owner case
 had no fixture. Both providers passed all eight three- and four-byte
 title boundary cases. The two-byte negatives need their existing positive
 controls in the same run before credit.
+
+## Whole Issue reads
+
+Use the [361-case comparison](README.md#361-case-engineering-comparison).
+Keep the following observations independent of partial scenario scores.
+The whole-read checker covers the GET response shape. It does not check
+the adjacent write results or Memory.
+
+| ID | Class and owner | Reproduction and closure test |
+| --- | --- | --- |
+| W1 | Implementation, both | On type-task step 2 require visible labels and comments arrays even when empty. Both were missing on every audited Issue GET. |
+| W2 | Implementation, Rust | All 999 reads had a recorded commit time and omitted updatedAt. Require the same instant and check the filter separately (B2). |
+| W3 | Spec question, Issue | Both providers omitted required createdBy. Beads also omitted updatedAt without a recorded time. Preserve these omissions. Determine behavior when evidence is unavailable without inventing an actor or time. |
+| W4 | Implementation, Beads | type-epic step 2 also lacked totalChildren, closedChildren and closeable. Verify the empty Epic and a changed child set. |
+| W5 | Implementation, Beads | In a separate Memory probe on 9fb51a2e, create an isolated Policy. Its whole GET must include inherited requiredBy and subrequirements. Both were missing. Verify both empty collections before and after an unrelated edit. |
+| W6 | Conformance scope, V3 | Partial matches can miss W1–W4. Run the supplementary audit on the same capture. No success inference for selectors, element constraints or historical reads. |
+| W7 | Implementation, Beads | Compare kind-blocks step 3 with step 4. The add result contained the stored dependency but omitted blockedBy and isBlocked even though GET returned the blocker and true. Require the resulting service-managed representation. |
+
+For W7, all 207 successful same-ID write results immediately followed by
+a current GET on Beads 9fb51a2e lacked blockedBy, blockedByCount, blocks,
+children, dependents, isBlocked and ready. The GETs included all seven.
+The observations covered 42 creates, 13 updates, 91 dependency additions
+and 61 removals. Exclude historical replays and intervening changes from
+current-state comparisons. In particular core-retry deliberately returns
+an earlier outcome after a later edit.
+
+## Replacement build findings
+
+Retain the [five separate selections](rc7-361.tsv). The spec remains the
+oracle. A passing comparison cannot establish a field that both sides omit.
+
+### Beads 67597b03 and 35bcddd6
+
+The Beads adapter owner should replay each row on a fresh store. The last
+five unexpected 404 reads on each build follow the four failed creates
+below. They are not independent lookup defects.
+
+| ID | Classification | Reproduction and required result |
+| --- | --- | --- |
+| B7 | Implementation | closed-blocks and closed-child step 6 both gave 503 temporarily-unavailable. Reject the generic close as a domain constraint. Preserve both full GETs including the attempted title change. State preservation already passes. |
+| B8 | Implementation | scalar-edit-source step 2 refused a merge of sourceSystem to tracker with 400. Require successful edit and readback, paired with the passing create. |
+| B9 | Implementation | special-sender, special-timer, special-event and special-molecule refuse their declared bodies on create with 400. Require the exact field round trips in the exported scenarios. Base type creation is insufficient. |
+| W8 | Implementation | type-milestone step 2 lacks closeable. Require the computed boolean on the full GET. Preserve the independent passing Epic controls. |
+
+B2 still reproduced on 67597b03. The same filtered list returned the
+three expected IDs on 35bcddd6. W1, W4 and W7 passed their tested
+comparisons. The first build emitted an empty createdBy on 691 whole
+reads. Its replacement emitted the configured anonymous actor on all 691.
+Neither is proof of authenticated attribution. In a separate 50-Issue
+fixture on 35bcddd6 all 50 list rows matched GET, with 55 matching writes
+including Memory create and edit. No native coexistence or history credit.
+
+### PostgreSQL d9629977
+
+- **P6 and B2** passed the original scenarios. W1 and W2 now pass. W3
+  remains open on all 999 whole Issue reads, each missing createdBy.
+  The Issue and provider owners need to settle missing evidence. Require
+  a recorded source for attribution and never manufacture an identity.
+- **P10** still affects advance-empty, advance-ordinary and sweep-preview.
+  Require installed operations and the specified outcomes.
+- **T4 and T5** retain raw failures. The three close cases require
+  authorized force. list-substring step 4 requests matches using substring.
+  The installed Core list advertises compare, is-type and missing only.
+  Its refusal is consistent with this limit. Rerun on a profile advertising
+  matches before grading support.
+- **T6 · fixture.** The anonymous comment case lacked a configured actor.
+  On a fresh store with a trusted test actor, creation, point GET, repeat
+  projection and refusal of a different author with unchanged projection
+  passed. This result cannot supply anonymous attribution or a default pass.
+
+### #991 and #997
+
+Beads 35bcddd6 matched 53 of 73 reviewed Common members and all 58
+advertised point reads. PostgreSQL d9629977 matched 71 of 73 and all 87
+point reads. Neither result verifies the installed Package maps, arbitrary
+installation, migration, conflicting definitions or rollback.
+
+**P11 · PostgreSQL implementation.** With the pinned Memory authority,
+[the lookup regression](https://github.com/gastownhall/bdp/pull/1085)
+on d9629977 treated unknown MemoryX as a nonmatch. List and query returned
+empty success, count returned zero and a guarded update returned 412.
+Require 400 invalid-parameter with unchanged GET. A known Constraint
+nonmatch must keep the empty results and 412. Exact Memory must match.
+All four cases passed on the isolated replacement
+`5056de08d550bfceb46d5028fe2e6bdad061e81c790b8232f110825e915e9cb3`.
+Only the focused comparison ran there. Beads 35bcddd6 passed both
+Core cases. Stdlib query and count were uninstalled.
+
+**T7 · conformance correction.** The original lookup probe demanded a bare
+Problem for an unresolved but well-formed TypeRef. Model requires unique
+resolution without specifying the dispatch phase. Preserve the original
+captures. Regrading the same inputs accepts either a pre-dispatch Problem
+or an execution fault with the correct status and code. Beads returned
+Reply faults and the PostgreSQL replacement returned bare Problems.
+Unknown argument names still require a bare Problem before dispatch.
