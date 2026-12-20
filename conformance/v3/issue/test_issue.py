@@ -2005,5 +2005,156 @@ class WholeReadControls(unittest.TestCase):
             audit(rows, capture)
 
 
+class LabelLifecycleControls(unittest.TestCase):
+    def capture(self):
+        from label_lifecycle import INDEX, authorities
+
+        owners = authorities()
+        data = {
+            "format": "label-lifecycle-v1",
+            "index": INDEX,
+            "providerSha256": "a" * 64,
+            "exchanges": [],
+        }
+        target = {"id": "demo-label-target"}
+        refs = []
+
+        def emit(path, value, args=None, revision=None, status=200):
+            if args is not None:
+                value = {"outcome": {"kind": "success", "value": value}}
+            data["exchanges"].append(
+                deepcopy(
+                    {
+                        "request": [path, args, revision],
+                        "response": {"status": status, "body": value},
+                    }
+                )
+            )
+
+        def task():
+            return {"id": {**target, "rev": "r1"}, "body": {"labels": refs}}
+
+        inventory = [
+            {
+                "id": {"id": path},
+                "body": {"packageAuthority": owners[package], "memberName": member},
+            }
+            for path, package, member in [
+                ("x/create", "core", "create"),
+                ("x/add", "annotation", "addLabels"),
+                ("x/remove", "annotation", "removeLabels"),
+            ]
+        ]
+        emit("-/operations", inventory)
+        for row in inventory:
+            emit(row["id"]["id"], row)
+        emit(
+            "x/create",
+            task(),
+            {
+                "type": "Task",
+                "authority": owners["issue"],
+                "requestedId": {"kind": "exact", "value": target["id"]},
+                "body": {"title": "Label target"},
+            },
+        )
+        emit(target["id"], task())
+        survivors = []
+        retired = []
+        for i, name in enumerate(("area/cli", "area%2Fcli")):
+            args = {"labels": [name], "refs": [target]}
+            for j in range(2):
+                key = f"applications/{i}-{j}"
+                label = {
+                    "id": {"id": key, "rev": "r2"},
+                    "type": "Label",
+                    "authority": owners["annotation"],
+                    "body": {"target": target, "name": name},
+                }
+                emit("x/add", [label], args)
+                emit("x/add", [label], args)
+                emit(key, label)
+                refs.append({"id": key})
+                emit(target["id"], task())
+                if j == 0:
+                    retired.append(label)
+                    emit("x/remove", [refs.pop()], args)
+                    emit(target["id"], task())
+                    emit("x/remove", [], args)
+                    emit(key, {"code": "resource-erased"}, status=410)
+                    emit(target["id"], task())
+                else:
+                    survivors.append(label)
+        for label in survivors:
+            emit(label["id"]["id"], label)
+        for label in retired:
+            key = label["id"]["id"]
+            emit(key, {"code": "resource-erased"}, status=410)
+            emit(key, label, revision="r2")
+        return data
+
+    def test_lifecycle(self):
+        from label_lifecycle import replay
+
+        data = self.capture()
+        self.assertEqual(
+            replay(data),
+            {"applications": 4, "live": 2, "retained": 2, "providerSha256": "a" * 64},
+        )
+        for i in range(len(data["exchanges"])):
+            damaged = deepcopy(data)
+            damaged["exchanges"][i]["response"]["status"] = 503
+            with self.subTest(step=i), self.assertRaises(ValueError):
+                replay(damaged)
+
+    def test_lifecycle_mutations(self):
+        from label_lifecycle import replay
+
+        for what in (
+            "identity",
+            "repeat",
+            "pin",
+            "revision",
+            "labels",
+            "name",
+            "missing",
+            "extra",
+            "query",
+            "absent",
+        ):
+            data = self.capture()
+            trace = data["exchanges"]
+
+            def responses(path):
+                return [r["response"]["body"] for r in trace if r["request"][0] == path]
+
+            adds = [
+                r["outcome"]["value"][0] for r in responses("x/add") if "outcome" in r
+            ]
+            tasks = responses("demo-label-target")
+            if what == "identity":
+                adds[2]["id"] = adds[0]["id"]
+            elif what == "repeat":
+                adds[1]["id"]["rev"] = "r3"
+            elif what == "pin":
+                trace[-1]["response"]["body"]["body"]["name"] = "wrong"
+            elif what == "revision":
+                tasks[1]["id"]["rev"] = "advanced"
+            elif what == "labels":
+                tasks[2]["body"]["labels"] = [{"id": "orphan"}]
+            elif what == "name":
+                adds[4]["body"]["name"] = "area/cli"
+            elif what == "missing":
+                trace.pop()
+            elif what == "extra":
+                trace.append(trace[-1])
+            elif what == "query":
+                trace[-1]["request"][2] = None
+            elif what == "absent":
+                responses("x/remove")[2]["outcome"]["value"].append({"id": "orphan"})
+            with self.subTest(what=what), self.assertRaises(ValueError):
+                replay(data)
+
+
 if __name__ == "__main__":
     unittest.main()
