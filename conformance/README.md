@@ -165,11 +165,6 @@ with one wrinkle to design around: full coverage currently needs two reference s
 one and a restricted one, for the guard-refusal rows) plus a do-nothing subject for the anti-vacuity
 check, so a single external endpoint yields only partial coverage until that is designed.
 
-## The TypeScript `packages/conformance` suite is deprecated
-
-The [`packages/conformance`](../packages/README.md) package is **deprecated and slated for removal —
-do not use it.** This Rust `conformance/` suite is the gate.
-
 ---
 
 *The two appendices below are the detailed grounding — the history, the rulings, and how each figure

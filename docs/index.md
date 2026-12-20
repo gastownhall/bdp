@@ -18,11 +18,8 @@ of entry for people, systems, and agents to interact with beads.
 
 The sole specification authority is
 [`specs/`](https://github.com/gastownhall/bdp/tree/main/specs). Start with the
-[selected profile entries and source-status map](https://github.com/gastownhall/bdp/blob/main/specs/README.md):
-
-- [Retained Core and Read](https://github.com/gastownhall/bdp/blob/main/specs/profiles/core/retained-core.md)
-- [Retained Write](https://github.com/gastownhall/bdp/blob/main/specs/profiles/write/retained-write.md)
-- [Types profile](https://github.com/gastownhall/bdp/blob/main/specs/profiles/types/types.md) (optional)
+[specification guide](https://github.com/gastownhall/bdp/blob/main/specs/README.md)
+and the [generated reference](https://github.com/gastownhall/bdp/tree/main/specs/generated).
 
 Read an exact source revision. Publishing specification source does not upgrade
 an implementation or its pinned contract.
@@ -36,23 +33,11 @@ tokens that survive copying, syncing, and storage changes — and **federation**
 
 ## Reference implementation
 
-A Node/TypeScript reference stack lives in the same repository: a generic
-client (`bdp`) and a deterministic test server (`bdptest`).
+See [bdp-rs](https://github.com/donnabox/bdp-rs) for reference clients and services.
 
 ## Conformance
 
-Conformance has two halves:
-
-- [`specs/conformance.md`](https://github.com/gastownhall/bdp/blob/main/specs/conformance.md)
-  — the normative catalog of executable scenarios.
-- [`packages/conformance`](https://github.com/gastownhall/bdp/tree/main/packages/conformance)
-  — the black-box suite that runs them, with its catalog, fixtures and
-  matrices.
-
-[STATUS.md](https://github.com/gastownhall/bdp/blob/main/STATUS.md) records
-which profiles are specified versus validated, and the sealed evidence behind
-each claim. The specification remains a draft: a scenario in the catalog is not
-an implementation claim.
+[Run the current conformance suite](conformance-testing.md) or test a separate endpoint with the provider kit.
 
 ---
 

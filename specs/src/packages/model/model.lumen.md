@@ -103,6 +103,16 @@ The root of the bead type hierarchy.
 type Bead {}
 ```
 
+### Relationship
+
+A Relationship is a value stored inside a bead. Like Bead, it marks a
+nominal hierarchy. A relationship has no independent ID, revision or
+provenance. Its owner supplies all three.
+
+```lumen!
+type Relationship {}
+```
+
 ### Content
 
 The base description for content resources.
@@ -149,6 +159,7 @@ type BeadSchema is union {
     Stream   { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
     Ref     { to?: TypeRef }
+    Link    { relationship: TypeRef, compact: bool }
     JsonType { jsonSchema: JsonSchemaSource, id?: string }
 }
 ```
@@ -172,7 +183,78 @@ A service MUST resolve the parent at definition time, reject cycles and report t
 
 #### [bead-schema-wire-form] Preserve schema structure
 
-A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` without `to` requires only reference shape. A source `ref<T>` documents intent. Only an explicit target constraint may populate `Ref.to`. The JSON Schema projection is a separate artifact.
+A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` without `to` requires only reference shape. Outside relationship endpoint declarations, a source `ref<T>` documents intent. Only an explicit target constraint may populate `Ref.to`. The JSON Schema projection is a separate artifact.
+
+#### [relationship-definition] Bind a relationship by name
+
+A descendant of `model.Relationship` is a named value schema in
+`beadSchemas`. Use ordinary single inheritance. The sentinel itself
+cannot be instantiated. Resolve the `Link.relationship` TypeRef to that
+schema in the installed package closure. Preserve its parent, properties
+and type metadata. A BeadType uses Link at the occurrence in its body
+schema, including inside a set or nested record. Reject an unresolved
+family or a schema that only happens to have the same fields.
+
+Require exactly one inherited or declared `computed source: ref<S>` and
+one required stored `target: ref<T>`. These two positions explicitly
+constrain membership. Lower both to Ref with a resolved `to`. Require
+the enclosing bead to be an S and the live target to be a T, including
+declared refinements. Reject incompatible overrides. The owner is the
+outer bead even inside a collection. In this profile managed targets are
+local and unpinned. Refuse unsupported endpoints without dropping any
+scope or revision.
+
+With `compact: false` store the record including its target and payload.
+Never accept or store source. On reads derive it from the owning ID and
+observed revision, omitting the revision in unversioned scopes. A
+detached value without an owner cannot supply that computation.
+With `compact: true` the stored and returned value is just the target
+reference. Use `extern.bdp.relationship` on a stored reference property
+to name the family for that reference or each element of a reference
+set. Resolve the name like a package type. Reject a target mismatch or
+a compact binding that would discard required payload. A package may
+specify a fixed reconstruction for omitted payload, as Issue does for
+parent. No wrapper is added to the JSON.
+
+#### [relationship-occurrence] Traverse stored references once
+
+Index or scan each declared stored reference at its occurrence in the
+owner body. Preserve scope, ID and pin. Both ordinary and managed
+references participate in outbound and inbound traversal. A computed
+source or inverse adds no occurrence. For a record link count the target
+once, at its actual pointer, and inspect any other declared payload
+references separately. A reverse walk preserves stored orientation.
+A reference-shaped literal inside arbitrary JSON contributes nothing.
+
+An ordinary reference carries no implicit liveness, cycle or deletion
+rule. It can dangle. Its target type alone never selects a relationship.
+An explicit target constraint still applies. Deleting an owner removes
+its outgoing occurrences. Restrict target deletion only for surviving
+managed occurrences or an independent package deletion policy.
+
+#### [relationship-policy] Validate each declaring family atomically
+
+| Type metadata | Default | Rule when enabled |
+|---|---|---|
+| `extern.bdp.unique` | false | One occurrence per ordered pair |
+| `extern.bdp.reflexive` | false | Permit equal endpoints |
+| `extern.bdp.acyclic` | false | Forbid directed cycles, including self-links |
+| `extern.bdp.onDelete` | restrict | Refuse retirement of a target with surviving incoming links |
+
+Apply defaults at the first descendant of the sentinel. Omission below
+that inherits. Require Boolean flags and only the string `restrict` for
+onDelete. Reject a weakening override. For each declaring type check
+the union of its own occurrences and all descendants across all fields
+in the scope. Key the family by resolved authority and type name and
+the ordered endpoints by local resource identity. Revisions and payload
+do not distinguish pairs. Siblings share ancestor constraints. Unrelated
+families do not. No endpoint degree bound follows from uniqueness.
+
+Validate the complete final graph under the write serialization boundary,
+including generic edits, type changes and concurrent writes. Fail closed
+when validation is incomplete. A refusal leaves every owner unchanged.
+A restricted target fails both preview and commit with
+`referential-integrity`, even with cascade consent. Recheck at commit.
 
 #### [schema-values] Check the declared value
 
@@ -193,6 +275,7 @@ property. Absence belongs to a record or parameter list. Null is a value.
 | `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
 | `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
+| `link` | A value of the named relationship schema. Compact links encode only the target reference. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
 
 Reject duplicate property names, empty unions, empty DUs, duplicate or missing DU tags,
@@ -310,7 +393,9 @@ collections. In front matter store the link as a YAML string. Use the
 visible ID as label and the Protocol read address as destination, preserving
 scope, mount and revision. Encode URL components and escape link labels.
 Use a web URI directly only for safe HTTP(S) destinations. Render unsafe
-destinations as literal text. Never dereference to discover a title.
+destinations as literal text. The default renderer
+MUST NOT dereference a link to discover a title. A service may supplement
+the label only under the [Protocol presentation rule](../../protocol.lumen.md#service-ref-title).
 
 [Protocol Show](../../protocol.lumen.md#s4-2) defaults to Markdown for
 bead reads without `Accept`. For a whole envelope request JSON without
@@ -571,8 +656,10 @@ Calls even if no discovery read occurred. They do not grant authorization.
 After the applicable access checks, reject violating arguments before
 dispatch with a bare `400 invalid-parameter` Problem unless Protocol
 specifies a different refusal, such as 501 for an unsupported write guard.
-Only advertise limits
-that can be checked before dispatch. Execution faults, live quotas and
+Only advertise argument restrictions that can be checked before dispatch.
+An operation may also declare a fixed result ceiling with an explicit
+execution fault. Enforce that ceiling on the visible result before returning
+success. It does not make a valid argument invalid. Execution faults, live quotas and
 dynamic resource exhaustion follow Protocol independently. Never relax a
 guard, retry through a fallback or change an existing replay outcome.
 

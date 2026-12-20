@@ -6,12 +6,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const lanes = ["artifact", "current", "legacy", "shared"];
-export const runners = ["vitest", "node", "python"];
+export const lanes = ["artifact", "current", "archive"];
+export const runners = ["node", "python"];
 const testSuffixes = [
   [/\.node-test\.[cm]?[jt]sx?$/, "node"],
   [/(?:^|\/)(?:test_[^/]+|[^/]+[-_]test)\.py$/, "python"],
-  [/\.test\.[cm]?[jt]sx?$/, "vitest"],
+  [/\.test\.[cm]?[jt]sx?$/, "archive"],
 ];
 export function inferredRunner(path) {
   return testSuffixes.find(([pattern]) => pattern.test(path))?.[1];
@@ -54,17 +54,18 @@ export function validateManifest(manifest, paths) {
     );
     assert(!seen.has(entry.path), `Duplicate assignment: ${entry.path}`);
     seen.add(entry.path);
+    assert.equal(entry.lane === "archive", entry.path.startsWith("apps/bdptest/"));
     assert(lanes.includes(entry.lane), "Unknown lane");
-    assert(runners.includes(entry.runner), "Unknown runner");
+    assert(entry.runner === "archive" || runners.includes(entry.runner), "Unknown runner");
     assert(
       typeof entry.reason === "string" && entry.reason.trim().length > 0,
       "Missing classification reason",
     );
     assert.equal(entry.runner, inferredRunner(entry.path), `Wrong runner for ${entry.path}`);
-    assert(entry.runner === "vitest" || entry.lane !== "shared", "Shared routes require Vitest");
+    assert.equal(entry.runner === "archive", entry.lane === "archive", "Unsupported test runner");
     assert(
-      entry.lane !== "artifact" || entry.runner !== "vitest",
-      "Artifact routes require Node or Python; no artifact Vitest config is selected",
+      entry.runner !== "python" || entry.lane === "artifact",
+      "Python tests require the artifact route",
     );
   }
   assert.equal(new Set(paths).size, paths.length, "Duplicate discovered path");
@@ -73,7 +74,7 @@ export function validateManifest(manifest, paths) {
     [...paths].sort(),
     "Unassigned new test or stale manifest entry; full CI remains authoritative",
   );
-  for (const lane of ["artifact", "current", "legacy"])
+  for (const lane of ["artifact", "current"])
     assert(
       manifest.tests.some((entry) => entry.lane === lane),
       `Empty ${lane} lane`,
@@ -81,17 +82,9 @@ export function validateManifest(manifest, paths) {
   return manifest;
 }
 export function routeEntries(lane, manifest = readManifest(), paths = discoveredTests()) {
-  assert(["artifact", "current", "legacy"].includes(lane), "Unknown executable lane");
+  assert(["artifact", "current"].includes(lane), "Unknown executable lane");
   validateManifest(manifest, paths);
-  return manifest.tests.filter(
-    (entry) => entry.lane === lane || (lane !== "artifact" && entry.lane === "shared"),
-  );
-}
-export function routeFiles(lane, runner) {
-  assert(runners.includes(runner), "Unknown runner");
-  return routeEntries(lane)
-    .filter((entry) => entry.runner === runner)
-    .map((entry) => entry.path);
+  return manifest.tests.filter((entry) => entry.lane === lane);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   assert.deepEqual(

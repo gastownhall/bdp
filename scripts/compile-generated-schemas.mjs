@@ -8,8 +8,8 @@
  * (from `type Resource = rep<any>` lowering through `rep` -> `Resource`) shipped while
  * the gate reported "all $refs resolve".
  *
- * Ajv 2020 is used deliberately: it is what `packages/conformance` validates wire
- * payloads with, so "compiles here" means "usable by the conformance gate".
+ * This is a schema compilation check using the root Ajv dependency. Run the
+ * Rust gate separately for endpoint behavior.
  *
  * Usage: node scripts/compile-generated-schemas.mjs [schemaDir]
  * Exits 0 with a one-line summary, or 1 listing every def that cannot be compiled.

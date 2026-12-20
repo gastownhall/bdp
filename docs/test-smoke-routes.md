@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Packed smoke routes
 
 Run these through the pinned pnpm package scripts after `pnpm build`. The scripts

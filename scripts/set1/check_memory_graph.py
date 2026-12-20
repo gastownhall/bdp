@@ -8,15 +8,30 @@ def check(members, rows):
     authority = members[0]["body"]["packageAuthority"]
     types = {m["body"]["memberName"]: m["body"] for m in members
              if m["type"] == "BeadType" and m["body"]["packageAuthority"] == authority}
+    # This profile has two single-valued acyclic links and two sets
+    # permitting cycles. Validate the installed bindings before reading data.
+    expected = {
+        ("Memory", "supersededBy"): ("Supersession", "Memory", False),
+        ("Constraint", "subrequirementOf"): ("Containment", "Constraint", False),
+        ("Memory", "subjectTo"): ("Governance", "Constraint", True),
+        ("Constraint", "requirements"): ("Requires", "Constraint", True),
+    }
     graphs = {}
     for name, decl in types.items():
         for field in decl["bodySchema"]["properties"]:
-            md = field.get("metadata", {})
-            if "extern.bdp.acyclic" in md:
-                if (md["extern.bdp.acyclic"] is not True or field["type"]["kind"] != "ref"
-                        or field.get("access") == "computed"):
-                    raise ValueError(f"invalid graph declaration on {name}.{field['name']}")
-                graphs[name, field["name"]] = {}
+            key = name, field["name"]
+            binding = expected.pop(key, None)
+            if not binding:
+                continue
+            family, target, many = binding
+            link = {"kind": "link", "compact": True,
+                    "relationship": {"authority": authority, "type": family}}
+            schema = {"kind": "set", "element": link} if many else link
+            if field["type"] != schema or field.get("access") == "computed":
+                raise ValueError(f"invalid graph declaration on {key}")
+            graphs[key] = (target, many)
+    if expected:
+        raise ValueError(f"missing graph declarations: {sorted(expected)}")
 
     def local(ref):
         if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str) or not ref["id"]
@@ -35,23 +50,27 @@ def check(members, rows):
         families[owner] = {name} | {s["type"] for s in types[name]["supertypes"]
                                     if s.get("authority") == authority}
 
-    # Memory forbids direct self-requirement, but permits mutual obligations.
-    for row in rows:
-        owner = row["id"]["id"]
-        if "Constraint" in families[owner]:
-            for requirement in row["body"].get("requirements", []):
-                if local(requirement) == owner:
-                    raise ValueError("Constraint.requirements: self-link")
-
-    for (name, key), edges in graphs.items():
+    for (name, key), (required, many) in graphs.items():
+        edges = {}
         for row in rows:
             owner = row["id"]["id"]
             if name not in families[owner] or key not in row["body"]:
                 continue
-            target = local(row["body"][key])
-            if name not in families.get(target, set()):
-                raise ValueError(f"{name}.{key}: unavailable or incompatible target")
-            edges[owner] = target
+            value = row["body"][key]
+            seen = set()
+            for occurrence in value if many else [value]:
+                target = local(occurrence)
+                if required not in families.get(target, set()):
+                    raise ValueError(f"{name}.{key}: unavailable or incompatible target")
+                if target in seen:
+                    raise ValueError(f"{name}.{key}: duplicate")
+                seen.add(target)
+                if many and target == owner:
+                    raise ValueError(f"{name}.{key}: self-link")
+                if not many:
+                    edges[owner] = target
+        if many:
+            continue
 
         # Each owner contributes at most one arc. Finalized tails can be
         # shared by many sources. A repeated node on the active path is a cycle.
@@ -65,7 +84,7 @@ def check(members, rows):
                 active.add(cursor)
                 cursor = edges[cursor]
             done.update(active)
-    return set(graphs)
+    return {key for key, (_, many) in graphs.items() if not many}
 
 
 if __name__ == "__main__":
