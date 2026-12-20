@@ -6,7 +6,7 @@ package: beads-common
 version: 0.1.0-draft.1
 extern.cli.mount: /
 imports:
-  model: {package: package, version: "0.2.3"}
+  model: "0.2.3"
   core: "0.2.3"
   stdlib: "0.2.3"
 files:
