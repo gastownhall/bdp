@@ -8,6 +8,7 @@
 
 - [Public Set 1](../../scripts/set1/PUBLIC.md) checks the current schema and operation catalog offline.
 - [Recovery](recovery/README.md) exercises faithful restore and atomic replay against local SQLite fixtures.
+- [Issue sync](issue-sync/README.md) exercises the experimental four-member contract against offline stores.
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
 - [Service metadata](metadata/README.md) covers RC7 discovery, flags and Call settlement separately from frozen profiles.
 - [Issue](issue/README.md) maps Beads behaviors to the RC7 draft and grades independent package traces.

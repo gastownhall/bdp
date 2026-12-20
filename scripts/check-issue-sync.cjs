@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { tmpdir } = require("node:os");
 const Ajv = require("ajv/dist/2020.js");
 
-const [wire, capture, authority, version] = process.argv.slice(2);
+const [wire, capture, authority, version, transcript] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const source = "specs/src/packages/issue/modules/sync.lumen.md";
 function lower() {
@@ -256,30 +256,54 @@ if (capture) {
       op.parameters.map((p) => [p.name, p.required]),
     );
     const { request, reply } = read(join(capture, `${name}.json`));
-    check("Request", request);
-    checkRetry(op, body, request);
-    supported(name, request.arguments);
-    check("Reply", reply);
-    assert.equal(reply.outcome.kind, "success");
-    const value = reply.outcome.value;
-    check(`Result_${name}`, value);
-    const rows = name === "fetchIssues" ? value : [value];
-    assert.equal(new Set(rows.map((r) => r.ref.id)).size, rows.length);
-    if (name === "fetchIssues") inventory(rows, request.arguments.since);
-    for (const r of rows) {
-      utcSecond(r.updatedAt);
-      assert.equal(typeof r.identifier, "string");
-      assert.ok(Array.isArray(r.dependencies));
-      for (const d of r.dependencies) {
-        assert.notEqual(d.peer.id, r.ref.id);
-        assert.ok(["Blocks", "ParentChild"].includes(d.kind));
-      }
-      assert.match(r.identifier, /^[1-9][0-9]*$/);
-      assert.equal(typeof r.fields.blocked, "boolean");
-      assert.ok(["open", "closed"].includes(r.fields.status));
-      assert.ok(!r.fields.labels.some((l) => l.toLowerCase() === "status::blocked"));
-      if (request.arguments.target) assert.deepEqual(r.ref, request.arguments.target);
+    verify(op, body, request, reply);
+    console.log(
+      "Validated GitHub capture",
+      name,
+      name === "fetchIssues" ? reply.outcome.value.length : 1,
+    );
+  }
+  if (transcript) {
+    const calls = read(transcript);
+    assert.ok(Array.isArray(calls) && calls.length > 0);
+    const seen = new Set();
+    for (const { name, address, request, reply } of calls) {
+      const op = ops.find((candidate) => candidate.operation === name);
+      assert.ok(op, "unexpected member");
+      const installed = operations.find(({ body }) => bindingMatches(body, name, authority));
+      assert.equal(address, installed.id.id, "call used wrong installed ID");
+      verify(op, installed.body, request, reply);
+      seen.add(name);
     }
-    console.log("Validated GitHub capture", name, rows.length);
+    assert.deepEqual(seen, new Set(names));
+    console.log("Validated all successful exchanges", calls.length);
+  }
+}
+
+function verify(op, body, request, reply) {
+  const name = op.operation;
+  check("Request", request);
+  checkRetry(op, body, request);
+  supported(name, request.arguments);
+  check("Reply", reply);
+  assert.equal(reply.outcome.kind, "success");
+  const value = reply.outcome.value;
+  check(`Result_${name}`, value);
+  const rows = name === "fetchIssues" ? value : [value];
+  assert.equal(new Set(rows.map((r) => r.ref.id)).size, rows.length);
+  if (name === "fetchIssues") inventory(rows, request.arguments.since);
+  for (const r of rows) {
+    utcSecond(r.updatedAt);
+    assert.equal(typeof r.identifier, "string");
+    assert.ok(Array.isArray(r.dependencies));
+    for (const d of r.dependencies) {
+      assert.notEqual(d.peer.id, r.ref.id);
+      assert.ok(["Blocks", "ParentChild"].includes(d.kind));
+    }
+    assert.match(r.identifier, /^[1-9][0-9]*$/);
+    assert.equal(typeof r.fields.blocked, "boolean");
+    assert.ok(["open", "closed"].includes(r.fields.status));
+    assert.ok(!r.fields.labels.some((l) => l.toLowerCase() === "status::blocked"));
+    if (request.arguments.target) assert.deepEqual(r.ref, request.arguments.target);
   }
 }

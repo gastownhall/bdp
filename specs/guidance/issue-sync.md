@@ -38,6 +38,27 @@ package remains unchanged.
 Record the provider and adapter revisions, field coverage, exact installed
 member names and changes to each store. Distinguish live tests from doubles.
 
+## Reproduce the paired run offline
+
+Run the [two-store exercise](../../conformance/v3/issue-sync/README.md)
+to generate fresh exchanges and check them against the same contract.
+The adapter discovers each binding separately. The test driver pairs
+issues using create receipts and serializes writes. Reopening SQLite
+connections exercises persisted state without simulating a process crash.
+
+| Native observation in the GitHub profile | Normalized value |
+| --- | --- |
+| Issue state | `open` or `closed`. Create open, then close by update. |
+| Reserved `status::blocked` label | Manual `blocked` flag, separate from ordinary labels and dependency edges |
+| Issue text | Preserve explicit null descriptions. An omitted upstream body fails the read. |
+| Unsupported type or priority | Leave unobserved. Refuse unsupported edits without substituting defaults. |
+
+The exercise models four relationship checks per visible issue. A full
+walk over 101 issues therefore needs 404 such checks in addition to the
+inventory pages. Limiting concurrency can shorten the walk but does not
+reduce that request count. A failed page or relationship read leaves the
+checkpoint unchanged.
+
 ## Reproduce the contract checks
 
 From the repository root with the usual generation dependencies installed,
