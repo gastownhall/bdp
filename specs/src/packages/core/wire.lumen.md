@@ -686,12 +686,21 @@ type ImportConflict {
 ### ImportReport
 
 The report summarizes imported and skipped records and describes conflicts.
+The [current-state tallies](../../protocol.lumen.md#import-current-counts)
+are required together for current state and absent for history. The
+opening record of the input file determines which report applies.
 
 ```lumen!
 type ImportReport {
   imported:  integer,
   skipped:   integer,
   conflicts: [ ImportConflict ],
+  ---jsonschema: { minimum: 0 }
+  created?: integer,
+  ---jsonschema: { minimum: 0 }
+  updated?: integer,
+  ---jsonschema: { minimum: 0 }
+  unchanged?: integer,
   acceptedThrough?: Ordinal
 }
 ```

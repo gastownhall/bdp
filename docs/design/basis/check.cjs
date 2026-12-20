@@ -228,6 +228,8 @@ try {
   }
   original.CallLeave.properties.streamed = { type: "boolean" };
   original.ExportBegin.properties.history = { type: "boolean" };
+  for (const name of ["created", "updated", "unchanged"])
+    original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
   original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
   for (const [route, field] of [
     ["changes", "tracing"],
@@ -418,7 +420,7 @@ try {
     assert.ok(problem(refusal));
     assert.ok(!problem({ ...refusal, code: stdlibReason }));
   }
-  require("./recovery.cjs")(validate);
+  require("./recovery.cjs")(validate, protocol);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));
