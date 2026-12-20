@@ -1,0 +1,27 @@
+{
+  "profile": "rc7-model-experiment",
+  "sources": {
+    "specs/src/protocol.lumen.md": "c67fafdc59c14af751234d21872e25e4a12fe4bae765bfc0cf1871f365fc47c4",
+    "specs/src/packages/model/model.lumen.md": "374a1446fab6ed74dfad26398b8472ddcdb81d6479b8dbeff775d0b46001a78f",
+    "specs/src/packages/model/values.lumen.md": "a4737bb792c951ad9be0f2fd53832ea73f69a7cd9e9116caff2930b2d5e4f70f",
+    "specs/src/packages/model/expressions.lumen.md": "b728572805a9d0813ffab0d3d3f72cce4d8f557efa235233a76501e81ddb951b",
+    "specs/src/packages/model/distribution.lumen.md": "a05a194eae34936e9a20b9f92f035ff2e058886359ab7bc3368cf066ef26fb58",
+    "specs/src/packages/core/core.lumen.md": "cb0f637dc851ba6a1edb5d4b3c84a3aaf04c7dddadf4e54f9640ac590c68f05e",
+    "specs/src/packages/core/wire.lumen.md": "260f068c2d7c1938a66b70bf457d3ed8f7c2ec6ce4959dbede2a6d9f690ad823",
+    "specs/src/packages/stdlib/stdlib.lumen.md": "e7cb410735f2bd24670b2b4b615fb8b34db1dbcab61066f0168100dbc2008b7c"
+  },
+  "authorities": {
+    "model": "urn:bdp:rc7:e3f3aca9e14bdeef3c98e3c35f910e52ca4b8f3f90e940aeda54163fde13af70:model",
+    "core": "urn:bdp:rc7:e3f3aca9e14bdeef3c98e3c35f910e52ca4b8f3f90e940aeda54163fde13af70:core",
+    "stdlib": "urn:bdp:rc7:e3f3aca9e14bdeef3c98e3c35f910e52ca4b8f3f90e940aeda54163fde13af70:stdlib"
+  },
+  "sha256": {
+    "model.yaml": "8cd23ae4f4e4d434ede29b1dac8a923141f061e02260343f06f6da8dcb40bdae",
+    "core.yaml": "3bfb14c78599cd32050a25e14516749684d7a58e54ac51e228dfa1e83338d7c6",
+    "stdlib.yaml": "07f5b8fe27d0fe57f32964fab009274960dff2164e531a7c05d0eac33f146fa2",
+    "set1.schema.json": "fc421f327b933239fa5a06cd3d3384337816a4966a5b582b349799a91a810a20",
+    "operations.json": "75ad7a6190f7f76db9f3a240133f2918bf0b1becbd40e2f8dd309027a7dc6750",
+    "closure.json": "21b456c9c9bec82cbba808a249c82754990f144d3a9333f5cf642546613fb148",
+    "schema-refs.json": "f690bb7821f12a485361b533bd779998d9046a07724a97495f520c850146414d"
+  }
+}

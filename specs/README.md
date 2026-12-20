@@ -6,13 +6,19 @@ Read [Protocol](src/protocol.lumen.md) and the [Model, Core and Stdlib
 sources](src/packages/README.md) for current 0.2.3 work. See the
 [authoring guide](authoring.md) for declarations and requirements.
 
+## Current machine-readable contracts
+
+Use [Set 1](generated/set1/) for the current Model, Core and Stdlib contracts.
+The [public verification guide](../scripts/set1/PUBLIC.md) covers the schema,
+operation catalog and release gate.
+
 ## Reproducing RC6
 
 The [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
 preserves the old source and rendered reference. Compatibility tools
 use Git history. In a shallow clone run
 `git fetch origin tag bdp-core-0.2.3-rc6` first. The compiled Lumen,
-schema bundles, OpenAPI and catalogs under [generated/](generated/)
+schema bundles, OpenAPI and catalogs outside Set 1 under [generated/](generated/)
 remain inputs for existing consumers. Use the [Set 1 build](../scripts/set1/README.md)
 for the working edition.
 
