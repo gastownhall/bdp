@@ -228,6 +228,39 @@ class Mounted(unittest.TestCase):
                 )
                 self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
 
+    def test_literal_parameter_hints(self):
+        row = self.install("memory", "remember", "actions/42")
+        title = {"positional": 0}
+        row["body"]["signature"]["parameters"] = [
+            {"name": "title", "required": True, "type": {"kind": "scalar", "of": "string"},
+             "metadata": {"extern.cli": title}},
+            {"name": "key", "type": {"kind": "ref"},
+             "metadata": {"extern.cli": {"flag": "identifier"}}},
+        ]
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": True}})
+        words = ("reflected", "memory", "remember")
+        self.assertIn("--identifier key", self.invoke(*words, "--help"))
+        for metadata in ({"extern.cli": title}, {"extern": {"cli": title}},
+                         {"extern.cli": title, "extern": {"cli": title}}):
+            row["body"]["signature"]["parameters"][0]["metadata"] = metadata
+            self.invoke(*words, "Note", "--identifier", "item")
+            self.assertEqual(self.events[-1], ("POST", path, {
+                "arguments": {"title": "Note", "key": {"id": "item"}}
+            }))
+
+    def test_inconsistent_parameter_hints_refused_before_call(self):
+        row = self.install("memory", "recall")
+        for literal in ({"positional": 1}, {"positional": False}, [], None):
+            row["body"]["signature"]["parameters"] = [
+                {"name": "key", "required": True, "type": {"kind": "ref"},
+                 "metadata": {"extern.cli": literal, "extern": {"cli": {"positional": 0}}}}
+            ]
+            self.assertIn("parameter hints", self.invoke(
+                "reflected", "memory", "recall", "item", status=2
+            ))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
     def test_root_ambiguity(self):
         self.install("core", "list")
         self.install("core", "list", "other/list")
