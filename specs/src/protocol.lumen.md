@@ -543,11 +543,21 @@ authenticated request to anonymous on denial.
   the issuer, client registration or intended resource. Require a trusted
   configuration for all three or decline the method.
 
+###### [login-device-binding] Verify registration and the intended service
+
+Before initiating device login, a generic client MUST already be
+registered with the issuer under the advertised public client ID.
+BDP does not require dynamic registration. The client MUST verify a
+trusted binding between that issuer, client ID and the intended HTTPS
+service base including its full mount path. Decline device login if
+registration or the binding is missing or mismatched. An origin alone
+cannot authorize reuse across mounts.
+
 Bind any credential selection to the trusted HTTPS service base including
 the full mount path and selected account. Use the
 [Bearer authorization header](https://www.rfc-editor.org/rfc/rfc6750#section-2.1)
 only for the intended resource. Never place credentials in BDP metadata,
-command flags or URLs. Two mounts on one host do not share grants by default.
+command flags or URLs. Never reuse a grant solely because two mounts share an origin.
 
 #### Example
 

@@ -166,6 +166,7 @@ try {
     "show-media",
     "login-discovery",
     "login-client-methods",
+    "login-device-binding",
   ])
     assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
@@ -282,6 +283,21 @@ try {
   assert.ok(!qualifies({ ...root, authentication: { methods: [] } }, true));
   assert.ok(login([manual]));
   assert.ok(login([device]));
+
+  // [login-device-binding] The advertisement cannot supply the trusted registration.
+  const mount = "https://example.org/stores/a/";
+  const registered = { issuer: device.issuer, clientId: device.clientId, service: mount };
+  const usable = (trusted, service) =>
+    trusted?.issuer === device.issuer &&
+    trusted.clientId === device.clientId &&
+    trusted.service === service;
+  assert.ok(usable(registered, mount));
+  assert.ok(!usable(undefined, mount));
+  assert.ok(!usable({ ...registered, clientId: "another" }, mount));
+  assert.ok(!usable({ ...registered, issuer: "https://other.example.org" }, mount));
+  assert.ok(!usable({ ...registered, service: new URL(mount).origin }, mount));
+  assert.ok(!usable(registered, "https://example.org/stores/b/"));
+  assert.ok(!usable(registered, mount + "nested/"));
   assert.ok(
     login([
       { ...manual, instructions: "https://docs.example.org/start" },
