@@ -188,6 +188,13 @@ BACKEND = {
     },
     "LeaseReclaimer": {"RevertsAStaleLease": "reclaim-expired"},
     "DependencyEditor": {
+        "SameTypeReAddWithIdenticalMetadataIsANoOp": "repeat-blocks",
+        "RemoveIsIdempotent": "repeat-relates-to",
+        "RefusesAMissingLocalTarget": "reject-missing",
+        "RemovesOnlyTheNamedEdge": "pair-related",
+        "ValidationRefusalsWriteNothing": "parent-metadata",
+        "AcceptsATypeOutsideTheConstants": "unknown",
+        "AcceptsAForeignRepoTarget": "reject-foreign",
         "AcceptsADiamond": "diamond-blocks",
         "SameTypeReAddIsIdempotent": "edge-repeat",
         "SameTypeReAddWithChangedMetadataMintsOneVersion": "edge-metadata",

@@ -29,8 +29,8 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 342)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2456)
+        self.assertGreaterEqual(len(self.rows), 361)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2779)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
@@ -553,7 +553,7 @@ class HarvestControls(unittest.TestCase):
         result = execute(request, rows)
         original = deepcopy(result["observations"])
         expand_profile(lambda: nullcontext(request), rows, result)
-        self.assertEqual(len(result["observations"]), 334)
+        self.assertEqual(len(result["observations"]), 353)
         self.assertEqual(
             result["skipped"],
             {
@@ -707,6 +707,22 @@ class HarvestControls(unittest.TestCase):
         self.assertTrue(any("wrong step count" in e for e in errors))
         self.assertTrue(any("resource-not-found" in e for e in errors))
 
+    def test_repeated_pairs(self):
+        from cases import KINDS
+
+        names = {c["id"]: c for c in corpus()}
+        for kind in KINDS:
+            sequence = names["repeat-" + kind]["steps"]
+            adds = [s["arguments"] for s in sequence if s.get("op") == "issue/dep/add"]
+            self.assertEqual(len(adds), 2)
+            self.assertEqual(adds[0], adds[1])
+            self.assertEqual("metadata" in adds[0], kind != "parent-child")
+            self.assertEqual(sequence[-3]["expect"], {"refuse": "resource-not-found"})
+            self.assertEqual(
+                [s["same"] for s in sequence if "same" in s],
+                ["source", "target", "removed", "other"],
+            )
+
     def test_expansion_dispatch(self):
         from harvest import expansion
         from postgres import execute
@@ -721,7 +737,7 @@ class HarvestControls(unittest.TestCase):
         rows = list(corpus())
         result = execute(request, rows)
         names = [case.name for case in expansion()]
-        self.assertEqual(len(names), 129)
+        self.assertEqual(len(names), 148)
         from checkpoint import plan
 
         names[1:1] = plan(rows)["http"]
@@ -758,7 +774,7 @@ class HarvestControls(unittest.TestCase):
         from crosswalk import backend_links
 
         rows = list(corpus())
-        self.assertEqual(len(backend_links(rows)), 82)
+        self.assertEqual(len(backend_links(rows)), 89)
         with self.assertRaises(ValueError):
             backend_links([c for c in rows if c["id"] != "lease-end-close"])
 
