@@ -421,5 +421,24 @@ class HarvestControls(unittest.TestCase):
         )
 
 
+class StartupControls(unittest.TestCase):
+    def test_interrupt_before_postgres_ready(self):
+        import signal
+        from unittest.mock import patch
+
+        from postgres import cluster
+
+        with (
+            patch("postgres.subprocess.Popen") as popen,
+            patch("postgres.subprocess.run", side_effect=KeyboardInterrupt),
+        ):
+            child = popen.return_value.__enter__.return_value
+            child.poll.return_value = None
+            with self.assertRaises(KeyboardInterrupt), cluster("/db", "/root", {}):
+                self.fail("opened before ready")
+            child.send_signal.assert_called_once_with(signal.SIGINT)
+            child.wait.assert_called_once_with(timeout=20)
+
+
 if __name__ == "__main__":
     unittest.main()

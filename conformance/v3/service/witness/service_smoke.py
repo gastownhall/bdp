@@ -18,8 +18,37 @@ from .sequence_peer import Reader
 HOST = "127.0.0.1"
 
 
+def verify_listener(proc, port):
+    """Never dispatch a disposable run to another process that won the bind."""
+    endpoint = f"{HOST}:{port}"
+    result = subprocess.run(
+        [
+            "lsof",
+            "-nP",
+            "-a",
+            "-p",
+            str(proc.pid),
+            "-iTCP@" + endpoint,
+            "-sTCP:LISTEN",
+            "-Fn",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    lines = result.stdout.splitlines()
+    if (
+        result.returncode
+        or f"p{proc.pid}" not in lines
+        or "n" + endpoint not in lines
+        or proc.poll() is not None
+    ):
+        raise RuntimeError(f"cannot verify launched listener on {endpoint}")
+
+
 @contextmanager
-def launch(cmd, cwd, env):
+def launch(cmd, cwd, env, *, verify=False):
     with socket.socket() as sock:
         sock.bind((HOST, 0))
         port = sock.getsockname()[1]
@@ -36,6 +65,8 @@ def launch(cmd, cwd, env):
                 time.sleep(.08)
         else:
             raise RuntimeError("service startup timeout")
+        if verify:
+            verify_listener(proc, port)
         yield port
     finally:
         proc.terminate()

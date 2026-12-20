@@ -105,4 +105,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from beads import handle_termination
+
+    handle_termination()
     sys.exit(main())
