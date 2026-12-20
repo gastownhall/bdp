@@ -281,6 +281,18 @@ function command(verb, args) {
 }
 
 function exercise(schema) {
+  // cli-batch-message uses the current Request schema, independently of block binding.
+  const batch = read("specs/src/bdp-cli.lumen.md").split("### Batch commit message")[1];
+  const request = JSON.parse(batch.split("```json\n")[1].split("```")[0]);
+  const message = batch.match(/bd batch -m "([^"]+)"/)[1];
+  assert.deepEqual(request.provenance, { message });
+  assert.equal(request.metadata, undefined);
+  assert.ok(schema("Request")(request));
+  assert.ok(schema("Request")({ arguments: request.arguments }));
+  for (const bad of [{ comment: message }, { message: 1 }, { committedAt: message }]) {
+    assert.ok(!schema("Request")({ ...request, provenance: bad }));
+  }
+
   let count = 0;
   function check(verb, args, expected = true) {
     const wire = JSON.parse(JSON.stringify({ arguments: args, idempotencyKey: "retry-1" }));
