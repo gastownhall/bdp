@@ -364,6 +364,7 @@ the stable code. The retry hint does not override invocation safety.
 | 410 | Retired resource or expired continuation, distinguished by code |
 | 415 | Unsupported request media type |
 | 501 | Recognized capability absent from this scope |
+| 502 | Upstream fault with no more specific mapping (`upstream-failure`) |
 
 A dispatched domain failure uses 409 with a Reply as defined in [§5.4](#s5-4). An unavailable service can return 503. A status alone cannot establish whether invocation occurred.
 
@@ -1069,6 +1070,47 @@ required reply metadata. Missing settlement is never cancellation.
 ###### [reply-outcome-from-signature] Validate the declared outcome
 
 For JSON success validate `value` against the declared success type. For streamed success validate the opening value, items and final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
+
+###### [upstream-outcome] Map an upstream error by meaning <a id="upstream-outcome"></a>
+
+After dispatch, a service calling another service MUST translate an
+upstream domain error to `failure` only when it means a failure declared
+by this operation. In that case return the matching error in the declared
+shape. Neither a matching HTTP status nor a matching code alone suffices.
+Otherwise return a `fault` Reply. Use a specific protocol Problem when
+its meaning fits. If none fits, use `upstream-failure` with status 502.
+For a JSON fault this is also the HTTP status. In a stream already
+opened with 200, report the fault in the terminal Reply. An upstream
+error after dispatch is never a bare pre-dispatch refusal.
+
+The Problem MAY include an `upstream` extension for diagnostics. Include
+only information safe for this caller. Omit credentials, private data
+and internal addresses. Never forward an unreviewed upstream payload.
+Clients MUST NOT rely on the extension for classification or infer
+retry safety from a 502.
+
+For example, suppose a claim operation declares an `already-held` error.
+An upstream 412 meaning another caller holds the claim becomes this
+HTTP 409 Reply.
+
+```json
+{"callId":"c1","cause":"a1","outcome":{"kind":"failure","error":{"code":"already-held"}}}
+```
+
+An upstream 409 describing an unrelated, unmappable conflict becomes
+this HTTP 502 Reply. The diagnostic status describes only the upstream
+response.
+
+```json
+{"callId":"c2","cause":"a2","outcome":{"kind":"fault","problem":{"type":"tag:bdp.dev,2026:problem/upstream-failure","title":"Upstream failure","status":502,"code":"upstream-failure","retry":"never","upstream":{"status":409}}}}
+```
+
+An unknown argument detected before dispatch instead returns a bare
+HTTP 400 Problem.
+
+```json
+{"type":"tag:bdp.dev,2026:problem/invalid-parameter","title":"Unknown argument","status":400,"code":"invalid-parameter","retry":"never"}
+```
 
 ###### [outcome-open-non-domain-arms] Handle unfamiliar outcomes
 
