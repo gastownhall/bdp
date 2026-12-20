@@ -602,6 +602,26 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             grade(step, http({"id": {"id": "a", "rev": "r2"}}), saved)
 
+    def test_transferred_claim_identifies_the_new_holder(self):
+        def holder(target, actor):
+            return {"id": target, "body": {"assignee": actor}}
+
+        for name in ("former-claim", "former-heartbeat", "former-unclaim"):
+            steps = self.by_id[name]["steps"][4:6]
+            claim, read = steps
+            self.assertEqual(claim["actor"], "bob")
+            case = {"steps": steps}
+            target = {"id": read["get"]}
+
+            bob = holder(target, "urn:demo:bob")
+            self.assertEqual(evaluate(case, [success(bob), http(bob)]), [])
+            for wrong in ("bob", "urn:demo:alice", ""):
+                with self.subTest(case=name, wrong=wrong):
+                    other = holder(target, wrong)
+                    for receipt, stored in ((other, bob), (bob, other), (other, other)):
+                        errors = evaluate(case, [success(receipt), http(stored)])
+                        self.assertIn("/assignee", " ".join(errors))
+
     def test_lease_renewal_preserves_fixture_principal_and_extends_expiry(self):
         from postgres import scenario
 
@@ -615,6 +635,8 @@ class Controls(unittest.TestCase):
                 (principal,) = provenance["principals"]
                 callers[path] = principal["id"]
                 body = {**args.get("body", {}), "dependencies": []}
+                if path == "sys/packages/issue/claim":
+                    body["assignee"] = principal["id"]
                 return success({"id": {"id": "demo-lease-renew-a"}, "body": body})
             body = {"assignee": "urn:demo:alice", "leaseExpiresAt": expiry}
             if "sys/packages/issue/heartbeat" in callers:
@@ -1960,6 +1982,7 @@ class BindingControls(unittest.TestCase):
         for case in binding_cases():
             with self.subTest(case=case["id"]):
                 before = None
+                holder = None
                 responses = []
                 for step in case["steps"]:
                     if "bare" in step["expect"]:
@@ -1968,11 +1991,18 @@ class BindingControls(unittest.TestCase):
                     value = deepcopy(step["expect"]["value"])
                     if step.get("op") == "core/create":
                         value["body"]["dependencies"] = []
+                    if step.get("op") == "issue/claim":
+                        holder = "urn:demo:" + step["actor"]
+                        value["body"]["assignee"] = holder
+                    if step.get("op") == "issue/unclaim":
+                        holder = None
                     if "get" in step:
                         if step.get("same"):
                             value = deepcopy(before)
                         value.setdefault("id", {"id": step["get"]})
                         value.setdefault("body", {})
+                        if holder:
+                            value["body"]["assignee"] = holder
                         if value["body"].get("assignee") == {"$clear": True}:
                             del value["body"]["assignee"]
                         if step.get("save"):

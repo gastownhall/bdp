@@ -277,6 +277,24 @@ def single_winner(step, replies, following, saved):
         )
 
 
+def check_claim_holder(steps, i, response):
+    """Check the fixture principal at claim time and on an immediate live read."""
+    step = steps[i]
+    if "get" in step and i and "revision" not in step:
+        claim = steps[i - 1]
+    else:
+        claim = step
+    if claim.get("op") != "issue/claim" or "value" not in claim["expect"]:
+        return
+    if "get" in step:
+        if step["get"] != claim["arguments"]["issue"]["id"]:
+            return
+        value = response["body"]
+    else:
+        value = response["body"]["outcome"]["value"]
+    check(value, {"body": {"assignee": "urn:demo:" + claim["actor"]}}, "/value")
+
+
 def evaluate(case, responses):
     errors = []
     saved = {}
@@ -330,6 +348,7 @@ def evaluate(case, responses):
                     )
             else:
                 grade(step, res, saved)
+                check_claim_holder(case["steps"], i, res)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
             errors.append(f"{i + 1} {label}: {exc}")
     return errors

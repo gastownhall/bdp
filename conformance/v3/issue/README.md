@@ -364,6 +364,9 @@ Both edits use the same observed revision. Check a single success, a typed
 refusal, both edited fields and the winning revision on independent GET.
 The claim race needs two distinct actors with the fixture identities
 `urn:demo:alice` and `urn:demo:bob`. Check the lease and the actual winner.
+For sequential claims, the receipt and any immediate current GET of the
+same Issue must name the exact fixture principal. After Alice releases and
+Bob claims, a refusal that preserves Alice as holder cannot pass.
 Demo identity mapping supplies no authentication evidence.
 
 ## Harvest at BDP 24c63433
