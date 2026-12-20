@@ -265,6 +265,26 @@ try {
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
   const login = (methods) =>
     validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  // Exercise the published login examples with the same schema as the reader.
+  const examples = [
+    ...read("specs/guidance/authentication.md").matchAll(/^```json\n([\s\S]*?)\n```$/gm),
+  ].map((match) => JSON.parse(match[1]));
+  assert.equal(examples.length, 3);
+  const [publicRoot, challenge, denied] = examples;
+  assert.ok(validate("ServiceDescriptor")(publicRoot));
+  assert.ok(
+    validate("ServiceDescriptor")({ ...publicRoot, metadata: { "vendor.example/new": 0 } }),
+  );
+  assert.ok(!validate("ServiceDescriptor")({ ...publicRoot, unknown: true }));
+  for (const [body, status, code] of [
+    [challenge, 401, "unauthenticated"],
+    [denied, 403, "forbidden"],
+  ]) {
+    assert.ok(validate("Problem")(body));
+    assert.equal(body.status, status);
+    assert.equal(body.code, code);
+    assert.equal(body.type, `tag:bdp.dev,2026:problem/${code}`);
+  }
   const manual = { scheme: "Bearer", flow: "manual" };
   const device = {
     scheme: "Bearer",
