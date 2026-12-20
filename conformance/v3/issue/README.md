@@ -277,9 +277,9 @@ export TMPDIR="$scratch" V3_CORE_PROFILE=named
 python=.venv-issue/bin/python
 suite=conformance/v3/issue
 sha=$("$python" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$BD_BINARY")
-status=0
-"$python" "$suite/run.py" --bd "$BD_BINARY" --save "$scratch/capture.json" > "$scratch/full.json" || status=$?
-echo "Full Issue report exit $status"
+report_exit=0
+"$python" "$suite/run.py" --bd "$BD_BINARY" --save "$scratch/capture.json" > "$scratch/full.json" || report_exit=$?
+echo "Full Issue report exit $report_exit"
 test -s "$scratch/full.json"
 "$python" "$suite/paired.py" --bd "$BD_BINARY" > "$scratch/pair.json"
 "$python" "$suite/checkpoint.py" --capture "$scratch/capture.json" --pair "$scratch/pair.json" --sha256 "$sha"
