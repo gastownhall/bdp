@@ -493,8 +493,8 @@ Keep local references local. Invocation still uses the addressed URL.
 ###### [service-descriptor-root] Start from the scope URL
 
 Every scope MUST serve `GET /` anonymously. The `links.serviceMeta`
-target MUST be the capabilities resource in this scope. A protected
-target challenges missing credentials with 401 and `WWW-Authenticate`.
+target MUST be the capabilities resource in this scope. A public
+target returns 200. A protected target challenges missing credentials with 401 and `WWW-Authenticate`.
 Recheck authorization for the selected account. Keep protected and
 personalized discovery responses private with `Cache-Control: private, no-store`.
 The optional `metadata` object contains public namespaced hints only.
@@ -511,6 +511,53 @@ A service MAY advertise an OpenAPI description on `GET /` using an HTTP
 example `Link: <api.json>; rel="service-desc"; type="application/openapi+json"`.
 The service chooses the URL. When offered, the description MUST agree
 with the scope’s reflected declarations and their HTTP bindings.
+
+###### [login-discovery] Discover login before protected reads <a id="login-discovery"></a>
+
+A service that authenticates callers MUST advertise guided manual Bearer
+provisioning, OAuth device login or both in `authentication.methods` on
+the anonymous JSON root. Either method alone suffices. A scope serving
+only anonymous callers may omit the field. Advertising login does not
+require credentials for every read. Keep the
+descriptor identical across accounts. Never publish tokens, client
+secrets, account information or executable credential helpers.
+
+###### [login-client-methods] Support both acquisition methods
+
+A generic client MUST support both methods. It can choose either
+advertised method on a trusted mount before probing
+protected resources. Skip unsupported methods. If a known method is
+malformed, reject that advertisement. If no usable method remains,
+report that login needs configuration. Never infer a different scheme,
+treat a challenge as permission to forward credentials or downgrade an
+authenticated request to anonymous on denial.
+
+* `Bearer/manual` offers human provisioning. Show any instructions link
+  for user review. If absent, direct the user to ask the service
+  administrator for a token. Never supply a service credential to that link.
+* `Bearer/oauth-device` identifies a public client for the
+  [device grant](https://www.rfc-editor.org/rfc/rfc8628).
+  Verify the configured issuer and its
+  [authorization server metadata](https://www.rfc-editor.org/rfc/rfc8414)
+  before initiating login. Discovery alone does not establish trust in
+  the issuer, client registration or intended resource. Require a trusted
+  configuration for all three or decline the method.
+
+###### [login-device-binding] Verify registration and the intended service
+
+Before initiating device login, a generic client MUST already be
+registered with the issuer under the advertised public client ID.
+BDP does not require dynamic registration. The client MUST verify a
+trusted binding between that issuer, client ID and the intended HTTPS
+service base including its full mount path. Decline device login if
+registration or the binding is missing or mismatched. An origin alone
+cannot authorize reuse across mounts.
+
+Bind any credential selection to the trusted HTTPS service base including
+the full mount path and selected account. Use the
+[Bearer authorization header](https://www.rfc-editor.org/rfc/rfc6750#section-2.1)
+only for the intended resource. Never place credentials in BDP metadata,
+command flags or URLs. Never reuse a grant solely because two mounts share an origin.
 
 #### Example
 

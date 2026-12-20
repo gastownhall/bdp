@@ -160,7 +160,14 @@ try {
     "relationship-constraints",
   ]);
   for (const id of ids(read(basis))) assert.equal(retained.has(id), !retired.has(id), id);
-  for (const id of ["type-lookup", "markdown-projection", "show-media"])
+  for (const id of [
+    "type-lookup",
+    "markdown-projection",
+    "show-media",
+    "login-discovery",
+    "login-client-methods",
+    "login-device-binding",
+  ])
     assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
@@ -183,6 +190,7 @@ try {
       items: { $ref: "#/$defs/ParameterDeclaration" },
     };
   }
+  original.ServiceDescriptor.properties.authentication = { $ref: "#/$defs/Authentication" };
   delete original.ServiceDescriptor.properties.base;
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
@@ -255,6 +263,64 @@ try {
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
   );
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
+  const login = (methods) =>
+    validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  const manual = { scheme: "Bearer", flow: "manual" };
+  const device = {
+    scheme: "Bearer",
+    flow: "oauth-device",
+    issuer: "https://id.example.org/tenant",
+    clientId: "bdp-public",
+  };
+  // The schema cannot tell whether the service authenticates callers.
+  const qualifies = (descriptor, authenticates) =>
+    validate("ServiceDescriptor")(descriptor) && (!authenticates || !!descriptor.authentication);
+  assert.ok(qualifies(root, false));
+  assert.ok(!qualifies(root, true));
+  for (const methods of [[manual], [device], [manual, device]]) {
+    assert.ok(qualifies({ ...root, authentication: { methods } }, true));
+  }
+  assert.ok(!qualifies({ ...root, authentication: { methods: [] } }, true));
+  assert.ok(login([manual]));
+  assert.ok(login([device]));
+
+  // [login-device-binding] The advertisement cannot supply the trusted registration.
+  const mount = "https://example.org/stores/a/";
+  const registered = { issuer: device.issuer, clientId: device.clientId, service: mount };
+  const usable = (trusted, service) =>
+    trusted?.issuer === device.issuer &&
+    trusted.clientId === device.clientId &&
+    trusted.service === service;
+  assert.ok(usable(registered, mount));
+  assert.ok(!usable(undefined, mount));
+  assert.ok(!usable({ ...registered, clientId: "another" }, mount));
+  assert.ok(!usable({ ...registered, issuer: "https://other.example.org" }, mount));
+  assert.ok(!usable({ ...registered, service: new URL(mount).origin }, mount));
+  assert.ok(!usable(registered, "https://example.org/stores/b/"));
+  assert.ok(!usable(registered, mount + "nested/"));
+  assert.ok(
+    login([
+      { ...manual, instructions: "https://docs.example.org/start" },
+      { ...device, scope: "issues.read issues.write" },
+    ]),
+  );
+  for (const methods of [
+    null,
+    [],
+    [manual, manual],
+    [{ scheme: "Bearer", flow: "password" }],
+    [{ ...manual, instructions: null }],
+    [{ ...manual, instructions: "https://user@docs.example.org" }],
+    [{ ...manual, instructions: "https://docs.example.org/help?token=redacted" }],
+    [{ ...manual, token: "redacted" }],
+    [{ ...device, clientId: "" }],
+    [{ ...device, clientSecret: "redacted" }],
+    [{ ...device, issuer: "http://id.example.org" }],
+    [{ ...device, issuer: "https://id.example.org/#other" }],
+    [{ ...device, scope: "issues.read  issues.write" }],
+    [{ ...device, flow: "manual" }],
+  ])
+    assert.ok(!login(methods), JSON.stringify(methods));
   assert.ok(validate("ProblemCode")("committed-result-unavailable"));
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
