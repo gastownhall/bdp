@@ -24,6 +24,29 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Compare write results with the next GET
+
+```sh
+python3.11 -B conformance/v3/issue/write_reads.py capture.json > write-report.json
+```
+
+Run independently of both other grades. This offline diagnostic compares
+successful Core create and update, Issue dependency edits, metadata CAS and
+selected workflow results with an immediately adjacent current GET by the
+same caller on a quiet store. The fixture identifies the target, including
+the expected claim-next winner. A wrong ID on both sides still fails.
+Parallel steps, historical reads and replayed writes cannot establish this
+comparison. Counts for different callers, replays and skipped cases describe
+candidate pairs across the entire corpus. Refusals get no success credit.
+
+Differences use JSON pointers relative to the returned representation.
+Declared Issue sets ignore order and retain multiplicity. Other arrays keep
+their order. Review differences in timing, visibility and encoding before
+assigning defects. Matching omissions can pass this comparison and fail the
+whole-read check below. Exit 1 reports differences, exit 2 reports empty or
+interrupted comparisons without differences, and exit 0 covers checked pairs
+only. The case and one-based step identify the write.
+
 ## Check whole Issue reads from a saved capture
 
 Scenario expectations often inspect only the fields touched by a particular

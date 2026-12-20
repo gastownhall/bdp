@@ -1034,6 +1034,52 @@ class WholeReadControls(unittest.TestCase):
         self.rep["body"]["updatedAt"] = "2026-01-01T00:00:00"
         self.assertIn("/body/updatedAt", self.check_body())
 
+    def test_write_target_independent_of_both_responses(self):
+        from write_reads import audit
+
+        rows = list(corpus())
+        write = deepcopy(self.rep)
+        capture = {
+            **pin(rows),
+            "providerSha256": "a" * 64,
+            "observations": {"type-task": [success(write), http(self.rep)]},
+            "skipped": {c["id"]: ["isolated"] for c in rows if c["id"] != "type-task"},
+        }
+        result = audit(rows, capture)
+        self.assertEqual((result["checked"], result["failed"]), (1, 0))
+        self.assertEqual(result["excluded"]["replay"], 1)
+        self.assertGreater(result["excluded"]["differentCaller"], 0)
+        write["body"].pop("ready")
+        self.assertEqual(
+            audit(rows, capture)["failures"][0]["differences"], ["/body/ready"]
+        )
+        write.pop("id")
+        self.assertEqual(audit(rows, capture)["failed"], 1)
+        self.rep["id"] = write["id"] = {"id": "wrong"}
+        self.assertIn("/id/id", audit(rows, capture)["failures"][0]["differences"])
+        capture["observations"]["type-task"].pop()
+        self.assertEqual(
+            audit(rows, capture)["unfinished"], [{"case": "type-task", "step": 1}]
+        )
+
+    def test_write_sets_sequences_and_scalar_types(self):
+        from write_reads import compare
+
+        resource = self.rep["id"]["id"]
+        refs = [{"id": "a"}, {"id": "b"}]
+        self.rep["body"].update(children=refs, comments=refs)
+        write = deepcopy(self.rep)
+        write["body"]["children"] = refs[::-1]
+        self.assertEqual(compare(write, self.rep, resource, True), [])
+        self.assertEqual(compare(write, self.rep, resource, False), ["/body/children"])
+        write["body"]["children"].append(refs[0])
+        write["body"].update(comments=refs[::-1], ready=1)
+        self.assertEqual(
+            compare(write, self.rep, resource, True),
+            ["/body/children", "/body/comments", "/body/ready"],
+        )
+        self.assertEqual(compare(None, self.rep, resource, True), [""])
+
     def test_grade_independence_and_scope(self):
         from whole_reads import audit
 
