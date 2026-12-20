@@ -144,142 +144,10 @@ def compare(rows, path):
 
 # Beads OSS d021f43ba0. These are leads to related behaviors. No assertion
 # about product fixture, Go errors, history, actor policy or backend parity.
-BACKEND = {
-    "TreeWalker": {
-        "AnswersARootWithNoEdges": "empty-tree",
-        "BoundsTheDescentAtMaxDepth": "tree-1",
-        "RefusesAnInvalidRequest": "tree-negative1",
-        "RendersASharedSubtreeOnce": "diamond-blocks",
-        "TerminatesOnACycle": "tree-loop-related",
-        "WalksTheDependenciesOfARoot": "tree-none",
-        "WritesNothing": "tree-loop-tracks",
-        "FollowsEveryTypeButRelatesTo": "tree-loop-relates-to",
-    },
-    "GraphCounter": {
-        "CountsOutboundEdges": "counter-direction",
-        "FiltersEdgesNotAnchors": "edge-filter",
-        "WritesNothing": "counter-direction",
-    },
-    "CycleDetector": {
-        "ReportsNoCycleForAnAcyclicSubgraph": "diamond-conditional-blocks",
-        "FollowsOnlyBlockingEdges": "tree-loop-waits-for",
-        "ReportsTheSameCyclesEveryRun": "tree-loop-related",
-        "WritesNothing": "tree-loop-tracks",
-    },
-    "BlockingAnnotator": {
-        "IgnoresNonBlockingEdgeTypes": "annotate-blocks",
-        "ReportsOpenBlockersOnly": "annotate-conditional-blocks",
-        "ReportsTheTransitiveBlockedFlag": "inherited",
-        "SeparatesParentFromBlockers": "annotate-blocks",
-        "WritesNothing": "annotate-conditional-blocks",
-    },
-    "ReadyCounter": {
-        "CountsOnlyTheOpenRowsItsListingLists": "unblock",
-        "CountsTheBlockerAwareSet": "blocked-blocks",
-        "EmptyFrontIsZeroAndNil": "ready-empty",
-        "EqualsTheUnboundedPage": "ready-default",
-    },
-    "ReaderList": {
-        "FilterFamiliesNarrowToTheirRows": "filter-multi-id",
-        "LimitBoundaryUnderASortTheDatabaseCanExpress": "core-sort",
-        "ReadyFlagAnswersTheBlockerAwareSet": "blocked-conditional-blocks",
-        "ReadyFlagCarriesTheAssigneeAndPriorityFilters": "ready-combined",
-        "TimeBoundsAreStrictAndWholeSecond": "filter-updated-after",
-    },
-    "LeaseReclaimer": {"RevertsAStaleLease": "reclaim-expired"},
-    "DependencyEditor": {
-        "SameTypeReAddWithIdenticalMetadataIsANoOp": "repeat-blocks",
-        "RemoveIsIdempotent": "repeat-relates-to",
-        "RefusesAMissingLocalTarget": "reject-missing",
-        "RemovesOnlyTheNamedEdge": "pair-related",
-        "ValidationRefusalsWriteNothing": "parent-metadata",
-        "AcceptsATypeOutsideTheConstants": "unknown",
-        "AcceptsAForeignRepoTarget": "reject-foreign",
-        "AcceptsADiamond": "diamond-blocks",
-        "SameTypeReAddIsIdempotent": "edge-repeat",
-        "SameTypeReAddWithChangedMetadataMintsOneVersion": "edge-metadata",
-        "SameTypeReAddWithChangedThreadMintsOneVersion": "edge-thread",
-        "RetypeRefusalLeavesTheOriginalEdge": "pair-blocks",
-        "RefusalWritesNothing": "mixed-lookup",
-        "RefusesACycleThroughAParentChildHop": "mixed-lookup",
-        "RefusesSelfDependencyWithTheProbeSkipped": "reject-self",
-        "AddMarksItsSourceInTheSameVerb": "blocked-blocks",
-        "RemoveUnmarksItsSourceAndDescendants": "remove-unblocks",
-        "RelatesToAddLeavesItsSourceUnblocked": "blocked-relates-to",
-        "AcceptsBlockingAcrossIssueTypes": "mixed-types",
-    },
-    "IssueOperations": {
-        "UpdateWritesEveryScalarPatchField": "scalar-edit-notes",
-        "UpdateClosedFieldsMatchClose": "closed-free",
-        "CreateClosedDerivesTheClosedStamp": "closed-create",
-        "UpdateStatusCrossingSettlesDependers": "unblock",
-        "UpdateRawMetadataTakesTheFunnelsValueShapes": "metadata-edit",
-    },
-    "LifecycleCreate": {
-        "RefusesAnOccupiedID": "duplicate-id",
-        "WritesEveryScalarField": "create-fields",
-    },
-    "LifecycleUpdate": {
-        "PersistsThePatchAndHydratesTheResult": "merge-fields",
-        "ClearsTheNullableMembers": "clear-assignee",
-        "RefusalWritesNoMemberOfThePatch": "core-metadata-rollback",
-        "ConditionalGuardsGateOrdinaryEdits": "guard-priority",
-        "ExpectedVersionSingleWinnerWithDisjointColumnsUnderConcurrency": "race-disjoint",
-        "ExpectedVersionSingleWinnerUnderConcurrency": "race-same",
-        "MetadataPatchOrdersMergeSetUnset": "metadata-edit",
-        "ClosePolicy": "core-close-direct",
-        "AssigneeTransferFence": "claim-fence-assignee",
-        "ParentIDReplacesTheParentEdge": "parent-edit",
-    },
-    "LifecycleClose": {
-        "RefusalsCarryTheirTypesAndWriteNothing": "close-direct",
-        "AdmitsATransitivelyBlockedTarget": "inherited",
-        "CountsOpenChildrenInBothPlanes": "core-close-child",
-        "EnforcesTheCloseGuards": "close-owner",
-        "AndReopenKeepTheClaimHolder": "lease-end-close",
-    },
-    "LifecycleReopen": {"ReblocksItsDependers": "unblock"},
-    "Claimer": {
-        "ClaimsAnUnassignedOpenIssueAndAnswersTheBareRow": "actor",
-        "GrantsALiveLeaseOnTheRowItWonAndLeavesARefusedOneAlone": "lease-renew",
-    },
-    "ReadyClaimer": {
-        "AnswersTheQuestionReaderReadyLists": "claim-next",
-        "SkipsIneligibleFrontRows": "ready-assigned-only",
-    },
-    "ExpectedRevision": {
-        "AcceptsAWriteNamingTheCurrentVersion": "claim-revision-current",
-        "CoversFieldsOutsideAnyWatchedSubset": "claim-revision-stale",
-    },
-    "Releaser": {"RefusesAForeignClaimUntilForced": "former-unclaim"},
-    "Heartbeater": {
-        "RefusesAfterReclaim": "former-heartbeat",
-        "RefusesAfterClose": "lease-end-close",
-        "RefusesAfterRelease": "lease-end-unclaim",
-        "RefreshesTheHoldersLease": "lease-renew",
-        "RefusesAForeignHolder": "heartbeat-other",
-    },
-    "MetadataCAS": {
-        "CreatesAKeyThatWasAbsent": "cas-false",
-        "RefusesASecondCreateAndReportsTheHolder": "cas-zero",
-        "SwapsOnAMatchAndReportsTheNewValue": "cas-array",
-        "RefusalReportsTheCurrentValueAndWritesNothing": "cas-object",
-        "PreservesSiblingKeys": "cas-siblings",
-    },
-}
-
-
-def backend_links(rows):
-    names = {row["id"] for row in rows}
-    pairs = {
-        "Run" + family + suffix: case
-        for family, tests in BACKEND.items()
-        for suffix, case in tests.items()
-    }
-    need(set(pairs.values()) <= names, "missing portable backend case")
-    return pairs
-
-
+BACKEND_PIN = "d021f43ba033056bf87a02768f85747f418f96b8"
+SOURCE_SHA = "0282e38251363fb394700df4062077613a92072a835e1b3be484e4d4c8c91533"
+ROUTE_SHA = "d58f25628f493edd27d21280cc103bdec25ca6c89dac03445f767e236741b57d"
+LINK_SHA = "8b98af5a34db382eea5133b517e5562ddec159b089ece0ce7ebe8521f89a07f5"
 BACKEND_SHA = "2c8058edd792550896ac2450bb7cf005f284ddd3f60be0e3ab0af345bf1c3c09"
 ROUTES = {
     "issue",
@@ -297,10 +165,16 @@ ROUTES = {
 }
 
 
+def reviewed_lines(path, expected):
+    raw = path.read_bytes()
+    need(sha256(raw).hexdigest() == expected, f"review changed {path.name}")
+    return raw.decode("utf-8").splitlines()
+
+
 def backend_inventory(path=None):
     if path is None:
         path = Path(__file__).with_name("backend.tsv")
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = reviewed_lines(path, ROUTE_SHA)
     need(lines[:1] == ["contract\tfunction\troute"], "invalid backend header")
     routes = {}
     for line in lines[1:]:
@@ -315,22 +189,100 @@ def backend_inventory(path=None):
     return routes
 
 
+def backend_mapping(rows, path=None):
+    """Resolve the reviewed leads against actual export profiles."""
+    from bindings import binding_cases
+    from core_edits import core_edits
+    from dependency_inputs import dependency_cases
+    from queue_views import queue_cases
+
+    routes = backend_inventory()
+    profiles = {
+        "default": rows,
+        "bindings": binding_cases(),
+        "dependency-inputs": dependency_cases(),
+        "core-edits": core_edits(),
+        "queue-views": queue_cases(),
+    }
+    available = {}
+    for profile, cases in profiles.items():
+        names = [c["id"] for c in cases]
+        available[profile] = set(names)
+        need(len(names) == len(available[profile]), "ambiguous scenario in " + profile)
+    if path is None:
+        path = Path(__file__).with_name("backend-links.tsv")
+    header, *lines = reviewed_lines(path, LINK_SHA)
+    need(header == "function\tprofile\tscenario\toriginal", "invalid lead header")
+    original = {}
+    links = {}
+    for line in lines:
+        name, profile, scenario, legacy = line.split("\t")
+        need(name in routes and legacy in ("yes", "no"), "invalid lead " + name)
+        need(
+            scenario in available.get(profile, ()),
+            "missing portable backend case " + line,
+        )
+        targets = links.setdefault(name, {})
+        ids = targets.setdefault(profile, [])
+        need(scenario not in ids, "duplicate lead " + line)
+        ids.append(scenario)
+        if legacy == "yes":
+            need(profile == "default" and name not in original, "invalid original lead")
+            original[name] = scenario
+    return original, links
+
+
+def backend_links(rows):
+    """Preserve the original single-scenario interface."""
+    return backend_mapping(rows)[0]
+
+
+def source_manifest():
+    lines = reviewed_lines(
+        Path(__file__).with_name("backend-sources.sha256"), SOURCE_SHA
+    )
+    files = {}
+    for line in lines:
+        digest, name = line.split("  ")
+        need(name not in files, "duplicate contract " + name)
+        files[name] = digest
+    return files
+
+
+def check_sources(directory, expected):
+    paths = {p.name: p for p in directory.glob("*_contract.go")}
+    changed = sorted(paths.keys() ^ expected.keys())
+    need(not changed, "review backend contract file set " + str(changed))
+    actual = []
+    for name, path in paths.items():
+        raw = path.read_bytes()
+        need(sha256(raw).hexdigest() == expected[name], "review changed " + name)
+        family = name.removesuffix("_contract.go")
+        for function in re.findall(
+            r"^func (Run\w+)\(", raw.decode("utf-8"), re.MULTILINE
+        ):
+            actual.append((function, family))
+    return actual
+
+
 def compare_backend(rows, root):
     routes = backend_inventory()
-    paths = sorted((root / "backend/conformance").glob("*_contract.go"))
-    actual = [
-        (name, path.name.removesuffix("_contract.go"))
-        for path in paths
-        for name in re.findall(r"^func (Run\w+)\(", path.read_text(), re.MULTILINE)
-    ]
+    actual = check_sources(root / "backend/conformance", source_manifest())
     expected = [(name, family) for name, (family, _) in routes.items()]
     need(sorted(actual) == sorted(expected), "review changed Beads backend contracts")
-    links = backend_links(rows)
-    need(links.keys() <= routes.keys(), "unknown backend lead")
+    original, links = backend_mapping(rows)
     return {
         "inventory": BACKEND_SHA,
         "total": len(routes),
         "routes": Counter(route for _, route in routes.values()),
-        "leads": links,
-        "unmapped": sorted(routes.keys() - links.keys()),
+        "leads": original,
+        "unmapped": sorted(routes.keys() - original.keys()),
+        "portable": {
+            "sourcePin": BACKEND_PIN,
+            "sourcesSha256": SOURCE_SHA,
+            "routesSha256": ROUTE_SHA,
+            "linksSha256": LINK_SHA,
+            "leads": links,
+            "unmapped": sorted(routes.keys() - links.keys()),
+        },
     }

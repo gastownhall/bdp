@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from cases import corpus
-from crosswalk import backend_inventory, backend_links, mapping
+from crosswalk import backend_inventory, backend_mapping, mapping
 from grade import loads, need
 from paired import PILOT
 from run import inventory, pin, report, steps
@@ -105,10 +105,12 @@ def main():
         )
     )
     routes = backend_inventory()
+    original, linked = backend_mapping(rows)
     counts = Counter(route for _, route in routes.values())
     print(
-        f"Backend harvest · {len(routes)} classified, {len(backend_links(rows))} linked "
-        f"· {counts['issue']} Issue and {counts['core']} Core leads. No parity credit."
+        f"Backend harvest · {len(routes)} classified · {counts['issue']} Issue and "
+        f"{counts['core']} Core leads. {len(linked)} functions linked across profiles "
+        f"including {len(original)} original links. No parity credit."
     )
     if args.http_only:
         if not args.capture or not args.sha256 or args.pair:

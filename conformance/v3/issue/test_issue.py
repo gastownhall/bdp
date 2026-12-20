@@ -777,6 +777,81 @@ class HarvestControls(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     backend_inventory(path)
 
+    def test_backend_contract_content_and_file_set(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from crosswalk import check_sources, source_manifest
+
+        self.assertEqual(len(source_manifest()), 51)
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            path = directory / "reader_contract.go"
+            data = b"func RunReader(t *testing.T) { check(t, 1) }\n"
+            expected = {path.name: sha256(data).hexdigest()}
+            path.write_bytes(data)
+            self.assertEqual(
+                check_sources(directory, expected), [("RunReader", "reader")]
+            )
+            path.write_bytes(data.replace(b"1", b"2"))
+            with self.assertRaisesRegex(ValueError, "reader_contract.go"):
+                check_sources(directory, expected)
+            path.write_bytes(data)
+            extra = directory / "empty_contract.go"
+            extra.write_bytes(b"package conformance\n")
+            with self.assertRaisesRegex(ValueError, "empty_contract.go"):
+                check_sources(directory, expected)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "reader_contract.go"):
+                check_sources(directory, expected)
+
+    def test_backend_mapping_rejects_valid_swaps(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from crosswalk import backend_inventory, backend_mapping
+
+        routes = backend_inventory()
+        cases = list(corpus())
+        original, links = backend_mapping(cases)
+        self.assertEqual(len(original), 89)
+        self.assertEqual(len(links), 238)
+        self.assertEqual(sum(routes[n][1] == "issue" for n in links), 203)
+        self.assertEqual(sum(routes[n][1] == "core" for n in links), 35)
+        self.assertEqual(
+            links["RunBlockingAnnotatorReportsTheInboundDirection"],
+            {"default": ["annotate-blocks"], "queue-views": ["view-inherited"]},
+        )
+        with TemporaryDirectory() as root:
+            for name, field, left, right, verify in (
+                ("backend.tsv", 2, "issue", "core", backend_inventory),
+                (
+                    "backend-links.tsv",
+                    2,
+                    "reject-foreign",
+                    "missing-priority",
+                    lambda p: backend_mapping(cases, p),
+                ),
+            ):
+                with self.subTest(name=name):
+                    rows = [
+                        line.split("\t")
+                        for line in Path(__file__)
+                        .with_name(name)
+                        .read_text()
+                        .splitlines()
+                    ]
+                    prefix = "batch_apply" if name == "backend.tsv" else "RunBatchApply"
+                    group = [row for row in rows if row[0].startswith(prefix)]
+                    a = next(row for row in group if row[field] == left)
+                    b = next(row for row in group if row[field] == right)
+                    a[field], b[field] = b[field], a[field]
+                    path = Path(root) / name
+                    path.write_text("".join("\t".join(row) + "\n" for row in rows))
+                    with self.assertRaisesRegex(ValueError, "review changed"):
+                        verify(path)
+
     def test_replay_identity(self):
         saved = {}
         call = {"op": "core/update", "expect": {"value": {}}}

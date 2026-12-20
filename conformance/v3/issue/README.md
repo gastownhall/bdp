@@ -620,13 +620,29 @@ metadata CAS and close-guard tests in `internal/httpapi`.
 python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 ```
 
-At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
-of 761 top-level Run functions in backend/conformance/*_contract.go form
-a [second inventory](backend.tsv). The command checks that name digest
-and the source filename for each row, emits route totals and 89 leads
-and lists 672 unmapped names. It cannot detect changes inside a function.
-Each lead points to a related portable scenario. These are research links,
-never parity credit. For example, the disjoint-column concurrency test
+Use Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8`. The command
+checks the [file set and exact contents](backend-sources.sha256) of all
+51 `backend/conformance/*_contract.go` files. It reads these files without
+executing Go. Separately it checks the [761 names and routes](backend.tsv)
+and [scenario links](backend-links.tsv). Changes inside a function, moves
+between routes and swaps of otherwise valid scenario IDs require review.
+Helpers outside those files are outside this check.
+
+`comparison.portable.leads` maps 238 functions to 151 distinct scenarios
+across five profiles. The other 523 functions remain in
+`comparison.portable.unmapped`. The original `comparison.leads` and
+`comparison.unmapped` fields retain their 89 and 672 entries respectively.
+For example, `RunBlockingAnnotatorReportsTheInboundDirection` links to
+`annotate-blocks` in the default export and `view-inherited` in the
+`--queue-views` export. Use the profile name as a flag except for default.
+
+```sh
+python3 conformance/v3/issue/run.py --export
+python3 conformance/v3/issue/run.py --queue-views --export
+```
+
+Each link identifies a related portable test. No link earns parity credit.
+For example, the disjoint-column concurrency test
 inspired race-disjoint. Its oracle is the Core write-atomic rule.
 The Go close/reopen test keeps the holder. The Issue default workflow
 clears the assignment on reopen, so lease-end-close checks the latter.
@@ -644,7 +660,7 @@ Every row has one primary review route. Read the Go function before
 translating a lead. Extract public effects and refusals using the pinned BDP
 contract. Leave any additional Go-only expectations in native CI. A route
 is a first-pass classification by test intent, not a verdict or a count of
-independent requirements. The 89 links overlap these groups.
+independent requirements. The linked functions include 203 Issue and 35 Core rows.
 
 | Route | Functions | What to review |
 | --- | ---: | --- |
