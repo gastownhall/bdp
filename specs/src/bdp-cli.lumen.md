@@ -191,16 +191,24 @@ boolean than a field's presence.
 
 ##### [cli-human-output] Choose the representation before dispatch
 
-For human output without an explicit format, the CLI MUST request
-`text/markdown` when offered and display the service's Markdown on
-success. Otherwise, if JSON is offered, request `application/json` and
-render the successful value locally. Use the route's offers or derive
-them from the installed signature. Keep streaming behavior for routes
-offering neither format. For example, a stream-only Call still requires
-a terminal Reply.
-
-Honor explicit formats and machine consumers under
+An explicit `--output-mode` MUST take precedence over terminal detection.
+Reject an unavailable explicit format under
 [Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
+Otherwise choose from the route's offers or derive them from the installed
+signature before dispatch.
+
+- When standard output is a terminal, request `text/markdown` if offered
+  and display the service's Markdown on success. Otherwise request
+  `application/json` if offered and render the successful value locally.
+- When standard output is redirected or piped, request `application/json`
+  if offered and preserve the machine result without local formatting.
+
+These defaults cover ordinary results and finite sequences, including
+`seq<T>` even when streaming encodings are also available. A `stream<T>`
+Call offers neither Markdown nor JSON. Keep its JSONL default or an
+explicit supported streaming choice and require the terminal Reply.
+Preserve the route default when neither preferred format is offered.
+
 Choose once before sending. Never repeat an operation to obtain another
 format, even after a 406, a lost response or a rendering failure. Never
 issue an extra GET to enrich output. Preserve the original failure or

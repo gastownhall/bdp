@@ -34,7 +34,7 @@ function bind(fields, supplied) {
   return effective;
 }
 
-function project(caps, argv, get = false, humanOffers) {
+function project(caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
     "output-mode": { type: "string" },
@@ -78,9 +78,10 @@ function project(caps, argv, get = false, humanOffers) {
     ["markdown", "text/markdown"],
     ["sse", "text/event-stream"],
   ]);
-  if (humanOffers) {
-    if (mode !== undefined) assert.ok(humanOffers.includes(mode), "unsupported format");
-    else mode = ["markdown", "json"].find((format) => humanOffers.includes(format));
+  if (offers) {
+    if (mode !== undefined) assert.ok(offers.includes(mode), "unsupported format");
+    else
+      mode = (terminal ? ["markdown", "json"] : ["json"]).find((format) => offers.includes(format));
   }
   if (mode !== undefined) {
     assert.ok(media.has(mode), "invalid mode");
@@ -148,11 +149,15 @@ module.exports = (wire, schema) => {
 
   // [cli-human-output] A single dispatch, including on refusal or lost settlement.
   const sent = [];
-  function run(offers, argv = [], dispatch = () => "ok") {
-    const { headers, request } = project({}, argv, false, offers);
+  function run(offers, argv = [], dispatch = () => "ok", terminal = true) {
+    const { headers, request } = project({}, argv, false, offers, terminal);
     sent.push(headers.Accept);
     const value = dispatch(request);
-    if (headers.Accept === "application/json" && !argv.includes("--output-mode"))
+    if (
+      terminal &&
+      headers.Accept === "application/json" &&
+      !argv.some((arg) => arg === "--output-mode" || arg.startsWith("--output-mode="))
+    )
       return `Local: ${value.target}`;
     return value;
   }
@@ -171,7 +176,20 @@ module.exports = (wire, schema) => {
     result,
   );
   run(finite, ["--output-mode", "jsonl"]);
+  assert.equal(
+    run(finite, [], () => result, false),
+    result,
+  );
+  run(["markdown", "json"], [], undefined, false);
+  run(finite, ["--output-mode=markdown"], undefined, false);
+  assert.equal(
+    run(["json"], ["--output-mode=json"], () => result),
+    result,
+  );
   run(["jsonl", "sse"]);
+  run(["jsonl", "sse"], [], undefined, false);
+  run(["jsonl", "sse"], ["--output-mode=sse"], undefined, false);
+  assert.throws(() => run(["jsonl", "sse"], ["--output-mode=json"]), /unsupported format/);
   assert.throws(() => run(["json"], ["--output-mode", "markdown"]), /unsupported format/);
   for (const reason of ["406", "unknown"]) {
     assert.throws(
@@ -187,7 +205,13 @@ module.exports = (wire, schema) => {
     "application/json",
     "application/json",
     "application/jsonl",
+    "application/json",
+    "application/json",
+    "text/markdown",
+    "application/json",
     undefined,
+    undefined,
+    "text/event-stream",
     "text/markdown",
     "text/markdown",
   ]);
