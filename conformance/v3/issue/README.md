@@ -486,6 +486,30 @@ cases need isolated inventories and actor fixtures and are excluded by this
 adapter even if advertised. The use of a barrier synchronizes two client
 starts without proving server-side overlap. No retries are issued.
 
+### Issue retirement on a reusable-ID store
+
+Use the same Beads setup on a fresh disposable workspace. This opt-in
+profile requires Core create and delete and Issue dependency add and remove.
+Both launch and replay require GET `sys/capabilities` to report
+`revisionModel: unversioned` and `idModel: reusable`. The live adapter checks
+before the first write.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --reusable-retirement --bd "$BD_BINARY" \
+  --save "$scratch/retirement.json" > "$scratch/retirement-report.json"
+python3 conformance/v3/issue/run.py --reusable-retirement \
+  --grade "$scratch/retirement.json"
+```
+
+The ten [Issue retirement](../../../specs/src/packages/issue/rc7/issue.lumen.md#issue-retirement-preserve-surviving-owners)
+cases reuse the original IDs and requests. Linked refusals must preserve both
+endpoints, even with cascade consent. After unlinking, successful previews
+and commits must identify only the unpinned target. A final GET must return
+404 on this profile. The [permanent-ID](../../../specs/src/protocol.lumen.md#s2-1)
+cases retain 410 and their original corpus digest. Keep separate reports.
+These checks do not exercise ID reuse after deletion or retained history.
+
 ### Queue reads on isolated Beads workspaces
 
 Use the same executable, scratch directory and snapshot variables as above.

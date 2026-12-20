@@ -57,7 +57,9 @@ def steps(c):
         yield from step.get("parallel", [step])
 
 
-def inventory(rows, *, bindings=False, dependencies=False, edits=False, queues=False):
+def inventory(
+    rows, *, bindings=False, dependencies=False, edits=False, queues=False, retirement=False
+):
     packages = SPEC.parents[1]
     roots = {
         "annotation": packages / "annotation" / "rc7",
@@ -124,6 +126,14 @@ def inventory(rows, *, bindings=False, dependencies=False, edits=False, queues=F
                         f"{c['id']} {op} expects {required} within {allowed}",
                     )
                 counts[op] += 1
+    if retirement:
+        selected = {op: n for op, n in counts.items() if n}
+        need(
+            len(rows) == 10
+            and selected == {"issue/dep/add": 18, "issue/dep/remove": 18},
+            "incomplete retirement inventory",
+        )
+        return selected
     if queues:
         from beads import QUEUE_OPS
 
@@ -177,6 +187,10 @@ def report(rows, capture):
     need(isinstance(capture, dict), "expected capture object")
     for k, v in pin(rows).items():
         need(capture[k] == v, "wrong " + k)
+    if any(c["requires"] == ["reusable-retirement"] for c in rows):
+        from retirement import require_scope
+
+        require_scope(capture.get("capabilities"))
     seen = capture["observations"]
     skipped = capture["skipped"]
     need(
@@ -270,6 +284,11 @@ def main():
     parser.add_argument("--save", type=Path)
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument(
+        "--reusable-retirement",
+        action="store_true",
+        help="Issue retirement on an unversioned scope with reusable IDs",
+    )
+    profile.add_argument(
         "--dependency-inputs",
         action="store_true",
         help="dependency argument and exact-ID controls",
@@ -300,7 +319,13 @@ def main():
         parser.error(
             "use --bd, --bd-queues, --bd-cas, --bd-workflows, --pg or --pg-extended with --save together"
         )
-    if args.dependency_inputs or args.core_edits or args.queue_views:
+    if args.reusable_retirement:
+        if (binary and not args.bd) or args.compare_backend or args.compare_beads:
+            parser.error("use --reusable-retirement with --bd or offline modes")
+        from retirement import reusable_cases
+
+        rows = list(reusable_cases())
+    elif args.dependency_inputs or args.core_edits or args.queue_views:
         if (
             args.compare_backend
             or args.compare_beads
@@ -338,6 +363,7 @@ def main():
         dependencies=args.dependency_inputs,
         edits=args.core_edits,
         queues=args.queue_views,
+        retirement=args.reusable_retirement,
     )
     result = {
         **pin(rows),
