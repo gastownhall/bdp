@@ -65,6 +65,21 @@ faults after dispatch still use the Reply envelope.
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
 
+#### [stdlib-field-cost] Apply field costs to the receiving operation
+
+Apply [Core field costs](../core/core.lumen.md#core-list-field-cost-advertise-cheap-fields-per-operation)
+independently to query, count and search. Inspect every `where` leaf,
+including nested conditions and related resources under `via`. Compare
+each field path relative to its own envelope. Traversal paths, search text
+and relevance ranking are outside these sets. Only query accepts sort keys.
+Classify paths before dispatch. An unlisted path is valid input. If the
+service declines execution on that basis, return a `limit-exceeded` execution fault,
+distinct from unsupported syntax or capabilities.
+
+Use the same visible whole representation as a point read for every
+predicate and query sort key, including computed fields. Apply search
+predicates before ranking and count each matching resource once.
+
 ## Read limits
 
 Use a closed limits record for each operation. An omitted restriction
@@ -82,6 +97,10 @@ omits it and the whole result would exceed that bound, report a
 
 ```lumen!
 type QueryLimits {
+  ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
+  ---jsonschema: { uniqueItems: true }
+  sortFields?: [FieldPath],
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }
@@ -109,6 +128,8 @@ A supplied `modes` list must include `lexical`.
 
 ```lumen!
 type SearchLimits {
+  ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }
@@ -143,6 +164,8 @@ including an empty conjunction. Reject a conflicting `via: true`.
 
 ```lumen!
 type CountLimits {
+  ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }

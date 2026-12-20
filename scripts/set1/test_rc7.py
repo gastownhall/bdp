@@ -32,6 +32,54 @@ class Model(unittest.TestCase):
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
 
+    def test_installed_field_sets(self):
+        # core-list-field-cost, stdlib-field-cost
+        files = build(ROOT)
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        ops = json.loads(files["operations.json"])
+        for route in ("core/list", "stdlib/query", "stdlib/search", "stdlib/count"):
+            entry = defs[ops[route]["limits"].split("/")[-1]]
+            limits = defs[entry["$ref"].split("/")[-1]]
+            fields = limits["properties"]
+            self.assertFalse(limits.get("required"))
+            self.assertFalse(limits["additionalProperties"])
+            self.assertEqual("sortFields" in fields, route in ("core/list", "stdlib/query"))
+            for name in ("filterFields", "sortFields"):
+                if name in fields:
+                    self.assertEqual(fields[name], {
+                        "type": "array", "uniqueItems": True,
+                        "items": {"$ref": "#/$defs/core.FieldPath"},
+                    })
+        self.assertNotIn("filterFields", defs["stdlib.GraphLimits"]["properties"])
+
+    def test_computed_field_vectors(self):
+        # core-list-computed-order. Reference cases use point reads after access checks.
+        field = ["body", "visibleLinks"]
+        links = {"a": ["b", "hidden"], "b": ["hidden"], "c": ["a", "b"]}
+
+        def point(key):
+            return {"id": key, "body": {"visibleLinks": sum(i in links for i in links[key])}}
+
+        def read(limits, predicate, sort=()):
+            # Exercise the permitted refusal policy, including non-primary keys.
+            for name, paths in (("filterFields", [predicate]), ("sortFields", sort)):
+                if name in limits and any(path not in limits[name] for path in paths):
+                    raise ValueError("limit-exceeded")
+            rows = [point(key) for key in links]
+            matches = [row for row in rows if row["body"][predicate[1]] > 0]
+            for path in reversed(sort):
+                matches.sort(key=lambda row: row["body"][path[1]], reverse=True)
+            return len(matches), [row["id"] for row in matches[:1]]
+
+        self.assertEqual(read({}, field, [field]), (2, ["c"]))
+        self.assertEqual(read({"filterFields": [field]}, field), (2, ["a"]))
+        for limits in ({"filterFields": []}, {"sortFields": [["body"]]},
+                       {"sortFields": [field], "filterFields": [["id"]]}):
+            with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                read(limits, field, [field])
+        with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+            read({"sortFields": [field]}, field, [field, ["body", "title"]])
+
     def test_stdlib_limits(self):
         files = build(ROOT)
         doc = yaml.safe_load(files["stdlib.yaml"])
