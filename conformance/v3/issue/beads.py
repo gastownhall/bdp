@@ -107,3 +107,46 @@ def live(binary, rows):
             **execute(port, rows),
             "snapshotSha256": env.get("BD_EXPERIMENTAL_GENERIC_SHA256"),
         }
+
+
+# Only these workflow cases need neither a clock, multiple principals nor a
+# privileged action. Use one provisioned workspace per case. Never filter
+# the response to make a shared inventory look empty.
+QUEUE_OPS = {
+    "issue/ready",
+    "issue/ready-count",
+    "issue/blocked",
+    "issue/blocking-annotations",
+}
+QUEUE_SETUP = {"core/create", "issue/dep/add"}
+
+
+def queue_case(case):
+    ops = {s.get("op") for s in case["steps"] if "get" not in s}
+    return (
+        case["requires"] == ["workflow"]
+        and bool(ops & QUEUE_OPS)
+        and ops <= QUEUE_OPS | QUEUE_SETUP
+        and all(s.get("actor") == "alice" and "clock" not in s for s in case["steps"])
+    )
+
+
+def queues(binary, rows):
+    """Capture isolated anonymous queue reads without granting workflow credit elsewhere."""
+    result = {"observations": {}, "skipped": {}}
+    for case in rows:
+        name = case["id"]
+        if not queue_case(case):
+            result["skipped"][name] = ["outside isolated queue profile"]
+            continue
+        # The fixture supplies workflow support only for these read paths.
+        current = live(binary, [dict(case, requires=[])])
+        for key in ("operations", "snapshotSha256"):
+            need(
+                result.setdefault(key, current[key]) == current[key],
+                "queue installation changed",
+            )
+        result["observations"].update(current["observations"])
+        result["skipped"].update(current["skipped"])
+    need("operations" in result, "no queue fixtures selected")
+    return result

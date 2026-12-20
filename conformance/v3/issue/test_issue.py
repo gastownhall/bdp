@@ -493,6 +493,56 @@ class HarvestControls(unittest.TestCase):
         for name, evidence in original.items():
             self.assertEqual(evidence, result["observations"][name])
 
+    def test_queue_fixtures_are_disjoint_and_read_only_after_seed(self):
+        from unittest.mock import patch
+
+        from beads import queue_case, queues
+
+        rows = list(corpus())
+        selected = [c for c in rows if queue_case(c)]
+        self.assertEqual(len(selected), 12)
+        self.assertFalse(queue_case(dict(selected[0], requires=["workflow", "clock"])))
+        self.assertFalse(
+            queue_case(
+                dict(
+                    selected[0],
+                    steps=[
+                        *selected[0]["steps"],
+                        {"op": "issue/claim", "actor": "alice"},
+                    ],
+                )
+            )
+        )
+
+        def fake_live(binary, subset):
+            (case,) = subset
+            self.assertEqual(case["requires"], [])
+            return {
+                "operations": ["sys/packages/issue/ready"],
+                "snapshotSha256": "a" * 64,
+                "observations": {},
+                "skipped": {case["id"]: ["unsupported"]},
+            }
+
+        with patch("beads.live", side_effect=fake_live) as run:
+            result = queues("bd", rows)
+        self.assertEqual(run.call_count, len(selected))
+        self.assertEqual(len(result["skipped"]), len(rows))
+        self.assertEqual(result["skipped"]["ready-default"], ["unsupported"])
+        self.assertEqual(
+            result["skipped"]["claim-next"], ["outside isolated queue profile"]
+        )
+        self.assertTrue(all(c["requires"] == ["workflow"] for c in selected))
+        for key, change in (("snapshotSha256", "b" * 64), ("operations", [])):
+            fixture = fake_live(None, [dict(selected[0], requires=[])])
+            with (
+                patch("beads.live", side_effect=[fixture, fixture | {key: change}]),
+                self.assertRaises(ValueError),
+            ):
+                queues("bd", selected)
+        with self.assertRaises(ValueError):
+            queues("bd", [])
+
     def test_isolate_global_queries_and_explain_skips(self):
         from contextlib import contextmanager
 

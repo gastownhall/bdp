@@ -211,13 +211,23 @@ def main():
     g = parser.add_mutually_exclusive_group()
     for key in ("inputs", "export"):
         g.add_argument("--" + key, action="store_true")
-    for key in ("bd", "pg", "pg-extended", "grade", "compare-beads", "compare-backend"):
+    for key in (
+        "bd",
+        "bd-queues",
+        "pg",
+        "pg-extended",
+        "grade",
+        "compare-beads",
+        "compare-backend",
+    ):
         g.add_argument("--" + key, type=Path)
     parser.add_argument("--save", type=Path)
     args = parser.parse_args()
-    binary = args.pg_extended or args.pg or args.bd
+    binary = args.pg_extended or args.pg or args.bd_queues or args.bd
     if bool(binary) != bool(args.save):
-        parser.error("use --bd, --pg or --pg-extended with --save together")
+        parser.error(
+            "use --bd, --bd-queues, --pg or --pg-extended with --save together"
+        )
     rows = list(corpus())
     counts = inventory(rows)
     result = {
@@ -239,7 +249,9 @@ def main():
         result["comparison"] = compare(rows, args.compare_beads)
     elif args.grade or binary:
         if binary:
-            if args.pg_extended:
+            if args.bd_queues:
+                from beads import queues as live
+            elif args.pg_extended:
                 from postgres import extended as live
             elif args.pg:
                 from postgres import live

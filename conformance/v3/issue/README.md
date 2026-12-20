@@ -154,6 +154,27 @@ cases need isolated inventories and actor fixtures and are excluded by this
 adapter even if advertised. The use of a barrier synchronizes two client
 starts without proving server-side overlap. No retries are issued.
 
+### Queue reads on isolated Beads workspaces
+
+Use the same executable, scratch directory and snapshot variables as above.
+The following command creates a fresh disposable Dolt workspace and a
+new service for each of 12 cases. It can take several minutes.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --bd-queues "$BD_BINARY" \
+  --save "$scratch/queues.json" > "$scratch/queue-report.json"
+```
+
+This profile requires Core create and, for graph cases, dependency add.
+It checks whole GETs and anonymous ready, ready-count, blocked and
+blocking-annotations Calls. It compares the operation inventory and
+snapshot digest across launches. Missing operations remain explicit skips.
+Claim, force, clock and authorization tests stay out. The report shares
+the full inventory with `--bd`. Never add their denominators.
+
+### Interpreting reports
+
 A report exits 1 for failed expectations, 2 for incomplete coverage alone
 and 0 for a complete pass. Invalid input or setup also exits nonzero.
 Captures are exclusive-create files. Keep captures and logs local.
