@@ -310,7 +310,9 @@ collections. In front matter store the link as a YAML string. Use the
 visible ID as label and the Protocol read address as destination, preserving
 scope, mount and revision. Encode URL components and escape link labels.
 Use a web URI directly only for safe HTTP(S) destinations. Render unsafe
-destinations as literal text. Never dereference to discover a title.
+destinations as literal text. The default renderer
+MUST NOT dereference a link to discover a title. A service may supplement
+the label only under the [Protocol presentation rule](../../protocol.lumen.md#service-ref-title).
 
 [Protocol Show](../../protocol.lumen.md#s4-2) defaults to Markdown for
 bead reads without `Accept`. For a whole envelope request JSON without
