@@ -174,3 +174,28 @@ head revision had changed. GET on the original revision exactly matched the
 original whole representation, including all three computed properties.
 This does not settle the mixed-time graph interpretation. Retest on the
 integrated binary. No score change to the 289 cases.
+
+## Scalar and queue retests
+
+- **P8 · Rust.** On private 3211723c, three update probes newly failed.
+  Merge title and owner or assignee length 256 or estimatedMinutes -1.
+  Each gave 200 and persisted the sibling title. Require complete rollback
+  as with the invalid status, priority and title controls. All 32 other
+  additions passed.
+- **B1 · Beads.** On 4701d9cc, 24 of the 35 additions failed, seven passed
+  and four were inconclusive. Valid estimate, owner, status or Unicode
+  title edit controls failed, so the associated negative cases earn no
+  credit. Retest both writes and independent GETs after the adapter expands.
+- **B5 · Beads.** On 581e5571, 255 ASCII title characters succeeded.
+  255 copies of λ, 語 or 🙂 were refused. Shorter controls at 128, 86 and
+  64 respectively succeeded. Require 255 characters to round trip on
+  create and update and 256 to be refused without effects.
+- **B6 · Beads.** On 581e5571 the five blocked cases for blocks,
+  conditional-blocks, related, relates-to and tracks all failed on the two
+  endpoint GETs. Source blockedBy and target dependents were missing.
+  Require all computed fields on whole representations, including empty
+  collections. The four queue Calls matched. The remaining seven cases
+  passed. Confirm both Calls and endpoint views on a replacement.
+- **M7 · Beads retest.** On 581e5571 a standalone Memory returned
+  current naming policy/build, isSuperseded false and supersedes [] on GET
+  before and after edits and on named remote list. No historical credit.
