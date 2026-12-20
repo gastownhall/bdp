@@ -528,10 +528,18 @@ is blocked. A child can have zero direct blockers and still be blocked.
 
 #### [issue-close-transition] Check the transition on every write path
 
+Every stored Issue whose status the workflow classifies as done MUST have
+a non-null `closedAt`. In the default workflow this includes `closed`.
+Validate the resulting state after applying service-set values. Reject
+an invalid result with `validation-failed` (400) before committing it.
+An import may preserve the original timestamp.
+
 Refuse closure with direct blockers, open children or another actor's
 active claim. Inherited blocking alone cannot prevent closing a child.
 Apply these checks to `closeIssue` and to any Core edit that would close
 an issue. Check the current graph and claim in the write transaction.
+The registered update handler performs the transition in that same
+invocation, even when the caller supplied a timestamp.
 An implementation that cannot check a generic transition must refuse it.
 Only an explicitly authorized force request can bypass workflow checks.
 Access checks still apply.

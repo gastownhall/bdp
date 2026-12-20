@@ -190,6 +190,11 @@ def grade(step, response, saved):
             need(saved[step["replay"]] == identity, "replayed result differs")
     expected = want["value"]
     if isinstance(expected, dict) and "body" in expected:
+        # These workflow fixtures use full reads and the default done status.
+        if step.get("op") in {"core/create", "core/update", "issue/close"} or "get" in step:
+            body = value.get("body") if isinstance(value, dict) else None
+            if isinstance(body, dict) and body.get("status") == "closed":
+                check(body.get("closedAt"), {"$time": True}, "/body/closedAt")
         until = (
             expected["body"].get("leaseExpiresAt")
             if isinstance(expected["body"], dict)

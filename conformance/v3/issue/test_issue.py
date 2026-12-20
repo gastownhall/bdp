@@ -62,6 +62,17 @@ class Controls(unittest.TestCase):
         self.assertIn('"save":', wire)
         self.assertEqual(pin(self.rows), pin(list(corpus())))
 
+    def test_closed_issue_requires_time_on_full_reads_and_writes(self):
+        for route in ("core/create", "core/update", "issue/close", "get"):
+            step = {"get": "a"} if route == "get" else {"op": route}
+            step["expect"] = {"value": {"body": {"status": "closed"}}}
+            wrap = http if route == "get" else success
+            for fields in ({}, {"closedAt": None}, {"closedAt": "invalid"}):
+                with self.subTest(route=route, fields=fields), self.assertRaises(ValueError):
+                    grade(step, wrap({"body": {"status": "closed", **fields}}), {})
+            body = {"status": "closed", "closedAt": "2026-12-19T21:01:01Z"}
+            grade(step, wrap({"body": body}), {})
+
     def test_closed_inventory(self):
         rows = [self.by_id["show-missing"]]
         data = {
