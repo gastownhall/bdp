@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import yaml
+from jsonschema import Draft202012Validator, FormatChecker
 
 from public_set1 import check, load, require
 
@@ -66,11 +67,72 @@ def rejected(action, expected):
     raise ValueError(f"negative control accepted: {expected}")
 
 
+def authority_controls(manifest, files):
+    """Offline #991.2 and #991.5 controls. No provider or migration is run."""
+    def stage(directory, name, doc):
+        payload = {**files, name: yaml.safe_dump(doc, sort_keys=False).encode()}
+        hashes = {k: digest(data) for k, data in payload.items()}
+        candidate = encode(dict(manifest, sha256=hashes))
+        for key, data in payload.items():
+            (directory / key).write_bytes(data)
+        (directory / "manifest.json").write_bytes(candidate)
+        # Deliberately supply the new digest to reach semantic checks.
+        proposed, content = load(directory, digest(candidate))
+        consistency(proposed, content)
+
+    # Stdlib -> Core -> Model. Leave Stdlib and all package identities
+    # unchanged. Swap the indirect import, then change Model in place.
+    core = yaml.safe_load(files["core.yaml"])
+    core["imports"]["model"]["authority"] += ":other"
+    model = yaml.safe_load(files["model.yaml"])
+    model["beadSchemas"]["TypeRef"]["properties"]["authority"]["optional"] = False
+    with tempfile.TemporaryDirectory() as tmp:
+        rejected(lambda: stage(Path(tmp), "core.yaml", core), "wrong imports core")
+        rejected(lambda: stage(Path(tmp), "model.yaml", model),
+                 "package projection mismatch: set1.schema.json")
+
+    # Recheck the previously verified snapshot, including actual write and
+    # guard argument schemas. These are shape checks, not store effects.
+    consistency(manifest, files)
+    frozen = HERE / "service/fixtures/rc6"
+    old = json.loads((frozen / "manifest.json").read_bytes())["authorities"]["model"]
+    legacy = Draft202012Validator(json.loads((frozen / "set1.schema.json").read_bytes()),
+                                  format_checker=FormatChecker())
+    current = Draft202012Validator(json.loads(files["set1.schema.json"]),
+                                   format_checker=FormatChecker())
+
+    def cases(authority):
+        typ = {"type": "Operation", "authority": authority}
+        guard = {"kind": "is-type", "type": typ, "match": "exact"}
+        return {
+            "model.TypeRef": typ,
+            "core.create.arguments": dict(typ, body={}),
+            "core.update.arguments": {"target": {"id": "a"}, "precondition": [guard],
+                                      "body": {"kind": "replace", "value": {}}},
+        }
+
+    def accepts(schema, name, value):
+        return schema.evolve(schema={"$ref": "#/$defs/" + name}).is_valid(value)
+
+    for name, value in cases(manifest["authorities"]["model"]).items():
+        require(accepts(current, name, value), f"current authority rejected in {name}")
+    # Choose refusal without an explicit mapping. The id alone is already
+    # a valid URI, but it cannot stand in for scope and revision.
+    for ref in (old, dict(old, rev="other"), dict(old, scope="https://other.example/"),
+                {"id": old["id"], "scope": old["scope"]}, {"id": old["id"], "rev": old["rev"]}):
+        require(accepts(current, "model.ResourceRef", ref), "ordinary reference rejected")
+        for name, value in cases(ref).items():
+            require(accepts(legacy, name, value), f"bad legacy control in {name}")
+            require(not accepts(current, name, value), f"legacy authority accepted in {name}")
+
+
 def main():
     folder = ROOT / "specs/generated/set1"
     pin = (HERE / "set1.sha256").read_text().strip()
     manifest, files = load(folder, pin)
     consistency(manifest, files)
+    authority_controls(manifest, files)
+    require(load(folder, pin) == (manifest, files), "verified bundle changed during staging")
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp) / "set1"
         shutil.copytree(folder, directory)
