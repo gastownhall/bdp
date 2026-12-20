@@ -969,6 +969,78 @@ class IdentityControls(unittest.TestCase):
         self.assertIn("specs/src/packages/issue/rc7/issue.lumen.md", result["missing"])
 
 
+class TypeLookupControls(unittest.TestCase):
+    def test_unresolved_is_not_known_false(self):
+        from type_lookup import cases
+
+        invalid = http(
+            {"status": 400, "code": "invalid-parameter"},
+            400,
+            "application/problem+json",
+        )
+        false_guard = http(
+            {
+                "callId": "c",
+                "cause": "c",
+                "outcome": {
+                    "kind": "fault",
+                    "problem": {"status": 412, "code": "precondition-failed"},
+                },
+            },
+            412,
+        )
+        rows = list(cases())
+        self.assertEqual(len(rows), 4)
+        for case in rows:
+            steps = case["steps"]
+            initial = steps[0]["expect"]["value"]
+            self.assertEqual(len(steps), 8)
+            self.assertEqual(steps[2]["expect"], {"refuse": "invalid-parameter"})
+            op = steps[2]["op"]
+            if op == "core/update":
+                mismatch = false_guard
+                final = steps[6]["expect"]["value"]
+                match = success(final)
+            else:
+                mismatch = success(0 if op == "stdlib/count" else [])
+                final = initial
+                match = success(1 if op == "stdlib/count" else [initial])
+            trace = [
+                success(initial),
+                http(initial),
+                invalid,
+                http(initial),
+                mismatch,
+                http(initial),
+                match,
+                http(final),
+            ]
+            self.assertFalse(evaluate(case, trace))
+            wrapped = deepcopy(false_guard)
+            wrapped["status"] = 400
+            wrapped["body"]["outcome"]["problem"] = invalid["body"]
+            trace[2] = wrapped
+            self.assertFalse(evaluate(case, trace))
+            for i, wrong in (
+                (
+                    2,
+                    http(
+                        {**invalid["body"], "callId": "mixed"},
+                        400,
+                        "application/problem+json",
+                    ),
+                ),
+                (2, false_guard),
+                (2, mismatch),
+                (4, invalid),
+                (6, mismatch),
+                (3, http({**initial, "metadata": {"changed": True}})),
+            ):
+                broken = trace.copy()
+                broken[i] = wrong
+                self.assertTrue(evaluate(case, broken))
+
+
 class BindingControls(unittest.TestCase):
     def test_isolated_metadata_selection(self):
         from unittest.mock import patch
