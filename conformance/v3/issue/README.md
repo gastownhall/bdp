@@ -444,6 +444,43 @@ snapshot digest across launches. Missing operations remain explicit skips.
 Claim, force, clock and authorization tests stay out. The report shares
 the full inventory with `--bd`. Never add their denominators.
 
+### Issue workflows with explicit actors
+
+Use the disposable Beads setup above with a service that accepts fixture
+principals from Call provenance. Each Call asserts its step's exact
+`urn:demo:alice` or `urn:demo:bob` identity, including both competing
+claims. GETs remain anonymous. This checks workflow behavior under asserted
+identities. It cannot establish authentication or trusted commit authorship.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --bd-workflows "$BD_BINARY" \
+  --save "$scratch/workflows.json" > "$scratch/workflows-report.json"
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --bd-workflows "$BD_BINARY" --bindings \
+  --save "$scratch/workflow-inputs.json" > "$scratch/workflow-inputs-report.json"
+python3 conformance/v3/issue/run.py --grade "$scratch/workflows.json"
+python3 conformance/v3/issue/run.py --bindings --grade "$scratch/workflow-inputs.json"
+```
+
+Run each command separately. Expect exit 2 on a partial pass. The first
+selects 50 of 361 scenarios, including unclaim, defer, heartbeat after
+lease termination, competing claims and close guards. The second selects
+nine of 15 argument cases. Each scenario requires every operation it uses
+in GET `/-/operations`. Missing Calls skip the entire scenario before
+setup. Changed operation inventories or snapshot digests invalidate a run.
+
+The 36 local cases use disjoint IDs in one new workspace. Each of the
+14 other cases and each argument probe gets its own empty workspace.
+Allow several minutes for provisioning. `closed-free` repeats a default
+positive control needed to interpret `closed-owner`. Count it once when
+combining passing IDs across profiles on the same build and snapshot.
+
+Keep the anonymous queue and metadata selections separate. Authorized
+force-close, clock changes, revision and keyed replay fixtures stay out.
+The invalid `force` argument to unclaim is a refusal probe. The claim race
+synchronizes client starts and cannot prove server overlap.
+
 ### Interpreting reports
 
 A report exits 1 for failed expectations, 2 for incomplete coverage alone
