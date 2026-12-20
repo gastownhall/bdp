@@ -82,12 +82,20 @@ const issue = read("issue.members.json");
 const annotations = read("annotation.members.json");
 
 const ids = new Set();
+const index = require("../../conformance/v3/qualification/identities.json");
+assert.equal(index.manifest, pin);
+assert.deepEqual(index.sources, manifest.sources);
+assert.deepEqual(index.authorities, manifest.authorities);
 for (const [pkg, entries, count, calls] of [
   ["issue", issue, 40, 25],
   ["annotation", annotations, 10, 6],
   ["memory", read("memory.members.json"), 26, 19],
 ]) {
   assert.equal(entries.length, count);
+  for (const kind of ["BeadType", "Operation"]) {
+    const names = entries.filter((r) => r.type === kind).map((r) => r.body.memberName);
+    assert.deepEqual(index.members[pkg][kind], names.sort());
+  }
   assert.equal(entries[0].type, "Package");
   assert.equal(entries[0].body.name, pkg);
   assert.equal(entries.filter((r) => r.type === "Operation").length, calls);

@@ -144,6 +144,50 @@ stable. See [deltas](DISCREPANCIES.md#replacement-builds-on-the-281-case-invento
 
 Neither runtime establishes qualification against current RC7 authorities.
 
+## Check current discovery without the compiler
+
+Use the [reviewed identity index](identities.json) with Python 3.11
+from the repository root. Supply complete JSON arrays from the two
+discovery GETs using one principal and installation.
+
+```sh
+python3.11 -B conformance/v3/issue/identities.py \
+  conformance/v3/qualification/identities.json \
+  917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6 \
+  types.json operations.json
+```
+
+This compares the 13 source hashes and 73 domain identities (23 types
+and 50 operations). The six additions since the earlier comparison are
+Annotation operations. The index omits every installed ID. The same
+definition can be mounted at different addresses. Reusing an earlier
+URI for changed source does not count as a match.
+
+The index authenticates neither the service nor its operation signatures.
+It records the manifest digest for provenance. Checking the index digest
+does not verify an external bundle. Keep the full bundle check separate.
+
+### Reproduce the index from the full engineering bundle
+
+The producer used BDP `58d2eee69bc294d7b725e2947a91c536ed347319`, Python
+3.11, PyYAML 6.0.5 and Lumen `4560e842bc81054e0bb5cc126d34093f247c661a`.
+Generating the bundle requires access to that compiler. With its Python
+package on PYTHONPATH and the repository Node dependencies installed,
+run these commands from the BDP root.
+
+```sh
+out=$(mktemp -d)
+pin=ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab
+python3.11 -B -m lumen.backends.packages . "$out/combined" --profile combined --expect "$pin"
+node scripts/set1/check-issue.cjs "$out/combined" "$pin"
+```
+
+The checker compares the index with the generated names, authorities
+and sources. It independently verifies package bindings and dependency
+tags. Keep the identity index, test digest and these instructions in sync
+when reviewing a new combined build. No release or provider installation
+is implied.
+
 ## Compare engineering identities offline
 
 Supply a trusted combined snapshot directory and the independently

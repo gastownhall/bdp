@@ -813,6 +813,18 @@ class StartupControls(unittest.TestCase):
 
 
 class IdentityControls(unittest.TestCase):
+    def test_public_reference(self):
+        from identities import ROOT, reviewed_index, source_gaps
+
+        path = ROOT / "conformance/v3/qualification/identities.json"
+        digest = "917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6"
+        index, members = reviewed_index(path, digest)
+        self.assertEqual(len(members), 73)
+        self.assertEqual(sum(k[0] == "Operation" for k in members), 50)
+        self.assertFalse(any(source_gaps(index["sources"]).values()))
+        with self.assertRaises(ValueError):
+            reviewed_index(path, "0" * 64)
+
     def test_match_identity_independently_of_mount(self):
         from identities import compare
 
