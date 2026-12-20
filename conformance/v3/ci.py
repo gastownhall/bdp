@@ -10,7 +10,7 @@ from pathlib import Path
 SUITES = {
     "issue": ("issue", "test_issue.py", 23),
     "client": ("client", "witness/test*.py", 20),
-    "service": ("service", "witness/test*.py", 85),
+    "service": ("service", "witness/test*.py", 90),
     "provider": ("service", "test_provider.py", 20),
 }
 

@@ -1,0 +1,101 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BDP Call refusal fixture",
+    "version": "0.2.3",
+    "description": "Current Set 1 provider checks for a protected keyed write. Describes only the observed fixture outcomes. A provider substitutes its installed operation path and declares all applicable execution and refusal alternatives."
+  },
+  "paths": {
+    "/actions/append/-/call": {
+      "post": {
+        "operationId": "append",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authorized positive controls dispatch and commit.",
+            "x-bdp-cases": ["accept", "control"],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Reply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A changed argument conflicts with the accepted key before dispatch.",
+            "x-bdp-cases": ["mismatch"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
+                  "properties": {
+                    "status": {"const": 400},
+                    "code": {"const": "invalid-parameter"}
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credentials are required.",
+            "x-bdp-cases": ["challenge"],
+            "headers": {
+              "WWW-Authenticate": {"required": true, "schema": {"type": "string", "minLength": 1}}
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
+                  "properties": {
+                    "status": {"const": 401},
+                    "code": {"const": "unauthenticated"}
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but cannot invoke this operation.",
+            "x-bdp-cases": ["forbid"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
+                  "properties": {
+                    "status": {"const": 403},
+                    "code": {"const": "forbidden"}
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The provider conceals this inaccessible operation.",
+            "x-bdp-cases": ["conceal"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
+                  "properties": {
+                    "status": {"const": 404},
+                    "code": {"const": "resource-not-found"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

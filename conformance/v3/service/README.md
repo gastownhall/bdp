@@ -7,6 +7,8 @@ against fixtures and a Python loopback server. They need Git, Python 3.11
 and a checkout with history. No product server, compiler, database or
 credentials are needed for these checks.
 
+For protected keyed writes, [grade current Call refusals](CALL.md) using a disposable provider adapter.
+
 ## Current Set 1 discovery
 
 Use [the current public schema](../../../specs/generated/set1/) and an
@@ -61,7 +63,7 @@ python -m unittest discover -s witness -t .
 python -m witness.rc6_reads fixtures/rc6
 ```
 
-Expect 85 unit tests and an offline report with 137 definitions, five
+Expect 90 unit tests and an offline report with 137 definitions, five
 Core operations and four Stdlib reads. The report checks schema bindings
 and the omitted, null and foreign scope argument variants. It does not
 contact a provider. Missing Git objects are errors. For a standalone copy
