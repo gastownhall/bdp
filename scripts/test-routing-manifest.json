@@ -304,6 +304,12 @@
       "reason": "Offline projected CLI fixture and evidence controls."
     },
     {
+      "path": "conformance/v3/issue/test_issue.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline Issue and Core corpus, grading and pilot membership controls."
+    },
+    {
       "path": "scripts/bd-baseline.node-test.mjs",
       "runner": "node",
       "lane": "artifact",

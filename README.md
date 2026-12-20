@@ -18,6 +18,7 @@ for frozen RC6 behavior.
 ## Start here
 
 - **The specification.** [Protocol](specs/src/protocol.lumen.md) defines HTTP. [Model](specs/src/packages/model/model.lumen.md), [Core](specs/src/packages/core/core.lumen.md) and [Stdlib](specs/src/packages/stdlib/stdlib.lumen.md) define the shared vocabulary and operations.
+- **Package conformance.** [V3 milestones and current Issue work](conformance/v3/PLAN.md) track portable HTTP and CLI scenarios.
 - **The conformance suite.** [`conformance/`](conformance/README.md) is the wire-level, black-box gate: cases run over HTTP against a reference endpoint, and a spec change that moves a wire shape with no covering case fails CI and cannot merge. It is how "conformant" is made checkable rather than asserted.
 - **Reference implementations.** The [bdp-rs](https://github.com/donnabox/bdp-rs) repository holds reference implementations of the protocol: a canonical CLI BDP client, and two reference BDP services (one on Postgres, one on filesystem + GitHub + Obsidian). These implementations are INFORMATIVE and not NORMATIVE. When they disagree, the spec and conformance suite in this repo are authoritative. Feel free to file GitHub issues noting discrepancies between the implementation and the spec. Spec bugs should be filed in this repo.
 
