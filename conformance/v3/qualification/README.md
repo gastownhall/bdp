@@ -6,7 +6,63 @@ Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md).
 
-## Latest extended comparison
+## Engineering comparisons on the 324-case corpus
+
+| Provider and mode | Harness | Passed | Failed | Skipped | Inconclusive |
+| --- | --- | ---: | ---: | ---: | ---: |
+| PostgreSQL private P8, --pg-extended | 32d2d662 | 287 | 30 | 5 | 2 |
+| Beads 85877abc, --bd | 2843b8ca | 153 | 50 | 116 | 5 |
+| Beads 85877abc, --bd-queues | 2843b8ca | 12 | 0 | 312 | 0 |
+
+The Beads runs use the f27d1acf snapshot and include the closedAt source
+change. The PostgreSQL run retains the earlier source lock. The queue
+run uses fresh stores and a separate selection. Do not sum the rows.
+No row qualifies the current installation. Retain all earlier results.
+
+- P8 binary SHA-256 `441b83e079cf3253ae485fc16b4de96c2e220d522ea1f7ee4f77015929beaa7e`.
+  Report `4247ad12ed735384653a29ec89b394530dd5313adbe298f2ad1c555b03dfb32b`.
+  Exactly six gains over M5, no lost passes. Invalid owner, assignee and
+  estimate now give 400 then GET 404 on create and 400 with the entire
+  previous GET unchanged on edit. Repeat on the integrated build.
+- Beads `85877abc7ab418bd657513194b6b9298eee2ef28` binary SHA-256
+  `327cb55ca9ec574cac4be25211c8d1997bfceb28df6b04c66fc18425e802aea5`.
+  Reports `a98b820876bc1286675370ab1c299fa07bdf0934eb09384bef4a82af489b2354`
+  and `9392f4630c3092ae229b4798c44e25cc5b61a7aa01f70c98973e1bf5bf43519e`.
+  B6 passed including both endpoints and the four queue Calls. Both
+  255-character lambda title controls passed. Unsupported field writes
+  and missing subtype support remain open.
+
+## Installation evidence
+
+The combined engineering fixture for `58d2eee6` has manifest SHA-256
+`ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab`.
+An independent rebuild matched byte for byte. All 13 source files match
+at that pin. Offline controls resolve 39 Issue, 25 Memory and 9 Annotation
+definitions across three maps. Neither earlier inventory described below
+matches any of these 73 exact identities. That indicates incompatible
+snapshots and says nothing about the availability of same-named operations.
+
+Add `--packages packages.json` to the identity comparison below. Supply
+an array of whole Package GET representations for **all** selected
+Issue, Memory and Annotation mounts taken alongside the inventories.
+The check validates each complete map independently, including an alias
+of an already matched definition. It reports missing packages, key or
+target errors and unbound descriptors. Without these GETs, bindings are
+untested and reported as null. The full snapshot also checks the fixture maps. The public identity
+index intentionally omits installation addresses. Either mode accepts
+the optional Package GETs. This does not prove the server can install arbitrary aliases.
+
+For #991 and #997 retain separate evidence for installation changes.
+On a disposable fixture capture both inventories, each Package map, one
+typed resource, a pinned GET when supported and a passing and failing type
+guard. Attempt an installation with unchanged authority and a changed
+import. Require explicit refusal and repeat the observations against
+unchanged bindings and state. For legacy scoped or pinned authorities
+require a verified complete mapping or explicit refusal. An absent
+installer or upgrade fixture remains inconclusive. Neither provider has
+earned migration or atomic rollback credit from static comparisons.
+
+## Earlier extended comparison
 
 Harness `2aa9bfc6`, corpus `d90068a332f9d6f116aa2087ba3826017ed0869ee1441e183a3333a99c596e06`.
 The [289-case index](extended.json) pins the seven sources, both binaries,

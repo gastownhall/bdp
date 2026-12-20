@@ -866,6 +866,70 @@ class IdentityControls(unittest.TestCase):
         )
         self.assertEqual(compare(authorities, expected, [], [])["matched"], 0)
 
+    def test_exact_installations(self):
+        from identities import PACKAGES, bindings, incomplete
+
+        auth = {p: "urn:test:" + p for p in (*PACKAGES, "model")}
+        expected = {("BeadType", auth[p], "Foo"): p + "/Foo" for p in PACKAGES}
+        expected["Operation", auth["issue"], "archive/read"] = "issue/archive/read"
+
+        def row(address, kind, owner, **body):
+            return {
+                "id": {"id": address},
+                "type": kind,
+                "authority": auth["model"],
+                "body": {"packageAuthority": auth[owner], **body},
+            }
+
+        types = [
+            row(str(i), "BeadType", p, memberName="Foo") for i, p in enumerate(PACKAGES)
+        ]
+        operations = [
+            row("actions/42", "Operation", "issue", memberName="archive/read")
+        ]
+        packages = [
+            row(p, "Package", p, members={"Foo": types[i]["id"]})
+            for i, p in enumerate(PACKAGES)
+        ]
+        members = packages[0]["body"]["members"]
+        members["archive/read"] = operations[0]["id"]
+        alias = row("alias", "Package", "issue", members=members.copy())
+
+        def check(selected):
+            return bindings(auth, expected, selected, types, operations)
+
+        self.assertFalse(incomplete(check(packages + [alias])))
+        self.assertEqual(check(packages[1:])["missingPackages"], [auth["issue"]])
+        for change, reason in (
+            ({"id": "0"}, "wrong-target"),
+            ({"id": "unknown"}, "unresolved"),
+            ({"id": "actions/42", "rev": "1"}, "unresolved"),
+            ({"id": "actions/42", "scope": "foreign"}, "unresolved"),
+            (None, "missing"),
+        ):
+            table = alias["body"]["members"]
+            if change:
+                table["archive/read"] = change
+            else:
+                del table["archive/read"]
+            self.assertEqual(
+                check(packages + [alias])["errors"], [["alias", reason, "archive/read"]]
+            )
+        table["archive~1read"] = operations[0]["id"]
+        self.assertIn(
+            ["alias", "unknown", "archive~1read"], check(packages + [alias])["errors"]
+        )
+        members["Foo"] = types[1]["id"]
+        self.assertEqual(check(packages)["unbound"], ["0"])
+        with self.assertRaisesRegex(ValueError, "collision"):
+            bindings(
+                auth,
+                expected | {("Operation", auth["issue"], "Foo"): "issue/Foo"},
+                packages,
+                types,
+                operations,
+            )
+
     def test_identity_artifact_pin(self):
         from hashlib import sha256
         from pathlib import Path
