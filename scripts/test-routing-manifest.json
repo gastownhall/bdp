@@ -424,6 +424,12 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_call_refusals.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current keyed Call refusal and authentication controls with OpenAPI bindings."
+    },
+    {
       "path": "conformance/v3/service/witness/test_corpus.py",
       "runner": "python",
       "lane": "artifact",
