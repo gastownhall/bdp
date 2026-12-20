@@ -6,7 +6,7 @@
 //! can tell them apart -- the Rust suite does not know what it is missing.
 //!
 //! So this table is a tripwire, not a plan. It pins the EXACT set of TS files and each one's
-//! disposition, and the tests below fail if the real directory and this table disagree in either
+//! disposition, and the tests below fail if the directory and the non-dropped entries differ in either
 //! direction. That is the same shape that caught a peer's +1 normative obligation on #461 while a
 //! `>= 60` floor had sat green through an 89 -> 91 move.
 //!
@@ -51,9 +51,9 @@ pub struct TsFile {
 ///
 /// The rest, by category: schema/type validation rejects (the above), idempotency-key handling,
 /// `view=terminal` under a feature media type, transactional admission control, and one
-/// unsupported `capabilityVersion`. Three of the ten files are v0.1 retained-compat
-/// (`retained-v01-reference`, `retained-v01-links-reference`, `historical-update-reference`,
-/// 9 of the 25 references) and are Dropped, so they are not ported at all.
+/// unsupported `capabilityVersion`. Two of the ten files are dropped retained-compat
+/// suites (`retained-v01-reference` and `retained-v01-links-reference`, six references).
+/// The three references in `historical-update-reference` remain pending.
 ///
 /// HOW THIS WAS FOUND IS THE LESSON. A peer's census of her own tree went 16 → 17 → 23 → 24, the
 /// last found by a failing test rather than a grep, because a fault has TWO spellings — a variant
@@ -63,7 +63,8 @@ pub struct TsFile {
 /// DIFFERENT commands while citing the rule that says not to. The 15 files were invisible to the
 /// pattern, not absent from the repo. The conclusion survived; the search did not.
 ///
-/// Every file in `apps/bdptest/src`, pinned EXACTLY. Not a floor -- see the module note.
+/// Original inventory at f08e13b474abb4eeb5da9989e4cec24809aa7ae3.
+/// Only the four dropped suites live exclusively in the frozen replay.
 pub const TS_SUITE: &[TsFile] = &[
     TsFile { file: "atomic-batch-reference.test.ts", disposition: Disposition::Pending },
     TsFile { file: "canonical-reference.test.ts", disposition: Disposition::Pending },
@@ -164,14 +165,19 @@ mod tests {
     #[test]
     fn the_ts_suite_listing_is_exact() {
         let disk: BTreeSet<String> = ts_files_on_disk().expect("read the TS suite").into_iter().collect();
-        let table: BTreeSet<String> = TS_SUITE.iter().map(|f| f.file.to_string()).collect();
+        let original: BTreeSet<_> = TS_SUITE.iter().map(|f| f.file).collect();
+        assert_eq!(original.len(), TS_SUITE.len(), "duplicate ledger entry");
+        assert_eq!(original.len(), 52, "preserve the frozen replay inventory");
+        let table: BTreeSet<String> = TS_SUITE
+            .iter()
+            .filter(|f| f.disposition != Disposition::Dropped)
+            .map(|f| f.file.to_string())
+            .collect();
 
         let unclassified: Vec<&String> = disk.difference(&table).collect();
         assert!(
             unclassified.is_empty(),
-            "{} TS file(s) on disk are not in TS_SUITE: {:?}. Classify each one (Ported, Pending \
-             or Dropped with a reason) -- an unclassified file is a case that disappears silently \
-             when the TS tool retires.",
+            "{} unclassified or dropped TS file(s) on disk: {:?}",
             unclassified.len(),
             unclassified
         );
@@ -179,9 +185,7 @@ mod tests {
         let vanished: Vec<&String> = table.difference(&disk).collect();
         assert!(
             vanished.is_empty(),
-            "TS_SUITE names {} file(s) that are no longer on disk: {:?}. If a file was removed, \
-             say so by settling its entry in the same change; leaving it here makes this ledger \
-             describe a tree that does not exist.",
+            "{} non-dropped TS file(s) missing from disk: {:?}",
             vanished.len(),
             vanished
         );
@@ -192,6 +196,18 @@ mod tests {
     /// catches a v0.1 file quietly kept.
     #[test]
     fn dropped_is_exactly_the_v01_retained_compat_set() {
+        // No working-tree copies remain to catch a misspelled replay filename.
+        let dropped: BTreeSet<_> = TS_SUITE
+            .iter()
+            .filter(|f| f.disposition == Disposition::Dropped)
+            .map(|f| f.file)
+            .collect();
+        assert_eq!(dropped, BTreeSet::from([
+            "retained-v01-aliases-reference.test.ts",
+            "retained-v01-links-reference.test.ts",
+            "retained-v01-point-read.test.ts",
+            "retained-v01-reference.test.ts",
+        ]));
         let wrongly_dropped: Vec<&str> = TS_SUITE
             .iter()
             .filter(|f| f.disposition == Disposition::Dropped && !f.file.starts_with("retained-v01"))

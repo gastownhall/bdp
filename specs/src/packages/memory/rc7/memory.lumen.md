@@ -39,6 +39,7 @@ type Memory is Bead {
   ---jsonschema: { minLength: 1 }
   status?: string,
 
+  ---extern.bdp.acyclic: true
   supersededBy?: ref<Memory>,
   computed supersedes { inverse(Memory.supersededBy) },
   computed isSuperseded { value.supersededBy != null },
@@ -83,6 +84,7 @@ Never report a partial chain's last visible node as current.
 ---: An obligation. Only concrete refinements can be instantiated.
 abstract type Constraint is Memory {
   requirements?: set<ref<Constraint>>,
+  ---extern.bdp.acyclic: true
   subrequirementOf?: ref<Constraint>,
   computed requiredBy { inverse(Constraint.requirements) },
   computed subrequirements { inverse(Constraint.subrequirementOf) }
@@ -141,6 +143,28 @@ self-subjection. Declaring governance neither runs an obligation nor
 changes readiness. `listSubjects` reads the direct inverse.
 `listConstraints` first reads the subject's direct obligations, then
 expands the requirements family separately for that subject.
+
+#### [memory-acyclic-fields] Check each declared reference graph
+
+The property annotation `extern.bdp.acyclic: true` declares an acyclic
+graph for one stored reference field. Carry it in the property's
+`$metadata` in the package and its inline `metadata` in the installed
+BeadType. In this profile the only legal value is boolean true. Omit the
+annotation when this rule does not apply.
+
+Each graph is identified by the defining authority, declaring type and
+field name. Include inherited occurrences in the same graph. Each present
+field adds an arc from its owner to its target. An absent field adds none.
+Reject self-links and cycles of any length. For example, a Policy and
+a Scenario cannot supersede each other. A supersession from A to B and
+a containment link from B to A are legal together. Keep these graphs
+separate, even if their endpoint sets coincide.
+
+A service that cannot enforce this constraint MUST refuse writes that
+could violate it. Check the complete final graph inside the write's
+serialization boundary, including multiple edits in one transaction.
+Two concurrent writes that jointly close a cycle cannot both commit.
+A visibility filter or traversal budget cannot establish acyclicity.
 
 #### [memory-owner-atomicity] Version stored changes only
 

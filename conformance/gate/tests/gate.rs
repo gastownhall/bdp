@@ -2634,12 +2634,14 @@ const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 /// Exercise the raw JSON boundary. A map constructed by the client would hide duplicate keys.
 async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || ctype("application/json");
-    let status = raw_status(host, "PUT", "/named-echo", ct(),
+    let status = raw_status(host, "PUT", "/operations/%2D/named-echo", ct(),
         br#"{"type":"operation","body":{"implementation":"echo"},"metadata":{}}"#).await?;
     if !matches!(status, 200 | 201) {
         return Err(format!("cannot seed named-echo: {status}"));
     }
-    let path = "/named-echo/-/call";
+    let path = "/operations/%2D/named-echo/-/call";
+    let mut causes = std::collections::HashSet::new();
+    let mut calls = std::collections::HashSet::new();
     for (i, args) in [
         r#"{"n":1}"#,
         r#"{"n":1,"tags":null}"#,
@@ -2652,6 +2654,10 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         let expected: serde_json::Value = serde_json::from_str(args).unwrap();
         if status != 200 || doc["outcome"]["value"] != expected {
             return Err(format!("call changed {args}: {status} {reply}"));
+        }
+        if !doc["cause"].as_str().is_some_and(|s| causes.insert(s.to_owned()))
+            || !doc["callId"].as_str().is_some_and(|s| calls.insert(s.to_owned())) {
+            return Err(format!("independent call missing fresh correlation tokens: {reply}"));
         }
     }
     for (i, (args, expected)) in [
@@ -2675,10 +2681,61 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     for body in [
         r#"{"idempotencyKey":"missing"}"#,
         r#"{"arguments":{"n":1},"arguments":{"n":2},"idempotencyKey":"dup"}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"caller","calledBy":42}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"cause","causedBy":null}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"meta","metadata":[]}"#,
+        r#"{"arguments":{"n":1},"idempotencyKey":"extra","target":"elsewhere"}"#,
     ] {
         let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
         if fault != (400, "malformed-request".into()) {
             return Err(format!("invalid envelope {body}: {fault:?}"));
+        }
+    }
+    // Context is distinct from the named parameters. Metadata stays open even where
+    // [caller-provenance-closed-input] forbids service-only fields on its parent.
+    let valid = serde_json::json!({
+        "arguments":{"n":1}, "idempotencyKey":"context",
+        "calledBy":"parent", "causedBy":"trigger\"\\", "metadata":{"arguments":[]},
+        "provenance":{
+            "principals":[{"id":"urn:example:alice","displayName":"Alice","roles":["author"]}],
+            "message":"note", "metadata":{"inception":true}
+        }
+    });
+    let (status, reply) = raw_body(host, "POST", path, ct(), valid.to_string().as_bytes()).await?;
+    let doc: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
+    if status != 200 || doc["outcome"]["value"] != valid["arguments"]
+        || doc["cause"] != valid["causedBy"] || !doc["callId"].is_string()
+        || doc["callId"] == valid["calledBy"] {
+        return Err(format!("valid caller context: {status} {reply}"));
+    }
+    // A nested call inherits the same cause but names a distinct call-tree node.
+    let child = serde_json::json!({
+        "arguments":{}, "idempotencyKey":"child",
+        "calledBy":doc["callId"], "causedBy":doc["cause"]
+    });
+    let (status, reply) = raw_body(host, "POST", REFLECT_CALL_TARGET, ct(), child.to_string().as_bytes()).await?;
+    let nested: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
+    if status != 200 || nested["cause"] != doc["cause"] || !nested["callId"].is_string()
+        || nested["callId"] == doc["callId"] {
+        return Err(format!("nested call lost correlation: {status} {reply}"));
+    }
+    for (i, provenance) in [
+        serde_json::json!({"inception":true}),
+        serde_json::json!({"committedAt":"2026-01-01T00:00:00Z"}),
+        serde_json::json!({"previousRevision":"r1"}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","basis":"channel-authenticated"}]}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","authority":"urn:example:b"}]}),
+        serde_json::json!({"principals":[{"id":"relative"}]}),
+        serde_json::json!({"principals":[{"id":"urn:example:a","roles":[1]}]}),
+        serde_json::json!({"metadata":null}),
+        serde_json::Value::Null,
+    ].iter().enumerate() {
+        for (target, args) in [(path, r#"{"n":1}"#), (REFLECT_CALL_TARGET, "{}")] {
+            let body = format!(r#"{{"arguments":{args},"idempotencyKey":"prov-{i}","provenance":{provenance}}}"#);
+            let fault = raw_problem(host, "POST", target, ct(), body.as_bytes()).await?;
+            if fault != (400, "invalid-parameter".into()) {
+                return Err(format!("invalid provenance {provenance} on {target}: {fault:?}"));
+            }
         }
     }
     Ok(vec![])
@@ -3267,17 +3324,24 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
         ));
     }
 
-    // The typo must be REFUSED, not read as `false`.
-    let got = raw_problem(host, "DELETE", "/dryrun-typo-target?dryRun=tru", Vec::new(), b"").await?;
-    expect_problem(got, 400, "malformed-request", "a non-bool `dryRun` value")?;
-
-    // SURVIVAL: the refusal committed nothing — the target is still there.
-    let (status, _) = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
-    if status != 200 {
-        return Err(format!(
-            "after a REFUSED `?dryRun=tru` the target must still exist, but GET answered {status} — \
-             the bad flag was read as `false` and the delete COMMITTED (silent data loss)"
-        ));
+    // Neither a malformed flag nor a repeated scalar may turn a preview
+    // into a commit. Compare the whole representation after each refusal.
+    let before = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+    if before.0 != 200 { return Err(format!("cannot read seeded target: {before:?}")); }
+    for query in [
+        "dryRun=tru",
+        "dryRun=true&dryRun=false",
+        "dryRun=false&dryRun=true",
+        "dryRun=true&dry%52un=false",
+        "dryRun=false&dryRun=false",
+        "cascade=false&cascade=true",
+        "cascade=true&cas%63ade=false",
+    ] {
+        let target = format!("/dryrun-typo-target?{query}");
+        let got = raw_problem(host, "DELETE", &target, Vec::new(), b"").await?;
+        expect_problem(got, 400, "malformed-request", query)?;
+        let after = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+        if after != before { return Err(format!("refused DELETE {target} changed the resource")); }
     }
     Ok(vec![fault("delete", 400)])
 }
@@ -3429,7 +3493,7 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
         .await
         .map_err(|e| format!("export: {e:?}"))?;
     let all = exported.value.ok_or("export returned no records")?;
-    let batch: Vec<ExportRecord> = all
+    let mut batch: Vec<ExportRecord> = all
         .into_iter()
         .filter(|rec| match rec {
             ExportRecord::Record(Representation::Bead { id, .. }) => {
@@ -3440,8 +3504,10 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
             _ => true, // ExportBegin / ExportEnd frames
         })
         .collect();
-    if !batch.iter().any(|rec| matches!(rec, ExportRecord::Record(Representation::Bead { .. }))) {
-        return Err("export did not carry our two seeded records".into());
+    // Filtering the file also changes its closing resource count.
+    match batch.as_mut_slice() {
+        [ExportRecord::Begin(_), ExportRecord::Record(_), ExportRecord::Record(_), ExportRecord::End(end)] => end.count = 2,
+        _ => return Err("export did not carry our two seeded records and frames".into()),
     }
 
     // Retire one id and CONFIRM it is erased, so a Conflicted result means conflicted-from-retired
@@ -3512,6 +3578,103 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
     }
 
     Ok(vec![op("import")])
+}
+
+/// [import-backpressure-not-error] A preview must evaluate the current state, including
+/// retired targets, and give the same complete report as the subsequent real import.
+#[tokio::test]
+async fn import_dry_run_is_one_shot_and_never_writes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = Server::new(InMemScope::new("preview")).with_public_base(format!("http://{addr}"));
+    tokio::select! {
+        result = server.serve(listener) => panic!("preview server stopped: {result:?}"),
+        result = check_import_preview(&addr) => result.unwrap(),
+    }
+}
+
+async fn check_import_preview(host: &str) -> Result<(), String> {
+    let remote = RemoteScope::connect(host.to_owned()).await.unwrap();
+    let live = missing("preview-live");
+    let retired = missing("preview-retired");
+    seed(&remote, &live, "original").await?;
+    seed(&remote, &retired, "retire me").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    assert_eq!(status, 200);
+    let records = remote
+        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
+        .await.unwrap().value.unwrap();
+    seed(&remote, &live, "updated").await?;
+    remote.delete(retired.clone(), None, false, false).await.unwrap();
+    let changes = || raw_body(host, "GET", "/-/changes", vec![("accept".into(), "application/jsonl".into())], b"");
+    let feed = changes().await?;
+    assert_eq!(feed.0, 200);
+    let read = || raw_body(host, "GET", "/preview-live", vec![], b"");
+    let before = read().await?;
+    assert_eq!(before.0, 200);
+    let ct = || ctype("application/jsonl");
+    let (status, preview) = raw_body(host, "POST", "/-/import?dryRun=true", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{preview}");
+    let ack: serde_json::Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(ack["complete"], true);
+    assert_eq!(ack["tallies"]["imported"], 1);
+    assert_eq!(ack["tallies"]["conflicts"][0]["id"]["id"], "preview-retired");
+    assert_eq!(read().await?, before, "preview overwrote a resource");
+    assert!(matches!(remote.get(&retired, None).await, Err(BdpError::Erased { .. })));
+
+    let typed = remote.import(&records, ImportStrategy::SetCurrentDryRun).await.unwrap().value.unwrap();
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&typed.0 .0).unwrap(), ack);
+    assert_eq!(read().await?, before, "typed preview overwrote a resource");
+
+    let unsupported = raw_problem(host, "POST", "/-/import?strategy=history-restore&dryRun=true",
+                                  ct(), stream.as_bytes()).await?;
+    expect_problem(unsupported, 400, "invalid-parameter", "history preview")?;
+    assert_eq!(read().await?, before);
+
+    for query in ["dryRun=tru", "dryRun=", "dryRun=true&dryRun=false",
+                  "dryRun=false&dryRun=true", "dryRun=true&dry%52un=false", "dryRun=true&dryRun=true"] {
+        let path = format!("/-/import?{query}");
+        let problem = raw_problem(host, "POST", &path, ct(), stream.as_bytes()).await?;
+        expect_problem(problem, 400, "malformed-request", query)?;
+        assert_eq!(read().await?, before, "refused {path} changed the resource");
+    }
+    assert_eq!(changes().await?, feed, "preview or refusal emitted changes");
+    let (status, committed) = raw_body(host, "POST", "/-/import?dryRun=false", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{committed}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&committed).unwrap(), ack);
+    assert!(read().await?.1.contains("original"));
+    Ok(())
+}
+
+/// A terminal frame alone cannot establish that the entire backup arrived.
+/// Start with a valid export and change only its framing, then check that
+/// refusal left the live state untouched.
+async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
+    let id = missing("frame-witness");
+    seed(r, &id, "exported").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    if status != 200 { return Err(format!("export status {status}")); }
+    let mut lines: Vec<_> = stream.lines().collect();
+    let end = lines.pop().ok_or("empty export")?;
+    if !lines.iter().any(|line| line.contains("frame-witness")) {
+        return Err("witness missing from export".into());
+    }
+    let wrong = format!(r#"{{"kind":"export-end","count":{}}}"#, lines.len());
+    seed(r, &id, "newer").await?;
+    let before = raw_body(host, "GET", "/frame-witness", vec![], b"").await?;
+    if before.0 != 200 { return Err("cannot read updated witness".into()); }
+    for (what, body) in [
+        ("miscount", format!("{}\n{wrong}\n", lines.join("\n"))),
+        ("missing begin", format!("{}\n{end}\n", lines[1..].join("\n"))),
+        ("concatenated exports", stream.repeat(2)),
+    ] {
+        let got = raw_problem(host, "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
+        expect_problem(got, 400, "malformed-request", what)?;
+        if raw_body(host, "GET", "/frame-witness", vec![], b"").await? != before {
+            return Err(format!("{what} changed a resource before refusal"));
+        }
+    }
+    Ok(vec![])
 }
 
 /// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
@@ -5657,6 +5820,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     .await;
     record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
+    record("import rejects miscounted and malformed files", &mut covered, &mut failures, &mut ran_ok, import_bad_framing(&remote, &addr)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/415 media type",

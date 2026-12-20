@@ -1,46 +1,29 @@
 # Beads Protocol — CLI (`bdp`)
 
-The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
+The `bdp` CLI discovers installed types and operations at runtime. A
+command can use domain vocabulary without hard-coding a package name or
+an installation path. See [§7](#7-introspection) for discovery and
+[§6.2](#62-names-from-a-module-to-a-command) for command names.
 
-- **Universal verbs** — the BDP primitives + the read-shaping/projection rules. Identical
-  against any `rep<T>` scope; the CLI hard-codes no domain knowledge.
-- **Typed commands** — generated *at runtime* from the connected scope's discovery
-  (`GET /sys/capabilities` → `packs`): per-type `create` flags and per-operation
-  signatures. So `bdp issue create "<title>" -p 1` and `bdp claim <ref>` exist only
-  because the connected scope advertises the Issue pack.
+[Protocol](protocol.lumen.md) defines HTTP routes and status codes.
+[Model](packages/model/model.lumen.md#reflection) defines installed
+descriptors. [Core](packages/core/core.lumen.md) defines the data
+operations and their bindings.
 
-This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen.md](packages/issue/issue.lumen.md),
-[stdlib.lumen.md](packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
-CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
-[legacy-beads-cli.md](../../docs/cli-design/legacy-beads-cli.md) and is NOT part of v0.2.3.
+> **Compatibility scope.** The earlier route ledger in §3 and the
+> implementation examples based on it describe the frozen OpenAPI
+> catalog. For an RC7 service use the Protocol bindings and the installed
+> signatures. Older examples of direct writes, enumeration, aliases and
+> projection flags do not establish service support. The pre-v0.2
+> [CLI design](../../docs/cli-design/legacy-beads-cli.md) is historical.
+> Stdin and file input conventions and package installation remain deferred.
 
-> **Deferred to a later pass** (noted but not specified here): stdin/`--file` input
-> mechanics, the full `--output-mode` mode set, and `pack install`/`uninstall`.
-
-> **Conformance coordinate.** This document is the **CLI surface** and is
-> **non-endpoint-normative**: where it names a route, status or shape, *[core.lumen]* is the
-> source and this is a convenience restatement. Checked against **core.lumen at `a3540816`**
-> (`specs/generated/openapi/core.openapi.json` for the route table, read programmatically) and
-> against a live deployed scope. A restatement without a coordinate is how this document came to
-> carry a route table that no implementation had served for weeks, so the coordinate is part of
-> the document. **When the two disagree, core.lumen wins and this file is the bug.**
->
-> Citations here name a **section** (`core.lumen#PathString`), never a line. The first draft of
-> this update cited `core.lumen#1639`, computed against the pinned revision — at `main` that line
-> sits in a different section entirely. A line number is stale the moment anything above it moves.
->
-> *Brought up to 0.2.3 on 2026-12-01.* What moved: the route table (7 of 14 rows), the
-> id/action mechanism (`:verb` → the action fence), `/sys/capabilities` (now a bead), and
-> `list`/`revisions` returning `ResourcePage` with full `rep` items. The reasoning that produced
-> the old `:verb` proposal was sound and is preserved in §3 — only its conclusion was overtaken.
-
-[core.lumen]: ../../specs/src/core/core.lumen.md
-[core.lumen#PathString]: ../../specs/src/core/core.lumen.md
-[core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen.md
-[core.lumen#ResourcePage]: ../../specs/src/core/core.lumen.md
-[core.lumen#Capabilities]: ../../specs/src/core/core.lumen.md
-[core.lumen#Alias]: ../../specs/src/core/core.lumen.md
+[core.lumen]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
+[core.lumen#PathString]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
+[core.lumen#ServiceDescriptor]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
+[core.lumen#ResourcePage]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
+[core.lumen#Capabilities]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
+[core.lumen#Alias]: https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md
 
 ---
 
@@ -97,24 +80,18 @@ commands (see §6).
 > principal to fill an absent role". A `--principal` on `create`/`put` is therefore a usage error
 > rather than a silently dropped argument.
 
-## 3. The primitives — route table
+## 3. Route selection
 
-Routes are relative to the scope base URL. Two first segments are reserved: `/sys/*`
-(in-band system **resources**, `show`-addressed) and `/bdp/*` (the protocol's own fixed routes
-and **static artifacts only**) ([core.lumen#PathString]).
+Resolve the selected operation in the addressed service. Use its declared
+binding. For example, Core show uses GET, Core list uses Call, and Core
+import and export use the backup endpoints. The flat Protocol walk at
+`GET /-/list` is separate from the filtered Core list command.
 
-An action or projection on a target is separated from it by the **action fence**, a bare `-`
-segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
-empty left side `/-/enumerate`, `/-/create`. The fence is matched on the **RAW path, before
-percent-decoding**, and is the LAST `/-/` in the path; the right side is validated against a
-closed, fence-free set of actions, and a right side that is not a known action faults `404`.
-No resource-id segment may be a bare `-` — a literal hyphen-only segment inside an id MUST be
-percent-encoded (`%2D`) and a write that would mint one is refused — so a crafted `%2D` never
-forges the fence and the id/action split is deterministic.
+### Frozen route ledger
 
-The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
-collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
-
+The compatibility check in `scripts/check-cli-coverage.py` compares this
+table with the generated OpenAPI catalog. Use the
+[Protocol route table](protocol.lumen.md) for current requests.
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
@@ -131,32 +108,18 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 | `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
-> **The id/action ambiguity, and how 0.2.3 settled it.** This section used to specify a
-> `:verb` suffix (`GET /{id}:revisions`) and route `list`/`create` at the bare root, on the
-> grounds that resource ids contain `/` (e.g. `foo/bar/one`) so a bare `/revisions` suffix is
-> ambiguous with an id segment. **That reasoning is sound and the problem is real** — but
-> core.lumen resolved it with the **action fence** instead, and the fence does strictly more
-> than `:verb` did: because it is matched pre-decode and ids may not carry a bare `-` segment,
-> the split is deterministic AND a crafted `%2D` cannot forge it
-> ([core.lumen#PathString]). No core.lumen fix is pending; the table
-> above describes the proposed 0.2.3 wire.
+### Current Call binding
 
-For `call`, send a JSON request and select a response format from the
-operation descriptor. Delivery and local display are separate choices.
-A CLI can consume JSON Lines while printing a table. Check the terminal
-reply before reporting success, even if all expected items arrived.
-Map its outcome using §10 even after HTTP 200. Missing or invalid settlement
-leaves the outcome unknown (exit 5). Do not retry automatically. In particular,
-distinguish a bare authentication refusal from a dispatched `Reply.fault`
-before acting on a 401. A status alone cannot establish that a call never ran.
+For Call, derive request and response offers from the
+[signature](packages/model/model.lumen.md#signature). Use `Accept` for an
+explicit response preference. Keep `outputMode` out of request metadata.
+For streamed responses check the terminal Reply before reporting success.
+Missing settlement leaves the outcome unknown. Never retry a write merely
+because a stream ended early.
 
-> `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
-
-**Capability gating.** A scope advertises which primitives it offers; **absent means not
-supported**. `show` + discovery are the only mandatory floor. A request for an un-offered
-primitive is refused `capability-not-supported` (not a bare 404). Internal/runtime-native
-primitives (e.g. the store's atomic `apply`) are NOT BDP wire primitives and MUST NOT appear
-in the advertised capabilities.
+Check the addressed service's [capabilities](protocol.lumen.md#s7-1).
+Discovering an operation does not grant permission to invoke it. An
+unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
 **`call`'s arguments — the flag says the type.** `bdp call <path>` sends ONE request, and each argument sets one property of `Request.arguments` by name. Reject repeated names across both flags. With no arguments send `{}` for that field.
 
@@ -174,7 +137,7 @@ internal scope *name* (`inmem`, …). `This`/absent and the base URL are the onl
 ## 5. Projection — read-shaping
 
 Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](core/core.lumen.md)):
+that projects the `rep` before it is returned ([core.lumen#selector](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md)):
 
 - `--include <json-pointer>` — keep only these subtrees (repeatable).
 - `--omit <json-pointer>` — drop these subtrees (repeatable).
@@ -494,7 +457,14 @@ module issue {
 
 - **The path comes from the module nesting.** A package source declares its operations inside Lumen `module` blocks. The top-level module is the package, and each nested module is a folder. The path is the module names and the operation's own name, joined by `/`. A `bdp.path` on the operation overrides it.
 - **The package prefix qualifies.** An operation is named by its path's last segment (`issue/close`, not `issue/closeIssues`). So names need only be unique within their module: `stdlib/kv/set` and `ops/config/set` are both `set`.
-- **The path is a name, not where the operation is called.** An installed operation is called at its path from the root, `/sys/packages/<binding>/<name>` ([core.lumen#call]): `<binding>` is the binding its package is installed under, the package's name unless the service rebinds it, and `<name>` is the member's `memberName` (`query`), which is its path without the package. So `stdlib/query` is called at `/sys/packages/stdlib/query/-/call` by default, and never at `/stdlib/query/-/call`.
+- **Resolve the installed ID.** Match the intended package authority and
+  member name against the visible descriptors. Use the installed resource
+  ID for Call. For example, a service can install `stdlib/query` at
+  `actions/42`. Under the mount `/stores/a/`, send
+  `POST /stores/a/actions/42/-/call`. Never construct an endpoint by
+  concatenating a binding name, CLI mount or package path. If resolution
+  is ambiguous, stop before dispatch and report the candidates.
+
 - **The command is the path without its package, each segment lowered.** A segment is camelCase. It lowers to its command word by splitting before each capital, lowercasing, and joining with `-`: `addWaiter` is `add-waiter`. Each folder is a command group. `extern.cli.name` overrides the derived words.
 - **Packages mount at the root** unless their front matter names a `mount`. So commands from different packages may share a group: `stdlib/dep/relate` is `dep relate` and `issue/dep/add` is `dep add`.
 
@@ -509,34 +479,43 @@ module issue {
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
 - [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
-## 7. Introspection — `scope`, `type`, `pack`
+## 7. Introspection
 
-- `bdp scope` — the scope's **discovery document** (capabilities + packs). It **IS a bead**:
-  `/sys/capabilities` is a `/sys` resource read by `get`, so the response is
-  `rep<Capabilities>` — `{id, type: "core/capabilities", body: {core, scope, packs?}}` — and
-  the advertisement rides in `body` ([core.lumen#Capabilities] says it is read "by `get` on the
-  well-known `/sys/capabilities` resource"; `get`'s 200 is pinned to `Resource` by bdp#487).
-  This section previously said the opposite — "raw resources, not a rep". Donna ruled it a bead
-  on 2026-12-01 and directed it made so across the land, and the live deployed reference was
-  already serving it rep-wrapped. `bdp scope` renders the `body` for a human, which is a
-  presentation choice and not a second wire shape. (Was `scope-inspect`.)
+### Requirements
 
-`type` and `pack` are **NOT new primitives** — they are **convenience wrappers around the
-generic `show` / `list`**, targeting the scope's `TypeDef` / `PackageDef` resources. Each
-accepts domain-specific flags and renders HUMAN output tailored to the domain; `--output-mode
-json` always returns the plain underlying rep.
+#### [cli-scope-discovery] Inspect the addressed scope
 
-- `bdp type list` — `list` over the `TypeDef` resources. **MUST surface the full type graph** —
-  the issue subtypes AND the `rel<>` dependency hierarchy (Dependency → ReadyAffecting →
-  HardBlocking → Blocks/…). A `type list` that omits the dependency types is a lie; discovery
-  must emit them.
-- `bdp type show <type>` — `show` of one `TypeDef`: properties, `extends`, `abstract`, edges.
-  `<type>` resolves by last segment (§6 Type-name resolution); an ambiguous leaf is refused with
-  the candidate list.
-- `bdp pack list` — `list` over the `PackageDef` resources (name, version, mount).
-- `bdp pack show <pack>` — `show` of one `PackageDef`: its types + operations.
-- `bdp pack install <ref>` / `uninstall <pack>` — **deferred** (a real mutating lifecycle
-  capability, not a `show`/`list` wrapper; advertised when offered, stubbed for now).
+For `bdp scope`, read the public service root and follow
+`links.serviceMeta` to the capabilities resource in that scope. Request
+JSON explicitly for machine discovery. The root is a ServiceDescriptor.
+The capabilities response is a resource whose `body` carries the
+advertisement. Preserve the mount path. A challenge on the second read
+does not mean the service has no capabilities.
+
+#### [cli-member-discovery] Read the two inventories
+
+Use [GET /-/types](protocol.lumen.md#s4-6) for visible BeadType resources
+and [GET /-/operations](protocol.lumen.md#s4-7) for visible Operation
+resources. Request JSON for arrays of complete representations. Accept
+`[]` as a successful empty index. A failed read is not an empty result.
+Apply the Protocol bootstrap rules to internal reads. Discovery requires
+neither a reflection Call nor an installed domain package.
+
+`bdp type list` renders the visible type inventory. For `bdp type show`,
+resolve the requested type unambiguously and read its installed ID.
+Preserve the whole representation for JSON output.
+
+#### [cli-member-address] Preserve installation identity
+
+Take the target from the selected descriptor's `id.id`. When a Package
+is visible, its `members` map supplies exact relative member names and
+local IDs. A slash in a member name belongs to the key. A hidden Package
+can still have visible members. Do not reconstruct its full binding map
+from those members or infer CLI mounts from their resource paths.
+
+Package lifecycle commands and the carrier for package-wide CLI hints
+remain open. A service need not provide a package inventory to support
+member discovery.
 
 ## 8. Aliases — `alias`
 
@@ -544,7 +523,7 @@ A human-friendly name bound to a resource, kept in a well-known registry at
 `/sys/aliases/<name>` (a system resource, like `/sys/packages` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
-target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
+target's canonical id. See [core.lumen#Alias](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md).
 
 - `bdp alias <name> <target>` — bind; the shorthand for `set`. **Git-style precedence:** if the
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
@@ -670,9 +649,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   parameter.
 - `alias` precedence sugar and the reverse-lookup filter comparison (§8).
 - §9's client/service split — `bdp serve` exists today; see the note in §9.
-- Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
-  (the `packs[].operations` are authoritative), filter `apply` out of wire caps, emit the
-  dependency types, disambiguate the type-level `edges` field from the `dep edges` op.
+- Package-wide CLI hint discovery remains open under [#910](https://github.com/gastownhall/bdp/issues/910).
 
 ---
 

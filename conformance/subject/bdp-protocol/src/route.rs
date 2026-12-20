@@ -1,16 +1,6 @@
-//! Routing prototype for Lydia's provisional HTTP binding (RECONCILE §5). The spec gives abstract
-//! `pathItem`s (`scope`/`resource`/…) + a projection rule, and several ops collide on one
-//! (method, pathItem) pair — `create`/`apply`/`eval`/`import` all POST `scope`; `enumerate`/`export`
-//! both GET `scope`; `get`/`revisions` both GET `resource`. Something must disambiguate the route.
-//!
-//! Two candidate conventions, BOTH parsed here so the spike can compare them head-to-head:
-//!   * **custom-method suffix** (AIP-style): `POST /{scope}:apply`, `GET /{scope}/{id}:revisions`.
-//!   * **sub-path**:                          `POST /{scope}/apply`, `GET /{scope}/{id}/revisions`.
-//!
-//! Finding (see BINDING.md): the sub-path form is AMBIGUOUS with resource ids — `GET /{scope}/export`
-//! is indistinguishable from `get` of a resource whose id is `export`, and sub-path verbs steal
-//! those ids. The `:verb` suffix carries no such collision (`:` is not an id character here). That
-//! asymmetry is the recommendation.
+//! Resource paths and protocol actions share one URL space. Split on the last
+//! raw action fence before decoding. In its absence the whole path names a
+//! resource, except for discovery and the prototype's scope-only custom methods.
 
 /// A resolved route. `{id}` segments are percent-decoded by the HTTP layer before parsing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,37 +141,16 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
                 _ => (Route::Unroutable, Style::None),
             };
         }
-        // 3) A plain segment is a RESOURCE ID and nothing else. `/{id}` carries get/put/patch/
-        //    delete in the generated paths; no verb is read out of it.
-        //
-        //    RETIRED HERE: `id:verb` parsing. It was the prototype's recommended convention, and
-        //    retiring it is what costs the four `/400` rows — they were produced by this function
-        //    rejecting a `:`-bearing id as an unknown verb, which is convention-specific behaviour
-        //    the spec never defines. A `:` is now an ordinary id character.
-        return parse_plain(method, p);
     }
 
-    // 4) Well-known system resources under the reserved `sys/` root (core.lumen reserves `sys` for
-    //    in-band system resources). `GET /sys/capabilities` is the discovery document — a `get` on
-    //    a /sys bead — and is the mandatory floor alongside `get` and the `GET /` signpost.
+    // 3) Discovery is a well-known system resource.
     if method == "GET" && p == "sys/capabilities" {
         return (Route::ScopeCapabilities, Style::Restful);
     }
 
-    // 4b) A WRITE under a reserved root routes to its primitive, slash-bearing or not, so that the
-    //    server can REFUSE it with the code Core names (core.lumen#PathString: "WRITES UNDER A
-    //    RESERVED ROOT ARE REFUSED BY DEFAULT", `400 invalid-parameter`) rather than answer the
-    //    unregistered `bad-request` of an unroutable path. Routing it is not accepting it: the
-    //    refusal lives in the server's write handlers (`Server::reserved_root_refusal`), where the
-    //    one sanctioned family (`sys/aliases/{name}`, while the scope advertises `aliases`) is
-    //    told apart. Other slash-bearing unfenced paths stay unroutable (step 5).
-    if matches!(method, "PUT" | "PATCH" | "DELETE") && is_reserved_root(p) {
-        return parse_plain(method, p);
-    }
-
-    // 5) A slash-bearing path with no fence is not a route: ids may contain `/`, but then the
-    //    fence is what terminates them. Without one there is nothing to split on.
-    (Route::Unroutable, Style::None)
+    // 4) With no raw action fence, the entire path is the resource ID.
+    // Reserved-root write policy is enforced by the primitive handlers.
+    parse_plain(method, p)
 }
 
 /// The reserved first path segments (core.lumen#PathString): `sys` (in-band system resources) and
@@ -297,11 +266,17 @@ mod tests {
         assert_eq!(parse("PUT", "/sys/packages/x/m").0, Route::Put("sys/packages/x/m".into()));
         assert_eq!(parse("PATCH", "/sys/aliases/n").0, Route::Patch("sys/aliases/n".into()));
         assert_eq!(parse("DELETE", "/bdp/x").0, Route::Delete("bdp/x".into()));
-        // Not a read, and not any other slash-bearing unfenced path: those stay unroutable.
-        assert_eq!(parse("GET", "/sys/aliases/n").0, Route::Unroutable);
-        assert_eq!(parse("PUT", "/a/b").0, Route::Unroutable);
-        assert_eq!(parse("PUT", "/system/x").0, Route::Unroutable);
         assert!(is_reserved_root("sys") && is_reserved_root("/bdp/x") && !is_reserved_root("sysx/y"));
+    }
+
+    #[test]
+    fn slash_bearing_ids_route_as_whole_resources() {
+        assert_eq!(parse("GET", "/sys/aliases/n").0, Route::Get("sys/aliases/n".into()));
+        assert_eq!(parse("PUT", "/a/b").0, Route::Put("a/b".into()));
+        assert_eq!(parse("PATCH", "/system/x").0, Route::Patch("system/x".into()));
+        assert_eq!(parse("DELETE", "/a/b").0, Route::Delete("a/b".into()));
+        assert_eq!(parse_raw("GET", "/a/%2D/call", "/a/-/call").0, Route::Get("a/-/call".into()));
+        assert_eq!(parse_raw("GET", "/a/-/call", "/a/-/call").0, Route::UnknownAction);
     }
 
     #[test]

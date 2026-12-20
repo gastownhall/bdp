@@ -1,7 +1,7 @@
 # OpenAPI delivery and the URI roots (`bdp/` vs `sys/`)
 
-Status: **design note**, driving the normative edits to [`bdp.md`](../../specs/src/bdp.md) and
-[`core.lumen`](../../specs/src/core/core.lumen.md). It documents the OpenAPI-delivery rules before
+Status: **design note**, driving the normative edits to [`bdp.md`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/bdp.md) and
+[`core.lumen`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md). It documents the OpenAPI-delivery rules before
 they land normatively. One fork (below) is open; everything else is the agreed direction.
 
 ## The question
@@ -91,7 +91,7 @@ The current spec does **not** yet state any of the above — this note is what c
 
 ## Next step
 
-Once the fork is resolved, the normative edits land in [`bdp.md`](../../specs/src/bdp.md) (the
+Once the fork is resolved, the normative edits land in [`bdp.md`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/bdp.md) (the
 roots, the bootstrap principle, discovery and OpenAPI delivery) and
-[`core.lumen`](../../specs/src/core/core.lumen.md) (the route table gains `/bdp/capabilities` and
+[`core.lumen`](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md) (the route table gains `/bdp/capabilities` and
 `/bdp/openapi`). This note is retired when those land.

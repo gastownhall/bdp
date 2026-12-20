@@ -26,6 +26,7 @@ import {
   sortingCase,
 } from "./readonly-operations.mjs";
 import { qualify } from "./specification.mjs";
+import { malformedCalls } from "./call-arguments.mjs";
 import { HarnessError, hash, parseJson, transport } from "./transport.mjs";
 export const rowIds = [
   "core.discovery",
@@ -79,7 +80,8 @@ export async function runV02Provider(target, options = {}) {
   const report = {
     kit: "bdp-v0.2-read-only",
     qualificationScope: "Core read-only; advertised read-only stdlib operations",
-    specification: "specs/src/core/core.lumen.md",
+    specification:
+      "https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md",
     profile: "read-only",
     scope: target.scope,
     qualificationComplete: false,
@@ -607,8 +609,7 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
 
-      requiredValue(resources, "inventory");
-      const r = restricted()[0],
+      const r = requiredValue(restricted()[0], "inventory sample"),
         type = r.type;
       const probes = {
         compare: [
@@ -886,6 +887,22 @@ export async function runV02Provider(target, options = {}) {
     "stdlib.query-rejections": async () => {
       requiredValue(caps, "discovery");
       ifOffered(hasStdlib("query"), "stdlib/query is not offered");
+      const path = `${stdlibRoot}/query/-/call`;
+      const args = { where: { kind: "all", of: [] } };
+      for (const [, body] of malformedCalls(args))
+        await fault(path, [400], "malformed-request", { method: "POST", body });
+      // Only the installed stdlib query has this known signature. Its optional
+      // limit may be omitted, but an explicitly supplied null is not an integer.
+      for (const invalid of [
+        {},
+        { ...args, Where: args.where },
+        { ...args, limit: null },
+        { ...args, limit: [1] },
+      ])
+        await fault(path, [400], "invalid-parameter", {
+          method: "POST",
+          body: { arguments: invalid, idempotencyKey: randomUUID() },
+        });
       for (const where of [
         { kind: "unknown" },
         { kind: "any", of: [{ kind: "all", of: [] }, { kind: "unknown" }] },
@@ -1086,6 +1103,7 @@ export async function runV02Provider(target, options = {}) {
       initialFeed = lastEvent?.ordinal ?? 0;
     },
     "core.live": async () => {
+      requiredValue(caps, "discovery");
       ifOffered(caps.core.changes?.sse || options.requiredSse, "SSE not offered");
       requireThat(caps.core.changes?.sse === true, "Required live SSE capability is missing");
       const cursor = requiredValue(initialFeed, "change position");

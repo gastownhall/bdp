@@ -212,6 +212,7 @@ impl InMemScope {
         &self,
         operation: &ResourceId,
         request: &Request,
+        cause: &str,
     ) -> Result<ResourceId, BdpError> {
         let id = Uuid::new_v4().to_string();
         // `request: Request` is "the original request" — stored verbatim, as an opaque value. A
@@ -221,7 +222,7 @@ impl InMemScope {
             .map_err(|e| BdpError::Unprocessable(format!("call request is not json: {e}")))?;
         let properties = serde_json::json!({
             "operation":    { "id": operation.id.0.to_string() },
-            "cause":        format!("inmem-cause-{}", Uuid::new_v4()),
+            "cause":        cause,
             "callId":       format!("inmem-call-{}", Uuid::new_v4()),
             "request":      request_json,
             "replyChannel": { "id": format!("{id}/reply") },
@@ -1936,7 +1937,12 @@ impl BdpScope for InMemScope {
     async fn import(&self, records: &[ExportRecord], strategy: ImportStrategy)
         -> Result<BdpResult<ImportReport>, BdpError> {
         match strategy {
-            ImportStrategy::SetCurrent => {
+            ImportStrategy::SetCurrent | ImportStrategy::SetCurrentDryRun => {
+                // Dry runs share one snapshot across records so later records see earlier
+                // successes. The private log and revision index are never published.
+                let mut preview = (strategy == ImportStrategy::SetCurrentDryRun).then(|| {
+                    (self.scope_capabilities().id_model, self.store.read().unwrap().clone())
+                });
                 // PER-RECORD application. core.lumen#import (the #645 line, A' ruling on
                 // gastownhall/bdp#452): a record the scope cannot apply — INCLUDING a non-tombstone
                 // record whose target id is RETIRED (the unpinned write a bare `put` would alone
@@ -1972,7 +1978,11 @@ impl BdpScope for InMemScope {
                         };
                         // Apply this record ALONE so a failure is isolated to it rather than
                         // aborting (or rolling back) the whole batch.
-                        match self.commit(&[write]) {
+                        let applied = match &mut preview {
+                            Some((model, store)) => self.commit_locked(store, &[write], *model),
+                            None => self.commit(&[write]),
+                        };
+                        match applied {
                             Ok(_) => {
                                 imported += 1;
                                 results.push(serde_json::json!({ "kind": "accepted", "ordinal": ordinal }));
@@ -2047,9 +2057,10 @@ impl BdpScope for InMemScope {
         // and PURE"). `?mode=async` still mints a handle, mirroring every other callable; a
         // settled read rides the same success Outcome the fixtures do.
         if operation.id.0.to_string() == STDLIB_REFLECT_ID {
-            let reply = reflect_outcome(arguments::decode(&request)?)?;
+            let (args, cause) = arguments::decode(&request)?;
+            let reply = reflect_outcome(args, &cause)?;
             if mode == CallMode::Async {
-                let handle = self.mint_async_result(operation, &request)?;
+                let handle = self.mint_async_result(operation, &request, &cause)?;
                 return Ok(one_outcome(handle));
             }
             return Ok(reply);
@@ -2079,7 +2090,7 @@ impl BdpScope for InMemScope {
 
         // The fixture signatures are echo(n: integer, tags?: [string] | null)
         // and two operations with no parameters. Validate before minting a handle.
-        let args = arguments::decode(&request)?;
+        let (args, cause) = arguments::decode(&request)?;
         let valid = match builtin {
             Builtin::Echo => {
                 args.keys().all(|k| matches!(k.as_str(), "n" | "tags"))
@@ -2103,7 +2114,7 @@ impl BdpScope for InMemScope {
         // Nothing is recorded for a call that could not run, async included.
         if mode == CallMode::Async {
             let _ = builtin; // resolved, deliberately NOT run — that is what "async" means here.
-            let handle = self.mint_async_result(operation, &request)?;
+            let handle = self.mint_async_result(operation, &request, &cause)?;
             return Ok(one_outcome(handle));
         }
 
@@ -2172,7 +2183,9 @@ impl BdpScope for InMemScope {
             // This used to emit `{{"id":"inmem-cause"}}`, which no declaration supports — caught
             // while choosing the encoding for the same two members on a minted `AsyncResult`,
             // where they are top-level precisely so they stay queryable while `reply` is absent.
-            r#"{{"outcome":{outcome},"cause":"inmem-cause","callId":"inmem-call"}}"#
+            r#"{{"outcome":{outcome},"cause":{},"callId":"inmem-call-{}"}}"#,
+            serde_json::Value::String(cause),
+            Uuid::new_v4(),
         );
         let result = BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(reply.into_bytes())))));
         Ok(match etag_rev {
@@ -2429,7 +2442,10 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
 /// READ-OR-FAULT. Two distinct conditions, two distinct codes (core.lumen's own fault split):
 ///   - Unknown names and invalid values fault `invalid-parameter`.
 ///   - The envelope decoder rejects malformed requests before binding.
-fn reflect_outcome(args: serde_json::Map<String, serde_json::Value>) -> Result<BdpResult<CallOutcome>, BdpError> {
+fn reflect_outcome(
+    args: serde_json::Map<String, serde_json::Value>,
+    cause: &str,
+) -> Result<BdpResult<CallOutcome>, BdpError> {
     // A bad declared-input value faults `invalid-parameter`, carrying the field as `capability`
     // (the subject's InvalidParameter extension member — see WireProblem::from_error). The wire
     // `code` (invalid-parameter) and `status` (400) are the normative surface the case asserts.
@@ -2490,8 +2506,8 @@ fn reflect_outcome(args: serde_json::Map<String, serde_json::Value>) -> Result<B
 
     let reply = serde_json::json!({
         "outcome": { "kind": "success", "value": serde_json::Value::Array(members) },
-        "cause": "inmem-cause",
-        "callId": "inmem-call",
+        "cause": cause,
+        "callId": format!("inmem-call-{}", Uuid::new_v4()),
     });
     let bytes = serde_json::to_vec(&reply).expect("reflect reply serializes");
     Ok(BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(bytes))))))

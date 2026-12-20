@@ -57,6 +57,7 @@ dependencies = [
  "bdp-jsonpatch",
  "bdp-primitives",
  "bytes",
+ "fluent-uri",
  "serde",
  "serde_json",
  "tokio",

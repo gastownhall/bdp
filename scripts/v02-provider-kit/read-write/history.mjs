@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { CHANGES } from "./context.mjs";
 import * as shape from "./contract.mjs";
-import { applicableIf, requireThat, Violation } from "./errors.mjs";
+import { applicableIf, NotRun, requireThat, Violation } from "./errors.mjs";
 import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
 import { unchanged, W } from "./writes.mjs";
 
@@ -1171,40 +1171,69 @@ export const historyObligations = [
     title:
       "An import sent in chunks keeps absolute ordinals: begin only in the first chunk, end only in the last, a re-offered ordinal is a no-op, and the whole load applies once",
     cites: [
+      "core.lumen.md#ImportCaps ImportCaps.window",
       "core.lumen.md#import import (RESUMABLE over ABSOLUTE record ordinals; a re-offered ordinal is Deduped)",
       "core.lumen.md#import import (ExportBegin only in the first batch, ExportEnd only in the final batch)",
       "core.lumen.md#ImportAck ImportAck",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
-      applicableIf(
-        ctx.caps.core.import.window === undefined,
-        "the scope bounds its import window, so a chunk may be deferred",
-      );
+      const { window } = ctx.caps.core.import;
+      applicableIf(window !== undefined, "ImportCaps.window is absent (one-shot import only)");
+      let credit = window;
       const [a, b] = [ctx.fresh("import-chunk-a"), ctx.fresh("import-chunk-b")];
       const importId = ctx.fresh("import-session");
-      const first = [await ctx.syntheticBegin(), importRecord(ctx, a, "import-chunk-a")];
-      const ack1 = ctx.json(
-        await sendImport(ctx, first, { importId }),
-        200,
-        "the first chunk of an import",
-      );
+      const records = [
+        await ctx.syntheticBegin(),
+        importRecord(ctx, a, "import-chunk-a"),
+        importRecord(ctx, b, "import-chunk-b"),
+        { kind: "export-end", count: 2 },
+      ];
+      // A single frame fits even the smallest positive window. A scope can still
+      // defer it under load, in which case we have no completed resume witness.
+      const offer = async (ordinal) => {
+        if (credit === 0) throw new NotRun("No remaining import credit");
+        const query = ordinal === 1 ? { importId } : { importId, fromOrdinal: String(ordinal) };
+        const ack = ctx.json(
+          await sendImport(ctx, [records[ordinal - 1]], query),
+          200,
+          `import at ordinal ${ordinal}`,
+        );
+        credit = ack.credit;
+        return ack;
+      };
+      const advance = async (ordinal) => {
+        const ack = await offer(ordinal);
+        const last = ordinal === records.length;
+        if (
+          ack.acceptedThrough === ordinal - 1 &&
+          ack.complete !== true &&
+          Array.isArray(ack.results) &&
+          ack.results.length === 1 &&
+          ack.results[0] === "deferred"
+        )
+          throw new NotRun(`Import deferred ordinal ${ordinal}`);
+        requireThat(
+          ack.acceptedThrough === ordinal,
+          `acceptedThrough is ${ack.acceptedThrough} after record ${ordinal}`,
+        );
+        requireThat(
+          last ? ack.complete === true : ack.complete !== true,
+          "Only the chunk carrying export-end must complete the import",
+        );
+      };
+      await advance(1);
+      await advance(2);
       ctx.created.add(a);
-      requireThat(ack1.complete !== true, "An import is not complete before its export-end");
-      requireThat(
-        ack1.acceptedThrough === 2,
-        `acceptedThrough is ${ack1.acceptedThrough} after the first two records, not 2`,
-      );
       const seen = await ctx.read(a);
-      const again = ctx.json(
-        await sendImport(ctx, first, { importId }),
-        200,
-        "the first chunk offered again",
-      );
+      const again = await offer(2);
       requireThat(
-        Array.isArray(again.results) &&
-          again.results.length === 2 &&
-          again.results.every((r) => r.kind === "deduped"),
+        again.acceptedThrough === 2 &&
+          again.complete !== true &&
+          Array.isArray(again.results) &&
+          again.results.length === 1 &&
+          again.results[0]?.kind === "deduped" &&
+          again.results[0].ordinal === 2,
         "A re-offered ordinal at or below acceptedThrough must be Deduped, a no-op",
       );
       const unchanged = await ctx.read(a);
@@ -1212,18 +1241,9 @@ export const historyObligations = [
         unchanged.rep.id.rev === seen.rep.id.rev,
         "Re-offering an applied chunk minted a revision",
       );
-      const last = [importRecord(ctx, b, "import-chunk-b"), { kind: "export-end", count: 2 }];
-      const ack2 = ctx.json(
-        await sendImport(ctx, last, { importId, fromOrdinal: "3" }),
-        200,
-        "the final chunk of an import",
-      );
+      await advance(3);
       ctx.created.add(b);
-      requireThat(ack2.complete === true, "The chunk carrying export-end must complete the import");
-      requireThat(
-        ack2.acceptedThrough === 4,
-        `acceptedThrough is ${ack2.acceptedThrough} after four records, not 4`,
-      );
+      await advance(4);
       await ctx.read(b);
     },
   },

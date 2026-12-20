@@ -8,8 +8,6 @@ const { isDeepStrictEqual } = require("node:util");
 const Ajv = require("ajv/dist/2020.js");
 const read = (file) => readFileSync(file, "utf8");
 const local = (file) => read(join(__dirname, file));
-const basis = "specs/src/core/basis.lumen.md";
-const draft = join(__dirname, "core-package.lumen.md");
 const dir = mkdtempSync(join(tmpdir(), "basis-review-"));
 
 function lower(sources) {
@@ -126,8 +124,14 @@ function checkWrites(validator) {
   assert.ok(!result({ ...preview, dryRun: undefined }));
 }
 
+const frozen = (name) =>
+  execFileSync("python3", ["scripts/rc6-source.py", name], { encoding: "utf8" });
 let defs;
 try {
+  const basis = join(dir, "basis.lumen.md");
+  const draft = join(dir, "core-package.lumen.md");
+  writeFileSync(basis, frozen("basis"));
+  writeFileSync(draft, frozen("sketch"));
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
   require("./discovery.cjs")(protocol);
@@ -156,7 +160,13 @@ try {
     "relationship-constraints",
   ]);
   for (const id of ids(read(basis))) assert.equal(retained.has(id), !retired.has(id), id);
-  for (const id of ["type-lookup", "markdown-projection", "show-media"])
+  for (const id of [
+    "type-lookup",
+    "markdown-projection",
+    "show-media",
+    "login-discovery",
+    "login-client-methods",
+  ])
     assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
@@ -261,6 +271,15 @@ try {
     issuer: "https://id.example.org/tenant",
     clientId: "bdp-public",
   };
+  // The schema cannot tell whether the service authenticates callers.
+  const qualifies = (descriptor, authenticates) =>
+    validate("ServiceDescriptor")(descriptor) && (!authenticates || !!descriptor.authentication);
+  assert.ok(qualifies(root, false));
+  assert.ok(!qualifies(root, true));
+  for (const methods of [[manual], [device], [manual, device]]) {
+    assert.ok(qualifies({ ...root, authentication: { methods } }, true));
+  }
+  assert.ok(!qualifies({ ...root, authentication: { methods: [] } }, true));
   assert.ok(login([manual]));
   assert.ok(login([device]));
   assert.ok(
@@ -273,6 +292,7 @@ try {
     null,
     [],
     [manual, manual],
+    [{ scheme: "Bearer", flow: "password" }],
     [{ ...manual, instructions: null }],
     [{ ...manual, instructions: "https://user@docs.example.org" }],
     [{ ...manual, instructions: "https://docs.example.org/help?token=redacted" }],
@@ -422,9 +442,7 @@ assert.equal(terminal.outcome.kind, "failure");
 const inventory = local("migration.md");
 const quote = String.fromCharCode(96);
 const core = read("specs/generated/core.lumen");
-const rules = [...read("specs/src/core/core.lumen.md").matchAll(/^###### \[(.*?)\]/gm)].map(
-  (m) => m[1],
-);
+const rules = [...frozen("core").matchAll(/^###### \[(.*?)\]/gm)].map((m) => m[1]);
 const table = inventory.split("## Requirement ledger")[1].split("## CLI inventory")[0];
 assert.deepEqual(
   table

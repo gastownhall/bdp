@@ -76,7 +76,7 @@ Consult the linked issues for live amendment status; this is the bounded October
 | Experimental | [experimental/](../../experimental/README.md), [disposition map](../../docs/design/bdp-v0.1-core-write-disposition.md) | PR278 integrated non-normative staging. Replica bootstrap/catch-up/checkpoints, public retained receipts and set writes are excluded from the retained contract; no Core/Write/Types dependency on exploration files. |
 
 The canonical [schema bundle](../profiles/core/bdp-v0.schema.json) is shared by Core
-and Write. Its [distribution copy](../../packages/protocol/schemas/bdp-v0.schema.json)
+and Write. Its [distribution copy](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/packages/protocol/schemas/bdp-v0.schema.json)
 has no independent authority; coordinated schema changes maintain correspondence.
 The Types definition graph is illustrative, not a production bootstrap or an
 installable package. Draft residence under `specs/` does not imply adoption.

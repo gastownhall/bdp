@@ -1,3 +1,5 @@
+> **Historical v0.1 material.** The TypeScript server and its CI workflow have retired. See [current conformance testing](conformance-testing.md).
+
 # Canonical draft reference API
 
 The specification baseline is PR337/main0bf00889. Reference implementation

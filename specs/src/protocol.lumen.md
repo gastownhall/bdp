@@ -493,8 +493,8 @@ Keep local references local. Invocation still uses the addressed URL.
 ###### [service-descriptor-root] Start from the scope URL
 
 Every scope MUST serve `GET /` anonymously. The `links.serviceMeta`
-target MUST be the capabilities resource in this scope. A protected
-target challenges missing credentials with 401 and `WWW-Authenticate`.
+target MUST be the capabilities resource in this scope. A public
+target returns 200. A protected target challenges missing credentials with 401 and `WWW-Authenticate`.
 Recheck authorization for the selected account. Keep protected and
 personalized discovery responses private with `Cache-Control: private, no-store`.
 The optional `metadata` object contains public namespaced hints only.
@@ -514,13 +514,18 @@ with the scope’s reflected declarations and their HTTP bindings.
 
 ###### [login-discovery] Discover login before protected reads <a id="login-discovery"></a>
 
-A service MAY publish `authentication.methods` on the anonymous JSON
-root. This lists ways to obtain credentials. It neither requires login
-for every read nor promises anonymous access when absent. Keep the
+A service that authenticates callers MUST advertise guided manual Bearer
+provisioning, OAuth device login or both in `authentication.methods` on
+the anonymous JSON root. Either method alone suffices. A scope serving
+only anonymous callers may omit the field. Advertising login does not
+require credentials for every read. Keep the
 descriptor identical across accounts. Never publish tokens, client
 secrets, account information or executable credential helpers.
 
-A client can choose a supported method on a trusted mount before probing
+###### [login-client-methods] Support both acquisition methods
+
+A generic client MUST support both methods. It can choose either
+advertised method on a trusted mount before probing
 protected resources. Skip unsupported methods. If a known method is
 malformed, reject that advertisement. If no usable method remains,
 report that login needs configuration. Never infer a different scheme,
@@ -528,7 +533,8 @@ treat a challenge as permission to forward credentials or downgrade an
 authenticated request to anonymous on denial.
 
 * `Bearer/manual` offers human provisioning. Show any instructions link
-  for user review. Never supply a service credential to that link.
+  for user review. If absent, direct the user to ask the service
+  administrator for a token. Never supply a service credential to that link.
 * `Bearer/oauth-device` identifies a public client for the
   [device grant](https://www.rfc-editor.org/rfc/rfc8628).
   Verify the configured issuer and its

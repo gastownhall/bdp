@@ -11,6 +11,62 @@ The latter checks `rc7-split.json`. Its downstream test supplies the frozen
 `rel` declaration only to the temporary legacy bundle linker while Issue and
 Memory migrate. Neither RC7 artifact declares that type.
 
+### Beads 1.5 Memory snapshot
+
+Use Python 3.11, PyYAML 6.0.5 and Lumen
+`aa4f9a25e757c5e54079783f34af142636dd4501` for computed properties.
+Install this repository's Node dependencies for the independent schema check.
+
+```sh
+export PYTHONPATH="$LUMEN/python"
+python3.11 -B scripts/set1/rc7.py --memory "$out/first"
+python3.11 -B scripts/set1/rc7.py --memory "$out/second"
+diff -r "$out/first" "$out/second"
+node scripts/set1/check-memory.cjs "$out/first"
+```
+
+Supply the printed manifest digest independently to the provider. Verify
+each payload hash before use. The optional profile adds both Memory sources
+to the manifest, preserving the three existing authorities. It excludes Issue
+and uses no placeholder imports.
+
+- Load `memory.yaml` with the other registry files. Its direct field
+  declarations use the adapter spellings `ref<Memory>` and
+  `set<ref<Constraint>>`. Use record selectors `title` and `body` and
+  inherit them through `refines`.
+- Validate stored bodies against `memory.Memory`, `memory.Policy`, etc.
+  in `set1.schema.json`. Reject abstract construction in the registry.
+  Read schemas allow optional computed values. The adapter bundle omits
+  the non-asserting sequence marker. The package and operation index retain
+  sequence item types and transfer offers.
+- Verify and load `memory.members.json` separately for discovery and Calls.
+  It contains the local unversioned Package, six BeadTypes and 19 Operations.
+  Bind only supported handlers. Resolve each exact member key through
+  `Package.members`. For example, `supersedeMemory` maps to
+  `sys/packages/memory/supersede` in this installation. The compiler
+  migrates reviewed legacy paths to that binding and rejects path drift.
+  Use `operations.json` for argument, success and declared failure validators.
+
+This profile handles the current Memory declarations and their two inferred
+expression forms. The provider enforces target eligibility, successor
+uniqueness, cycles, visibility and traversal budgets. Loading validators alone
+does not install handlers or execute computed properties.
+
+### Memory graph checks
+
+Run `python3.11 -B scripts/set1/test_memory_graph.py` with the Memory build
+dependencies. To check a complete, trusted array of local unversioned Memory
+representations after body validation, run the following command.
+
+```sh
+python3.11 -B scripts/set1/check_memory_graph.py "$out/first" rows.json
+```
+
+The checker reads `extern.bdp.acyclic` from installed field metadata and
+checks succession and containment separately across concrete refinements.
+It also rejects direct self-requirement. It cannot prove that a service
+supplied a complete snapshot or serialized concurrent writes.
+
 ## Frozen RC6 replay
 
 Use the `bdp-core-0.2.3-rc6` checkout for the remaining instructions.
