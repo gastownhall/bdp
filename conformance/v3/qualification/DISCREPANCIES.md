@@ -52,10 +52,14 @@ independent GETs. Keep SQL and native CLI observations outside protocol grades.
   https://example.invalid/s/, ID target and revision r3 gave 405 on Beads
   and 400 on PostgreSQL. Retest ordinary ResourceRef preservation separately
   from managed local relationship targets. Neither response proves storage.
-- **M5 · spec interpretation, Model and Memory owners.** GET at the original
+- **M5 · implementation, Rust.** GET at the original
   revision after a body edit and independent metadata edit preserved stored
   content on PostgreSQL but omitted current, isSuperseded and supersedes.
-  Resolve the historical computed-field obligation before awarding a pass.
+  The isolated policy/build case on the private replacement reproduced all
+  three omissions. Under [core-computed-properties](../../../specs/src/packages/core/core.lumen.md#core-computed-properties-separate-computed-values-from-stored-state)
+  and Memory `memory-current`, require the original revision and body plus
+  current naming policy/build, isSuperseded false and supersedes [] in the
+  full JSON representation. Mixed-time graph resolution remains separate.
   Beads is unversioned here. A current GET cannot substitute for a pinned one.
 - **M6 · implementation boundary, Beads.** A pre-existing task prevents
   provisioning. In the reserved workspace native list, ready, count and
@@ -94,3 +98,47 @@ exposed $bdp. This is a bounded observation.
   Both descriptor spellings resolved to memory/Memory. Wrong-authority delete
   preview and commit each returned 412 with unchanged GET. The old authority
   encoding and M4 remained. This does not overwrite the main-build verdict.
+
+### Replacement builds on the 281-case inventory
+
+Three fresh arm64 runs per binary at BDP `3b807243` produced byte-identical
+graded reports per provider. See the [matrix](README.md) for exact pins.
+The following deltas apply to [results.json](results.json) by scenario ID.
+The original runs remain unchanged. The later Annotation source lock is
+outside this comparison.
+
+- **Beads 4701d9cc.** Only `invalid-title-size` changed to pass (B3).
+  A 256-character Task title gave a 400 invalid-parameter fault and GET 404.
+  B1, B2 and both inconclusive cases remain. For M2, capabilities advertised
+  types. All 23 type inventory entries exactly matched their point GETs.
+  The 14 Issue, six Memory and three Annotation descriptors used the snapshot
+  authority URIs. This resolves the observed empty inventory and point reads
+  on this snapshot only. Query and count still returned 404. Named remote
+  recall, show, list and dependency count succeeded. Native create, list,
+  ready, count and unset were refused in the reserved workspace. SQL showed
+  seven generic records and one Task. The refused unset left the observed
+  SQL rows intact and the Task GET was unchanged after Memory edits.
+  This says nothing about coexistence in a preexisting native workspace.
+- **PostgreSQL private comparison.** All 52 failures under P1 through P5
+  became passes. P6 remains. `core-absent-fresh` and `core-absent-live`
+  failed and their two dependent negatives remain inconclusive. The current
+  update descriptor lacks ifAbsent. M1 exact positive guards passed with
+  list, query and count cardinalities 1, 1 and 7. A mismatched authority
+  yielded 412 on preview and commit, each with unchanged GET. This evidence
+  applies to the patched binary only. Historical reads, authority updates
+  and scoped pins still need independent proof.
+
+- **T3 · test defect, V3, corrected.** The first extended PostgreSQL run
+  supplied a bare actor name as the provenance principal. This gave 400
+  before dispatch and a missing setup resource. The replacement uses the
+  same fixture URI mapping as the base profile. Keep the expected assignee
+  and release guard bound to the actual fixture identity. Never grade
+  refusals caused by invalid fixture identities as domain behavior.
+- **M3 · retest.** The private Rust replacement included the visible title
+  once in the front matter and once as the heading with the verbatim body.
+  This closes the ASCII example only. Beads 4701d9cc still omitted the title
+  in front matter. Keep escaping and hidden-field checks open on both.
+- **M7 · implementation, Beads.** On the same standalone Memory fixture
+  as M5, the unselected current JSON GET returned current but omitted
+  isSuperseded and supersedes immediately after create and after edits.
+  Require false and [] respectively in both responses on matching packages.
