@@ -1448,6 +1448,25 @@ never change what an existing pin means.
 
 Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
+###### [import-current-counts] Count current-state outcomes <a id="import-current-counts"></a>
+
+For a current-state file the service MUST include `created`, `updated`
+and `unchanged` in every ImportReport, including zero counts. Classify
+each successfully applied resource record once against destination
+state immediately before that record.
+
+- `created` counts new resources.
+- `updated` counts existing resources whose stored state changes.
+- `unchanged` counts identical replays that require no change.
+
+Exclude skipped conflicts, unresolved records and rolled-back work.
+For a partial result count only outcomes in the committed prefix.
+For `dryRun`, predict the same three counts under the selected conflict
+policy without publishing writes or reporting `acceptedThrough`.
+These counts supplement the existing totals and conflict positions.
+For a history file omit all three fields and retain the existing
+restore statistics.
+
 ###### [import-inception] Separate ordinary writes from faithful restore
 
 For a current-state file, validate editable state under destination
@@ -1500,7 +1519,18 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 `POST /-/import?dryRun=true` and returns the following report.
 
 ```json
-{"imported":0,"skipped":0,"conflicts":[]}
+{"imported":0,"skipped":0,"conflicts":[],"created":0,"updated":0,"unchanged":0}
+```
+
+For example, a current-state preview with one new resource, one changed
+resource and one identical replay predicts `created: 1`, `updated: 1` and
+`unchanged: 1`. A fourth record skipped because of a conflict contributes
+to none of those three counts.
+
+A partial history restore can still return this report.
+
+```json
+{"imported":2,"skipped":0,"conflicts":[],"acceptedThrough":2}
 ```
 
 ### 6.4  Snapshot consistency and change replay <a id="s6-4"></a>
