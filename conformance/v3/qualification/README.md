@@ -4,7 +4,8 @@
 a scenario. A match between two providers alone cannot establish correctness.
 Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
-[Issue instructions](../issue/README.md).
+[Issue instructions](../issue/README.md). The [storage comparison](STORAGE.md)
+records the separate cross-provider Memory and guard exercises.
 
 ## Partial current installation
 
