@@ -970,6 +970,42 @@ class IdentityControls(unittest.TestCase):
 
 
 class BindingControls(unittest.TestCase):
+    def test_isolated_metadata_selection(self):
+        from unittest.mock import patch
+
+        from beads import metadata, metadata_case, queue_case
+        from bindings import binding_cases
+
+        for rows, count in ((list(corpus()), 7), (list(binding_cases()), 3)):
+            selected = [c for c in rows if metadata_case(c)]
+            self.assertEqual(len(selected), count)
+            self.assertFalse(any(queue_case(c) for c in selected))
+            self.assertFalse(
+                metadata_case(dict(selected[0], requires=["workflow", "clock"]))
+            )
+            self.assertFalse(
+                metadata_case(
+                    dict(
+                        selected[0],
+                        steps=[
+                            *selected[0]["steps"],
+                            {"actor": "alice", "op": "issue/claim"},
+                        ],
+                    )
+                )
+            )
+            missing = ["sys/packages/issue/metadata/compare-and-set"]
+            fixture = {"skipped": {c["id"]: missing for c in selected}}
+            with patch("beads.live", return_value=fixture) as live:
+                captured = metadata("binary", rows)
+            live.assert_called_once_with(
+                "binary", [dict(c, requires=[]) for c in selected]
+            )
+            self.assertEqual(len(captured["skipped"]), len(rows))
+            for case in selected:
+                self.assertEqual(captured["skipped"][case["id"]], missing)
+                self.assertEqual(case["requires"], ["workflow"])
+
     def test_argument_inventory(self):
         from beads import queue_case
         from bindings import binding_cases

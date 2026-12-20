@@ -230,6 +230,7 @@ def main():
     for key in (
         "bd",
         "bd-queues",
+        "bd-cas",
         "pg",
         "pg-extended",
         "grade",
@@ -242,15 +243,15 @@ def main():
         "--bindings", action="store_true", help="isolated Issue call-input supplement"
     )
     args = parser.parse_args()
-    binary = args.pg_extended or args.pg or args.bd_queues or args.bd
+    binary = args.pg_extended or args.pg or args.bd_queues or args.bd_cas or args.bd
     if bool(binary) != bool(args.save):
         parser.error(
-            "use --bd, --bd-queues, --pg or --pg-extended with --save together"
+            "use --bd, --bd-queues, --bd-cas, --pg or --pg-extended with --save together"
         )
     if args.bindings:
         if args.compare_backend or args.compare_beads or args.bd or args.pg:
             parser.error(
-                "use --bindings with --bd-queues, --pg-extended or offline modes"
+                "use --bindings with --bd-queues, --bd-cas, --pg-extended or offline modes"
             )
         from bindings import binding_cases
 
@@ -277,7 +278,9 @@ def main():
         result["comparison"] = compare(rows, args.compare_beads)
     elif args.grade or binary:
         if binary:
-            if args.bd_queues:
+            if args.bd_cas:
+                from beads import metadata as live
+            elif args.bd_queues:
                 from beads import queues as live
             elif args.pg_extended and args.bindings:
                 from bindings import isolated as live
