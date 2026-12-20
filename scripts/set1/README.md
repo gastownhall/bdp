@@ -210,3 +210,17 @@ The RC4 Rust reflection checks use the Stdlib source and generated catalog
 from `7b0c7c0734efa3ad80bbf2b96a44ee873c0a245c` in
 `conformance/gate/tests/fixtures/pre-rc6`. They cover the old provider.
 RC6 discovery needs separate live evidence for both Protocol collections.
+
+## CLI hint review
+
+Run `python3.11 -B scripts/set1/test_cli_hints.py` for the isolated flag
+and array cases. To audit a compiled RC7 snapshot, run
+`python3.11 -B scripts/set1/cli_hints.py "$out/all"/*.yaml`. This reports
+all reserved spellings and exits nonzero on any conflict. It reads the
+universal flag table in the [CLI specification](../../specs/src/bdp-cli.lumen.md).
+
+The auditor is opt-in during migration. The original RC7 declarations
+derive `--select` on Core show/list and Stdlib query, and `--if-revision`
+on Core update/delete. An explicit binding requires a semantic match.
+Review those operations before enabling the audit as a required gate.
+Service metadata precedence and the legacy generated catalogs are unchanged.
