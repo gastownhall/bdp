@@ -134,6 +134,12 @@ type Issue is Bead {
   ---: Outgoing values. Only the dependency operations edit this set.
   readonly dependencies: set<Dependency>,
 
+  ---: Visible current parent, if any.
+  computed parentIssue?: ref<Issue>,
+  ---: Visible outgoing dependency count, including the compact parent.
+  computed dependencyCount: integer,
+  ---: Visible incoming dependency count.
+  computed dependentCount { count value.dependents },
   computed children { inverse(Issue.parent) },
   computed dependents: set<ref<Issue>>,
   computed blockedBy: set<ref<Issue>>,
@@ -142,7 +148,11 @@ type Issue is Bead {
   computed isBlocked: bool,
   computed ready: bool,
   computed labels: set<ref<Label>>,
+  ---: Names of the visible live Labels.
+  computed labelNames: set<string>,
   computed comments: [ref<Comment>],
+  ---: Number of visible live comments.
+  computed commentCount { count value.comments },
 
   ---: |
     The create actor, projected from provenance. Never authored.
@@ -181,6 +191,37 @@ type Issue is Bead {
   readonly compactedAt?:      Timestamp,
 }
 ```
+
+### Requirements
+
+#### [issue-list-computed] Include the visible graph in one list
+
+An ordinary [Core list](../../core/core.lumen.md#list) of current Issues
+MUST supply these computed values in each full row without per-row calls.
+Honor selection. Use one caller-visible snapshot for point and list
+semantics, including refinements. Apply supported filtering and sorting
+to those same values before projection and limiting. Honor advertised
+limits and reject unsupported requests instead of ignoring predicates.
+Exclude hidden endpoints, annotations and occurrences before counting or
+ordering. Never disclose hidden IDs through stored fields or derived values.
+If required access checks cannot be completed, refuse the read.
+
+* Keep the writable compact `parent` slot. `parentIssue` projects its
+  visible target, omitted when absent or invisible.
+* `blockedBy` gives the direct open blockers under `issue-blocked-by`,
+  including its gate rules. Inherited blocking adds no direct entry.
+* `dependencyCount` counts outgoing effective entries of all kinds and
+  `dependentCount` counts incoming ones. Count a parent once in each
+  applicable direction. Never count inverse navigation as another edge.
+* `labels` holds references to live applications and `labelNames` their
+  exact names. `comments` follows [insertion order](../../annotation/rc7/annotation.lumen.md#comment-order-preserve-insertion-order).
+  `commentCount` includes replies once each. Empty collections yield zero.
+
+For example, with visible parent P, open blocker B and one visible reply,
+a child has dependencyCount 2, blockedByCount 1 and commentCount 1.
+A list sorted by commentCount must use 1 even if other replies are hidden.
+
+> **Open** — Computed projections on pinned reads remain undecided.
 
 ## Bug
 

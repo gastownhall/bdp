@@ -15,7 +15,7 @@ AMBIENT = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq"
 
 def resolve(_, key, requirement):
     if key == "annotation":
-        return HERE / "fixtures/annotation.lumen.md"
+        return BASE / key / "rc7/annotation.lumen.md"
     return BASE / key / (key + ".lumen.md")
 
 
@@ -88,6 +88,10 @@ def check_package(name, size):
         raise ValueError(package.diagnostics)
     parse(manifest)
     old = surface(parse(base / manifest.name, legacy=True), legacy=True)
+    if name == "issue":
+        # Preserve every legacy binding and require both additive comment hints.
+        old["addComment"][0]["extern.cli.aliases"] = ["/comments/add"]
+        old["addComment"][1].append(("author", True, None, {}))
     new = surface(parse(manifest.with_name("operations.lumen.md")))
     if len(new) != size or new != old:
         raise ValueError((name, len(new), [k for k in new.keys() | old.keys() if new.get(k) != old.get(k)]))
@@ -101,11 +105,14 @@ def check_navigation(documents, tmp):
     records = [block for doc in documents
                for block in re.findall(r"^```lumen!\n(.*?)^```", doc, re.M | re.S)
                if re.search(r"^type (Issue|Memory) is Bead ", block, re.M)]
+    # The evaluator needs a nominal target for comment refs and cannot load inheritance.
+    records.append("type Comment is Bead {}")
     schema.write_text("\n".join(records))
     issue = {"status": "open", "priority": 2, "dependencies": []}
     rows = {
         "p": ("Issue", issue),
-        "c": ("Issue", {**issue, "parent": {"id": "p"}, "blockedBy": [{"id": "p"}]}),
+        "c": ("Issue", {**issue, "parent": {"id": "p"}, "blockedBy": [{"id": "p"}],
+                        "comments": [{"id": "z9"}, {"id": "a1"}], "dependents": [{"id": "d"}]}),
         "a": ("Memory", {"body": "", "supersededBy": {"id": "b"}}),
         "b": ("Memory", {"body": "", "supersededBy": {"id": "z"}}),
         "z": ("Memory", {"body": ""}),
@@ -118,7 +125,7 @@ def check_navigation(documents, tmp):
                     for k, (t, v) in rows.items()],
     }))
     bindings = json.dumps({k: {"id": k} for k in rows})
-    cases = {"p.children.title": ["c"], "c.blockedByCount": 1,
+    cases = {"c.commentCount": 2, "c.dependentCount": 1, "p.children.title": ["c"], "c.blockedByCount": 1,
              "a.isSuperseded": True, "z.isSuperseded": False,
              "z.supersedes.title": ["b"], "a.supersededBy.supersededBy.title": "z"}
     for expr, expected in cases.items():
