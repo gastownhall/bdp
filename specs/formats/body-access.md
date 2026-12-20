@@ -49,11 +49,11 @@ write shapes when creating fresh state on upsert or revival.
 ### [body-access-boundary] Validate the resulting state separately
 
 The access check cannot establish completeness of a service response.
-For instance, [Model](../src/packages/model/model.lumen.md#type-ancestry)
+For instance, [Model](../src/packages/model/model.lumen.md#type-ancestry-report-the-declared-ancestry)
 still requires the service to report the actual ancestor chain. Keep
 full representation schemas and the pinned distribution unchanged.
 
-Apply [Core edit rules](../src/packages/core/core.lumen.md#write-edit)
+Apply [Core edit rules](../src/packages/core/core.lumen.md#write-edit-apply-independent-edits)
 to the actual state. Preserve protected stored values, compute derived
 fields and validate the complete result. JSON Patch requires checking
 paths and effects against that state. None of these body schemas validates
