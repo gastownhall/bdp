@@ -141,6 +141,13 @@ def grade(step, response, saved):
             problem["status"] == status and isinstance(problem["code"], str),
             "invalid Problem",
         )
+        if want["refuse"] == "invalid-parameter":
+            need(status == 400, "expected HTTP 400")
+            if "outcome" not in doc:
+                need(
+                    "callId" not in doc and "cause" not in doc,
+                    "mixed Problem and Reply",
+                )
         if want["refuse"] == "resource-not-found":
             need(status == 404, "expected HTTP 404")
         if want["refuse"] in ("revision-mismatch", "precondition-failed"):

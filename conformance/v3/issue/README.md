@@ -24,6 +24,40 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Check a qualified type against the installed Memory vocabulary
+
+The [Model lookup rule](../../../specs/src/packages/model/model.lumen.md#type-lookup-resolve-shorthand-once)
+requires one visible definition. Use the pinned combined profile and the
+same disposable launch prerequisites as the Issue runs below. Confirm the
+installed Memory and Constraint identities separately with
+[the reviewed index](../qualification/README.md#check-current-discovery-without-the-compiler).
+These four cases exercise lookup behavior only. They cannot qualify package
+installation or authority migration.
+
+```sh
+python3.11 -B conformance/v3/issue/type_lookup.py --export
+python3.11 -B conformance/v3/issue/type_lookup.py --pg "$BDP" --save pg-pairs.json
+python3.11 -B conformance/v3/issue/type_lookup.py --bd "$BD" --save bd-pairs.json
+python3.11 -B conformance/v3/issue/type_lookup.py --grade pg-pairs.json
+```
+
+Run independently. Each case seeds one Memory in a fresh store. Core list,
+Stdlib query and count, and a Core update guard use the same pinned authority
+with three relative names.
+
+| Name | Read result | Guard result |
+| --- | --- | --- |
+| MemoryX, absent from this package | 400 invalid-parameter | 400 invalid-parameter |
+| Constraint, known and inapplicable | Empty or zero | 412 precondition-failed |
+| Memory, exact | One match | Successful edit |
+
+The unresolved pair is a well-formed TypeRef. The report records its
+envelope separately because resolution can fail before dispatch (bare
+Problem) or during execution (Reply fault). Every unsuccessful edit and
+every read must preserve the full GET. Exit 1 means a failed case.
+Exit 2 reports a partial selection without failures, for example missing
+Stdlib operations on the Beads adapter. The 361-case grade is independent.
+
 ## Exercise Issue argument binding separately
 
 The optional `--bindings` corpus exercises Protocol
