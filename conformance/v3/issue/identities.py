@@ -177,6 +177,18 @@ def import_errors(authorities, packages, reads):
         for alias in sorted(aliases):
             ref, target = imports[alias], targets[alias]
             need(isinstance(target, dict), "expected Package GET")
+            # In a foreign response an unqualified ID is local to the
+            # responding service. Never infer that service from the import.
+            observed_scope = None
+            if set(target) == {"observedScope", "response"}:
+                observed_scope = target["observedScope"]
+                need(
+                    isinstance(observed_scope, str)
+                    and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9+.\-]*:\S+", observed_scope),
+                    "expected absolute scope URI",
+                )
+                target = target["response"]
+                need(isinstance(target, dict), "expected Package GET")
             actual = target.get("id")
             data = target.get("body")
             need(
@@ -190,7 +202,11 @@ def import_errors(authorities, packages, reads):
                 or not isinstance(ref.get("scope"), (str, type(None)))
                 or ("rev" in actual and not isinstance(actual["rev"], str))
                 or ref["id"] != actual.get("id")
-                or ref.get("scope") != actual.get("scope")
+                or (
+                    observed_scope is not None
+                    and actual.get("scope") not in (None, observed_scope)
+                )
+                or ref.get("scope") != (observed_scope or actual.get("scope"))
             ):
                 errors.append([address, alias, "target"])
             elif "rev" in ref and (
