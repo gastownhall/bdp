@@ -396,6 +396,39 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             grade(step, http({"id": {"id": "a", "rev": "r2"}}), saved)
 
+    def test_lease_renewal_preserves_fixture_principal_and_extends_expiry(self):
+        from postgres import scenario
+
+        case = self.by_id["lease-renew"]
+        expiry = "2026-01-01T01:00:00Z"
+        renewed = "2026-01-01T01:01:00Z"
+        callers = {}
+
+        def request(path, args=None, *, provenance=None, **context):
+            if args is not None:
+                (principal,) = provenance["principals"]
+                callers[path] = principal["id"]
+                body = {**args.get("body", {}), "dependencies": []}
+                return success({"id": {"id": "demo-lease-renew-a"}, "body": body})
+            body = {"assignee": "urn:demo:alice", "leaseExpiresAt": expiry}
+            if "sys/packages/issue/heartbeat" in callers:
+                body.update(heartbeatAt="2026-01-01T00:01:00Z", leaseExpiresAt=renewed)
+            return http({"id": {"id": path}, "body": body})
+
+        trace = scenario(request, case)
+        for op in ("claim", "heartbeat"):
+            self.assertEqual(callers["sys/packages/issue/" + op], "urn:demo:alice")
+        self.assertEqual(evaluate(case, trace), [])
+        for field, wrong, error in (
+            ("assignee", "alice", "/assignee"),
+            ("assignee", "urn:demo:bob", "/assignee"),
+            ("leaseExpiresAt", expiry, "lease did not advance"),
+        ):
+            with self.subTest(field=field, wrong=wrong):
+                altered = deepcopy(trace)
+                altered[-1]["body"]["body"][field] = wrong
+                self.assertIn(error, " ".join(evaluate(case, altered)))
+
     def test_lease(self):
         saved = {"old": {"body": {"leaseExpiresAt": "2026-01-01T00:00:00Z"}}}
         step = {

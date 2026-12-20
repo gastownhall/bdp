@@ -740,7 +740,7 @@ def actions():
     c.call("heartbeat", {"issue": c.ref("a")}, c.rep("a"), clock="advance-within-lease")
     yield c.get(
         "a",
-        assignee="alice",
+        assignee="urn:demo:alice",
         heartbeatAt={"$time": True},
         leaseExpiresAt={"$later": "initial"},
     )
