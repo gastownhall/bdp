@@ -58,6 +58,31 @@ every read must preserve the full GET. Exit 1 means a failed case.
 Exit 2 reports a partial selection without failures, for example missing
 Stdlib operations on the Beads adapter. The 361-case grade is independent.
 
+## Check Issue queue views
+
+Run the seven scenarios on separate empty stores using the provider setup
+below. Each live command creates a fresh fixture per scenario. Keep the
+captures separate from the default suite and the older `--bd-queues` selection.
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --queue-views --export
+python3.11 -B conformance/v3/issue/run.py --queue-views --bd "$BD" --save bd-views.json
+python3.11 -B conformance/v3/issue/run.py --queue-views --pg "$BDP" --save pg-views.json
+python3.11 -B conformance/v3/issue/run.py --queue-views --grade bd-views.json
+```
+
+This fixed profile assumes a unique visible `Bug`, mounted at
+`sys/packages/issue/Bug`, and no `BugX`. Verify these prerequisites in the
+[installation inventory](../qualification/README.md) before interpreting
+the results. The cases distinguish the short name from the descriptor ID,
+check `Issue` ancestry and require refusal of unresolved filters even on
+an empty store. They compare ready counts with unbounded membership,
+combine assignment and type filters before limiting, distinguish inherited
+blocking from direct annotations and recheck the queues after unlinking.
+Returned Issue rows must include the expected `ready` or `isBlocked` value.
+A missing set member can mean a matching ID with a missing computed field.
+No claim about tie order, claim-next or arbitrary installation paths follows.
+
 ## Exercise Core edits on Issue resources
 
 The separate `--core-edits` selection uses Issue Tasks as the common

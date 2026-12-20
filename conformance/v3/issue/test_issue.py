@@ -1179,6 +1179,100 @@ class TypeLookupControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, broken))
 
 
+class QueueViewControls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from queue_views import queue_cases
+
+        cls.rows = list(queue_cases())
+        cls.by_id = {c["id"]: c for c in cls.rows}
+
+    def test_distinct_profile(self):
+        self.assertEqual(len(inventory(self.rows, queues=True)), 6)
+        self.assertEqual(sum(len(c["steps"]) for c in self.rows), 121)
+        with self.assertRaisesRegex(ValueError, "incomplete queue"):
+            inventory(self.rows[1:], queues=True)
+        with self.assertRaisesRegex(ValueError, "wrong corpus"):
+            report(self.rows, pin(list(corpus())))
+
+    def test_unknown_type_is_not_an_empty_success(self):
+        for state in ("empty", "populated"):
+            case = self.by_id["view-missing-" + state]
+            probes = [
+                s for s in case["steps"] if "BugX" in s.get("arguments", {}).values()
+            ]
+            self.assertEqual(len(probes), 5)
+            for s in probes:
+                with self.assertRaises(ValueError):
+                    grade(s, success(0 if s["op"] == "issue/ready-count" else []), {})
+                grade(
+                    s,
+                    http(
+                        {"status": 400, "code": "invalid-parameter"},
+                        400,
+                        "application/problem+json",
+                    ),
+                    {},
+                )
+
+    def test_declared_supertype_and_exact_assignee(self):
+        case = self.by_id["view-ancestry"]
+        calls = [s for s in case["steps"] if s.get("op") == "issue/ready-count"]
+        self.assertEqual([s["expect"]["value"] for s in calls], [3, 0, 2])
+        for label, name in [("short", "Bug"), ("mounted", "sys/packages/issue/Bug")]:
+            case = self.by_id["view-" + label]
+            selected = next(
+                s
+                for s in case["steps"]
+                if s.get("arguments")
+                == {"excludeType": name, "assignee": "amy", "limit": 1}
+            )
+            self.assertEqual(
+                selected["expect"]["value"]["$set"][0]["id"]["id"],
+                "demo-view-" + label + "-a",
+            )
+            with self.assertRaises(ValueError):
+                grade(
+                    selected,
+                    success(
+                        [
+                            {
+                                "id": {"id": "demo-view-" + label + "-b"},
+                                "body": {"ready": True},
+                            }
+                        ]
+                    ),
+                    {},
+                )
+
+    def test_correct_ids_require_computed_queue_fields(self):
+        for op, field in [("ready", "ready"), ("blocked", "isBlocked")]:
+            step = next(
+                s
+                for s in self.by_id["view-inherited"]["steps"]
+                if s.get("op") == "issue/" + op
+            )
+            rows = step["expect"]["value"]["$set"]
+            grade(step, success(list(reversed(rows))), {})
+            for body in [{}, {field: False}, {field: 1}]:
+                with self.subTest(op=op, body=body), self.assertRaises(ValueError):
+                    grade(step, success([{**rows[0], "body": body}, *rows[1:]]), {})
+
+    def test_inherited_is_not_direct(self):
+        case = self.by_id["view-inherited"]
+        annotations = [
+            s for s in case["steps"] if s.get("op") == "issue/blocking-annotations"
+        ]
+        direct = annotations[1]["expect"]["value"]
+        self.assertEqual(len(direct), 1)
+        self.assertEqual(annotations[-1]["expect"]["value"], direct)
+        grade(annotations[1], success(direct), {})
+        with self.assertRaises(ValueError):
+            grade(annotations[0], success(direct), {})
+        with self.assertRaises(ValueError):
+            grade(annotations[1], success([]), {})
+
+
 class CoreEditControls(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
