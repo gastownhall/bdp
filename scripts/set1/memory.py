@@ -1,5 +1,6 @@
 """Optional RC7 Memory package. Keep the frozen Set 1 builder independent."""
 import json
+import re
 
 import yaml
 from lumen import ast, to_json
@@ -206,6 +207,13 @@ class MemoryProjection(Projection):
         return super().instance(package, node, env, owner, guarded)
 
     def schema(self, package, node, env, owner, guarded=False):
+        if self._access and package == "memory":
+            # The registry form emitted by registry_document spells these
+            # fields as strings. Expand only the two supported constructors.
+            if match := re.fullmatch(r"set<(.+)>", node.get("type", "")):
+                node = node | {"type": "set", "items": {"type": match[1]}}
+            elif match := re.fullmatch(r"ref<([^<>]+)>", node.get("type", "")):
+                node = node | {"type": "core.ref", "arguments": [{"type": match[1]}]}
         if node.get("type") == "set":
             node = node | {"type": "array", "uniqueItems": True}
         if package == "memory" and node.get("type") == "core.rep":
@@ -224,7 +232,7 @@ class MemoryProjection(Projection):
                 self.types["memory." + read] = self.read_body(name)
                 self.edges[owner].add("memory." + name)
                 node = node | {"arguments": [{"type": read}]}
-        if package == "memory" and "properties" in node:
+        if self._access is None and package == "memory" and "properties" in node:
             # Stored validators reject computed input, including inherited fields.
             node = node | {"properties": {k: f for k, f in node["properties"].items()
                                           if f.get("access") != "computed"}}
