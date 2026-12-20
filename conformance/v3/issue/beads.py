@@ -23,12 +23,19 @@ def handle_termination():
 
 
 def connect_http(port):
-    def request(path, args=None, **context):
+    def request(path, args=None, *, revision=None, **context):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
+            route = "/" + quote(path, safe="/")
+            if revision is not None:
+                need(
+                    args is None and isinstance(revision, str) and revision,
+                    "invalid revision GET",
+                )
+                route += "?revision=" + quote(revision, safe="")
             conn.request(
                 "GET" if args is None else "POST",
-                "/" + quote(path, safe="/") + ("" if args is None else "/-/call"),
+                route + ("" if args is None else "/-/call"),
                 None
                 if args is None
                 else json.dumps({"arguments": args, **context}).encode(),

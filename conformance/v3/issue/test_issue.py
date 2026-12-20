@@ -417,6 +417,118 @@ class HarvestControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grade(step, http(problem | extra, 400, "application/problem+json"), {})
 
+    def test_extended_pg_partitions_inventory(self):
+        from contextlib import nullcontext
+
+        from postgres import execute, expand_profile
+
+        def request(path, args=None, **kwargs):
+            return http({"id": {"rev": "real-revision"}})
+
+        rows = list(corpus())
+        result = execute(request, rows)
+        original = deepcopy(result["observations"])
+        expand_profile(lambda: nullcontext(request), rows, result)
+        self.assertEqual(len(result["observations"]), 284)
+        self.assertEqual(
+            result["skipped"],
+            {
+                "missing-status": ["no-service-defaults"],
+                "missing-priority": ["no-service-defaults"],
+                "lease-renew": ["clock"],
+                "heartbeat-expired": ["clock"],
+                "reclaim-expired": ["clock"],
+            },
+        )
+        for name, evidence in original.items():
+            self.assertEqual(evidence, result["observations"][name])
+
+    def test_isolate_global_queries_and_explain_skips(self):
+        from contextlib import contextmanager
+
+        from postgres import expand_profile
+
+        used = []
+
+        @contextmanager
+        def fresh():
+            calls = []
+            used.append(calls)
+
+            def request(path, args=None, **kwargs):
+                calls.append(path)
+                return http({})
+
+            yield request
+
+        names = {
+            "ready-empty",
+            "list-status",
+            "type-task",
+            "field-notes",
+            "lease-renew",
+            "missing-status",
+        }
+        rows = [c for c in corpus() if c["id"] in names]
+        result = {"observations": {}, "skipped": dict.fromkeys(names)}
+        expand_profile(fresh, rows, result)
+        self.assertEqual(
+            result["skipped"],
+            {"lease-renew": ["clock"], "missing-status": ["no-service-defaults"]},
+        )
+        self.assertEqual(set(result["observations"]), names - result["skipped"].keys())
+        self.assertEqual(len(used), 3)
+        self.assertIn("sys/packages/core/create", used[0])
+        self.assertCountEqual(
+            [calls[-1] for calls in used[1:]],
+            ["sys/packages/core/list", "sys/packages/issue/claim-next"],
+        )
+
+    def test_pinned_read_uses_saved_revision(self):
+        from unittest.mock import patch
+
+        from beads import connect_http
+        from postgres import scenario
+
+        with patch("beads.http.client.HTTPConnection") as client:
+            reply = client.return_value.getresponse.return_value
+            reply.status = 200
+            reply.read.return_value = b'{"id":{"id":"a","rev":"one/+&?"}}'
+            scenario(
+                connect_http(9999),
+                {
+                    "steps": [
+                        {"get": "a", "save": "first"},
+                        {"get": "a", "revision": "first"},
+                    ]
+                },
+            )
+            self.assertEqual(
+                client.return_value.request.call_args.args[:2],
+                ("GET", "/a?revision=one%2F%2B%26%3F"),
+            )
+
+    def test_missing_setup_stops_dependent_writes(self):
+        from postgres import scenario
+
+        case = next(c for c in corpus() if c["id"] == "guarded-update")
+        calls = []
+
+        def request(path, args=None, **kwargs):
+            calls.append(path)
+            return http(
+                {"code": "resource-not-found", "status": 404},
+                404,
+                "application/problem+json",
+            )
+
+        answers = scenario(request, case)
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("sys/packages/core/update", calls)
+        errors = evaluate(case, answers)
+        self.assertTrue(any("wrong step count" in e for e in errors))
+        self.assertTrue(any("resource-not-found" in e for e in errors))
+
     def test_expansion_dispatch(self):
         from harvest import expansion
         from postgres import execute

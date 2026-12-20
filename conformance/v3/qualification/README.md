@@ -6,6 +6,28 @@ Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md).
 
+## Latest extended comparison
+
+Harness `2aa9bfc6`, corpus `d90068a332f9d6f116aa2087ba3826017ed0869ee1441e183a3333a99c596e06`.
+The [289-case index](extended.json) pins the seven sources, both binaries,
+snapshot where supplied, and graded report digests. Use the [Issue
+runner](../issue/README.md) with `--bd` or `--pg-extended` on the replacement
+binaries below. Regrading both captures at this pin reproduced each report
+byte for byte. The extended capture started before the failed-setup stop
+control was added. It completed all scheduled requests. No provider has a
+verified matching current installation.
+
+| Provider | Passed | Failed | Skipped | Inconclusive |
+| --- | ---: | ---: | ---: | ---: |
+| Beads 4701d9cc | 143 | 28 | 116 | 2 |
+| Rust PostgreSQL private comparison | 249 | 33 | 5 | 2 |
+
+Both retained 57/57 on the dependency pilot. All eight new contention and
+transfer scenarios passed on PostgreSQL. Beads lacks the required workflow
+or revision fixtures. Three force cases and one unsupported predicate
+contribute to the raw PostgreSQL failure count. Keep the original verdicts
+visible while resolving these fixture gaps. See [triage](DISCREPANCIES.md#extended-profile).
+
 ## Evidence boundaries
 
 - Integrated BDP source `2bcc5e18b4b3425bd7a6324d6e8e8b5546fcfc52`.
@@ -79,3 +101,30 @@ The full reports were captured with the pre-Annotation contract at the
 harness pin above. Regrade them at that pin. The subsequent 0d26ee44
 source added issue-comment-author. Neither provider earned Annotation
 credit. Use fresh captures for the new source lock.
+
+## Repeatability checkpoint
+
+BDP `3b807243`, same 281-case corpus, Python 3.11.15, arm64 Mac,
+PostgreSQL 17.12 and Dolt 2.8.3. Repeat the documented disposable
+`--bd` and `--pg` invocations three times with a new save path each time.
+Hash the JSON written to standard output, keeping stderr separate.
+The runs exited 1 for the known failures. Every per-case verdict was
+stable. See [deltas](DISCREPANCIES.md#replacement-builds-on-the-281-case-inventory).
+
+| Provider | Passed | Failed | Skipped | Inconclusive | HTTP pilot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Beads 4701d9cc | 143 | 28 | 108 | 2 | 57/57 |
+| Rust PostgreSQL private comparison | 124 | 2 | 153 | 2 | 57/57 |
+
+- Beads `4701d9ccebec9902d3129dcb3b72110c747feabd`, snapshot
+  `f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48`.
+  Binary SHA-256 `5a6f58bb0d568bf716d7b10958876b26d9c0b303fe3e96abd5590d95ec871836`.
+  Report SHA-256 `2f9db889c75efcdf70b9ea738f6a7e68a98b62cda685f9ae086f985802caf2fb`.
+  A separate paired run passed all five cases on each of HTTP and CLI.
+- Rust `a87575aea2e431cc70fcd671bce2b7e9b532976f` with local Memory and
+  graph patches. This is a private binary comparison, without a public
+  rebuild claim. Binary SHA-256
+  `1aa47f6a75ed3551ff5ab129a5e267acb3b1b62cb14460a3af5a02b8cb2b8c9c`.
+  Report SHA-256 `040c183862e3bb61074b2631c94d3bd4c1a0af5552f372b6ce908cb614001771`.
+
+Neither runtime establishes qualification against current RC7 authorities.

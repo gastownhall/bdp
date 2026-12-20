@@ -66,7 +66,7 @@ def cluster(data, root, env):
 
 
 @contextmanager
-def disposable(binary):
+def databases(binary):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "service"))
     from witness.service_smoke import launch
 
@@ -92,14 +92,34 @@ def disposable(binary):
             "UTF8",
         )
         with cluster(data, root, env):
-            scope = f"rust:pg:host={root} port=54781 dbname=postgres user=postgres"
-            with launch(
-                [str(binary.resolve()), "--scope", scope, "serve", "--rc7", "--bind"],
-                Path(root),
-                env,
-                verify=True,
-            ) as port:
-                yield connect_http(port)
+
+            @contextmanager
+            def fresh():
+                name = "v3_" + uuid4().hex
+                run("createdb", "-h", root, "-p", "54781", "-U", "postgres", name)
+                scope = f"rust:pg:host={root} port=54781 dbname={name} user=postgres"
+                with launch(
+                    [
+                        str(binary.resolve()),
+                        "--scope",
+                        scope,
+                        "serve",
+                        "--rc7",
+                        "--bind",
+                    ],
+                    Path(root),
+                    env,
+                    verify=True,
+                ) as port:
+                    yield connect_http(port)
+
+            yield fresh
+
+
+@contextmanager
+def disposable(binary):
+    with databases(binary) as fresh, fresh() as request:
+        yield request
 
 
 def execute(request, rows):
@@ -118,37 +138,7 @@ def execute(request, rows):
     for i, name in enumerate(names):
         case = by_name[name]
         need(i == 0 or "empty" not in case["requires"], "requires a fresh store")
-        keys, saved, answers = {}, {}, []
-        for step in case["steps"]:
-            if "parallel" in step:
-                response = concurrent_calls(
-                    request,
-                    resolve(step["parallel"], saved),
-                    lambda attempt: {
-                        "idempotencyKey": str(uuid4()),
-                        "provenance": {
-                            "principals": [
-                                {"id": "urn:demo:" + attempt.get("actor", "alice")}
-                            ]
-                        },
-                    },
-                )
-            elif "get" in step:
-                response = request(step["get"])
-                if "save" in step:
-                    saved[step["save"]] = response["body"]
-            else:
-                key = str(uuid4())
-                if "key" in step:
-                    key = keys.setdefault(step["key"], key)
-                response = request(
-                    "sys/packages/" + step["op"],
-                    resolve(step["arguments"], saved),
-                    idempotencyKey=key,
-                    provenance={"principals": [{"id": "urn:demo:" + step["actor"]}]},
-                )
-            answers.append(response)
-        observations[name] = answers
+        observations[name] = scenario(request, case)
     return {"observations": observations, "skipped": skipped}
 
 
@@ -158,3 +148,95 @@ def live(binary, rows):
         # cannot masquerade as evidence for argument compatibility rules.
         descriptor = request("sys/packages/core/update")
         return {"updateDescriptor": descriptor, **execute(request, rows)}
+
+
+def scenario(request, case):
+    keys, saved, answers = {}, {}, []
+    for step in case["steps"]:
+        if "parallel" in step:
+            response = concurrent_calls(
+                request,
+                resolve(step["parallel"], saved),
+                lambda attempt: {
+                    "idempotencyKey": str(uuid4()),
+                    "provenance": {
+                        "principals": [
+                            {"id": "urn:demo:" + attempt.get("actor", "alice")}
+                        ]
+                    },
+                },
+            )
+        elif "get" in step:
+            if "revision" in step:
+                response = request(
+                    step["get"], revision=resolve({"$rev": step["revision"]}, saved)
+                )
+            else:
+                response = request(step["get"])
+            if "save" in step:
+                if response["status"] != 200:
+                    # Never substitute an absent binding or issue a dependent
+                    # mutation after failed setup. Retain the original response.
+                    return [*answers, response]
+                saved[step["save"]] = response["body"]
+        else:
+            key = str(uuid4())
+            if "key" in step:
+                key = keys.setdefault(step["key"], key)
+            response = request(
+                "sys/packages/" + step["op"],
+                resolve(step["arguments"], saved),
+                idempotencyKey=key,
+                provenance={"principals": [{"id": "urn:demo:" + step["actor"]}]},
+            )
+        answers.append(response)
+    return answers
+
+
+# Cases using a global result set must not see the dependency pilot or
+# other cases. Keep additional point operations on a separate shared store.
+GLOBAL = {
+    "core/list",
+    "issue/ready",
+    "issue/ready-count",
+    "issue/claim-next",
+    "issue/blocked",
+    "issue/stats",
+    "issue/context",
+    "issue/reclaim",
+    "issue/sweepIssues",
+    "issue/advance",
+}
+
+
+def expand_profile(fresh, rows, result):
+    with fresh() as shared:
+        for case in rows:
+            name = case["id"]
+            if name not in result["skipped"]:
+                continue
+            missing = sorted(
+                set(case["requires"])
+                - {"workflow", "versioned", "retirement", "annotation"}
+            )
+            if missing:
+                result["skipped"][name] = missing
+                continue
+            if any(s.get("op") in GLOBAL for s in case["steps"]):
+                with fresh() as isolated:
+                    answers = scenario(isolated, case)
+            else:
+                answers = scenario(shared, case)
+            result["observations"][name] = answers
+            del result["skipped"][name]
+
+
+def extended(binary, rows):
+    with databases(binary) as fresh:
+        with fresh() as request:
+            result = {
+                "updateDescriptor": request("sys/packages/core/update"),
+                **execute(request, rows),
+            }
+        expand_profile(fresh, rows, result)
+        return result

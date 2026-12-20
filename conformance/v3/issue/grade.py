@@ -259,8 +259,10 @@ def evaluate(case, responses):
     errors = []
     saved = {}
     if len(case["steps"]) != len(responses):
-        return ["wrong step count"]
-    for i, (step, res) in enumerate(zip(case["steps"], responses, strict=True)):
+        errors.append(
+            f"wrong step count: received {len(responses)} of {len(case['steps'])}"
+        )
+    for i, (step, res) in enumerate(zip(case["steps"], responses, strict=False)):
         try:
             if "parallel" in step:
                 if step["expect"]["race"] != "one-edge":
