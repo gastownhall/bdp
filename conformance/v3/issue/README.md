@@ -24,6 +24,30 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Run the three graph cases on disposable Beads
+
+Use the [disposable setup](#run-the-beads-subset-on-disposable-stores) below.
+The default Beads run still skips these cases. To opt in, run both commands
+from the BDP root with a new capture path.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --graph --bd "$BD_BINARY" --save "$scratch/graph.json"
+python3.11 conformance/v3/issue/run.py --graph --grade "$scratch/graph.json"
+```
+
+Before creating Tasks, the runner resolves Stdlib graph, Core create and
+Issue addDependency by authority and member name. It checks the local IDs,
+Model Operation identities and complete descriptor GETs against discovery.
+Replay repeats those checks from the capture. No fixed catalog size is needed.
+
+Expect `graph-all`, `graph-parent` and `graph-reverse` to pass and 358 other
+cases to be explicitly excluded. Exit 2 denotes partial coverage. If an
+operation is missing, inspect the three skip reasons for the unavailable
+paths. No fixture writes run in that case. Conflicting discovery, unequal
+GETs and failed scenarios exit 1. The three cases compare depth, endpoints,
+occurrence pointers and stable reads. They do not qualify selector support.
+
 ## Check Label retirement and re-add on a versioned store
 
 This separate [Annotation](../../../specs/src/packages/annotation/rc7/annotation.lumen.md)
