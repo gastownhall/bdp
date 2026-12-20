@@ -57,7 +57,7 @@ def steps(c):
         yield from step.get("parallel", [step])
 
 
-def inventory(rows, *, bindings=False, dependencies=False):
+def inventory(rows, *, bindings=False, dependencies=False, edits=False):
     packages = SPEC.parents[1]
     roots = {
         "annotation": packages / "annotation" / "rc7",
@@ -99,6 +99,10 @@ def inventory(rows, *, bindings=False, dependencies=False):
             },
         )
     need(len({c["id"] for c in rows}) == len(rows), "duplicate scenario")
+    if edits:
+        from core_edits import check_inventory
+
+        return check_inventory(rows, (packages / "core/core.lumen.md").read_text())
     counts = dict.fromkeys(signatures, 0)
     for c in rows:
         for s in steps(c):
@@ -260,6 +264,11 @@ def main():
         help="dependency argument and exact-ID controls",
     )
     profile.add_argument(
+        "--core-edits",
+        action="store_true",
+        help="Core metadata edits and guard order on Issue resources",
+    )
+    profile.add_argument(
         "--bindings", action="store_true", help="isolated Issue call-input supplement"
     )
     args = parser.parse_args()
@@ -268,7 +277,7 @@ def main():
         parser.error(
             "use --bd, --bd-queues, --bd-cas, --pg or --pg-extended with --save together"
         )
-    if args.dependency_inputs:
+    if args.dependency_inputs or args.core_edits:
         if (
             args.compare_backend
             or args.compare_beads
@@ -276,10 +285,17 @@ def main():
             or args.bd_cas
             or args.pg_extended
         ):
-            parser.error("use --dependency-inputs with --bd, --pg or offline modes")
-        from dependency_inputs import dependency_cases
+            parser.error(
+                "use --dependency-inputs or --core-edits with --bd, --pg or offline modes"
+            )
+        if args.core_edits:
+            from core_edits import core_edits
 
-        rows = list(dependency_cases())
+            rows = list(core_edits())
+        else:
+            from dependency_inputs import dependency_cases
+
+            rows = list(dependency_cases())
     elif args.bindings:
         if args.compare_backend or args.compare_beads or args.bd or args.pg:
             parser.error(
@@ -291,13 +307,16 @@ def main():
     else:
         rows = list(corpus())
     counts = inventory(
-        rows, bindings=args.bindings, dependencies=args.dependency_inputs
+        rows,
+        bindings=args.bindings,
+        dependencies=args.dependency_inputs,
+        edits=args.core_edits,
     )
     result = {
         **pin(rows),
         "cases": len(rows),
         "requests": sum(1 for c in rows for _ in steps(c)),
-        "issueCalls": counts,
+        ("coreCalls" if args.core_edits else "issueCalls"): counts,
     }
     code = 0
     if args.export or args.inputs:
@@ -320,8 +339,8 @@ def main():
                 from bindings import isolated as live
             elif args.pg_extended:
                 from postgres import extended as live
-            elif args.pg and args.dependency_inputs:
-                from dependency_inputs import postgres_live as live
+            elif args.pg and (args.dependency_inputs or args.core_edits):
+                from postgres import supplement as live
             elif args.pg:
                 from postgres import live
             else:
