@@ -123,6 +123,7 @@ def disposable(binary, *, issue_snapshot=False):
                 [shutil.which("dolt"), "sql-server", "--host", HOST, "--port"],
                 root / "sql",
                 env,
+                verify=issue_snapshot,
             )
         )
         subprocess.run(
@@ -179,6 +180,7 @@ def disposable(binary, *, issue_snapshot=False):
                 [binary, "serve", "--protocol", "bdp", "--addr"],
                 root / "service",
                 server,
+                verify=issue_snapshot,
             )
         )
         yield s, root, env, port

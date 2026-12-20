@@ -42,6 +42,10 @@ of the 57-case pilot are preserved. Use Git history for the earlier lock.
 | issue-retirement | Check refusal on linked preview and commit, including nonblocking edges and cascade requests. Relink between preview and commit, then unlink to retire. |
 | Core and Protocol | Use ordinary notes for shallow merge, replace, ordered JSON Patch, metadata rollback, stale guards, upsert, filter and sort before limit, and keyed replay after another edit. |
 
+Both live runners require `lsof` on PATH. They check ownership of each
+loopback listener before handing the port to the driver. Missing ownership
+evidence aborts setup. Stop with Ctrl-C or SIGTERM to unwind child contexts.
+
 ### Replay the harvest on PostgreSQL
 
 Use the service dependencies below, PostgreSQL 17 tools on PATH and a

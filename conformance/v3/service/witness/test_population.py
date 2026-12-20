@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 # The artifact route runs this file directly from the repository root.
 if __name__ == "__main__" and not __package__:
@@ -13,6 +13,28 @@ if __name__ == "__main__" and not __package__:
 
 from .beads_rc6 import PROFILES, population
 from .population import walk
+
+
+class ListenerOwnership(unittest.TestCase):
+    def test_wrong_process_port_or_dead_child(self):
+        from .service_smoke import verify_listener
+
+        child = Mock(pid=123)
+        child.poll.return_value = None
+        with patch("subprocess.run") as probe:
+            probe.return_value = Mock(
+                returncode=0, stdout="p123\nf3\nn127.0.0.1:9876\n"
+            )
+            verify_listener(child, 9876)
+            with self.assertRaises(RuntimeError):
+                verify_listener(child, 9877)
+            child.pid = 124
+            with self.assertRaises(RuntimeError):
+                verify_listener(child, 9876)
+            child.pid = 123
+            child.poll.return_value = 1
+            with self.assertRaises(RuntimeError):
+                verify_listener(child, 9876)
 
 
 class VisiblePopulation(unittest.TestCase):

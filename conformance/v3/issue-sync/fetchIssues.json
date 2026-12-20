@@ -1,0 +1,84 @@
+{
+  "request": {
+    "arguments": {}
+  },
+  "reply": {
+    "callId": "call-18f2e0e0d6e7d170-8",
+    "cause": "call-18f2e0e0d6e7d170-8",
+    "outcome": {
+      "kind": "success",
+      "value": [
+        {
+          "dependencies": [
+            {
+              "direction": "outgoing",
+              "kind": "ParentChild",
+              "peer": {
+                "id": "42"
+              }
+            }
+          ],
+          "fields": {
+            "blocked": false,
+            "description": "Text",
+            "labels": [
+              "preserved"
+            ],
+            "status": "open",
+            "title": "Parent"
+          },
+          "identifier": "4041",
+          "ref": {
+            "id": "41"
+          },
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "url": "https://example.invalid/org/original/issues/41"
+        },
+        {
+          "dependencies": [
+            {
+              "direction": "incoming",
+              "kind": "ParentChild",
+              "peer": {
+                "id": "41"
+              }
+            }
+          ],
+          "fields": {
+            "blocked": false,
+            "description": "Text",
+            "labels": [
+              "preserved"
+            ],
+            "status": "open",
+            "title": "Draft"
+          },
+          "identifier": "4042",
+          "ref": {
+            "id": "42"
+          },
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "url": "https://example.invalid/org/original/issues/42"
+        },
+        {
+          "dependencies": [],
+          "fields": {
+            "blocked": false,
+            "description": "Text",
+            "labels": [
+              "preserved"
+            ],
+            "status": "closed",
+            "title": "Closed"
+          },
+          "identifier": "4043",
+          "ref": {
+            "id": "43"
+          },
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "url": "https://example.invalid/org/original/issues/43"
+        }
+      ]
+    }
+  }
+}

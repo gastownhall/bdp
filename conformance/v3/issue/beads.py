@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -9,6 +10,16 @@ from threading import Barrier
 from urllib.parse import quote
 
 from grade import loads, need
+
+
+def handle_termination():
+    """Unwind disposable contexts on CI termination as on Ctrl-C."""
+
+    def stop(signum, frame):
+        signal.signal(signum, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, stop)
 
 
 def connect_http(port):

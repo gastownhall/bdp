@@ -46,6 +46,8 @@ jobs:
           python -B run.py --controls
           python -B exercise.py > "$RUNNER_TEMP/recovery.json"
           python -B run.py --grade "$RUNNER_TEMP/recovery.json"
+      - name: Trace and retry across disposable peer processes
+        run: python -B conformance/v3/metadata/retention.py
       - name: Client harness
         run: python conformance/v3/ci.py client
       - name: Service harness
@@ -141,6 +143,7 @@ jobs:
           node scripts/set1/check-writes.cjs --downstream --emit "$out/first"
           node scripts/set1/check-writes.cjs --emit "$out/second"
           diff -ru "$out/first" "$out/second"
+          node scripts/check-issue-sync.cjs "$out/first/split.schema.json" conformance/v3/issue-sync urn:bdp:issue-sync:fixture:5f099ada 0.2.3
           node scripts/check-sync-trace.cjs "$out/first/split.schema.json"
       - name: Compile operation twice and check all five named examples
         run: |
