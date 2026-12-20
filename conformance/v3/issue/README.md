@@ -189,7 +189,8 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
-a second inventory. The command checks that name digest, emits 72 leads
+a [second inventory](backend.tsv). The command checks that name digest
+and the source filename for each row, emits route totals and 72 leads
 and lists 689 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
@@ -199,6 +200,32 @@ clears the assignment on reopen, so lease-end-close checks the latter.
 The Go tree walker rejects zero depth and excludes RelatesTo. Issue returns
 the root at depth zero and traverses effective outgoing dependencies.
 The diamond setup uses individual Calls and makes no batch atomicity claim.
+
+Every row has one primary review route. Read the Go function before
+translating a lead. Extract public effects and refusals using the pinned BDP
+contract. Leave any additional Go-only expectations in native CI. A route
+is a first-pass classification by test intent, not a verdict or a count of
+independent requirements. The 72 links overlap these groups.
+
+| Route | Functions | What to review |
+| --- | ---: | --- |
+| issue | 321 | Workflow, fields, filters, claims, dependencies, retirement and metadata |
+| core | 62 | Exact identity, optimistic writes, atomic guards, revisions and readback |
+| stdlib | 30 | Predicate, ordering and aggregation semantics |
+| protocol | 28 | Change observation, import and historical visibility if advertised |
+| annotation | 20 | Comment and label behavior under the installed package |
+| memory | 20 | Named content and lookup. Avoid assuming native key derivation |
+| batch | 49 | Multiple items or local references. No transaction promise from separate Calls |
+| storage | 77 | Local history, counters, tables, journals and hooks |
+| plane | 69 | Wisp or tier-specific behavior |
+| workspace | 48 | Bootstrap, vocabulary, configuration and migration |
+| api | 22 | Go request ownership and diagnostic text |
+| native | 15 | Application features including templates and orchestration |
+
+The last six groups stay in Beads tests unless a public contract supplies
+an equivalent obligation. A cross-cutting case can still suggest portable
+controls. For example, test atomic rejection of a single guarded write even
+when a batch rollback guarantee has no public equivalent.
 
 ### Disposable compatibility checks at 24c63433
 

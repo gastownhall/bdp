@@ -310,6 +310,24 @@ class CheckpointControls(unittest.TestCase):
 
 
 class HarvestControls(unittest.TestCase):
+    def test_backend_inventory(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from crosswalk import ROUTES, backend_inventory, backend_links
+
+        routes = backend_inventory()
+        self.assertEqual(len(routes), 761)
+        self.assertEqual({r for _, r in routes.values()}, ROUTES)
+        self.assertTrue(backend_links(corpus()).keys() <= routes.keys())
+        lines = Path(__file__).with_name("backend.tsv").read_text().splitlines()
+        with TemporaryDirectory() as root:
+            path = Path(root) / "backend.tsv"
+            for bad in (lines[:-1], lines + lines[1:2], lines[:-1] + [lines[-1] + "?"]):
+                path.write_text("\n".join(bad))
+                with self.assertRaises(ValueError):
+                    backend_inventory(path)
+
     def test_replay_identity(self):
         saved = {}
         call = {"op": "core/update", "expect": {"value": {}}}
