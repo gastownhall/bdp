@@ -7,7 +7,92 @@ after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md). The [storage comparison](STORAGE.md)
 records the separate cross-provider Memory and guard exercises.
 
-## Partial current installation
+## Replacement builds on the 361-case inventory
+
+[Per-case results](rc7-361.tsv) preserve each selection. The two latest
+full profiles share 233 passing cases. Neither qualifies RC7. Whole-read
+and immediate write comparisons inspect the same captures independently
+and do not add scenarios to the totals.
+
+| Provider and selection | Pass | Fail | Skip | Inconclusive | Whole GETs with field findings | Matched adjacent writes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Beads 67597b03 | 236 | 8 | 117 | 0 | 1/691 | 252/252 |
+| Beads 35bcddd6 | 237 | 7 | 117 | 0 | 1/691 | 252/252 |
+| Beads 35bcddd6 queues | 12 | 0 | 349 | 0 | 0/10 | 5/5 |
+| Beads 35bcddd6 metadata | 7 | 0 | 354 | 0 | 0/25 | 13/13 |
+| PostgreSQL d9629977 | 345 | 8 | 8 | 0 | 999/999 | 377/377 |
+
+Both Beads builds retained all 185 previous default passes. The newer one
+also passed filter-updated-after. Across its three selections 12 of 25 Issue
+paths had a passing case. PostgreSQL retained all 340 previous passes, gained
+five and covered 22 paths. Its eight raw failures include one unsupported
+optional predicate, three force cases without authorization, one missing
+actor fixture and three calls to absent operations. See the
+[retest register](DISCREPANCIES.md#replacement-build-findings) for details.
+
+On the separate 15-case [binding supplement](../issue/README.md#exercise-issue-argument-binding-separately)
+PostgreSQL d9629977 passed 15/15. Each Beads build passed the three
+ready-count cases and the three metadata cases in independent runs, each
+excluding twelve scenarios. Nine distinct cases remain untested on Beads.
+
+Use the [Issue runner](../issue/README.md) at c91f4459 for the default
+Beads captures and queue selections, 42c0cf65 for PostgreSQL and the
+binding supplement, and f2455320 for Beads metadata selections. The
+361-case digest below is unchanged. Use the reviewed ffd5072a combined
+snapshot for Beads. These private engineering binaries are identified by
+digest so later builds can be tested separately.
+
+| Build | Binary SHA-256 | Default report SHA-256 |
+| --- | --- | --- |
+| Beads 67597b03 | `b08cb17c9ee97b155b6999296ef94205c3cd81d33fcf7467eb091c1e80d338b3` | `93ef2fc1473e81f71573929dad95c155a20423da0a0bbbeb4289a1d11bc3d7db` |
+| Beads 35bcddd6 | `a0941b8f53a3ada6e05189029de777879a3ff081b6643007e595fe3534d3cfc5` | `f5fabbe36f98e9ac4a9a429d52a129bef902569db90ecf50e32f39337e0b571a` |
+| PostgreSQL comments1 | `d9629977558c8ae8b1f7dcfbacb7bc0d18b13c6de64eebfe02ef3f9c2443ade7` | `e38173fe83e2dc048127548766cc957d0cb03696421bcacf29a0420007e81399` |
+
+The queue and metadata report digests for 35bcddd6 are
+`611e692a9f9028773b4019d4483b69f58c3b6ca8e2e2c293ce7fe190dcdf3b82` and
+`11e6e2365dbe0f86c289a7f4101a85258db0e558e220368059e7e36535edaffb`.
+
+## Earlier 361-case engineering comparison
+
+Harness `b2c3f2a5`, regraded at `43134bdf`, corpus SHA-256
+`b74429a406eefa0c449878771ec9b948903357495bd83c71cb6d4d66ab5818bf`.
+The first four counts grade individual scenarios. The last column is
+a separate [whole-read audit](../issue/README.md#check-whole-issue-reads-from-a-saved-capture)
+on the same captures. It counts responses, including repeated GETs.
+A scenario can pass its assertions while omitting required fields.
+
+| Profile | Passed | Failed | Skipped | Inconclusive | Successful Issue GETs missing required fields |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Beads 9fb51a2e, --bd | 185 | 52 | 117 | 7 | 664/664 |
+| Beads 9fb51a2e, --bd-queues | 12 | 0 | 349 | 0 | 10/10 |
+| Rust PostgreSQL 5a223513, --pg-extended | 340 | 11 | 8 | 2 | 999/999 |
+
+Keep the isolated queue selection separate. The two main profiles passed
+181 common scenarios. Across the two Beads selections 11 of 25 Issue
+operations had at least one success in a passing case. PostgreSQL had 22.
+Neither installation supplies all reviewed domain members.
+
+- Beads binary SHA-256
+  `55cf55594a2a444226367b4857884a5121089c20a115f06ee8b4ec5f9a56ae22`
+  used combined manifest `ffd5072a`. Reports in table order
+  `0eaab0ac7f8a9484bbe8a36a7980197d8176d5b6c38f0c5febdc5ccee86bc633`
+  and `9bfc5b668ce651674be568d5015b2deae543c1cc4fbe6ea9d54469f247d663c0`.
+  The main profile retains B1 and B2. Both successful-close controls
+  failed. The refusals of child and blocker cases are inconclusive.
+  The audit separately records 32 unexpected 404s following failed creates.
+- PostgreSQL binary SHA-256
+  `5a223513158898c95060101da28eed727230b1cf757e2044eed3779ccf65dc9f`.
+  Report `974c72a7571324bebee04898e53e88c24d811c2d09504ed30b82d788b32aca55`.
+  The eleven raw failures comprise four missing-operation cases (P10),
+  two ifAbsent cases (P6), one updatedAt filter (B2), three unavailable
+  force overrides (T4) and one unsupported substring condition (T5).
+  The latter four need different fixtures. Three unversioned controls,
+  three clock-dependent scenarios and two defaults profiles were skipped.
+
+See the [whole-read findings](DISCREPANCIES.md#whole-issue-reads).
+No grade transfers to a replacement binary without replay.
+
+## Earlier 342-case installation
 
 PostgreSQL engineering binary SHA-256
 `162ec9d8f1bef1362b31445f96f2e359257c8a1602225ee0bfeae9ce454714c3`
