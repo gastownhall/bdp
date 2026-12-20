@@ -679,6 +679,69 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             grade(step, http({"id": {"id": "a", "rev": "r2"}}), saved)
 
+    def test_claim_next_identifies_the_requesting_actor(self):
+        steps = self.by_id["ready-assigned-only"]["steps"][-3:-1]
+        claim, read = steps
+        self.assertEqual(claim["op"], "issue/claim-next")
+        self.assertEqual(claim["actor"], "alice")
+        case = {"steps": steps}
+        row = {"id": {"id": read["get"]}, "body": {"assignee": "urn:demo:alice"}}
+        self.assertEqual(evaluate(case, [success(row), http(row)]), [])
+        for actor in ("urn:demo:bob", "alice", ""):
+            wrong = dict(row, body={"assignee": actor})
+            for receipt, stored in ((wrong, row), (row, wrong), (wrong, wrong)):
+                errors = evaluate(case, [success(receipt), http(stored)])
+                self.assertIn("/assignee", " ".join(errors))
+
+    def test_claim_next_does_not_bind_unrelated_reads(self):
+        from grade import check_claim_holder
+
+        steps = self.by_id["ready-assigned-only"]["steps"]
+        claim, read, assigned = steps[-3:]
+        other = http({"body": {"assignee": "someone"}})
+        for separate in (assigned, dict(read, revision="prior")):
+            check_claim_holder([claim, separate], 1, other)
+        failed = next(s for s in steps if s.get("op") == "issue/claim-next")
+        self.assertIn("failure", failed["expect"])
+        check_claim_holder([failed, read], 1, other)
+
+    def test_release_receipts_match_required_clears(self):
+        for op in ("unclaim", "defer", "close", "reopen"):
+            name = "lease-end-" + ("close" if op == "reopen" else op)
+            steps = self.by_id[name]["steps"]
+            i = next(i for i, s in enumerate(steps) if s.get("op") == "issue/" + op)
+            step, read = steps[i : i + 2]
+            case = {"steps": [step, read]}
+            row = {"id": {"id": read["get"]}, "body": {}}
+            self.assertEqual(evaluate(case, [success(row), http(row)]), [])
+            retained = deepcopy(row)
+            retained["body"]["startedAt"] = "2026-01-01T00:00:00Z"
+            if op == "close":
+                retained["body"]["assignee"] = "urn:demo:alice"
+            self.assertEqual(evaluate(case, [success(retained), http(retained)]), [])
+            for field in read["expect"]["value"]["body"]:
+                with self.subTest(op=op, field=field):
+                    stale = dict(row, body={field: "stale"})
+                    errors = evaluate(case, [success(stale), http(row)])
+                    self.assertIn("/" + field, " ".join(errors))
+
+    def test_release_receipt_uses_only_adjacent_live_owner_read(self):
+        from grade import check_release_receipt
+
+        steps = self.by_id["lease-end-unclaim"]["steps"]
+        i = next(i for i, s in enumerate(steps) if s.get("op") == "issue/unclaim")
+        release, read = steps[i : i + 2]
+        receipt = success({"body": {"assignee": "urn:demo:alice"}})
+        for other in (
+            dict(read, get="other"),
+            dict(read, revision="historical"),
+            dict(read, actor="bob"),
+            {"op": "issue/ready"},
+        ):
+            check_release_receipt([release, other, read], 0, receipt)
+        with self.assertRaisesRegex(ValueError, "/assignee"):
+            check_release_receipt([release, read], 0, receipt)
+
     def test_transferred_claim_identifies_the_new_holder(self):
         def holder(target, actor):
             return {"id": target, "body": {"assignee": actor}}

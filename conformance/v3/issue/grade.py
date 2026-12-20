@@ -339,15 +339,59 @@ def check_claim_holder(steps, i, response):
         claim = steps[i - 1]
     else:
         claim = step
-    if claim.get("op") != "issue/claim" or "value" not in claim["expect"]:
+    if claim.get("op") not in ("issue/claim", "issue/claim-next"):
+        return
+    if "value" not in claim["expect"]:
         return
     if "get" in step:
-        if step["get"] != claim["arguments"]["issue"]["id"]:
+        # claim-next has no target argument. Use the fixture's expected winner.
+        target = (
+            claim["expect"]["value"]["id"]
+            if claim["op"] == "issue/claim-next"
+            else claim["arguments"]["issue"]
+        )
+        if step["get"] != target["id"]:
             return
         value = response["body"]
     else:
         value = response["body"]["outcome"]["value"]
     check(value, {"body": {"assignee": "urn:demo:" + claim["actor"]}}, "/value")
+
+
+def check_release_receipt(steps, i, response):
+    """Apply the fixture's explicit clearing expectations to the returned Issue."""
+    step = steps[i]
+    if step.get("op") not in (
+        "issue/unclaim",
+        "issue/defer",
+        "issue/close",
+        "issue/reopen",
+    ):
+        return
+    if "value" not in step["expect"] or i + 1 == len(steps):
+        return
+    read = steps[i + 1]
+    if (
+        read.get("get") != step["arguments"]["issue"]["id"]
+        or "revision" in read
+        or read["actor"] != step["actor"]
+    ):
+        return
+    expected = read["expect"].get("value", {}).get("body", {})
+    fields = (
+        "assignee",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "closedAt",
+    )
+    clears = {
+        key: rule
+        for key, rule in expected.items()
+        if key in fields and rule in ({"$clear": True}, {"$absent": True})
+    }
+    if clears:
+        check(response["body"]["outcome"]["value"], {"body": clears}, "/value")
 
 
 def evaluate(case, responses):
@@ -404,6 +448,7 @@ def evaluate(case, responses):
             else:
                 grade(step, res, saved)
                 check_claim_holder(case["steps"], i, res)
+                check_release_receipt(case["steps"], i, res)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
             errors.append(f"{i + 1} {label}: {exc}")
     return errors
