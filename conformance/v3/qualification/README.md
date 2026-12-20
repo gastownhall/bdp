@@ -417,6 +417,33 @@ tags. Keep the identity index, test digest and these instructions in sync
 when reviewing a new combined build. No release or provider installation
 is implied.
 
+### Check nested relationship references
+
+Run this additional check with the same bundle directory and independently
+verified manifest digest. It reads the three Common member documents and
+the relationship definitions offline.
+
+```sh
+python3.11 -B conformance/v3/issue/relationship_refs.py "$out/combined" "$pin"
+```
+
+**Known failure on the historical bundle.** The command exits 1 on
+`ffd5072a`. Of 271 links, one fails to resolve. In the success type of
+`issue/addComment` (installed at `sys/packages/issue/comment` in this
+fixture), the Comment body’s target names `AnnotationTarget` under the
+Issue authority. The timeline operation `annotation/listComments` names
+the defining Annotation authority. Matching the member inventory alone
+cannot detect this discrepancy.
+
+For a new candidate with the same source and member identities, supply
+its own trusted digest. Expect exit zero, no failures and 243 Issue,
+24 Memory and four Annotation links. The checker visits BeadType body
+schemas and operation parameter, success and failure types. Both Comment
+results must name Annotation’s definition even if another package defines
+a relationship of the same name. It does not interpret defaults, metadata
+or arbitrary JSON as Model types. Changed identities or counts require
+review. This check does not update any pin or grade a live installation.
+
 ## Compare engineering identities offline
 
 Supply a trusted combined snapshot directory and the independently
