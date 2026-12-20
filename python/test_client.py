@@ -412,9 +412,15 @@ class Mounted(unittest.TestCase):
             "refs": [{"id": "A"}, {"id": "B", "rev": "r1"}, {"id": "C"}],
             "labels": ["red", "blue", "hot,pink", "green"]
         }}))
-        start = len(self.events)
-        self.invoke(*words, "A", "--labels", 'red,"unfinished', status=2)
-        self.assertFalse(any(method == "POST" for method, *_ in self.events[start:]))
+        self.invoke(*words, "A", "--labels", '"x,y","he said ""hi"""', "--labels", "end")
+        self.assertEqual(
+            self.events[-1][2]["arguments"]["labels"], ["x,y", 'he said "hi"', "end"]
+        )
+        for malformed in ('red,"unfinished', 'bare"quote', "a,b\nc,d", "\nno", ""):
+            with self.subTest(malformed=malformed):
+                start = len(self.events)
+                self.invoke(*words, "A", "--labels", "end", "--labels", malformed, status=2)
+                self.assertFalse(any(method == "POST" for method, *_ in self.events[start:]))
 
     def test_inconsistent_parameter_hints_refused_before_call(self):
         row = self.install("memory", "recall")
