@@ -21,11 +21,13 @@ Green controls and matching test counts cannot establish behavioral parity.
 
 ## Current milestone · Issue dependencies in Beads CI
 
-**Next action** — Review [Issue #1024](https://github.com/gastownhall/bdp/pull/1024)
-against the pinned corpus. Preserve the existing baseline. Record each changed
-requirement, its new or revised scenarios and the first independent replay
-before changing the lock. Carry over the parent selection and unfiltered
-graph regressions. Keep attachment to a closed parent observational until ruled.
+**Next action** — Run the [dependency pilot](issue/README.md#milestone-checkpoint)
+against a PR-built Beads executable in its own CI. Keep failures outside
+the pilot visible. The [harvest](issue/README.md#harvest-at-bdp-24c63433)
+covers the merged #1024 and #1025 source, including the parent graph example.
+Verify the installed update signature before crediting ifAbsent and compare
+the current package authorities before claiming full integration. Keep
+attachment to a closed parent observational until ruled.
 
 | Work | Responsible role | Evidence to advance |
 | --- | --- | --- |

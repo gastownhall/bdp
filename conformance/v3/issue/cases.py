@@ -65,7 +65,9 @@ class Case:
     def call(self, path, args, value=None, *, expect=None, actor="alice", **extra):
         self.steps.append(
             {
-                "op": path if path.startswith("core/") else "issue/" + path,
+                "op": path
+                if path.startswith(("core/", "stdlib/"))
+                else "issue/" + path,
                 "arguments": args,
                 "actor": actor,
                 "expect": expect if expect is not None else {"value": value},
@@ -1175,6 +1177,17 @@ def specialized():
 
 
 def corpus():
-    for group in graph, model, workflow, actions, product, filters, specialized:
+    from harvest import expansion
+
+    for group in (
+        graph,
+        model,
+        workflow,
+        actions,
+        product,
+        filters,
+        specialized,
+        expansion,
+    ):
         for c in group():
             yield c.export()

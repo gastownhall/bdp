@@ -1,0 +1,357 @@
+"""Portable translations of dependency editor, lifecycle and guarded patch contracts."""
+
+from cases import ABSENT, FUTURE, KINDS, Case, dep, failure, refuse, unordered
+
+CLEAR = {"$clear": True}
+RELEASED = {"heartbeatAt": CLEAR, "leaseExpiresAt": CLEAR, "leaseGrantedNode": CLEAR}
+
+
+def relationships():
+    # RunDependencyEditorRetypeRefusalLeavesTheOriginalEdge with a second
+    # occupied slot. Exact family lookup must not erase the other occurrence.
+    for kind in KINDS:
+        other = "blocks" if kind == "related" else "related"
+        c = Case("pair-" + kind, "issue-dependency-family").seed("abc")
+        c.edge(kind=kind).edge("a", "c", other)
+        for name in "abc":
+            c.get(name, save=name)
+        c.edge(
+            kind=other,
+            expect=failure("already-exists", existingType=kind, requestedType=other),
+        )
+        for name in "abc":
+            c.get(name, same=name)
+        args = {"source": c.ref("a"), "type": kind}
+        entry = c.entry("a", "b", kind, source=ABSENT)
+        c.call("dep/edges", args, [entry]).call("dep/list", args, [c.rep("b")]).call(
+            "dep/count", args, 1
+        )
+        c.edge(remove=True).owner("a", dep(c.ref("c"), other), parent=CLEAR).owner("b")
+        yield c.call("dep/edges", {"source": c.ref("a")}, [c.entry("a", "c", other)])
+
+    c = Case("mixed-lookup", "issue-dependency-lookup").seed("abc")
+    c.edge().edge("b", "c", "parent-child")
+    for name in "abc":
+        c.get(name, save=name)
+    c.edge("c", "a", "conditional-blocks", expect=failure("would-cycle"))
+    for name in "abc":
+        c.get(name, same=name)
+    c.edge("c", "a", "related").edge("b", "c", remove=True).owner("b", parent=CLEAR)
+    yield c.edge(remove=True).owner("a").owner("c", dep(c.ref("a"), "related"))
+
+    for tag in ("dependency", "scheduling-dependency"):
+        c = Case("abstract-" + tag, "issue-dependency-family").seed()
+        c.get("a", save="a").get("b", save="b")
+        yield c.edge(kind=tag, expect=refuse()).get("a", same="a").get("b", same="b")
+
+    for mode in ("all", "parent", "reverse"):
+        c = Case("graph-" + mode, "issue-parent-slot", ["graph"]).seed("abc")
+        c.edge("a", "b", "parent-child").edge("a", "c", "blocks")
+        for name in "abc":
+            c.get(name, save=name)
+        rev = mode == "reverse"
+        start = "b" if rev else "a"
+        args = {
+            "roots": [c.ref(start)],
+            "direction": "in" if rev else "out",
+            "depth": 1,
+        }
+        if mode != "all":
+            args["edgeTypes"] = ["parent"]
+        nodes = [
+            {"resource": c.ref(start), "depth": 0},
+            {"resource": c.ref("a" if rev else "b"), "depth": 1},
+        ]
+        edges = [{"source": c.ref("a"), "target": c.ref("b"), "pointer": "/parent"}]
+        if mode == "all":
+            nodes.append({"resource": c.ref("c"), "depth": 1})
+            edges.append(
+                {
+                    "source": c.ref("a"),
+                    "target": c.ref("c"),
+                    "pointer": "/dependencies/0/target",
+                }
+            )
+        c.call(
+            "stdlib/graph",
+            args,
+            {"nodes": unordered(*nodes), "edges": unordered(*edges)},
+        )
+        for name in "abc":
+            c.get(name, same=name)
+        yield c
+
+
+def transitions():
+    for reason in ("direct", "child", "claimed"):
+        c = Case("core-close-" + reason, "issue-close-transition", ["workflow"]).seed()
+        if reason == "claimed":
+            c.action("claim", actor="bob")
+        elif reason == "child":
+            c.edge("b", "a", "parent-child")
+        else:
+            c.edge()
+        c.get("a", save="a").get("b", save="b")
+        c.update("a", {"status": "closed", "title": "must roll back"}, expect=refuse())
+        yield c.get("a", same="a").get("b", same="b")
+    for field, value in [("assignee", "alice"), ("deferUntil", FUTURE)]:
+        c = Case(
+            "claim-fence-" + field.lower(), "issue-claim-transitions", ["workflow"]
+        ).seed("a")
+        c.action("claim", actor="bob").get("a", save="a")
+        yield c.update("a", {field: value, "priority": 0}, expect=refuse()).get(
+            "a", same="a"
+        )
+    for op in ("close", "unclaim", "defer"):
+        c = Case("lease-end-" + op, "issue-claim-transitions", ["workflow"]).seed("a")
+        c.action("claim").action("heartbeat").get("a", heartbeatAt={"$time": True})
+        c.action(op).get(
+            "a",
+            save="ended",
+            **RELEASED,
+            **({} if op == "close" else {"assignee": CLEAR}),
+        )
+        c.action("heartbeat", expect=failure("not-claimed")).get("a", same="ended")
+        if op == "close":
+            c.action("reopen").get(
+                "a", assignee=CLEAR, closedAt=CLEAR, **RELEASED
+            ).action("claim", actor="bob")
+        yield c
+
+    for kind in ("blocks", "parent-child", "related", "relates-to"):
+        for cascade in (True, False):
+            c = (
+                Case(
+                    "unlink-" + kind + ("-cascade" if cascade else ""),
+                    "issue-retirement",
+                    ["retirement"],
+                )
+                .seed()
+                .edge(kind=kind)
+            )
+            args = {"target": c.ref("b"), "cascade": cascade}
+            for preview in (True, False):
+                c.get("a", save="a").get("b", save="b")
+                c.call(
+                    "core/delete",
+                    dict(args, dryRun=preview),
+                    expect=refuse("referential-integrity"),
+                )
+                c.get("a", same="a").get("b", same="b")
+                c.edge(remove=True).get("b", save="free")
+                if preview:
+                    c.call(
+                        "core/delete",
+                        dict(args, dryRun=True),
+                        {
+                            "affected": [dict(c.ref("b"), rev=CLEAR)],
+                            "dryRun": True,
+                            "cascadeRequired": False,
+                        },
+                    )
+                    c.get("b", same="free").edge(kind=kind)
+            yield (
+                c.call(
+                    "core/delete",
+                    dict(args, dryRun=False),
+                    {
+                        "affected": [c.ref("b")],
+                        "dryRun": False,
+                        "cascadeRequired": False,
+                    },
+                )
+                .get("a")
+                .get("b", expect={"missing": 410})
+            )
+
+
+def core():
+    def seed(label, rule="write-edit", *features):
+        c = Case("core-" + label, rule, ["generic", *features])
+        body = {"group": {"old": 1}, "items": [1, 2], "keep": False, "a/b": {"~": 0}}
+        return c.call(
+            "core/create",
+            {
+                "type": "note",
+                "body": body,
+                "requestedId": {"kind": "exact", "value": c.ref("a")["id"]},
+            },
+            c.rep("a", **body),
+        ).get("a", save="original", **body)
+
+    c = seed("shallow")
+    delta = {"group": {"new": 2}, "items": [], "empty": None}
+    yield c.update("a", delta).get(
+        "a", group={"new": 2, "old": ABSENT}, items=[], keep=False, empty=None
+    )
+    c = seed("replace")
+    yield c.call(
+        "core/update",
+        {"target": c.ref("a"), "body": {"kind": "replace", "value": {"only": 0}}},
+        c.rep("a", only=0),
+    ).get("a", only=0, keep=ABSENT, items=ABSENT, group=ABSENT)
+    for operation in ("remove", "test", "replace", "copy", "move", "add", "ok"):
+        c = seed("patch-" + operation)
+        edits = [
+            {"op": "test", "path": "/a~1b/~0", "value": 0},
+            {"op": "add", "path": "/items/-", "value": 3},
+            {"op": "copy", "from": "/items/0", "path": "/first"},
+            {"op": "move", "from": "/items/1", "path": "/second"},
+        ]
+        if operation != "ok":
+            edits.append(
+                {
+                    "remove": {"op": "remove", "path": "/missing"},
+                    "test": {"op": "test", "path": "/keep", "value": 0},
+                    "replace": {"op": "replace", "path": "/missing", "value": 0},
+                    "copy": {"op": "copy", "from": "/missing", "path": "/keep"},
+                    "move": {"op": "move", "from": "/missing", "path": "/keep"},
+                    "add": {"op": "add", "path": "/items/99", "value": 1},
+                }[operation]
+            )
+        args = {
+            "target": c.ref("a"),
+            "body": {"kind": "jsonpatch", "operations": edits},
+        }
+        if operation == "ok":
+            yield c.call("core/update", args, c.rep("a")).get(
+                "a", items=[1, 3], first=1, second=2
+            )
+        else:
+            yield c.call("core/update", args, expect=refuse()).get("a", same="original")
+    for mode in ("update", "preview", "delete"):
+        c = seed("stale-" + mode, "write-atomic", "versioned")
+        c.update("a", {"one": 1}, ifRevision={"$rev": "original"}).get(
+            "a", save="edited", one=1
+        )
+        args = {"target": c.ref("a"), "ifRevision": {"$rev": "original"}}
+        if mode == "update":
+            c.update(
+                "a",
+                {"two": 2},
+                ifRevision=args["ifRevision"],
+                expect=refuse("revision-mismatch"),
+            )
+        else:
+            c.call(
+                "core/delete",
+                dict(args, dryRun=mode == "preview"),
+                expect=refuse("revision-mismatch"),
+            )
+        yield c.get("a", same="edited")
+
+    c = seed("metadata-rollback", "write-atomic")
+    c.call(
+        "core/update",
+        {"target": c.ref("a"), "metadata": {"kind": "merge", "value": {"x": 1}}},
+        c.rep("a"),
+    )
+    c.get("a", save="prior", keep=False)
+    c.call(
+        "core/update",
+        {
+            "target": c.ref("a"),
+            "body": {"kind": "merge", "value": {"keep": True}},
+            "metadata": {
+                "kind": "jsonpatch",
+                "operations": [
+                    {"op": "remove", "path": "/x"},
+                    {"op": "remove", "path": "/unknown"},
+                ],
+            },
+        },
+        expect=refuse(),
+    )
+    yield c.get("a", same="prior")
+
+    c = seed("retry", "call-create-retry", "keyed")
+    first = {"target": c.ref("a"), "body": {"kind": "merge", "value": {"stamp": 1}}}
+    c.call("core/update", first, c.rep("a", stamp=1), key="write", remember="first")
+    c.update("a", {"stamp": 2}).get("a", save="intervening", stamp=2)
+    c.call("core/update", first, c.rep("a", stamp=1), key="write", replay="first").get(
+        "a", same="intervening"
+    )
+    c.call(
+        "core/update",
+        dict(first, body={"kind": "merge", "value": {"stamp": 3}}),
+        key="write",
+        expect={"bare": "invalid-parameter"},
+    )
+    yield c.get("a", same="intervening")
+
+    for conflict in ("plain", "guard", "live", "fresh"):
+        c = seed("absent-" + conflict, "write-upsert", "upsert")
+        name = "b" if conflict == "fresh" else "a"
+        args = {
+            "target": c.ref(name),
+            "type": "note",
+            "body": {"kind": "replace", "value": {"n": 0}},
+            "upsert": conflict != "plain",
+            "ifAbsent": True,
+        }
+        if conflict == "guard":
+            args["precondition"] = []
+        if conflict == "fresh":
+            c.call("core/update", args, c.rep("b", n=0)).get("b", save="fresh", n=0)
+            yield c.call("core/update", args, expect=refuse("precondition-failed")).get(
+                "b", same="fresh"
+            )
+        else:
+            yield c.call(
+                "core/update",
+                args,
+                expect=refuse("precondition-failed")
+                if conflict == "live"
+                else {"bare": "invalid-parameter"},
+            ).get("a", same="original")
+
+    c = Case("core-sort", "core-list-selection", ["generic"])
+    for name, rank, order in (("a", 1, 0), ("b", 2, 1), ("c", 2, 0), ("d", 3, 0)):
+        body = {
+            "rank": rank,
+            "order": order,
+            "group": "excluded" if name == "d" else c.name,
+        }
+        c.call(
+            "core/create",
+            {
+                "type": "note",
+                "requestedId": {"kind": "exact", "value": c.ref(name)["id"]},
+                "body": body,
+            },
+            c.rep(name, **body),
+        )
+    where = [
+        {"kind": "compare", "field": ["body", "group"], "op": "eq", "value": c.name}
+    ]
+    args = {
+        "where": where,
+        "sort": [
+            {"field": ["body", "rank"], "direction": "desc"},
+            {"field": ["body", "order"]},
+        ],
+    }
+    for limit, names in [(0, "cba"), (2, "cb")]:
+        c.call("core/list", dict(args, limit=limit), [c.rep(x) for x in names])
+    c.get("d", save="outside").update(
+        "d", {"order": 2}, precondition=where, expect=refuse("precondition-failed")
+    )
+    yield c.get("d", same="outside")
+
+
+def clean_ready():
+    c = Case("ready-assigned-only", "issue-ready-view", ["workflow", "empty"])
+    c.create("a", assignee="someone").get("a", save="assigned", ready=True)
+    c.call("ready", {}, [c.rep("a")]).call("ready-count", {}, 1)
+    c.call("claim-next", {}, expect=failure("none-ready")).get("a", same="assigned")
+    c.create("b").call("ready-count", {}, 2)
+    yield (
+        c.call("claim-next", {}, c.rep("b"))
+        .get("b", assignee={"$present": True})
+        .get("a", same="assigned")
+    )
+
+
+def expansion():
+    for group in clean_ready, relationships, transitions, core:
+        yield from group()

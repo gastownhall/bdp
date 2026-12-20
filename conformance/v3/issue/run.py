@@ -12,10 +12,16 @@ from grade import evaluate, loads, need
 
 SPEC = Path(__file__).resolve().parents[3] / "specs/src/packages/issue/rc7"
 HASHES = {
-    "issue": "86324f25c423274017fcc43af283f39148c658da150f868499e2be859fbafc90",
-    "operations": "a753054f0fe70cc4fad22e20956532aa7292e41e843ddcaf46495490aef817b6",
+    "protocol": "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
+    "issue": "0183c15f84f184ad7666b44a03d3a4370ef3128a34040c3ccd1b58491cde5ee5",
+    "operations": "99cf556cfa6cc22dcaf0f8e274fc4beffaf034f8cb1d8d617b3c81395d1cf19d",
+    "core": "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
+    "wire": "38a0d784bde6c4700dd573c4e3377d04d99acaa9043510152bea4ff455473e1f",
+    "stdlib": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
 }
 CONTROLS = {
+    "core-absent-plain": "core-absent-fresh",
+    "core-absent-guard": "core-absent-fresh",
     "special-timer": "type-gate",
     "special-sender": "type-message",
     "special-molecule": "type-molecule",
@@ -37,9 +43,16 @@ def steps(c):
 
 
 def inventory(rows):
+    packages = SPEC.parents[1]
+    roots = {
+        "core": packages / "core",
+        "wire": packages / "core",
+        "stdlib": packages / "stdlib",
+        "protocol": packages.parent,
+    }
     for k, h in HASHES.items():
         need(
-            digest((SPEC / (k + ".lumen.md")).read_bytes()) == h,
+            digest((roots.get(k, SPEC) / (k + ".lumen.md")).read_bytes()) == h,
             "review changed " + k + " spec",
         )
     spec = (SPEC / "operations.lumen.md").read_text()
@@ -103,7 +116,8 @@ def inputs(rows):
             step.pop("expect", None)
         for s in steps(c):
             s.pop("expect", None)
-            s.pop("same", None)
+            for key in ("same", "remember", "replay"):
+                s.pop(key, None)
     return result
 
 
@@ -141,7 +155,9 @@ def report(rows, capture):
     inconclusive = {
         k: v
         for k, v in CONTROLS.items()
-        if k in passed and v not in passed and k.startswith("invalid-")
+        if k in passed
+        and v not in passed
+        and k.startswith(("invalid-", "core-absent-"))
     }
     passed -= inconclusive.keys()
     affected = {k: v for k, v in CONTROLS.items() if k in errors and v in errors}
@@ -152,8 +168,22 @@ def report(rows, capture):
         for s in steps(c)
         if s.get("op", "").startswith("issue/")
     }
+    gaps = {}
+    if "updateDescriptor" in capture:
+        descriptor = capture["updateDescriptor"]
+        if descriptor["status"] != 200:
+            gaps["core/update"] = "installed signature unavailable"
+        else:
+            body = descriptor["body"]["body"]
+            if "ifAbsent" not in {p["name"] for p in body["signature"]["parameters"]}:
+                gaps["core/update"] = {
+                    "missingParameter": "ifAbsent",
+                    "packageAuthority": body.get("packageAuthority"),
+                }
     return {
         **pin(rows),
+        "contractGaps": gaps,
+        "snapshotSha256": capture.get("snapshotSha256"),
         "providerSha256": capture.get("providerSha256"),
         "cases": len(rows),
         "executed": len(seen),
@@ -173,12 +203,13 @@ def main():
     g = parser.add_mutually_exclusive_group()
     for key in ("inputs", "export"):
         g.add_argument("--" + key, action="store_true")
-    for key in ("bd", "grade", "compare-beads"):
+    for key in ("bd", "pg", "grade", "compare-beads", "compare-backend"):
         g.add_argument("--" + key, type=Path)
     parser.add_argument("--save", type=Path)
     args = parser.parse_args()
-    if bool(args.bd) != bool(args.save):
-        parser.error("use --bd and --save together")
+    binary = args.pg or args.bd
+    if bool(binary) != bool(args.save):
+        parser.error("use --bd or --pg with --save together")
     rows = list(corpus())
     counts = inventory(rows)
     result = {
@@ -190,19 +221,26 @@ def main():
     code = 0
     if args.export or args.inputs:
         result["scenarios"] = inputs(rows) if args.inputs else rows
+    elif args.compare_backend:
+        from crosswalk import compare_backend
+
+        result["comparison"] = compare_backend(rows, args.compare_backend)
     elif args.compare_beads:
         from crosswalk import compare
 
         result["comparison"] = compare(rows, args.compare_beads)
-    elif args.grade or args.bd:
-        if args.bd:
-            from beads import live
+    elif args.grade or binary:
+        if binary:
+            if args.pg:
+                from postgres import live
+            else:
+                from beads import live
 
             with args.save.open("x") as out:
                 capture = {
                     **pin(rows),
-                    "providerSha256": digest(args.bd.read_bytes()),
-                    **live(args.bd, rows),
+                    "providerSha256": digest(binary.read_bytes()),
+                    **live(binary, rows),
                 }
                 json.dump(capture, out, allow_nan=False)
         else:
@@ -212,7 +250,7 @@ def main():
             1
             if result["failed"]
             else 2
-            if result["inconclusive"] or result["skipped"]
+            if result["inconclusive"] or result["skipped"] or result["contractGaps"]
             else 0
         )
     print(json.dumps(result, indent=2, sort_keys=True))

@@ -15,13 +15,49 @@ python3 conformance/v3/issue/run.py --export > issue-cases.json
 python3 conformance/v3/issue/run.py --inputs > issue-inputs.json
 ```
 
-The offline controls exercise the grader and check that all eight requirement
+The offline controls exercise the grader and check that all twelve Issue requirement
 IDs, 19 dependency kinds and 25 Issue operation paths are represented.
-The inventory checks both Markdown digests, named arguments and required
+The inventory checks six source digests (Protocol, Issue, its operations, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 210 scenarios have 1,224 requests including Core setup, GET readbacks
+The 271 scenarios have 2,005 requests including Core setup, GET readbacks
 and both sides of a race. These counts describe authored coverage.
+
+## Harvest at BDP 24c63433
+
+The [new cases](harvest.py) add 42 Issue scenarios and 19 independent
+Core and Protocol scenarios. The original 210 scenarios and the membership
+of the 57-case pilot are preserved. Use Git history for the earlier lock.
+
+| Requirement or behavior | What can falsify it |
+| --- | --- |
+| issue-dependency-family | Each of the 19 concrete kinds shares a source with another edge. A retype must leave all three resources unchanged. Check exact filtered edges, list, count and survival of the sibling after removal. Reject both abstract kinds. |
+| issue-dependency-lookup | A mixed scheduling cycle must fail. A directional Related return link succeeds. Remove the compact parent and the set entry by pair. |
+| issue-parent-slot | Compare the depth-one node and pointer sets for all outgoing, parent-only and reverse parent graph reads. |
+| issue-close-transition and issue-claim-transitions | Try bypassing the workflow through Core. Check refusal rollback, lease cleanup, heartbeat after release or close, reopening and a new claim. |
+| issue-ready-view | An assigned open issue can count as ready even when claim-next has no candidate. Then add one eligible issue. |
+| issue-retirement | Check refusal on linked preview and commit, including nonblocking edges and cascade requests. Relink between preview and commit, then unlink to retire. |
+| Core and Protocol | Use ordinary notes for shallow merge, replace, ordered JSON Patch, metadata rollback, stale guards, upsert, filter and sort before limit, and keyed replay after another edit. |
+
+### Replay the harvest on PostgreSQL
+
+Use the service dependencies below, PostgreSQL 17 tools on PATH and a
+trusted RC7 Rust executable. The launcher creates a temporary Unix socket
+cluster with TCP disabled and a loopback HTTP server. Run as a non-root user.
+
+```sh
+V3_CORE_PROFILE=named .venv-issue/bin/python conformance/v3/issue/run.py \
+  --pg "$BDP_BINARY" --save pg-capture.json > pg-report.json
+python3 conformance/v3/issue/run.py --grade pg-capture.json
+```
+
+The first case needs an empty inventory. Later cases use disjoint IDs in
+the same store. The other 210 scenarios are explicitly outside this profile.
+The adapter sends demo principals as provenance. This exercises the demo
+actor mapping and provides no authentication evidence. Each Call gets a
+fresh key unless a case reuses its local `key` label. Match the saved logical
+Reply on replay and read back the later state. This covers in-process retry
+only. Captures retain the installed update descriptor for diagnosing drift.
 
 ## Run the Beads subset on disposable stores
 
@@ -44,6 +80,10 @@ python3 conformance/v3/issue/run.py --grade "$scratch/capture.json"
 Set `BD_BINARY` to an absolute file path. The adapter uses a new demo workspace,
 Core writes, generic snapshot `builtin:rc7` and mode `provision`. It checks
 GET `/-/operations` for canonical installed IDs under `sys/packages/`.
+For an external engineering snapshot, export both `V3_ISSUE_SNAPSHOT`
+(the directory containing manifest.json) and `V3_ISSUE_SHA256` (the
+manifest digest) before both runs. This enables the generic index on the
+server. The paired and HTTP captures must agree on the snapshot.
 Cases share one initially empty store with disjoint IDs. Only the scheduling
 cycle reads are global and expect no surviving scheduling cycles. Workflow
 cases need isolated inventories and actor fixtures and are excluded by this
@@ -103,9 +143,9 @@ python3 conformance/v3/issue/run.py --compare-beads \
 
 | Product rows | Interpretation |
 | ---: | --- |
-| 47 | A portable scenario exercises the central behavior |
+| 48 | A portable scenario exercises the central behavior |
 | 65 | Partial overlap, such as one filter, one item of a batch or a related guard |
-| 3 | Gaps for creation-time filtering, session cleanup and heartbeat on a closed issue |
+| 2 | Gaps for creation-time filtering and session cleanup |
 | 41 | Outside Issue, including wisps, orchestration, other packages, SQL and administration |
 
 This maps intent only. Multiple rows can share a scenario. It gives no
@@ -123,6 +163,50 @@ metadata CAS and close-guard tests in `internal/httpapi`.
 | Claims, heartbeat and reclaim | Two principals, release, non-holder refusal, expiry and renewal |
 | Metadata CAS | Absent, null, false, zero, empty string, arrays, objects and sibling preservation. The package requires a value. Key removal is a separate Core edit. |
 | Sweep, comments, context, stats and advance | Preview or shape controls and negative paths. Positive molecule progression, imported cycles, authorization boundaries and full application output remain open. |
+
+### Backend contract inventory
+
+```sh
+python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
+```
+
+At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
+of 761 top-level Run functions in backend/conformance/*_contract.go form
+a second inventory. The command checks that name digest, emits 41 leads
+and lists 720 unmapped names. It cannot detect changes inside a function.
+Each lead points to a related portable scenario. These are research links,
+never parity credit. For example, the disjoint-column concurrency test
+suggests the sequential stale-update case, which does not exercise overlap.
+The Go close/reopen test keeps the holder. The Issue default workflow
+clears the assignment on reopen, so lease-end-close checks the latter.
+
+### Disposable compatibility checks at 24c63433
+
+Corpus `73ad6852ed8beddf9683c657133b4e7fca5817a476d2394c4c077ff6fc801b5b`.
+The engineering providers predate the source lock. These runs cannot
+establish matching package authorities or release qualification.
+
+| Provider | Passed | Failed | Inconclusive | Outside profile or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Rust PostgreSQL a87575aea2 | 57 | 2 | 2 | 210 |
+| Beads f549d38c8 | 134 | 29 | 2 | 106 |
+
+Rust executable SHA-256
+`9cd65ec21c130b92b5bef10e6dfe10dd6eea45cca2633990daffb58e38bc29f0`.
+All 42 new Issue scenarios and 15 of 19 Core and replay scenarios passed.
+The installed Core update descriptor at authority revision `3cba332c`
+omitted ifAbsent. Both valid uses got bare 400. Neither incompatible
+argument refusal earns credit until a valid use passes.
+
+Beads executable SHA-256
+`89c83a55f26235ae88a544368dce8b3ba10203d92ea8483ae05efce55c678621`,
+snapshot manifest SHA-256
+`f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48`.
+All 22 newly applicable dependency cases passed, as did the original
+57-case dependency pilot and both five-case passes. Failures outside
+the pilot include field and subtype refusals, updatedAt filtering and a
+503 for an oversized title. The estimate and owner probes still lack
+passing positive controls. No Issue workflow or retirement credit.
 
 ### First disposable Beads run
 

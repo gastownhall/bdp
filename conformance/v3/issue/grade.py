@@ -103,6 +103,17 @@ def grade(step, response, saved):
             all(isinstance(doc.get(k), str) and doc[k] for k in ("callId", "cause")),
             "missing Reply identity",
         )
+    if "bare" in want:
+        need(
+            status == 400
+            and media == "application/problem+json"
+            and doc.get("status") == 400
+            and doc.get("code") == want["bare"]
+            and "outcome" not in doc
+            and "callId" not in doc,
+            "expected pre-dispatch refusal",
+        )
+        return
     if "missing" in want:
         need(
             status == want["missing"]
@@ -133,7 +144,7 @@ def grade(step, response, saved):
         if want["refuse"] == "resource-not-found":
             need(status == 404, "expected HTTP 404")
         if want["refuse"] in ("revision-mismatch", "precondition-failed"):
-            need(status == 412, "expected HTTP 412")
+            need(status == 412 and "outcome" in doc, "expected HTTP 412 Reply fault")
         if want["refuse"]:
             check(problem["code"], want["refuse"], "/code")
         else:
@@ -164,6 +175,19 @@ def grade(step, response, saved):
             f"expected success, got {status} {outcome['kind']}",
         )
         value = outcome["value"]
+    if "remember" in step or "replay" in step:
+        identity = json.dumps(
+            {
+                k: doc[k]
+                for k in ("callId", "cause", "transaction", "metadata", "outcome")
+                if k in doc
+            },
+            sort_keys=True,
+        )
+        if "remember" in step:
+            saved[step["remember"]] = identity
+        else:
+            need(saved[step["replay"]] == identity, "replayed result differs")
     expected = want["value"]
     if isinstance(expected, dict) and "body" in expected:
         until = (

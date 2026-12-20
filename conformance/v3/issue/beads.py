@@ -12,13 +12,15 @@ from grade import loads, need
 
 
 def connect_http(port):
-    def request(path, args=None):
+    def request(path, args=None, **context):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
             conn.request(
                 "GET" if args is None else "POST",
                 "/" + quote(path, safe="/") + ("" if args is None else "/-/call"),
-                None if args is None else json.dumps({"arguments": args}).encode(),
+                None
+                if args is None
+                else json.dumps({"arguments": args, **context}).encode(),
                 {"Accept": "application/json", "Content-Type": "application/json"},
             )
             r = conn.getresponse()
@@ -75,5 +77,8 @@ def live(binary, rows):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "service"))
     from witness.five import disposable
 
-    with disposable(str(binary.resolve()), issue_snapshot=True) as (_, _, _, port):
-        return execute(port, rows)
+    with disposable(str(binary.resolve()), issue_snapshot=True) as (_, _, env, port):
+        return {
+            **execute(port, rows),
+            "snapshotSha256": env.get("BD_EXPERIMENTAL_GENERIC_SHA256"),
+        }

@@ -29,18 +29,20 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 210)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 1224)
+        self.assertGreaterEqual(len(self.rows), 271)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2005)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
-        self.assertEqual(len(requirements), 8)
+        self.assertEqual(len(requirements), 12)
         self.assertEqual(
             requirements,
             {c["rule"] for c in self.rows if c["rule"].startswith("issue-")},
         )
         kinds = re.findall(
             r'"([\w-]+)"',
-            spec.split("type DependencyKind is")[1].split("type DependencyEntry")[0],
+            spec.split("type DependencyTypeName is")[1].split("type DependencyEntry")[
+                0
+            ],
         )
         self.assertCountEqual(kinds, KINDS)
         for k in kinds:
@@ -292,6 +294,10 @@ class CheckpointControls(unittest.TestCase):
             self.assertEqual(product(rows, manifest, capture, pair, binary), 0)
             with self.assertRaises(ValueError):
                 product(rows, manifest, capture, pair, "b" * 64)
+            with self.assertRaises(ValueError):
+                product(
+                    rows, manifest, capture, {**pair, "snapshotSha256": binary}, binary
+                )
             passes[0] = "unrelated"
             self.assertEqual(product(rows, manifest, capture, pair, binary), 1)
             passes[0] = manifest["http"][0]
@@ -301,3 +307,92 @@ class CheckpointControls(unittest.TestCase):
             del pair["cli"][case]
             with self.assertRaises(ValueError):
                 product(rows, manifest, capture, pair, binary)
+
+
+class HarvestControls(unittest.TestCase):
+    def test_replay_identity(self):
+        saved = {}
+        call = {"op": "core/update", "expect": {"value": {}}}
+        original = success({"stamp": 1})
+        grade(dict(call, remember="original"), original, saved)
+        for mutation in (
+            {"cause": "different"},
+            {"callId": "other"},
+            {"transaction": "new"},
+            {"metadata": {"trace": 2}},
+            {"outcome": {"kind": "success", "value": {"stamp": 2}}},
+        ):
+            replay = dict(call, replay="original")
+            grade(replay, original, saved)
+            with self.assertRaises(ValueError):
+                grade(replay, http(original["body"] | mutation), saved)
+
+    def test_reject_wrapped_conflict(self):
+        step = {"op": "core/update", "expect": {"bare": "invalid-parameter"}}
+        problem = {"status": 400, "code": "invalid-parameter"}
+        grade(step, http(problem, 400, "application/problem+json"), {})
+        for extra in ({"callId": "oops"}, {"outcome": {}}, {"status": 412}):
+            with self.assertRaises(ValueError):
+                grade(step, http(problem | extra, 400, "application/problem+json"), {})
+
+    def test_expansion_dispatch(self):
+        from harvest import expansion
+        from postgres import execute
+
+        keys = []
+
+        def request(path, args=None, **context):
+            if args is not None:
+                keys.append(context["idempotencyKey"])
+            return http({"id": {"id": "x", "rev": "real-revision"}})
+
+        rows = list(corpus())
+        result = execute(request, rows)
+        names = [case.name for case in expansion()]
+        self.assertEqual(len(names), 61)
+        self.assertEqual(list(result["observations"]), names)
+        self.assertEqual(len(result["skipped"]), 210)
+        from collections import Counter
+
+        repeats = [v for v in Counter(keys).values() if v > 1]
+        self.assertEqual(repeats, [3])
+        self.assertEqual(names[0], "ready-assigned-only")
+        self.assertIn("core-sort", names)
+
+    def test_beads_inventory_links(self):
+        from crosswalk import backend_links
+
+        rows = list(corpus())
+        self.assertEqual(len(backend_links(rows)), 41)
+        with self.assertRaises(ValueError):
+            backend_links([c for c in rows if c["id"] != "lease-end-close"])
+
+    def test_absence_guard_requires_positive_control(self):
+        row = next(c for c in corpus() if c["id"] == "core-absent-plain")
+        value = row["steps"][0]["expect"]["value"]
+        responses = [
+            success(value),
+            http(value),
+            http(
+                {"code": "invalid-parameter", "status": 400},
+                400,
+                "application/problem+json",
+            ),
+            http(value),
+        ]
+        capture = {
+            **pin([row]),
+            "updateDescriptor": http(
+                {"body": {"signature": {"parameters": [{"name": "upsert"}]}}}
+            ),
+            "observations": {row["id"]: responses},
+            "skipped": {},
+        }
+        result = report([row], capture)
+        self.assertEqual(
+            result["inconclusive"], {"core-absent-plain": "core-absent-fresh"}
+        )
+        self.assertEqual(result["passed"], 0)
+        self.assertEqual(
+            result["contractGaps"]["core/update"]["missingParameter"], "ifAbsent"
+        )

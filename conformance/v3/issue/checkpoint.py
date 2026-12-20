@@ -43,6 +43,10 @@ def product(rows, manifest, capture, pair, binary):
         "expected binary SHA-256",
     )
     need(
+        capture.get("snapshotSha256") == pair.get("snapshotSha256"),
+        "different snapshots",
+    )
+    need(
         capture.get("providerSha256") == pair.get("binary") == binary,
         "wrong provider build",
     )

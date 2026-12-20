@@ -75,6 +75,7 @@ def main():
                 c, evidence["observations"][name]
             )
     with disposable(str(binary), issue_snapshot=True) as (_, root, env, port):
+        results["snapshotSha256"] = env.get("BD_EXPERIMENTAL_GENERIC_SHA256")
 
         def call(args):
             p = subprocess.run(

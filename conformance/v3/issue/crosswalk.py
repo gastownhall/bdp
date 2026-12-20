@@ -39,6 +39,7 @@ LINKS = {
         "reclaim-expired": [133],
         "lease-renew": [134],
         "heartbeat-other": [135],
+        "lease-end-close": [136],
         "default-kind": [143],
         "comment": [145],
     },
@@ -78,7 +79,6 @@ LINKS = {
     },
     "gap": {
         "time or session filters": [24, 39],
-        "heartbeat on closed issue": [136],
     },
     "outside": {
         "wisp, session or orchestration": [
@@ -138,4 +138,103 @@ def compare(rows, path):
     return {
         "counts": dict(Counter(v["category"] for v in data.values())),
         "links": {name: data[i] for i, name in enumerate(names, 1)},
+    }
+
+
+# Beads OSS d021f43ba0. These are leads to related behaviors. No assertion
+# about product fixture, Go errors, history, actor policy or backend parity.
+BACKEND = {
+    "DependencyEditor": {
+        "SameTypeReAddIsIdempotent": "edge-repeat",
+        "SameTypeReAddWithChangedMetadataMintsOneVersion": "edge-metadata",
+        "SameTypeReAddWithChangedThreadMintsOneVersion": "edge-thread",
+        "RetypeRefusalLeavesTheOriginalEdge": "pair-blocks",
+        "RefusalWritesNothing": "mixed-lookup",
+        "RefusesACycleThroughAParentChildHop": "mixed-lookup",
+        "RefusesSelfDependencyWithTheProbeSkipped": "reject-self",
+        "AddMarksItsSourceInTheSameVerb": "blocked-blocks",
+        "RemoveUnmarksItsSourceAndDescendants": "remove-unblocks",
+        "RelatesToAddLeavesItsSourceUnblocked": "blocked-relates-to",
+        "AcceptsBlockingAcrossIssueTypes": "mixed-types",
+    },
+    "LifecycleCreate": {
+        "RefusesAnOccupiedID": "duplicate-id",
+        "WritesEveryScalarField": "create-fields",
+    },
+    "LifecycleUpdate": {
+        "PersistsThePatchAndHydratesTheResult": "merge-fields",
+        "ClearsTheNullableMembers": "clear-assignee",
+        "RefusalWritesNoMemberOfThePatch": "core-metadata-rollback",
+        "ConditionalGuardsGateOrdinaryEdits": "guard-priority",
+        "ExpectedVersionSingleWinnerWithDisjointColumnsUnderConcurrency": "core-stale-update",
+        "MetadataPatchOrdersMergeSetUnset": "metadata-edit",
+        "ClosePolicy": "core-close-direct",
+        "AssigneeTransferFence": "claim-fence-assignee",
+        "ParentIDReplacesTheParentEdge": "parent-edit",
+    },
+    "LifecycleClose": {
+        "RefusalsCarryTheirTypesAndWriteNothing": "close-direct",
+        "AdmitsATransitivelyBlockedTarget": "inherited",
+        "CountsOpenChildrenInBothPlanes": "core-close-child",
+        "EnforcesTheCloseGuards": "close-owner",
+        "AndReopenKeepTheClaimHolder": "lease-end-close",
+    },
+    "LifecycleReopen": {"ReblocksItsDependers": "unblock"},
+    "Claimer": {
+        "ClaimsAnUnassignedOpenIssueAndAnswersTheBareRow": "actor",
+        "GrantsALiveLeaseOnTheRowItWonAndLeavesARefusedOneAlone": "lease-renew",
+    },
+    "ReadyClaimer": {
+        "AnswersTheQuestionReaderReadyLists": "claim-next",
+        "SkipsIneligibleFrontRows": "ready-assigned-only",
+    },
+    "Heartbeater": {
+        "RefusesAfterClose": "lease-end-close",
+        "RefusesAfterRelease": "lease-end-unclaim",
+        "RefreshesTheHoldersLease": "lease-renew",
+        "RefusesAForeignHolder": "heartbeat-other",
+    },
+    "MetadataCAS": {
+        "CreatesAKeyThatWasAbsent": "cas-false",
+        "RefusesASecondCreateAndReportsTheHolder": "cas-zero",
+        "SwapsOnAMatchAndReportsTheNewValue": "cas-array",
+        "RefusalReportsTheCurrentValueAndWritesNothing": "cas-object",
+        "PreservesSiblingKeys": "cas-siblings",
+    },
+}
+
+
+def backend_links(rows):
+    names = {row["id"] for row in rows}
+    pairs = {
+        "Run" + family + suffix: case
+        for family, tests in BACKEND.items()
+        for suffix, case in tests.items()
+    }
+    need(set(pairs.values()) <= names, "missing portable backend case")
+    return pairs
+
+
+def compare_backend(rows, root):
+    paths = sorted((root / "backend/conformance").glob("*_contract.go"))
+    names = sorted(
+        name
+        for path in paths
+        for name in re.findall(r"^func (Run\w+)\(", path.read_text(), re.MULTILINE)
+    )
+    inventory = sha256("".join(name + "\n" for name in names).encode()).hexdigest()
+    need(
+        inventory == "2c8058edd792550896ac2450bb7cf005f284ddd3f60be0e3ab0af345bf1c3c09",
+        "review changed Beads backend test names",
+    )
+    links = backend_links(rows)
+    need(
+        links.keys() <= set(names),
+        "unknown backend test " + str(links.keys() - set(names)),
+    )
+    return {
+        "inventory": inventory,
+        "total": len(names),
+        "leads": links,
+        "unmapped": sorted(set(names) - links.keys()),
     }

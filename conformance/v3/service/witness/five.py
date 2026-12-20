@@ -1,5 +1,6 @@
 """Independent loopback-only five-operation smoke and regression checks."""
 
+import hashlib
 import http.client
 import json
 import os
@@ -147,14 +148,37 @@ def disposable(binary, *, issue_snapshot=False):
             timeout=120,
             stdout=sys.stderr,
         )
+        server = env.copy()
         if issue_snapshot:
-            env.update(
-                BD_EXPERIMENTAL_GENERIC_SNAPSHOT="builtin:rc7",
+            snapshot = os.environ.get("V3_ISSUE_SNAPSHOT")
+            sha = os.environ.get("V3_ISSUE_SHA256")
+            if snapshot or sha:
+                if not snapshot or not sha:
+                    raise ValueError("set both V3_ISSUE_SNAPSHOT and V3_ISSUE_SHA256")
+                root_path = Path(snapshot).resolve()
+                if (
+                    hashlib.sha256(
+                        (root_path / "manifest.json").read_bytes()
+                    ).hexdigest()
+                    != sha
+                ):
+                    raise ValueError("wrong Issue snapshot")
+                env.update(
+                    BD_EXPERIMENTAL_GENERIC_SHA256=sha,
+                    BD_EXPERIMENTAL_GENERIC_SNAPSHOT=str(root_path),
+                )
+                server.update(env, BD_EXPERIMENTAL_GENERIC_INDEX="1")
+            server.update(
+                BD_EXPERIMENTAL_GENERIC_SNAPSHOT=env.get(
+                    "BD_EXPERIMENTAL_GENERIC_SNAPSHOT", "builtin:rc7"
+                ),
                 BD_EXPERIMENTAL_GENERIC_MODE="provision",
             )
         port = s.enter_context(
             launch(
-                [binary, "serve", "--protocol", "bdp", "--addr"], root / "service", env
+                [binary, "serve", "--protocol", "bdp", "--addr"],
+                root / "service",
+                server,
             )
         )
         yield s, root, env, port
