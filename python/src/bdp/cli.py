@@ -44,25 +44,47 @@ def standard_package(body):
     return None
 
 
-def hints(obj):
-    return obj.get("metadata", {}).get("extern", {}).get("cli", {})
+def cli_hints(kind, *sources):
+    # Current descriptors use a literal key. Legacy peers nest it under extern.
+    found = None
+    for source in sources:
+        metadata = source.get("metadata", {})
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("extern", {}), dict):
+            raise ValueError(f"invalid {kind} hints")
+        for obj, key in ((metadata, "extern.cli"), (metadata.get("extern", {}), "cli")):
+            if key not in obj:
+                continue
+            value = obj[key]
+            if not isinstance(value, dict):
+                raise ValueError(f"invalid {kind} hints")
+            # Distinguish JSON booleans from integers, ignoring object key order.
+            if found is not None and (
+                json.dumps(found, sort_keys=True) != json.dumps(value, sort_keys=True)
+            ):
+                raise ValueError(f"conflicting {kind} hints")
+            found = value
+    return found or {}
+
+
+def operation_hints(row, body):
+    value = cli_hints("operation", row, body)
+    aliases = value.get("aliases", [])
+    if (
+        not isinstance(value.get("name", ""), str)
+        or not isinstance(value.get("hidden", False), bool)
+        or not isinstance(aliases, list)
+        or not all(isinstance(alias, str) for alias in aliases)
+    ):
+        raise ValueError("invalid operation hints")
+    return value
 
 
 def parameter_hints(param):
-    # Current signatures carry a literal key. Older peers nest it under extern.
-    metadata = param.get("metadata", {})
-    if not isinstance(metadata, dict) or not isinstance(metadata.get("extern", {}), dict):
-        raise ValueError("invalid parameter hints")
-    legacy = metadata.get("extern", {})
-    value = metadata.get("extern.cli", legacy.get("cli", {}))
-    if not isinstance(value, dict):
-        raise ValueError("invalid parameter hints")
+    value = cli_hints("parameter", param)
     if "positional" in value and (
         type(value["positional"]) is not int or value["positional"] < 0
     ):
         raise ValueError("invalid positional parameter hints")
-    if "cli" in legacy and legacy["cli"] != value:
-        raise ValueError("conflicting parameter hints")
     return value
 
 
@@ -205,7 +227,10 @@ def bind(params, tokens, policy, *, root_show=False):
             value = json.loads(text)
             if not isinstance(value, list):
                 raise ValueError("expected JSON array")
-        elif p.get("metadata", {}).get("lumen", {}).get("type") == "ResourceRef":
+        elif (
+            (root_show and p["name"] == "target")
+            or p.get("metadata", {}).get("lumen", {}).get("type") == "ResourceRef"
+        ):
             value = convert({"kind": "ref"}, text)
         else:
             value = convert(p["type"], text)
@@ -289,12 +314,14 @@ def project(client, tokens, *, reflected=False):
         emit(client, value, mode)
         return
     commands = {}
+    listed = set()
     modes = {}
     for row in client._catalog(caps, reflected):
         body = row["body"]
-        h = hints(row) or hints(body)
         member = body["memberName"]
-        if not reflected:
+        if reflected:
+            h = operation_hints(row, body)
+        else:
             # Root words are package-relative. Keep the installed ID for dispatch.
             if standard_package(body) is None:
                 continue
@@ -313,12 +340,14 @@ def project(client, tokens, *, reflected=False):
             words = tuple(name.strip("/").replace("/", " ").split())
             if not words:
                 raise ValueError("empty command name")
+            if not h.get("hidden"):
+                listed.add(words)
             rows = commands.setdefault(words, [])
             if not rows or rows[-1] is not row:
                 rows.append(row)
     matches = [words for words in commands if tuple(tokens[: len(words)]) == words]
     if not tokens or tokens == ["--help"]:
-        print("\n".join(sorted(" ".join(k) for k in commands)))
+        print("\n".join(sorted(" ".join(k) for k in listed)))
         return
     if not matches:
         raise ValueError("unknown operation")
