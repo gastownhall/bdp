@@ -9,6 +9,10 @@ from .metadata import MEDIA, Metadata, decode, encode, validate
 from .sequence import sequence
 
 
+# Private CLI preference. An explicit SDK mode always selects a single offer.
+_PREFER_MARKDOWN = object()
+
+
 class ProtocolError(Exception):
     """An invalid or incomplete exchange."""
 
@@ -50,6 +54,7 @@ class Client:
         self.last_reply = None
         self.last_metadata = {}
         self.last_transfer = None
+        self.last_media = None
         self.timeout = timeout
 
     @property
@@ -57,6 +62,9 @@ class Client:
         return self._base
 
     def _exchange(self, path, payload=None, *, metadata=None, mode="json"):
+        prefer_markdown = mode is _PREFER_MARKDOWN
+        if prefer_markdown:
+            mode = "markdown"
         if mode != "json" and metadata is None:
             metadata = {}
         if metadata is not None and self.policy is None:
@@ -64,6 +72,7 @@ class Client:
         self.last_reply = None
         self.last_metadata = {}
         self.last_transfer = None
+        self.last_media = None
         u = self.base
         connection = (
             http.client.HTTPSConnection
@@ -82,6 +91,8 @@ class Client:
             )
             if payload is not None and metadata:
                 payload["metadata"] = metadata
+        if prefer_markdown:
+            headers["Accept"] = "text/markdown, application/json;q=0.5"
         stream = False
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -95,6 +106,9 @@ class Client:
             response = conn.getresponse()
             status = response.status
             media = response.headers.get_content_type()
+            self.last_media = media
+            if prefer_markdown and media == MEDIA["json"]:
+                mode = "json"
             # A pre-stream cancellation still arrives as a settled JSON Reply.
             fallback = (
                 status == 200
