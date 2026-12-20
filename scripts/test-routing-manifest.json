@@ -418,6 +418,12 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_discovery.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current discovery inventories and effective public mounts on read-only loopback fixtures."
+    },
+    {
       "path": "conformance/v3/service/witness/test_heading_population.py",
       "runner": "python",
       "lane": "artifact",

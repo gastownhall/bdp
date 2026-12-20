@@ -78,6 +78,51 @@ class Mounted(unittest.TestCase):
             self.client.discover()
         self.assertEqual(len(self.events), 1)
 
+    def test_discovery_uses_effective_public_mount(self):
+        # Two public origins and an alias reach the same logical dataset.
+        # Even on a legacy response, base cannot redirect follow-up requests.
+        public = self.url.removesuffix("/store")
+        mounts = [
+            (public, "/proxy/export%20one/"),
+            (public.replace("127.0.0.1", "localhost"), "/proxy/alias/"),
+            (public, "/front/tenant/"),
+        ]
+        for origin, path in mounts:
+            with self.subTest(origin=origin, path=path):
+                self.events.clear()
+                root = origin + path
+                self.responses[path] = (200, {
+                    "version": "0.2.3",
+                    "scope": "urn:test:dataset",
+                    "base": public + "/wrong/",
+                    "links": {"serviceMeta": root + "sys/capabilities"},
+                })
+                self.responses[path + "sys/capabilities"] = self.responses["/store/sys/capabilities"]
+                self.responses[path + "-/operations"] = (200, [])
+                client = Client(root)
+                self.assertEqual(client.catalog(allow_legacy=False), [])
+                self.assertEqual(self.events, [
+                    ("GET", path + suffix, None)
+                    for suffix in ("", "sys/capabilities", "-/operations")
+                ])
+                self.assertEqual([h["Host"] for h in self.headers[-3:]],
+                                 [client.base.netloc] * 3)
+
+    def test_redirect_requires_explicit_target_selection(self):
+        # A front door redirects to the authorized tenant. The caller must
+        # independently trust the final URL before reconnecting there.
+        self.responses["/front/"] = (
+            307, {}, ("Location", self.url + "/"), ("Content-Type", "application/json")
+        )
+        with self.assertRaises(ProtocolError):
+            Client(self.url.removesuffix("store") + "front/").discover()
+        self.assertEqual(self.events, [("GET", "/front/", None)])
+        self.assertEqual(Client(self.url + "/").catalog(allow_legacy=False), [])
+        self.assertEqual(self.events[1:], [
+            ("GET", "/store/" + suffix, None)
+            for suffix in ("", "sys/capabilities", "-/operations")
+        ])
+
     def test_problem(self):
         with self.assertRaises(Settlement) as result:
             self.client.show("missing")
