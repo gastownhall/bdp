@@ -350,8 +350,12 @@ class HarvestControls(unittest.TestCase):
         result = execute(request, rows)
         names = [case.name for case in expansion()]
         self.assertEqual(len(names), 61)
+        from checkpoint import plan
+
+        names[1:1] = plan(rows)["http"]
         self.assertEqual(list(result["observations"]), names)
-        self.assertEqual(len(result["skipped"]), 210)
+        self.assertEqual(len(result["skipped"]), 153)
+        self.assertEqual(len(result["observations"]["race-opposite"][2]), 2)
         from collections import Counter
 
         repeats = [v for v in Counter(keys).values() if v > 1]
@@ -396,3 +400,7 @@ class HarvestControls(unittest.TestCase):
         self.assertEqual(
             result["contractGaps"]["core/update"]["missingParameter"], "ifAbsent"
         )
+
+
+if __name__ == "__main__":
+    unittest.main()

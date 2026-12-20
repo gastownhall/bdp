@@ -37,6 +37,18 @@ def plan(rows):
     return manifest
 
 
+def http_missing(rows, manifest, capture):
+    full = report(rows, capture)
+    missing = sorted(set(manifest["http"]) - set(full["passedCases"]))
+    print(
+        f"HTTP dependency scenarios passed {len(manifest['http']) - len(missing)}/{len(manifest['http'])}"
+    )
+    print(
+        f"Full HTTP corpus · {full['passed']} passed, {full['failed']} failed, {len(full['inconclusive'])} inconclusive, {len(full['skipped'])} skipped"
+    )
+    return missing
+
+
 def product(rows, manifest, capture, pair, binary):
     need(
         isinstance(binary, str) and re.fullmatch("[0-9a-f]{64}", binary),
@@ -52,14 +64,7 @@ def product(rows, manifest, capture, pair, binary):
     )
     for k, v in pin(rows).items():
         need(pair[k] == v, "wrong paired " + k)
-    full = report(rows, capture)
-    missing = sorted(set(manifest["http"]) - set(full["passedCases"]))
-    print(
-        f"HTTP dependency scenarios passed {len(manifest['http']) - len(missing)}/{len(manifest['http'])}"
-    )
-    print(
-        f"Full HTTP corpus · {full['passed']} passed, {full['failed']} failed, {len(full['inconclusive'])} inconclusive, {len(full['skipped'])} skipped"
-    )
+    missing = http_missing(rows, manifest, capture)
     for mode in ("http", "cli"):
         data = pair[mode]
         need(
@@ -79,6 +84,11 @@ def main():
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--pair", type=Path)
     parser.add_argument("--sha256")
+    parser.add_argument(
+        "--http-only",
+        action="store_true",
+        help="check only the HTTP pilot, without paired CLI credit",
+    )
     args = parser.parse_args()
     rows = list(corpus())
     manifest = plan(rows)
@@ -94,8 +104,22 @@ def main():
             f"{counts[k]} {k}" for k in ("analogue", "partial", "gap", "outside")
         )
     )
-    if any(v is not None for v in vars(args).values()):
-        if not all(vars(args).values()):
+    if args.http_only:
+        if not args.capture or not args.sha256 or args.pair:
+            parser.error("--http-only requires --capture and --sha256 without --pair")
+        capture = loads(args.capture.read_bytes())
+        need(
+            re.fullmatch("[0-9a-f]{64}", args.sha256)
+            and capture.get("providerSha256") == args.sha256,
+            "wrong provider build",
+        )
+        print(f"HTTP only for `{args.sha256}`. CLI untested.")
+        missing = http_missing(rows, manifest, capture)
+        if missing:
+            print("Missing passes", ", ".join(missing))
+        return int(bool(missing))
+    if any((args.capture, args.pair, args.sha256)):
+        if not all((args.capture, args.pair, args.sha256)):
             parser.error("product mode requires --capture, --pair and --sha256")
         print(f"\nProduct binary `{args.sha256}`")
         return product(

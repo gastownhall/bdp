@@ -52,7 +52,16 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The other 210 scenarios are explicitly outside this profile.
+the same store. The profile includes all 61 harvest cases and the same 57 dependency
+scenarios used in Beads CI. The remaining 153 scenarios are explicitly
+outside this profile. To check only those 57 HTTP results against the
+original locked IDs, run the following command with the tested binary digest.
+This check does not award CLI credit or replace the full report.
+
+```sh
+python3 conformance/v3/issue/checkpoint.py --http-only --capture pg-capture.json --sha256 "$BDP_SHA256"
+```
+
 The adapter sends demo principals as provenance. This exercises the demo
 actor mapping and provides no authentication evidence. Each Call gets a
 fresh key unless a case reuses its local `key` label. Match the saved logical
@@ -188,12 +197,12 @@ establish matching package authorities or release qualification.
 
 | Provider | Passed | Failed | Inconclusive | Outside profile or skipped |
 | --- | ---: | ---: | ---: | ---: |
-| Rust PostgreSQL a87575aea2 | 57 | 2 | 2 | 210 |
+| Rust PostgreSQL a87575aea2 | 114 | 2 | 2 | 153 |
 | Beads f549d38c8 | 134 | 29 | 2 | 106 |
 
 Rust executable SHA-256
 `9cd65ec21c130b92b5bef10e6dfe10dd6eea45cca2633990daffb58e38bc29f0`.
-All 42 new Issue scenarios and 15 of 19 Core and replay scenarios passed.
+All 57 dependency pilot scenarios, 42 additional Issue scenarios and 15 of 19 Core and replay scenarios passed.
 The installed Core update descriptor at authority revision `3cba332c`
 omitted ifAbsent. Both valid uses got bare 400. Neither incompatible
 argument refusal earns credit until a valid use passes.

@@ -8,7 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from beads import connect_http
+from beads import connect_http, opposite_edges
+from checkpoint import plan
 from grade import need, resolve
 from harvest import expansion
 
@@ -58,9 +59,10 @@ def disposable(binary):
 
 
 def execute(request, rows):
-    # Only this subset has isolated IDs and no unfiltered inventory reads
-    # after the initial empty-store scenario. The rest need separate fixtures.
+    # The pilot also checks the global scheduling-cycle inventory. Run it
+    # before the remaining harvest, after the empty ready scenario.
     names = [case.name for case in expansion()]
+    names[1:1] = plan(rows)["http"]
     by_name = {case["id"]: case for case in rows}
     need(names and len(names) == len(set(names)), "bad expansion")
     skipped = {
@@ -74,7 +76,16 @@ def execute(request, rows):
         need(i == 0 or "empty" not in case["requires"], "requires a fresh store")
         keys, saved, answers = {}, {}, []
         for step in case["steps"]:
-            if "get" in step:
+            if "parallel" in step:
+                response = opposite_edges(
+                    request,
+                    step["parallel"],
+                    lambda: {
+                        "idempotencyKey": str(uuid4()),
+                        "provenance": {"principals": [{"id": "urn:demo:alice"}]},
+                    },
+                )
+            elif "get" in step:
                 response = request(step["get"])
                 if "save" in step:
                     saved[step["save"]] = response["body"]
