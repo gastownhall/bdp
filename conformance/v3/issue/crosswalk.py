@@ -210,7 +210,8 @@ BACKEND = {
         "ClearsTheNullableMembers": "clear-assignee",
         "RefusalWritesNoMemberOfThePatch": "core-metadata-rollback",
         "ConditionalGuardsGateOrdinaryEdits": "guard-priority",
-        "ExpectedVersionSingleWinnerWithDisjointColumnsUnderConcurrency": "core-stale-update",
+        "ExpectedVersionSingleWinnerWithDisjointColumnsUnderConcurrency": "race-disjoint",
+        "ExpectedVersionSingleWinnerUnderConcurrency": "race-same",
         "MetadataPatchOrdersMergeSetUnset": "metadata-edit",
         "ClosePolicy": "core-close-direct",
         "AssigneeTransferFence": "claim-fence-assignee",
@@ -232,7 +233,13 @@ BACKEND = {
         "AnswersTheQuestionReaderReadyLists": "claim-next",
         "SkipsIneligibleFrontRows": "ready-assigned-only",
     },
+    "ExpectedRevision": {
+        "AcceptsAWriteNamingTheCurrentVersion": "claim-revision-current",
+        "CoversFieldsOutsideAnyWatchedSubset": "claim-revision-stale",
+    },
+    "Releaser": {"RefusesAForeignClaimUntilForced": "former-unclaim"},
     "Heartbeater": {
+        "RefusesAfterReclaim": "former-heartbeat",
         "RefusesAfterClose": "lease-end-close",
         "RefusesAfterRelease": "lease-end-unclaim",
         "RefreshesTheHoldersLease": "lease-renew",

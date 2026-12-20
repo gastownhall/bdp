@@ -21,8 +21,21 @@ The inventory checks seven source digests (Protocol, Issue, its operations,
 Annotation, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 281 scenarios have 2,227 requests including Core setup, GET readbacks
-and both sides of a race. These counts describe authored coverage.
+The 289 scenarios have 2,280 requests including Core setup, GET readbacks
+and both sides of each race. These counts describe authored coverage.
+
+## Concurrent edits and transfer of ownership
+
+Eight further cases exercise two edits against the same revision, two
+competing claims, a previous holder attempting heartbeat, release and
+claim after a transfer, and current versus stale writes following a claim.
+The race requests start at a barrier on separate HTTP connections with
+distinct keys. This creates contention without assuming server scheduling.
+Both edits use the same observed revision. Check a single success, a typed
+refusal, both edited fields and the winning revision on independent GET.
+The claim race needs two distinct actors with the fixture identities
+`urn:demo:alice` and `urn:demo:bob`. Check the lease and the actual winner.
+Demo identity mapping supplies no authentication evidence.
 
 ## Harvest at BDP 24c63433
 
@@ -60,7 +73,7 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The profile includes all 71 harvest cases and the same 57 dependency
+the same store. The profile includes all 79 harvest cases and the same 57 dependency
 scenarios used in Beads CI. The remaining 153 scenarios are explicitly
 outside this profile. To check only those 57 HTTP results against the
 original locked IDs, run the following command with the tested binary digest.
@@ -190,11 +203,11 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
 a [second inventory](backend.tsv). The command checks that name digest
-and the source filename for each row, emits route totals and 72 leads
-and lists 689 unmapped names. It cannot detect changes inside a function.
+and the source filename for each row, emits route totals and 77 leads
+and lists 684 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
-suggests the sequential stale-update case, which does not exercise overlap.
+inspired race-disjoint. Its oracle is the Core write-atomic rule.
 The Go close/reopen test keeps the holder. The Issue default workflow
 clears the assignment on reopen, so lease-end-close checks the latter.
 The Go tree walker rejects zero depth and excludes RelatesTo. Issue returns
@@ -205,7 +218,7 @@ Every row has one primary review route. Read the Go function before
 translating a lead. Extract public effects and refusals using the pinned BDP
 contract. Leave any additional Go-only expectations in native CI. A route
 is a first-pass classification by test intent, not a verdict or a count of
-independent requirements. The 72 links overlap these groups.
+independent requirements. The 77 links overlap these groups.
 
 | Route | Functions | What to review |
 | --- | ---: | --- |

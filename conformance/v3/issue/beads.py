@@ -46,13 +46,13 @@ def connect_http(port):
     return request
 
 
-def opposite_edges(request, attempts, context=None):
+def concurrent_calls(request, attempts, context=None):
     """Synchronize the two starts and preserve order for owner readbacks."""
     need(len(attempts) == 2, "expected two competing requests")
     barrier = Barrier(2)
 
     def attempt(step):
-        extra = context() if context else {}
+        extra = context(step) if context else {}
         barrier.wait(timeout=5)
         return request("sys/packages/" + step["op"], step["arguments"], **extra)
 
@@ -82,7 +82,7 @@ def execute(port, rows):
         answers = []
         for s in c["steps"]:
             if "parallel" in s:
-                answers.append(opposite_edges(request, s["parallel"]))
+                answers.append(concurrent_calls(request, s["parallel"]))
             elif "get" in s:
                 answers.append(request(s["get"]))
             else:

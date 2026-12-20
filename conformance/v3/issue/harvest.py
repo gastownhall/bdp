@@ -353,7 +353,14 @@ def clean_ready():
 
 
 def expansion():
-    for group in clean_ready, relationships, transitions, core, traversal:
+    for group in (
+        clean_ready,
+        relationships,
+        transitions,
+        core,
+        traversal,
+        competing_writes,
+    ):
         yield from group()
 
 
@@ -446,3 +453,79 @@ def traversal():
             c.call("blocking-annotations", {"issue": c.ref("d")}, [])
             c.get("a", same="owner").get("d", same="child")
         yield c
+
+
+def competing_writes():
+    # Pin both updates to the same public GET. Race both overlapping and
+    # disjoint mutations. Losing a guard must leave even unrelated fields intact.
+    for mode, other in (("same", {"title": "second"}), ("disjoint", {"priority": 0})):
+        c = Case("race-" + mode, "write-atomic", ["versioned"]).seed("a")
+        c.get("a", save="original", title="work a", priority=2)
+        c.steps.append(
+            {
+                "parallel": [
+                    {
+                        "op": "core/update",
+                        "actor": "alice",
+                        "arguments": {
+                            "target": c.ref("a"),
+                            "body": {"kind": "merge", "value": patch},
+                            "ifRevision": {"$rev": "original"},
+                        },
+                    }
+                    for patch in ({"title": "first"}, other)
+                ],
+                "expect": {"race": "revision"},
+            }
+        )
+        yield c.get("a", save="edited").get("a", same="edited")
+
+    # These fixtures require two distinguishable principals. No claim of
+    # authentication follows from the provider accepting caller provenance.
+    c = Case("race-claim", "issue-claim-transitions", ["workflow", "two-actors"]).seed(
+        "a"
+    )
+    c.steps.append(
+        {
+            "parallel": [
+                {
+                    "op": "issue/claim",
+                    "actor": actor,
+                    "arguments": {"issue": c.ref("a")},
+                }
+                for actor in ("alice", "bob")
+            ],
+            "expect": {"race": "claim"},
+        }
+    )
+    yield c.get("a", save="winner").get("a", same="winner")
+
+    for op in ("heartbeat", "unclaim", "claim"):
+        c = Case(
+            "former-" + op, "issue-claim-transitions", ["workflow", "two-actors"]
+        ).seed("a")
+        c.action("claim").action("unclaim").get("a", assignee=CLEAR, **RELEASED)
+        c.action("claim", actor="bob").get(
+            "a", save="newClaim", assignee={"$present": True}
+        )
+        code = "already-claimed" if op == "claim" else "not-owner"
+        yield c.action(op, expect=failure(code)).get("a", same="newClaim")
+
+    for label, guard in (("current", "edited"), ("stale", "original")):
+        c = Case(
+            "claim-revision-" + label, "write-atomic", ["versioned", "workflow"]
+        ).seed("a")
+        c.get("a", save="original").action("claim").get(
+            "a", save="edited", assignee={"$present": True}
+        )
+        c.update(
+            "a",
+            {"title": "accepted"},
+            ifRevision={"$rev": guard},
+            expect=refuse("revision-mismatch") if label == "stale" else None,
+        )
+        yield (
+            c.get("a", same="edited")
+            if label == "stale"
+            else c.get("a", title="accepted", assignee={"$present": True})
+        )
