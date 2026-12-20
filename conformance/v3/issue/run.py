@@ -258,6 +258,9 @@ def main():
 
 
 if __name__ == "__main__":
+    from beads import handle_termination
+
+    handle_termination()
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, TypeError) as e:

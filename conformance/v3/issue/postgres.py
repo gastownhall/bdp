@@ -1,9 +1,11 @@
 """Exercise the harvested cases in a disposable Rust RC7 PostgreSQL store."""
 
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -12,6 +14,55 @@ from beads import connect_http, opposite_edges
 from checkpoint import plan
 from grade import need, resolve
 from harvest import expansion
+
+
+@contextmanager
+def cluster(data, root, env):
+    """Own the postmaster directly, including during startup and cancellation."""
+    with subprocess.Popen(
+        ["postgres", "-D", data, "-k", root, "-h", "", "-p", "54781"],
+        cwd=root,
+        env=env,
+        stdout=sys.stderr,
+        start_new_session=True,
+    ) as proc:
+        try:
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError("disposable PostgreSQL exited")
+                probe = subprocess.run(
+                    [
+                        "pg_isready",
+                        "-q",
+                        "-h",
+                        root,
+                        "-p",
+                        "54781",
+                        "-U",
+                        "postgres",
+                        "-d",
+                        "postgres",
+                    ],
+                    env=env,
+                    cwd=root,
+                    timeout=5,
+                    check=False,
+                )
+                if probe.returncode == 0:
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("PostgreSQL startup timeout")
+            yield
+        finally:
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGINT)
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    proc.send_signal(signal.SIGQUIT)
+                    proc.wait(timeout=10)
 
 
 @contextmanager
@@ -40,22 +91,15 @@ def disposable(binary):
             "-E",
             "UTF8",
         )
-        ctl = ["pg_ctl", "-D", data, "-w"]
-        try:
-            run(*ctl, "-l", root + "/log", "-o", f"-k {root} -h '' -p 54781", "start")
-        except subprocess.CalledProcessError:
-            print(Path(root, "log").read_text(), file=sys.stderr)
-            raise
-        try:
+        with cluster(data, root, env):
             scope = f"rust:pg:host={root} port=54781 dbname=postgres user=postgres"
             with launch(
                 [str(binary.resolve()), "--scope", scope, "serve", "--rc7", "--bind"],
                 Path(root),
                 env,
+                verify=True,
             ) as port:
                 yield connect_http(port)
-        finally:
-            run(*ctl, "stop", "-m", "fast")
 
 
 def execute(request, rows):
