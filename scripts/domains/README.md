@@ -33,9 +33,10 @@ label-key-upsert, label-remove-absent, label-new-application, comment-order,
 comment-attribution, annotation-live-target and annotation-retirement.
 Repeat these against a provisioned service. Compare rapid appends through
 separate timeline reads with tied timestamps. Verify a denied target deletion
-rolls back every Label and a committed retirement includes all live Labels.
-Resolve the old pin after re-add and compare opaque revision IDs verbatim.
-These checks do not settle additional consent or Comment retirement policy.
+rolls back the target and all its Labels and Comments. A committed retirement
+includes all live Labels and Comments on that target. Check that another
+target keeps its own annotations. Resolve the old pin after re-add and
+compare opaque revision IDs verbatim. Additional consent remains open.
 
 For bulk labels, replay label-rename-selection and label-rename-coalesce
 across an issue and a wisp. Preview, add the destination to one target,
