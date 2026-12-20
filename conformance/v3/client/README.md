@@ -53,3 +53,27 @@ The 2,464 checks overlap. One defaulting bug can fail several cases. A run does 
 The lock covers the public callable index, source, OpenAPI document and six offline schema bundles. The runner checks their hashes, resolves references locally, and verifies the type binding digest. It reconstructs normalized descriptors for projection, simplifying generic references and scalar constraints. The harness does not import a client or service implementation. The pinned profile retains required local scope as explicit null.
 
 A well-formed success envelope carrying a value outside its declared type is outside the verdict. This change leaves open whether clients should reject, preserve or otherwise handle that response. It adds no runtime schema fetching. Streaming, authentication, native application commands, production descriptor generation and live provider interoperability are separate concerns.
+
+## Focused usage checks
+
+From this directory run each applicable command with a trusted absolute executable path.
+These Python 3.11 checks use the standard library and run separately from frozen scoring.
+
+```sh
+python -m witness.usage bd-package "$BD"
+python -m witness.usage bd-asbuilt "$BD"
+python -m witness.usage bdp-reflected "$BDP"
+python -m witness.usage bdp-asbuilt "$BDP"
+python -m witness.usage bdp-direct "$BDP"
+```
+
+Each profile uses a disposable home and loopback fixture. The two asbuilt profiles
+serve legacy reflection. Use the package and reflected profiles for HTTP discovery.
+The peer grants a synthetic integer operation and returns a distinctive result.
+The first invocation must succeed and call it exactly once. A failed control
+blocks the profile. Each unknown command, unknown flag, missing value, extra
+argument and invalid value must then exit 1 with zero invocations and no JSON
+Problem. The direct profile also checks malformed filters, selectors and Call
+arguments. The report separates discovery traffic (including legacy reflection)
+from attempted operations and excludes initial Go connection setup. It checks
+usage behavior only, independent of provider authorization and argument encoding.
