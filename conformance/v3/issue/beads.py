@@ -78,8 +78,13 @@ def execute(port, rows, *, context=None):
     if update in installed and any("upsert" in c["requires"] for c in rows):
         report["updateDescriptor"] = request(update)
     unversioned = False
-    if any(c["requires"] == ["unversioned"] for c in rows):
+    retirement = any(c["requires"] == ["reusable-retirement"] for c in rows)
+    if retirement or any(c["requires"] == ["unversioned"] for c in rows):
         cap = request("sys/capabilities")
+        if retirement:
+            from retirement import require_scope
+
+            require_scope(cap)
         need(cap["status"] == 200, "capabilities discovery failed")
         unversioned = cap["body"]["body"]["scope"]["revisionModel"] == "unversioned"
         report["capabilities"] = cap
@@ -96,6 +101,8 @@ def execute(port, rows, *, context=None):
         required = (
             [] if unversioned and c["requires"] == ["unversioned"] else c["requires"]
         )
+        if retirement and required == ["reusable-retirement"]:
+            required = []
         if missing or required:
             report["skipped"][c["id"]] = missing + required
             continue

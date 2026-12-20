@@ -2107,6 +2107,69 @@ class BindingControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, responses))
 
 
+class RetirementControls(unittest.TestCase):
+    def setUp(self):
+        from retirement import reusable_cases
+
+        self.rows = list(reusable_cases())
+        self.scope = {"revisionModel": "unversioned", "idModel": "reusable"}
+        self.cap = http(
+            {"id": {"id": "sys/capabilities"}, "body": {"scope": self.scope}}
+        )
+
+    def test_same_requests_separate_profiles(self):
+        original = [c for c in corpus() if c["requires"] == ["retirement"]]
+        self.assertEqual(len(original), 10)
+        self.assertNotEqual(pin(original)["corpus"], pin(self.rows)["corpus"])
+        inventory(self.rows, retirement=True)
+        for old, new in zip(inputs(original), inputs(self.rows), strict=True):
+            self.assertEqual(old["id"], new["id"])
+            self.assertEqual(old["steps"], new["steps"])
+        for old, new in zip(original, self.rows, strict=True):
+            self.assertEqual(old["steps"][-1]["expect"], {"missing": 410})
+            self.assertEqual(new["steps"][-1]["expect"], {"missing": 404})
+            step = new["steps"][-3]
+            self.assertEqual(step["op"], "core/delete")
+            value = {
+                "affected": [step["arguments"]["target"]],
+                "dryRun": False,
+                "cascadeRequired": False,
+            }
+            grade(step, success(value), {})
+            for rev in (None, "tombstone"):
+                wrong = deepcopy(value)
+                wrong["affected"][0]["rev"] = rev
+                with self.assertRaisesRegex(ValueError, "rev"):
+                    grade(step, success(wrong), {})
+
+    def test_scope_checked_before_writes_and_replay(self):
+        from unittest.mock import patch
+        from beads import execute
+
+        capture = {
+            **pin(self.rows),
+            "observations": {},
+            "skipped": {c["id"]: ["unavailable"] for c in self.rows},
+        }
+        with self.assertRaises(ValueError):
+            report(self.rows, capture)
+        capture["capabilities"] = self.cap
+        self.assertEqual(report(self.rows, capture)["passed"], 0)
+        for field, value in (("revisionModel", "versioned"), ("idModel", "permanent")):
+            with self.subTest(field=field), patch.dict(self.scope, {field: value}):
+                with self.assertRaises(ValueError):
+                    report(self.rows, capture)
+                with patch("beads.connect_http") as connect:
+                    request = connect.return_value
+                    request.side_effect = [http([]), self.cap]
+                    with self.assertRaises(ValueError):
+                        execute(1, self.rows)
+                    self.assertEqual(
+                        [call.args for call in request.call_args_list],
+                        [("-/operations",), ("sys/capabilities",)],
+                    )
+
+
 class EntryPinControls(unittest.TestCase):
     def setUp(self):
         self.owner = {"id": "demo-owner", "rev": "before"}
