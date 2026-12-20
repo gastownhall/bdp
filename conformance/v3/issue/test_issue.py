@@ -2130,6 +2130,57 @@ class EntryPinControls(unittest.TestCase):
             success([self.entry]),
         ]
 
+    def test_queue_reads_keep_the_current_owner(self):
+        from entry_pins import inspect
+
+        self.steps[-1]["op"] = "issue/blocking-annotations"
+        for op in ("issue/ready", "issue/ready-count", "issue/blocked"):
+            self.steps.insert(-1, {"actor": "alice", "op": op, "arguments": {}})
+            self.answers.insert(-1, success(0 if op == "issue/ready-count" else []))
+        self.assertEqual(inspect(self.steps, self.answers, 4, "versioned"), {"get": 1})
+        self.entry["source"]["rev"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "source/rev"):
+            inspect(self.steps, self.answers, 4, "versioned")
+        self.steps[1]["actor"] = "bob"
+        self.assertIsNone(inspect(self.steps, self.answers, 4, "versioned"))
+        self.steps[1].update(actor="alice", op="issue/claim-next")
+        self.assertIsNone(inspect(self.steps, self.answers, 4, "versioned"))
+
+    def test_unobserved_source_cannot_mask_a_bad_sibling(self):
+        from entry_pins import inspect
+
+        other = deepcopy(self.entry)
+        other["source"] = {"id": "other", "rev": "other-rev"}
+        expected = self.steps[1]["expect"]["value"]["$set"]
+        expected.append({**other, "source": {"id": "other"}})
+        entries = self.answers[1]["body"]["outcome"]["value"]
+        entries.append(other)
+        for model in ("versioned", "unversioned"):
+            if model == "unversioned":
+                for ref in (self.owner, self.entry["source"], other["source"]):
+                    del ref["rev"]
+            for op in ("issue/dep/edges", "issue/blocking-annotations"):
+                self.steps[1]["op"] = op
+                for _ in range(2):
+                    entries.reverse()
+                    self.assertIsNone(inspect(self.steps, self.answers, 1, model))
+                    self.entry["source"]["rev"] = "wrong"
+                    with self.assertRaisesRegex(ValueError, "source/rev"):
+                        inspect(self.steps, self.answers, 1, model)
+                    self.entry["source"] = deepcopy(self.owner)
+
+    def test_missing_owner_still_requires_the_declared_revision_shape(self):
+        from entry_pins import inspect
+
+        for model in ("versioned", "unversioned"):
+            self.entry["source"]["rev"] = None
+            with self.assertRaisesRegex(ValueError, "source/rev"):
+                inspect(self.steps[1:], self.answers[1:], 0, model)
+        del self.entry["source"]["rev"]
+        with self.assertRaisesRegex(ValueError, "source/rev"):
+            inspect(self.steps[1:], self.answers[1:], 0, "versioned")
+        self.assertIsNone(inspect(self.steps[1:], self.answers[1:], 0, "unversioned"))
+
     def test_owner_revision_is_exact(self):
         from entry_pins import inspect
 

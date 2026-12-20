@@ -10,7 +10,13 @@ from grade import check, grade, loads, need
 from whole_reads import audit as check_capture
 
 READS = {"issue/dep/edges", "issue/blocking-annotations"}
-SAFE = READS | {"issue/dep/list", "issue/dep/count"}
+SAFE = READS | {
+    "issue/dep/list",
+    "issue/dep/count",
+    "issue/ready",
+    "issue/ready-count",
+    "issue/blocked",
+}
 
 
 def owner(steps, answers, index, resource):
@@ -58,20 +64,26 @@ def inspect(steps, answers, i, model):
     grade(step, answers[i], saved)
     entries = answers[i]["body"]["outcome"]["value"]
     witnesses = Counter()
+    complete = True
     for j, entry in enumerate(entries):
         ref = entry["source"]
+        if model == "unversioned":
+            need("rev" not in ref, f"/{j}/source/rev must be omitted")
         via, observed = owner(steps, answers, i, ref["id"])
         if observed is None:
-            return None
+            # Missing evidence excludes the read, but must not hide a bad sibling.
+            if model == "versioned":
+                need(isinstance(ref.get("rev"), str), f"/{j}/source/rev must be present")
+            complete = False
+            continue
         if model == "unversioned":
             need(observed.get("rev") is None, "owner contradicts unversioned model")
-            need("rev" not in ref, f"/{j}/source/rev must be omitted")
         else:
             rev = observed.get("rev")
             need(isinstance(rev, str) and rev, "missing owner revision")
             need(ref.get("rev") == rev, f"/{j}/source/rev differs from owner")
         witnesses[via] += 1
-    return witnesses
+    return witnesses if complete else None
 
 
 def audit(rows, capture, model):
