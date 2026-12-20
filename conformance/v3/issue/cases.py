@@ -1177,7 +1177,7 @@ def specialized():
 
 
 def corpus():
-    from harvest import expansion
+    from harvest import expansion, unsupported_revision
 
     for group in (
         graph,
@@ -1188,6 +1188,7 @@ def corpus():
         filters,
         specialized,
         expansion,
+        unsupported_revision,
     ):
         for c in group():
             yield c.export()

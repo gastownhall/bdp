@@ -203,7 +203,8 @@ BACKEND = {
     },
     "IssueOperations": {
         "UpdateWritesEveryScalarPatchField": "scalar-edit-notes",
-        "UpdateClosedFieldsMatchClose": "core-close-direct",
+        "UpdateClosedFieldsMatchClose": "closed-free",
+        "CreateClosedDerivesTheClosedStamp": "closed-create",
         "UpdateStatusCrossingSettlesDependers": "unblock",
         "UpdateRawMetadataTakesTheFunnelsValueShapes": "metadata-edit",
     },

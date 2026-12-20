@@ -130,6 +130,27 @@ def incomplete(result):
     return bool(result["errors"] or result["missingPackages"] or result["unbound"])
 
 
+def reviewed_index(path, digest):
+    """Load only the reviewed identity subset, without claiming bundle verification."""
+    index = loads(verified(path, digest))
+    need(index["format"] == "bdp-domain-identities-1", "unexpected identity format")
+    need(re.fullmatch("[0-9a-f]{64}", index["manifest"]), "invalid manifest digest")
+    need(set(index["members"]) == set(PACKAGES), "missing domain")
+    expected = {}
+    for package, groups in index["members"].items():
+        need(set(groups) == {"Operation", "BeadType"}, "missing member kind")
+        for kind, names in groups.items():
+            need(isinstance(names, list) and names, "missing names")
+            for name in names:
+                key = (kind, index["authorities"][package], name)
+                need(
+                    isinstance(name, str) and name and key not in expected,
+                    "invalid or repeated definition",
+                )
+                expected[key] = package + "/" + name
+    return index, expected
+
+
 def expected_members(directory, digest):
     manifest = loads(verified(directory / "manifest.json", digest))
     authorities = manifest["authorities"]
@@ -227,7 +248,9 @@ def compare(authorities, expected, types, operations):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("snapshot", type=Path)
+    parser.add_argument(
+        "snapshot", type=Path, help="bundle directory or reviewed identity index"
+    )
     parser.add_argument("digest")
     parser.add_argument("types", type=Path)
     parser.add_argument("operations", type=Path)
@@ -235,7 +258,12 @@ def main():
         "--packages", type=Path, help="array of installed domain Package GETs"
     )
     args = parser.parse_args()
-    manifest, expected = expected_members(args.snapshot, args.digest)
+    if args.snapshot.is_file():
+        manifest, expected = reviewed_index(args.snapshot, args.digest)
+        pins = {"index": args.digest, "manifest": manifest["manifest"]}
+    else:
+        manifest, expected = expected_members(args.snapshot, args.digest)
+        pins = {"manifest": args.digest}
     sources = source_gaps(manifest["sources"])
     types = loads(args.types.read_bytes())
     operations = loads(args.operations.read_bytes())
@@ -257,7 +285,7 @@ def main():
     print(
         json.dumps(
             {
-                "manifest": args.digest,
+                **pins,
                 "sources": sources,
                 "members": result,
                 "bindings": maps,

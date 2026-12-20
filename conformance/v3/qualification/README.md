@@ -6,6 +6,23 @@ Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md).
 
+## Partial current installation
+
+PostgreSQL engineering binary SHA-256
+`162ec9d8f1bef1362b31445f96f2e359257c8a1602225ee0bfeae9ce454714c3`
+matched 61/73 domain definitions under the reviewed index. Missing were
+all nine Annotation members plus Issue addComment, advanceMolecule and
+sweepIssues. The remaining 18 standard descriptors had identity differences.
+Point GET matched every advertised row (29 types and 50 operations).
+No live Package maps are available to validate alias installation.
+
+At `9ca4cf00` the 342-case Issue corpus on this binary with
+`--pg-extended` produced 302 passes, 30 failures, 8 skips and 2
+inconclusive cases. Regrade reproduced report SHA-256
+`75bce6cde5455b0d6404ded6078616c99b0c1dbca8499db30e19b5f00e0e94c5`.
+The five new close cases and ten Unicode cases passed. The three new
+unversioned cases do not exercise this versioned store.
+
 ## Engineering comparisons on the 324-case corpus
 
 | Provider and mode | Harness | Passed | Failed | Skipped | Inconclusive |
@@ -48,8 +65,8 @@ Issue, Memory and Annotation mounts taken alongside the inventories.
 The check validates each complete map independently, including an alias
 of an already matched definition. It reports missing packages, key or
 target errors and unbound descriptors. Without these GETs, bindings are
-untested and reported as null. The trusted fixture's own maps are always
-checked. This does not prove the server can install arbitrary aliases.
+untested and reported as null. Bundle mode also checks the fixture maps. The public identity
+index contains no local addresses. This does not prove the server can install arbitrary aliases.
 
 For #991 and #997 retain separate evidence for installation changes.
 On a disposable fixture capture both inventories, each Package map, one
@@ -198,6 +215,50 @@ stable. See [deltas](DISCREPANCIES.md#replacement-builds-on-the-281-case-invento
   Report SHA-256 `040c183862e3bb61074b2631c94d3bd4c1a0af5552f372b6ce908cb614001771`.
 
 Neither runtime establishes qualification against current RC7 authorities.
+
+## Check current discovery without the compiler
+
+Use the [reviewed identity index](identities.json) with Python 3.11
+from the repository root. Supply complete JSON arrays from the two
+discovery GETs using one principal and installation.
+
+```sh
+python3.11 -B conformance/v3/issue/identities.py \
+  conformance/v3/qualification/identities.json \
+  917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6 \
+  types.json operations.json
+```
+
+This compares the 13 source hashes and 73 domain identities (23 types
+and 50 operations). The six additions since the earlier comparison are
+Annotation operations. The index omits every installed ID. The same
+definition can be mounted at different addresses. Reusing an earlier
+URI for changed source does not count as a match.
+
+The index authenticates neither the service nor its operation signatures.
+It records the manifest digest for provenance. Checking the index digest
+does not verify an external bundle. Keep the full bundle check separate.
+
+### Reproduce the index from the full engineering bundle
+
+The producer used BDP `58d2eee69bc294d7b725e2947a91c536ed347319`, Python
+3.11, PyYAML 6.0.5 and Lumen `4560e842bc81054e0bb5cc126d34093f247c661a`.
+Generating the bundle requires access to that compiler. With its Python
+package on PYTHONPATH and the repository Node dependencies installed,
+run these commands from the BDP root.
+
+```sh
+out=$(mktemp -d)
+pin=ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab
+python3.11 -B -m lumen.backends.packages . "$out/combined" --profile combined --expect "$pin"
+node scripts/set1/check-issue.cjs "$out/combined" "$pin"
+```
+
+The checker compares the index with the generated names, authorities
+and sources. It independently verifies package bindings and dependency
+tags. Keep the identity index, test digest and these instructions in sync
+when reviewing a new combined build. No release or provider installation
+is implied.
 
 ## Compare engineering identities offline
 

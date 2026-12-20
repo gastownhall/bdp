@@ -1,0 +1,120 @@
+{
+  "format": "bdp-domain-identities-1",
+  "manifest": "ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab",
+  "sources": {
+    "specs/src/protocol.lumen.md": "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
+    "specs/src/packages/model/model.lumen.md": "c7a0f8e326998131c09afe36c65f9115d4f8e120d764eba31ce3348fa8815781",
+    "specs/src/packages/model/values.lumen.md": "a4737bb792c951ad9be0f2fd53832ea73f69a7cd9e9116caff2930b2d5e4f70f",
+    "specs/src/packages/model/expressions.lumen.md": "b728572805a9d0813ffab0d3d3f72cce4d8f557efa235233a76501e81ddb951b",
+    "specs/src/packages/model/distribution.lumen.md": "ccfadd41c008631e19f6afc41abcbc6deb4308a0907645ed177f21cfb1ffff6a",
+    "specs/src/packages/core/core.lumen.md": "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
+    "specs/src/packages/core/wire.lumen.md": "38a0d784bde6c4700dd573c4e3377d04d99acaa9043510152bea4ff455473e1f",
+    "specs/src/packages/stdlib/stdlib.lumen.md": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
+    "specs/src/packages/memory/rc7/memory.lumen.md": "74589686a91db5f36ecbaae4dea2e01974b78580ab863a27a900cd39e1daba98",
+    "specs/src/packages/memory/rc7/operations.lumen.md": "5f43a9a9f9a1db04564a4b4d6801550559b0795ed0456f39b5a28750d1f2807a",
+    "specs/src/packages/annotation/rc7/annotation.lumen.md": "f54e0909615fabac5a73a058d79217187091ac1feec5cfc5b3b7dd0cf0b0c433",
+    "specs/src/packages/issue/rc7/issue.lumen.md": "2423f63da8c494a1d578acbbd50fd21e6a7c4d3695d5084ec4bc343edacbb77b",
+    "specs/src/packages/issue/rc7/operations.lumen.md": "5008f3fb1947d7b8458069f59c3032883feb9d949323d0998644ab2a5792dbdb"
+  },
+  "authorities": {
+    "model": "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9:model",
+    "core": "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9:core",
+    "stdlib": "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9:stdlib",
+    "memory": "urn:bdp:rc7:e6df75be08fc476e84f4a85f5bde75784c7aa7edbf851511fdce6ba44cfb460b:memory",
+    "annotation": "urn:bdp:rc7:8a6dcc8252ea4032f7fabc34ad087093818eb4c01686c098c3194172942ce778:annotation",
+    "issue": "urn:bdp:rc7:41fbcd2501e743eb318f66c59784329dd093ece4856e88f120f9ab2dfe250086:issue"
+  },
+  "members": {
+    "issue": {
+      "BeadType": [
+        "Bug",
+        "Chore",
+        "Decision",
+        "Epic",
+        "Event",
+        "Feature",
+        "Gate",
+        "Issue",
+        "Message",
+        "Milestone",
+        "Molecule",
+        "Spike",
+        "Story",
+        "Task"
+      ],
+      "Operation": [
+        "addComment",
+        "addDependency",
+        "advanceMolecule",
+        "claimIssue",
+        "claimNextIssue",
+        "closeIssue",
+        "compareAndSetMetadata",
+        "countDependencyEdges",
+        "countReadyWork",
+        "deferIssue",
+        "getContext",
+        "getDependencyTree",
+        "getStats",
+        "heartbeatIssue",
+        "listBlockedIssues",
+        "listBlockingAnnotations",
+        "listDependencies",
+        "listDependencyCycles",
+        "listReadyWork",
+        "listRelatedIssues",
+        "reclaimIssues",
+        "releaseIssue",
+        "removeDependency",
+        "reopenIssue",
+        "sweepIssues"
+      ]
+    },
+    "memory": {
+      "BeadType": [
+        "Constraint",
+        "Memory",
+        "Policy",
+        "Requirement",
+        "Scenario",
+        "Specification"
+      ],
+      "Operation": [
+        "createReference",
+        "createRequires",
+        "createSubjectTo",
+        "createSubrequirement",
+        "forget",
+        "getParent",
+        "getSubrequirements",
+        "getSuccessorChain",
+        "listConstraints",
+        "listReferencedBy",
+        "listReferences",
+        "listRequiredBy",
+        "listRequirements",
+        "listSubjects",
+        "listSupersedes",
+        "memories",
+        "recall",
+        "remember",
+        "supersedeMemory"
+      ]
+    },
+    "annotation": {
+      "BeadType": [
+        "Annotation",
+        "Comment",
+        "Label"
+      ],
+      "Operation": [
+        "addLabels",
+        "listComments",
+        "propagateLabel",
+        "removeLabels",
+        "removeLabelsByPrefix",
+        "renameLabel"
+      ]
+    }
+  }
+}
