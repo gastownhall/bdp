@@ -970,6 +970,101 @@ class StartupControls(unittest.TestCase):
             child.wait.assert_called_once_with(timeout=20)
 
 
+class RelationshipRefControls(unittest.TestCase):
+    def test_imported_comment_target(self):
+        from relationship_refs import audit
+
+        owners = {k: "urn:test:" + k for k in ("issue", "annotation", "memory")}
+        families = {"annotation": {"AnnotationTarget": {}}, "issue": {}, "memory": {}}
+
+        def record(name, t):
+            return {"kind": "record", "properties": [{"name": name, "type": t}]}
+
+        def operation(name):
+            ref = {"authority": owners["annotation"], "type": "AnnotationTarget"}
+            result = record(
+                "body", record("target", {"kind": "link", "relationship": ref})
+            )
+            if name == "listComments":
+                result = {"kind": "array", "element": result}
+            return {
+                "type": "Operation",
+                "body": {
+                    "memberName": name,
+                    "signature": {"parameters": [], "success": result},
+                },
+            }, ref
+
+        append, target = operation("addComment")
+        timeline, _ = operation("listComments")
+        rows = {"issue": [append], "annotation": [timeline], "memory": []}
+        self.assertEqual(audit(owners, families, rows)["failures"], [])
+        target["authority"] = owners["issue"]
+        (failure,) = audit(owners, families, rows)["failures"]
+        self.assertEqual(failure["unresolved"], target)
+        self.assertEqual(
+            failure["path"],
+            "/body/signature/success/properties/0/type/properties/0/type/relationship",
+        )
+        families["issue"]["AnnotationTarget"] = {}
+        (failure,) = audit(owners, families, rows)["failures"]
+        self.assertNotIn("unresolved", failure)
+        self.assertEqual(failure["expectedTarget"]["authority"], owners["annotation"])
+        rows["annotation"] = []
+        with self.assertRaisesRegex(ValueError, "missing comment"):
+            audit(owners, families, rows)
+
+    def test_nested_schema_positions_only(self):
+        from relationship_refs import member_links
+
+        ref = {"authority": "urn:fixture", "type": "Edge"}
+        link = {"kind": "link", "relationship": ref}
+        nested = {
+            "kind": "d-u",
+            "arms": [
+                {"tag": "none"},
+                {
+                    "tag": "yes",
+                    "payload": {
+                        "kind": "union",
+                        "options": [{"kind": "set", "element": link}],
+                    },
+                },
+            ],
+        }
+        op = {
+            "type": "Operation",
+            "body": {
+                "signature": {
+                    "parameters": [{"type": nested, "default": link}],
+                    "failure": link,
+                    "success": {"kind": "literal", "value": link},
+                }
+            },
+        }
+        self.assertEqual(
+            list(member_links(op)),
+            [
+                (
+                    "/body/signature/parameters/0/type/arms/1/payload/options/0/element/relationship",
+                    ref,
+                ),
+                ("/body/signature/failure/relationship", ref),
+            ],
+        )
+        bead = {
+            "type": "BeadType",
+            "body": {"bodySchema": {"kind": "record", "properties": [{"type": link}]}},
+        }
+        self.assertEqual(
+            list(member_links(bead)),
+            [("/body/bodySchema/properties/0/type/relationship", ref)],
+        )
+        nested["kind"] = "new"
+        with self.assertRaisesRegex(ValueError, "review new"):
+            list(member_links(op))
+
+
 class IdentityControls(unittest.TestCase):
     def test_public_reference(self):
         from identities import ROOT, reviewed_index, source_gaps
