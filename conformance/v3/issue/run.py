@@ -57,7 +57,7 @@ def steps(c):
         yield from step.get("parallel", [step])
 
 
-def inventory(rows):
+def inventory(rows, *, bindings=False):
     packages = SPEC.parents[1]
     roots = {
         "annotation": packages / "annotation" / "rc7",
@@ -105,11 +105,19 @@ def inventory(rows):
             op = s.get("op", "")
             if op.startswith("issue/"):
                 allowed, required = signatures[op]
-                need(
-                    required <= set(s["arguments"]) <= allowed,
-                    f"{c['id']} {op} expects {required} within {allowed}",
-                )
+                if bindings and s["expect"] == {"bare": "invalid-parameter"}:
+                    from bindings import validate_fault
+
+                    validate_fault(s, allowed, required)
+                else:
+                    need(
+                        required <= set(s["arguments"]) <= allowed,
+                        f"{c['id']} {op} expects {required} within {allowed}",
+                    )
                 counts[op] += 1
+    if bindings:
+        need(len(counts) == 25 and len(rows) == 15, "incomplete binding inventory")
+        return {op: n for op, n in counts.items() if n}
     need(
         len(counts) == 25 and all(counts.values()),
         "uncovered Issue operations " + str(counts),
@@ -230,14 +238,26 @@ def main():
     ):
         g.add_argument("--" + key, type=Path)
     parser.add_argument("--save", type=Path)
+    parser.add_argument(
+        "--bindings", action="store_true", help="isolated Issue call-input supplement"
+    )
     args = parser.parse_args()
     binary = args.pg_extended or args.pg or args.bd_queues or args.bd
     if bool(binary) != bool(args.save):
         parser.error(
             "use --bd, --bd-queues, --pg or --pg-extended with --save together"
         )
-    rows = list(corpus())
-    counts = inventory(rows)
+    if args.bindings:
+        if args.compare_backend or args.compare_beads or args.bd or args.pg:
+            parser.error(
+                "use --bindings with --bd-queues, --pg-extended or offline modes"
+            )
+        from bindings import binding_cases
+
+        rows = list(binding_cases())
+    else:
+        rows = list(corpus())
+    counts = inventory(rows, bindings=args.bindings)
     result = {
         **pin(rows),
         "cases": len(rows),
@@ -259,6 +279,8 @@ def main():
         if binary:
             if args.bd_queues:
                 from beads import queues as live
+            elif args.pg_extended and args.bindings:
+                from bindings import isolated as live
             elif args.pg_extended:
                 from postgres import extended as live
             elif args.pg:

@@ -24,6 +24,35 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Exercise Issue argument binding separately
+
+The optional `--bindings` corpus exercises Protocol
+[call-input](../../../specs/src/protocol.lumen.md#call-input-bind-the-request)
+against five [Issue signatures](../../../specs/src/packages/issue/rc7/operations.lumen.md).
+It has its own digest, 15 cases and 96 steps. Existing captures keep their
+original denominator. Use the disposable provider prerequisites below.
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --bindings --export > bindings.json
+python3.11 -B conformance/v3/issue/run.py --bindings --pg-extended "$BDP" --save pg-binding.json
+python3.11 -B conformance/v3/issue/run.py --bindings --bd-queues "$BD" --save bd-binding.json
+python3.11 -B conformance/v3/issue/run.py --bindings --grade bd-binding.json
+```
+
+Run each independently. PostgreSQL starts a fresh database per case. The
+Beads queue profile selects only three ready-count cases on separate stores.
+The other twelve are explicitly skipped. Exit 2 means incomplete coverage
+when no case fails. A partial selection cannot qualify all five operations.
+
+Each case requires a bare 400 invalid-parameter, unchanged full GET and a
+successful invocation of the same operation. The controls catch blanket
+rejection. A list limit or assignee cannot be carried over to ready-count.
+Claim-next only accepts type. Release has no force parameter. For metadata
+compare-and-set, a stored null is present and omission of the required
+value cannot delete it. A subsequent swap expecting null must still work.
+Treat a missing operation, setup error or failed positive control separately
+when diagnosing a failing sequence.
+
 ## Compare write results with the next GET
 
 ```sh
