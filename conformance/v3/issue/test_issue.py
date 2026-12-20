@@ -1739,6 +1739,118 @@ class ImportReads(unittest.TestCase):
 
 
 class TypeLookupControls(unittest.TestCase):
+    def test_reclaim_lookup_requires_both_installed_controls_and_stable_reads(self):
+        from type_lookup import lookup_index, lookup_report, reclaim_cases
+
+        problem = wire_problem(400, "invalid-parameter")
+        bare = http(problem, 400, "application/problem+json")
+        fault = http(
+            {
+                "callId": "c",
+                "cause": "b",
+                "outcome": {"kind": "fault", "problem": problem},
+            },
+            400,
+        )
+        missing = http(
+            wire_problem(404, "resource-not-found"), 404, "application/problem+json"
+        )
+        rows = list(reclaim_cases())
+        authority = lookup_index()["authorities"]["issue"]
+        self.assertEqual(
+            {row["id"] for row in rows},
+            {
+                f"lookup-reclaim-{fixture}-{shape}"
+                for fixture in ("empty", "held")
+                for shape in ("direct", "masked", "negated")
+            },
+        )
+        for row in rows:
+            name = row["id"]
+            held = "-held-" in name
+            shape = name.split("-")[-1]
+            steps = row["steps"]
+            initial = http(
+                {
+                    "id": {"id": steps[-1]["get"]},
+                    "body": {
+                        "assignee": "urn:demo:alice",
+                        "leaseExpiresAt": "2030-01-01T00:00:00Z",
+                    },
+                }
+            )
+            prefix = []
+            if held:
+                initial["body"].update(type="Task", authority=authority)
+                created = steps[0]["arguments"]["body"]
+                prefix = [
+                    success(
+                        {
+                            "id": initial["body"]["id"],
+                            "body": {**created, "dependencies": []},
+                        }
+                    ),
+                    success(initial["body"]),
+                ]
+            read = initial if held else missing
+            start = len(prefix) + 1
+            for offset, member in enumerate(("Task", "Bug", "TaskX")):
+                step = steps[start + 2 * offset]
+                self.assertEqual(step["op"], "issue/reclaim")
+                where = step["arguments"]["where"]
+                self.assertEqual(len(where), 2 if shape == "masked" else 1)
+                leaf = {
+                    "kind": "is-type",
+                    "match": "exact",
+                    "type": {"type": member, "authority": authority},
+                }
+                if shape == "masked":
+                    self.assertEqual(where[0]["field"], ["id", "id"])
+                    self.assertEqual(where[0]["op"], "eq")
+                    self.assertNotEqual(where[0]["value"], steps[-1]["get"])
+                if shape == "negated":
+                    leaf = {"kind": "not", "condition": leaf}
+                self.assertEqual(where[-1], leaf)
+            for refusal in (bare, fault):
+                trace = prefix + [
+                    read,
+                    success([]),
+                    read,
+                    success([]),
+                    read,
+                    refusal,
+                    read,
+                ]
+                data = {**pin([row]), "observations": {name: trace}, "skipped": {}}
+                result = lookup_report([row], data)
+                self.assertEqual(result["passed"], 1, result)
+                self.assertEqual(
+                    result["unresolvedPair"][name],
+                    {
+                        "status": 400,
+                        "envelope": "bare-problem"
+                        if refusal is bare
+                        else "reply-fault",
+                    },
+                )
+                for i, replacement in (
+                    (start, refusal),
+                    (start + 2, refusal),
+                    (start + 4, success([])),
+                ):
+                    altered = trace.copy()
+                    altered[i] = replacement
+                    self.assertTrue(evaluate(row, altered), (name, i))
+                blanket = trace.copy()
+                blanket[start::2] = [refusal] * 3
+                self.assertTrue(evaluate(row, blanket))
+                for i in range(start + 1, len(trace), 2):
+                    altered = trace.copy()
+                    changed = deepcopy(initial)
+                    changed["body"]["metadata"] = {"unexpected": True}
+                    altered[i] = changed
+                    self.assertTrue(evaluate(row, altered), (name, i))
+
     def test_unresolved_is_not_known_false(self):
         from type_lookup import cases
 
