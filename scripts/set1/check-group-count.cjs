@@ -1,6 +1,5 @@
 // Run with the rc7.py output directory. Exercise the two contracts independently.
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const Ajv = require("ajv/dist/2020");
@@ -23,7 +22,13 @@ const total = valid("count", "success");
 assert.ok(total(0));
 assert.ok(!total([]));
 assert.ok(groups([]));
-for (const bad of [1, [{}], [{ count: 0 }], [{ count: 1.5 }], [{ key: "open" }]]) {
+for (const bad of [
+  1,
+  [{}],
+  [{ key: "x", count: 0 }],
+  [{ key: "x", count: 1.5 }],
+  [{ key: "open" }],
+]) {
   assert.ok(!groups(bad));
 }
 
@@ -34,31 +39,36 @@ function reference(rows) {
   for (const row of rows) {
     if (!row.visible || !row.hits) continue;
     const key = row.body.status;
-    const found = buckets.find((item) => isDeepStrictEqual(item.key, key));
+    const found = buckets.find((item) => item.key === key);
     if (found) found.count++;
-    else buckets.push(key === undefined ? { count: 1 } : { key, count: 1 });
+    else buckets.push({ key, count: 1 });
   }
   return buckets;
 }
-const rows = [undefined, null, false, 0, "0", { a: 1, b: 2 }, { b: 2, a: 1 }, [1, 2], [2, 1]].map(
-  (status) => ({ visible: true, hits: 2, body: status === undefined ? {} : { status } }),
-);
+for (const key of [[], [1, 2], {}, { a: 1 }]) {
+  assert.ok(!groups([{ key, count: 1 }]));
+}
+assert.ok(!args({ by: [by, by] }));
+const rows = [false, 0, "0", "open", "open", 1.5, true, 1].map((status) => ({
+  visible: true,
+  hits: 2,
+  body: { status },
+}));
 rows.push({ visible: false, hits: 1, body: { status: "hidden" } });
 rows.push({ visible: true, hits: 0, body: { status: "excluded" } });
 const result = reference(rows);
 assert.ok(groups(result));
 assert.deepEqual(result, [
-  { count: 1 },
-  { key: null, count: 1 },
   { key: false, count: 1 },
   { key: 0, count: 1 },
   { key: "0", count: 1 },
-  { key: { a: 1, b: 2 }, count: 2 },
-  { key: [1, 2], count: 1 },
-  { key: [2, 1], count: 1 },
+  { key: "open", count: 2 },
+  { key: 1.5, count: 1 },
+  { key: true, count: 1 },
+  { key: 1, count: 1 },
 ]);
 assert.equal(
   result.reduce((sum, item) => sum + item.count, 0),
-  9,
+  rows.length - 2,
 );
 assert.deepEqual(reference(rows.slice(-2)), []);
