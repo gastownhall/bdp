@@ -50,6 +50,86 @@ def source_gaps(sources, root=ROOT):
     }
 
 
+def bindings(authorities, expected, packages, types, operations):
+    """Check each selected installation independently of definition deduplication."""
+    need(isinstance(packages, list), "expected complete Package array")
+    wanted = {authorities[p]: {} for p in PACKAGES}
+    for kind, authority, name in expected:
+        need(name not in wanted[authority], "cross-kind collision")
+        wanted[authority][name] = kind
+    rows = {}
+    for kind, entries in (
+        ("Operation", operations),
+        ("BeadType", types),
+        ("Package", packages),
+    ):
+        for entry in entries:
+            address = entry["id"]["id"]
+            need(
+                isinstance(address, str) and address and address not in rows,
+                "repeated or invalid address",
+            )
+            rows[address] = (kind, entry)
+    seen = set()
+    referenced = set()
+    errors = []
+    for package in packages:
+        address = package["id"]["id"]
+        body = package["body"]
+        authority = body["packageAuthority"]
+        need(
+            isinstance(authority, str) and authority in wanted,
+            "unexpected Package authority",
+        )
+        seen.add(authority)
+        if (
+            package["type"] != "Package"
+            or package.get("authority") != authorities["model"]
+        ):
+            errors.append([address, "envelope"])
+        members = body["members"]
+        need(isinstance(members, dict), "expected member map")
+        for name in sorted(wanted[authority].keys() | members.keys()):
+            if name not in members:
+                errors.append([address, "missing", name])
+                continue
+            if name not in wanted[authority]:
+                errors.append([address, "unknown", name])
+                continue
+            ref = members[name]
+            target = ref.get("id") if isinstance(ref, dict) else None
+            if not isinstance(target, str) or set(ref) != {"id"} or target not in rows:
+                errors.append([address, "unresolved", name])
+                continue
+            kind, row = rows[target]
+            if (
+                kind != wanted[authority][name]
+                or row.get("type") != kind
+                or row.get("authority") != authorities["model"]
+                or row["body"].get("packageAuthority") != authority
+                or row["body"].get("memberName") != name
+            ):
+                errors.append([address, "wrong-target", name])
+                continue
+            referenced.add(target)
+    return {
+        "installations": len(packages),
+        "missingPackages": sorted(wanted.keys() - seen),
+        "errors": errors,
+        "unbound": sorted(
+            key
+            for key, (kind, row) in rows.items()
+            if kind != "Package"
+            and row["body"].get("packageAuthority") in tuple(wanted)
+            and key not in referenced
+        ),
+    }
+
+
+def incomplete(result):
+    return bool(result["errors"] or result["missingPackages"] or result["unbound"])
+
+
 def expected_members(directory, digest):
     manifest = loads(verified(directory / "manifest.json", digest))
     authorities = manifest["authorities"]
@@ -62,6 +142,7 @@ def expected_members(directory, digest):
         "expected authority URIs",
     )
     expected = {}
+    all_rows = []
     for package in PACKAGES:
         name = package + ".members.json"
         rows = loads(verified(directory / name, manifest["sha256"][name]))
@@ -69,6 +150,7 @@ def expected_members(directory, digest):
             any(row["type"] == "BeadType" for row in rows),
             "missing types for " + package,
         )
+        all_rows.extend(rows)
         for row in rows:
             kind = row["type"]
             if kind == "Package":
@@ -87,6 +169,18 @@ def expected_members(directory, digest):
                 "invalid or repeated definition",
             )
             expected[key] = package + "/" + path
+    check = bindings(
+        authorities,
+        expected,
+        *(
+            [r for r in all_rows if r["type"] == k]
+            for k in ("Package", "BeadType", "Operation")
+        ),
+    )
+    need(
+        check["installations"] == len(PACKAGES) and not incomplete(check),
+        "incomplete snapshot member maps",
+    )
     return manifest, expected
 
 
@@ -137,21 +231,45 @@ def main():
     parser.add_argument("digest")
     parser.add_argument("types", type=Path)
     parser.add_argument("operations", type=Path)
+    parser.add_argument(
+        "--packages", type=Path, help="array of installed domain Package GETs"
+    )
     args = parser.parse_args()
     manifest, expected = expected_members(args.snapshot, args.digest)
     sources = source_gaps(manifest["sources"])
+    types = loads(args.types.read_bytes())
+    operations = loads(args.operations.read_bytes())
     result = compare(
         manifest["authorities"],
         expected,
-        loads(args.types.read_bytes()),
-        loads(args.operations.read_bytes()),
+        types,
+        operations,
     )
+    maps = None
+    if args.packages:
+        maps = bindings(
+            manifest["authorities"],
+            expected,
+            loads(args.packages.read_bytes()),
+            types,
+            operations,
+        )
     print(
         json.dumps(
-            {"manifest": args.digest, "sources": sources, "members": result}, indent=2
+            {
+                "manifest": args.digest,
+                "sources": sources,
+                "members": result,
+                "bindings": maps,
+            },
+            indent=2,
         )
     )
-    return int(any(sources.values()) or bool(result["invalid"] or result["unmatched"]))
+    return int(
+        (maps is not None and incomplete(maps))
+        or any(sources.values())
+        or bool(result["invalid"] or result["unmatched"])
+    )
 
 
 if __name__ == "__main__":
