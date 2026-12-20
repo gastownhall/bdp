@@ -185,6 +185,51 @@ A service MUST resolve the parent at definition time, reject cycles and report t
 
 A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` without `to` requires only reference shape. Outside relationship endpoint declarations, a source `ref<T>` documents intent. Only an explicit target constraint may populate `Ref.to`. The JSON Schema projection is a separate artifact.
 
+#### [bead-schema-native] Prefer native schema arms
+
+Authors and generators SHOULD NOT use the `JsonType` arm unless the type
+cannot be faithfully represented by the other arms of `BeadSchema`. Use
+`JsonType` at the smallest boundary that needs it. Preserve constraints,
+declaration order, requiredness, access and descriptions. Do not widen
+an unrepresentable type to `Any`. Reflection preserves the declared arm
+even when another representation would have been possible.
+
+For example, generate this closed record for a required string title and
+an optional integer priority. A client reading the reflected `bodySchema`
+can discover both properties directly.
+
+```json
+{
+  "kind": "record",
+  "open": false,
+  "properties": [
+    {"name": "title", "type": {"kind": "scalar", "of": "string"}, "required": true},
+    {"name": "priority", "type": {"kind": "scalar", "of": "integer"}, "required": false}
+  ]
+}
+```
+
+Now add an optional read-only dictionary of localized titles. Each
+arbitrary key must have a string value. An open record alone cannot
+enforce that constraint. Keep both earlier properties and append this
+property to the same reflected record.
+
+```json
+{
+  "name": "translations",
+  "required": false,
+  "access": "readonly",
+  "about": "Localized titles.",
+  "type": {
+    "kind": "json-type",
+    "jsonSchema": {
+      "kind": "inline",
+      "text": "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}"
+    }
+  }
+}
+```
+
 #### [relationship-definition] Bind a relationship by name
 
 A descendant of `model.Relationship` is a named value schema in

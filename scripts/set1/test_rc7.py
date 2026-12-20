@@ -10,6 +10,37 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class Model(unittest.TestCase):
+    def test_native_reflection_examples(self):
+        from memory import installed
+
+        text = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        section = text.split("#### [bead-schema-native]")[1].split("\n#### ")[0]
+        record, extra = [json.loads(part.split("```")[0])
+                         for part in section.split("```json\n")[1:]]
+        fields = {"title": {"type": "string"}, "priority": {"type": "integer"}}
+        schema = {"type": "object", "properties": dict(fields), "required": ["title"],
+                  "additionalProperties": False}
+        docs = {"model": {"authority": "urn:test:model"},
+                "memory": {"authority": "urn:test:memory", "version": "0.1.0",
+                           "imports": {}, "$metadata": {},
+                           "beadTypes": {"Example": {"refines": "model.Bead", "properties": fields}}}}
+
+        def reflect():
+            _, descriptor = installed(docs, {"memory.Example": schema}, {})
+            return descriptor["body"]["bodySchema"]
+
+        self.assertEqual(reflect(), record)
+        fields["translations"] = {"access": "readonly", "$metadata": {"description": "Localized titles."}}
+        dictionary = {"type": "object", "additionalProperties": {"type": "string"}}
+        schema["properties"]["translations"] = dictionary
+        record["properties"].append(extra)
+        result = reflect()
+        self.assertEqual(json.loads(result["properties"][-1]["type"]["jsonSchema"]["text"]), dictionary)
+        self.assertEqual(result, record)
+        dictionary["additionalProperties"] = {"$ref": "#/$defs/external"}
+        with self.assertRaisesRegex(ValueError, "reference resolution"):
+            reflect()
+
     def test_explicit_universal_parameters(self):
         files = build(ROOT)
         for package, operation, order, name, flag, typ in (

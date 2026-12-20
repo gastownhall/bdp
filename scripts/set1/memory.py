@@ -324,9 +324,25 @@ def installed(docs, definitions, operations):
         if kind == "array":
             return {"kind": "set" if node.get("uniqueItems") else "array", "element": shape(node["items"])}
         if kind == "object":
+            # A typed dictionary cannot be expressed by Record.open. Embed
+            # only the dictionary, never the containing record. A local
+            # definition reference cannot be moved into a standalone schema.
+            additional = node.get("additionalProperties", True)
+            if isinstance(additional, dict) and additional:
+                pending = [node]
+                while pending:
+                    value = pending.pop()
+                    if isinstance(value, dict):
+                        if "$ref" in value or "$dynamicRef" in value:
+                            raise ValueError("dictionary schema requires reference resolution")
+                        pending.extend(value.values())
+                    elif isinstance(value, list):
+                        pending.extend(value)
+                text = json.dumps(node, separators=(",", ":"), allow_nan=False)
+                return {"kind": "json-type", "jsonSchema": {"kind": "inline", "text": text}}
             props = [{"name": k, "type": shape(v), "required": k in node.get("required", [])}
-                     for k, v in node["properties"].items()]
-            return {"kind": "record", "properties": props, "open": node["additionalProperties"] is not False}
+                     for k, v in node.get("properties", {}).items()]
+            return {"kind": "record", "properties": props, "open": additional is not False}
         if kind not in ("integer", "string", "number", "boolean"):
             raise ValueError(f"unsupported signature scalar {kind}")
         value = {"kind": "scalar", "of": "bool" if kind == "boolean" else kind}
@@ -400,6 +416,8 @@ def installed(docs, definitions, operations):
                     prop = {"name": key, "access": "computed", "type": target, "required": True}
                 else:
                     prop = stored[key]
+                    if field.get("access") == "readonly":
+                        prop["access"] = "readonly"
                     if family := field.get("$metadata", {}).get(RELATIONSHIP):
                         link = {"kind": "link", "compact": True,
                                 "relationship": {"authority": authority, "type": family}}
