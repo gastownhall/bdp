@@ -201,6 +201,12 @@ BACKEND = {
         "RelatesToAddLeavesItsSourceUnblocked": "blocked-relates-to",
         "AcceptsBlockingAcrossIssueTypes": "mixed-types",
     },
+    "IssueOperations": {
+        "UpdateWritesEveryScalarPatchField": "scalar-edit-notes",
+        "UpdateClosedFieldsMatchClose": "core-close-direct",
+        "UpdateStatusCrossingSettlesDependers": "unblock",
+        "UpdateRawMetadataTakesTheFunnelsValueShapes": "metadata-edit",
+    },
     "LifecycleCreate": {
         "RefusesAnOccupiedID": "duplicate-id",
         "WritesEveryScalarField": "create-fields",
