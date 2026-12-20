@@ -474,3 +474,23 @@ Report SHA-256 in table order
 - `840d4f0a566b3404b6a1a48fa90ac95da5e404b1008b170c1abafe48e01e70d6`
 - `ff4d091c28a755b033561e55d8f109170a545742de77807e4d2a612c92dea3a5`
 - `e89954edf4b00f13face5b201679c7d3cd16c62580ae9ca57cfd8ae0f0368457`
+
+## Dependency input supplement
+
+On fresh disposable stores Beads 83fec9ee and PostgreSQL d9629977 each
+passed [35 of 35 cases](dependency-inputs.tsv) across the seven dependency
+operations. Neither run skipped a case or reported an inconclusive result.
+These are separate [dependency input runs](../issue/README.md#exercise-dependency-inputs-and-exact-ids)
+on the engineering binaries identified above. They do not establish full
+installation, general workflow support or a new default profile score.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Dependency corpus | `0bbc101b69bed4a371faab70454aec6f6f46e6b6da51d4076401558a25412fb7` |
+| Beads report | `6d742b65ce33d1d11a7f6bde332d83759b1f215d1a32e817edb6d75b00740cac` |
+| PostgreSQL report | `f9ecee4e4d213ec0d62515d4536d09b9848d4df05b7151c457a846e93848b22a` |
+
+For the well-formed reference to a missing source, Beads returned a Reply
+fault and PostgreSQL returned a bare Problem. Both returned 404
+resource-not-found and preserved the live endpoints. In contrast, all
+30 malformed argument cases required a bare 400 invalid-parameter.

@@ -1154,6 +1154,116 @@ class TypeLookupControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, broken))
 
 
+class DependencyInputControls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from dependency_inputs import dependency_cases
+
+        cls.rows = list(dependency_cases())
+
+    def test_inventory_and_independent_pin(self):
+        from bindings import binding_cases
+
+        self.assertEqual(len(inventory(self.rows, dependencies=True)), 7)
+        self.assertEqual(len(self.rows), 35)
+        self.assertEqual(sum(len(c["steps"]) for c in self.rows), 374)
+        for other in (list(corpus()), list(binding_cases())):
+            with self.assertRaisesRegex(ValueError, "wrong corpus"):
+                report(self.rows, pin(other))
+        with self.assertRaisesRegex(ValueError, "incomplete dependency"):
+            inventory(self.rows[:-1], dependencies=True)
+
+    def test_one_fault_with_control_and_unchanged_endpoints(self):
+        examples = 0
+        for case in self.rows:
+            steps = case["steps"]
+            for i, step in enumerate(steps):
+                if "bare" not in step["expect"]:
+                    continue
+                examples += 1
+                positive = steps[i + 3]
+                self.assertEqual(positive["op"], step["op"])
+                self.assertIn("value", positive["expect"])
+                for shift in (1, 2):
+                    before, after = steps[i - 3 + shift], steps[i + shift]
+                    self.assertEqual(before["save"], after["same"])
+                    self.assertEqual(before["get"], after["get"])
+                bad, good = step["arguments"], positive["arguments"]
+                sentinel = object()
+                self.assertEqual(
+                    sum(
+                        bad.get(k, sentinel) != good.get(k, sentinel)
+                        for k in bad.keys() | good.keys()
+                    ),
+                    1,
+                )
+        self.assertEqual(examples, 30)
+
+    def test_reject_faulty_test_inputs(self):
+        rows = deepcopy(self.rows)
+        case = next(c for c in rows if c["id"] == "arg-add-null-type")
+        step = next(s for s in case["steps"] if "bare" in s["expect"])
+        step["arguments"]["type"] = "blocks"
+        with self.assertRaisesRegex(ValueError, "one dependency input fault"):
+            inventory(rows, dependencies=True)
+        step["arguments"].update(type=None, unknown=True)
+        with self.assertRaisesRegex(ValueError, "one dependency input fault"):
+            inventory(rows, dependencies=True)
+
+    def test_refusal_is_before_dispatch(self):
+        step = next(s for c in self.rows for s in c["steps"] if "bare" in s["expect"])
+        problem = {"status": 400, "code": "invalid-parameter"}
+        grade(step, http(problem, 400, "application/problem+json"), {})
+        wrapped = {
+            "callId": "a",
+            "cause": "b",
+            "outcome": {"kind": "fault", "problem": problem},
+        }
+        for answer in [
+            success([]),
+            http(wrapped, 400),
+            http(dict(problem, callId="x"), 400, "application/problem+json"),
+        ]:
+            with self.assertRaises(ValueError):
+                grade(step, answer, {})
+
+    def test_mutation_or_blanket_refusal_loses_credit(self):
+        case = next(c for c in self.rows if c["id"] == "arg-count-null-type")
+        answers = []
+        for step in case["steps"]:
+            if "bare" in step["expect"]:
+                bad = len(answers)
+                answers.append(
+                    http(
+                        {"status": 400, "code": "invalid-parameter"},
+                        400,
+                        "application/problem+json",
+                    )
+                )
+                continue
+            value = deepcopy(step["expect"]["value"])
+            if step.get("op") == "core/create":
+                value["body"]["dependencies"] = []
+            answers.append(http(value) if "get" in step else success(value))
+        self.assertEqual(evaluate(case, answers), [])
+        for offset in (1, 2):
+            changed = deepcopy(answers)
+            changed[bad + offset]["body"]["body"]["priority"] = 4
+            self.assertIn("state changed", " ".join(evaluate(case, changed)))
+        answers[bad + 3] = answers[bad]
+        self.assertTrue(evaluate(case, answers))
+
+    def test_longer_anchor_cannot_supply_exact_reads(self):
+        for case in self.rows:
+            if not case["id"].startswith("exact-"):
+                continue
+            step = case["steps"][-3]
+            value = step["expect"]["value"]
+            grade(step, success(value), {})
+            with self.assertRaises(ValueError):
+                grade(step, success(2 if value == 1 else value + value), {})
+
+
 class BindingControls(unittest.TestCase):
     def test_isolated_metadata_selection(self):
         from unittest.mock import patch
