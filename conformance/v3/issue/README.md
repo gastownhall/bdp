@@ -461,6 +461,13 @@ python3 conformance/v3/issue/run.py --grade "$scratch/capture.json"
 Set `BD_BINARY` to an absolute file path. The adapter uses a new demo workspace,
 Core writes, generic snapshot `builtin:rc7` and mode `provision`. It checks
 GET `/-/operations` for canonical installed IDs under `sys/packages/`.
+When that inventory includes Core update and the suite includes upsert
+cases, the adapter saves the point GET as `updateDescriptor`. Inspect
+`contractGaps` for an unreadable descriptor or a missing `ifAbsent`
+parameter. This read runs even when the store cannot host the generic
+write fixture. It grants no execution credit for skipped guards. Older
+captures without this GET cannot establish signature support.
+
 For an external engineering snapshot, export both `V3_ISSUE_SNAPSHOT`
 (the directory containing manifest.json) and `V3_ISSUE_SHA256` (the
 manifest digest) before both runs. This enables the generic index on the
