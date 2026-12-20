@@ -969,5 +969,107 @@ class IdentityControls(unittest.TestCase):
         self.assertIn("specs/src/packages/issue/rc7/issue.lumen.md", result["missing"])
 
 
+class WholeReadControls(unittest.TestCase):
+    def setUp(self):
+        from whole_reads import INDEX, ROOT, reviewed_index
+
+        index, _ = reviewed_index(
+            ROOT / "conformance/v3/qualification/identities.json", INDEX
+        )
+        self.authority = index["authorities"]["issue"]
+        self.rep = {
+            "id": {"id": "demo-type-task-a"},
+            "authority": self.authority,
+            "type": "Task",
+            "provenance": {"committedAt": "2026-01-01T01:00:00.123456789+01:00"},
+            "body": {
+                "title": "work a",
+                "status": "open",
+                "priority": 2,
+                "dependencies": [],
+                "children": [],
+                "dependents": [],
+                "blockedBy": [],
+                "blocks": [],
+                "blockedByCount": 0,
+                "isBlocked": False,
+                "ready": True,
+                "labels": [],
+                "comments": [],
+                "createdBy": "alice",
+                "updatedAt": "2026-01-01T00:00:00.1234567890Z",
+            },
+        }
+
+    def check_body(self):
+        from whole_reads import inspect_read
+
+        return inspect_read(
+            http(self.rep), "demo-type-task-a", self.rep["type"], self.authority
+        )
+
+    def test_inherited_fields_and_rollups(self):
+        self.assertEqual(self.check_body(), {})
+        self.rep["type"] = "Epic"
+        self.assertEqual(
+            set(self.check_body()),
+            {"/body/totalChildren", "/body/closedChildren", "/body/closeable"},
+        )
+        self.rep["body"].update(totalChildren=0, closedChildren=0, closeable=True)
+        for name in ("comments", "labels", "createdBy", "updatedAt"):
+            saved = self.rep["body"].pop(name)
+            self.assertEqual(self.check_body(), {"/body/" + name: "missing"})
+            self.rep["body"][name] = saved
+        self.rep["body"].update(priority=False, isBlocked=0, comments=None)
+        self.assertEqual(
+            set(self.check_body()),
+            {"/body/priority", "/body/isBlocked", "/body/comments"},
+        )
+
+    def test_commit_instant_precision(self):
+        self.rep["body"]["updatedAt"] = "2026-01-01T00:00:00.123456788Z"
+        self.assertIn("/body/updatedAt", self.check_body())
+        self.rep.pop("provenance")
+        self.assertEqual(self.check_body(), {})
+        self.rep["body"]["updatedAt"] = "2026-01-01T00:00:00"
+        self.assertIn("/body/updatedAt", self.check_body())
+
+    def test_grade_independence_and_scope(self):
+        from whole_reads import audit
+
+        rows = list(corpus())
+        capture = {
+            **pin(rows),
+            "providerSha256": "a" * 64,
+            "observations": {"type-task": [success(self.rep), http(self.rep)]},
+            "skipped": {c["id"]: ["isolated"] for c in rows if c["id"] != "type-task"},
+        }
+        self.assertEqual(audit(rows, capture)["failed"], 0)
+        self.rep["body"].pop("labels")
+        self.assertEqual(report(rows, capture)["passedCases"], ["type-task"])
+        self.rep.pop("authority")
+        result = audit(rows, capture)
+        self.assertEqual(result["checked"], 1)
+        self.assertEqual(
+            set(result["failures"][0]["errors"]), {"/authority", "/body/labels"}
+        )
+        self.rep["type"] = "task"
+        self.assertIn("/type", audit(rows, capture)["failures"][0]["errors"])
+        capture["observations"]["type-task"][-1] = http(
+            {}, 404, "application/problem+json"
+        )
+        outcome = audit(rows, capture)
+        self.assertEqual(outcome["checked"], 0)
+        self.assertEqual(
+            outcome["unexpectedStatus"],
+            [{"case": "type-task", "step": 2, "expected": 200, "actual": 404}],
+        )
+        capture["observations"]["type-task"].pop()
+        self.assertEqual(audit(rows, capture)["notReached"], 1)
+        capture["snapshotSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "wrong snapshot"):
+            audit(rows, capture)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,35 @@ checking. A changed specification requires review before changing the lock.
 The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
+## Check whole Issue reads from a saved capture
+
+Scenario expectations often inspect only the fields touched by a particular
+operation. Keep the original grade and run this additional check offline.
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --grade capture.json > scenario-report.json
+python3.11 -B conformance/v3/issue/whole_reads.py capture.json > read-report.json
+```
+
+Run the commands independently so a failing first grade cannot suppress the
+second report. Both accept the unchanged JSON saved by the Issue runner.
+The second checks current, unselected GETs of Issues created by exact ID in
+the fixture. It checks the resource ID, the exact type and authority from
+the [public index](../qualification/identities.json), required top-level
+body fields and their JSON types, including inherited and rollup fields.
+It compares updatedAt to committedAt when recorded, preserving fractional
+precision. Missing required fields remain visible even when no trustworthy
+actor or clock is available. The check never infers either from the caller.
+
+Each error identifies a case, one-based step and field. Unexpected statuses
+are reported separately from malformed successful reads. Exit 1 means at
+least one status or representation failed. Exit 2 means no eligible reads
+or an incomplete selection without an observed failure. Exit 0 applies
+only to the selected reads. Check skippedCases, outsideProfile and
+notReached before using results. A wrong source or capture pin invalidates
+the run. This check does not grade selectors, historical reads, element
+schemas, actor authenticity, complete package installation or Call replies.
+
 ## Closure, title length and revision support
 
 The close cases supply a valid timestamp. Check a closed create and an
