@@ -187,6 +187,10 @@ def report(rows, capture):
     need(isinstance(capture, dict), "expected capture object")
     for k, v in pin(rows).items():
         need(capture[k] == v, "wrong " + k)
+    if "graphProfile" in capture:
+        from graph_profile import verify
+
+        verify(rows, capture)
     if any(c["requires"] == ["reusable-retirement"] for c in rows):
         from retirement import require_scope
 
@@ -284,6 +288,9 @@ def main():
     parser.add_argument("--save", type=Path)
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument(
+        "--graph", action="store_true", help="Issue graph on disposable Beads"
+    )
+    profile.add_argument(
         "--reusable-retirement",
         action="store_true",
         help="Issue retirement on an unversioned scope with reusable IDs",
@@ -319,6 +326,8 @@ def main():
         parser.error(
             "use --bd, --bd-queues, --bd-cas, --bd-workflows, --pg or --pg-extended with --save together"
         )
+    if args.graph and not (args.bd or args.grade):
+        parser.error("use --graph with --bd or --grade")
     if args.reusable_retirement:
         if (binary and not args.bd) or args.compare_backend or args.compare_beads:
             parser.error("use --reusable-retirement with --bd or offline modes")
@@ -390,6 +399,8 @@ def main():
                 from type_lookup import capture as isolated_capture
 
                 live = partial(isolated_capture, beads=args.bd is not None)
+            elif args.graph:
+                from graph_profile import live
             elif args.bd_workflows:
                 from beads import workflows as live
             elif args.bd_cas:
@@ -416,6 +427,8 @@ def main():
                 json.dump(capture, out, allow_nan=False)
         else:
             capture = loads(args.grade.read_bytes())
+        if args.graph:
+            need("graphProfile" in capture, "missing Beads graph profile")
         result = report(rows, capture)
         code = (
             1

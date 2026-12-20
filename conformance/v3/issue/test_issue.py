@@ -2107,6 +2107,130 @@ class BindingControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, responses))
 
 
+class GraphProfileControls(unittest.TestCase):
+    def setUp(self):
+        from graph_profile import MEMBERS, execute
+        from label_lifecycle import authorities
+
+        self.execute = execute
+        self.rows = list(corpus())
+        self.owners = authorities()
+        self.inventory = []
+        self.points = {}
+        self.writes = []
+        for op, member in MEMBERS.items():
+            path = "sys/packages/" + op
+            row = {
+                "id": {"id": path},
+                "type": "Operation",
+                "authority": self.owners["model"],
+                "body": {
+                    "packageAuthority": self.owners[op.split("/")[0]],
+                    "memberName": member,
+                    "signature": {"parameters": [], "success": {}},
+                    "safe": True,
+                },
+            }
+            self.inventory.append(row)
+            self.points[path] = http(deepcopy(row))
+        self.graph = "sys/packages/stdlib/graph"
+
+    def request(self, path, args=None):
+        if args is not None:
+            self.writes.append(path)
+            return http({}, 501)
+        if path == "-/operations":
+            return http(self.inventory)
+        return self.points.get(path, http({}, 404))
+
+    def test_absent_graph_runs_no_setup(self):
+        self.inventory.pop(0)
+        capture = self.execute(self.request, self.rows)
+        self.assertEqual(self.writes, [])
+        result = report(self.rows, {**pin(self.rows), **capture})
+        self.assertEqual(result["executed"], 0)
+        self.assertEqual(result["skipped"]["graph-all"], ["stdlib/graph"])
+
+    def test_conflicts_before_writes_and_on_replay(self):
+        from graph_profile import verify
+
+        for fault in (
+            "authority",
+            "member",
+            "outer",
+            "duplicate",
+            "collision",
+            "foreign",
+            "missing",
+            "drift",
+            "setup",
+        ):
+            with self.subTest(fault=fault):
+                inventory, points = deepcopy((self.inventory, self.points))
+                row = inventory[0]
+                if fault == "authority":
+                    row["body"]["packageAuthority"] = self.owners["issue"]
+                elif fault == "member":
+                    row["body"]["memberName"] = "other"
+                elif fault == "outer":
+                    row["authority"] = self.owners["stdlib"]
+                elif fault == "duplicate":
+                    inventory.append({**row, "id": {"id": "another"}})
+                elif fault == "collision":
+                    inventory[1]["id"] = row["id"]
+                elif fault == "foreign":
+                    row["id"]["scope"] = "https://example.org"
+                elif fault == "missing":
+                    del points[self.graph]
+                elif fault == "drift":
+                    points[self.graph]["body"]["body"]["safe"] = 1
+                else:
+                    points["sys/packages/core/create"]["status"] = 404
+
+                def request(path, args=None, *, inventory=inventory, points=points):
+                    self.assertIsNone(args)
+                    return (
+                        http(inventory) if path == "-/operations" else points.get(path)
+                    )
+
+                with self.assertRaises(ValueError):
+                    self.execute(request, self.rows)
+                capture = {
+                    "graphProfile": {"inventory": http(inventory), "points": points}
+                }
+                with self.assertRaisesRegex(
+                    ValueError, "descriptor|ambiguous|address|GET"
+                ):
+                    verify(self.rows, capture)
+
+    def test_use_installed_address_and_keep_failed_cases(self):
+        installed = "mount/actual"
+        self.inventory[0]["id"]["id"] = installed
+        self.points[installed] = http(deepcopy(self.inventory[0]))
+        before = pin(self.rows)
+        capture = {**before, **self.execute(self.request, self.rows)}
+        self.assertEqual(self.writes.count(installed), 3)
+        self.assertNotIn(self.graph, self.writes)
+        self.assertEqual(pin(self.rows), before)
+        result = report(self.rows, capture)
+        self.assertEqual(len(result["skipped"]), 358)
+        self.assertEqual(
+            set(result["failures"]), {"graph-parent", "graph-reverse", "graph-all"}
+        )
+        for mutation in ("point", "binding", "skip"):
+            changed = deepcopy(capture)
+            data = changed["graphProfile"]
+            if mutation == "point":
+                data["points"][installed]["body"]["metadata"] = {}
+            elif mutation == "binding":
+                data["bindings"]["stdlib/graph"] = self.graph
+            else:
+                del changed["observations"]["graph-all"]
+                changed["skipped"]["graph-all"] = ["unsupported"]
+            with self.assertRaises(ValueError):
+                report(self.rows, changed)
+
+
 class RetirementControls(unittest.TestCase):
     def setUp(self):
         from retirement import reusable_cases
