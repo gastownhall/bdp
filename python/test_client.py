@@ -234,6 +234,56 @@ class Mounted(unittest.TestCase):
         self.assertIn("ambiguous", self.invoke("list", status=2))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
+    def test_current_standard_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "specs/generated/set1/manifest.json").read_text())[
+            "authorities"
+        ]
+        show = self.install("core", "show", "opaque/12")["body"]
+        show["packageAuthority"] = pins["core"]
+        show["signature"]["parameters"] = [
+            {"name": "target", "type": {"kind": "ref"}, "required": True}
+        ]
+        count = self.install("stdlib", "count", "opaque/37")["body"]
+        count["packageAuthority"] = pins["stdlib"]
+        self.responses["/store/a?revision=r7"] = (200, {"id": {"id": "a", "rev": "r7"}})
+        self.responses["/store/opaque/37/-/call"] = (
+            200, {"outcome": {"kind": "success", "value": 3}}
+        )
+        self.assertEqual(self.invoke("--help").splitlines(), ["count", "show"])
+        self.invoke("show", "a@r7")
+        self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
+        self.assertIn("duplicate", self.invoke("show", "a", "--target", "b", status=2))
+        for prefix in ([], ["reflected", "core"]):
+            self.invoke(*prefix, "show", "--target", "a@r7")
+            self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
+        self.assertEqual(self.invoke("count").strip(), "3")
+        self.assertEqual(
+            self.events[-1], ("POST", "/store/opaque/37/-/call", {"arguments": {}})
+        )
+
+    def test_rc6_standard_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        path = root / "conformance/v3/service/fixtures/rc6/manifest.json"
+        pins = json.loads(path.read_text())["authorities"]
+        for package, name in (("core", "show"), ("stdlib", "count")):
+            body = self.install(package, name)["body"]
+            body["packageAuthority"] = pins[package]
+        self.assertEqual(self.invoke("--help").splitlines(), ["count", "show"])
+
+    def test_standard_package_requires_exact_authority(self):
+        row = self.install("core", "show")["body"]
+        legacy = row["packageAuthority"]
+        for value in (
+            legacy["id"], "urn:example:other:core", None,
+            {**legacy, "scope": "https://other.example/"},
+            {**legacy, "rev": "different"}, {"id": legacy["id"]},
+        ):
+            with self.subTest(authority=value):
+                row["packageAuthority"] = value
+                self.assertIn("unknown operation", self.invoke("show", status=2))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
     def test_root_show(self):
         row = self.install("core", "show")
         row["body"]["signature"]["parameters"] = [
