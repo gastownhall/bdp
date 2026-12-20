@@ -316,6 +316,31 @@ class Mounted(unittest.TestCase):
                 "arguments": {"title": "Note", "key": {"id": "item"}}
             }))
 
+    def test_projected_array_flags_and_positionals(self):
+        row = self.install("label", "add", "actions/42")
+        row["body"]["signature"]["parameters"] = [
+            {"name": "refs", "type": {"kind": "array", "element": {"kind": "ref"}},
+             "metadata": {"extern.cli": {"positional": 0, "flag": "refs"}}},
+            {"name": "labels", "type": {"kind": "array", "element": {"kind": "scalar", "of": "string"}},
+             "metadata": {"extern.cli": {"positional": 1, "flag": "labels"}}},
+        ]
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": []}})
+        words = ("reflected", "label", "add")
+        self.invoke(*words, "A", "B", "red,blue", '"green","gold"', '["test"]')
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {
+            "refs": [{"id": "A"}], "labels": ["B", "red,blue", '"green","gold"', '["test"]']
+        }}))
+        self.invoke(*words, "--refs", "A,B@r1", "--labels", "red,blue",
+                    '--labels="hot,pink",green', "--refs=C")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {
+            "refs": [{"id": "A"}, {"id": "B", "rev": "r1"}, {"id": "C"}],
+            "labels": ["red", "blue", "hot,pink", "green"]
+        }}))
+        start = len(self.events)
+        self.invoke(*words, "A", "--labels", 'red,"unfinished', status=2)
+        self.assertFalse(any(method == "POST" for method, *_ in self.events[start:]))
+
     def test_inconsistent_parameter_hints_refused_before_call(self):
         row = self.install("memory", "recall")
         for literal in ({"positional": 1}, {"positional": False}, [], None):

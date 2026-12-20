@@ -28,6 +28,13 @@ installed descriptor address. Use `ID@REV` to read a particular revision.
 `bdp-python reflected --help` for other packages, advertised aliases
 and legacy scopes.
 
+On scopes using GET discovery, each positional argument to an array
+supplies one element. For example, `red,blue` stays one name. When the
+operation declares an array flag, `--labels red,blue --labels green`
+supplies three names in order. Use `--labels '"red,blue"'` for one name
+containing a comma. Check the reflected command's help before reusing
+arguments from a native CLI.
+
 Commands can mutate data. Check command help first. Only use a service you
 trust to define options, defaults and file or piped input sources.
 
