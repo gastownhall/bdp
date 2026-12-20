@@ -617,6 +617,20 @@ Package lifecycle commands and the carrier for package-wide CLI hints
 remain open (see §6.1). A service need not provide a package inventory to support
 member discovery.
 
+#### [cli-command-round-trips] Dispatch a projected command once
+
+Once discovery has supplied the binding, signature and capabilities, a
+command projecting one operation sends one application request on its
+successful first attempt. Use the installed Call address or the operation's
+specified GET binding. Do not fetch context, read the target before a
+write, or hydrate the result with extra requests. The service performs
+the guard and lifecycle checks as part of the write.
+
+Count bootstrap separately. For [Core show](packages/core/core.lumen.md),
+send one GET per input, even with a selection. Preserve input order and
+individual misses. This rule governs projected operations only. It does
+not change legacy v0 routing or the recovery rules after a failed attempt.
+
 ## 8. Aliases — `alias`
 
 A human-friendly name bound to a resource, kept in a well-known registry at
