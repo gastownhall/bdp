@@ -3,6 +3,7 @@
 **Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
 
 - [Public Set 1](../../scripts/set1/PUBLIC.md) checks the current schema and operation catalog offline.
+- [Recovery](recovery/README.md) exercises faithful restore and atomic replay against local SQLite fixtures.
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
 - [Service metadata](metadata/README.md) covers RC7 discovery, flags and Call settlement separately from frozen profiles.
 - [Client](client/README.md) tests projected CLIs against a disposable peer.
@@ -25,6 +26,7 @@ python3.11 -m venv "$tmp/env"
 python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v3/service/requirements.txt ./conformance/v3/service
 python -m pip check
 python -B conformance/v3/set1_gate.py
+(cd conformance/v3/recovery && python -B run.py --controls && python -B exercise.py > "$tmp/recovery.json" && python -B run.py --grade "$tmp/recovery.json")
 python conformance/v3/ci.py client
 python conformance/v3/ci.py service
 (cd conformance/v3/service && python -m witness.rc6_reads fixtures/rc6)
