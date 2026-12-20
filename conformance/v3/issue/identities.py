@@ -189,6 +189,12 @@ def import_errors(authorities, packages, reads):
                 )
                 target = target["response"]
                 need(isinstance(target, dict), "expected Package GET")
+            # The alias can be visible even when its target map is not.
+            # A failed GET cannot verify an import or disprove installation.
+            status = target.get("status")
+            if type(status) is int and 400 <= status <= 599:
+                errors.append([address, alias, f"unverified-{status}"])
+                continue
             actual = target.get("id")
             data = target.get("body")
             need(
