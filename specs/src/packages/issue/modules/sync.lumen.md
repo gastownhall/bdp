@@ -290,7 +290,7 @@ version provides no automatic removal log.
 
 ### [sync-limits] Publish restrictions per member
 
-Apply [operation limits](../../model/model.lumen.md#operation-limits#operation-limits-install)
+Apply [operation limits](../../model/model.lumen.md#operation-limits-install-bind-restrictions-to-the-defining-contract)
 with `limitsFor` matching the installed Issue version. Missing restrictions
 on a verified installation mean full support. A legacy declaration without
 that evidence gives no such guarantee.
