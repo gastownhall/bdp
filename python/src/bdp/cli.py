@@ -175,7 +175,7 @@ def parameter_flags(params):
     return flags, positions
 
 
-def bind(params, tokens, policy, *, root_show=False):
+def bind(params, tokens, policy, *, root_show=False, legacy=False):
     flags, positions = parameter_flags(params)
     if root_show and not positions:
         # The standard root spelling is "show ID" even when discovery
@@ -227,6 +227,10 @@ def bind(params, tokens, policy, *, root_show=False):
             value = json.loads(text)
             if not isinstance(value, list):
                 raise ValueError("expected JSON array")
+        elif p["type"]["kind"] == "array" and not legacy:
+            # Only flags use CSV. A positional is always one whole element.
+            words = next(csv.reader([text], strict=True)) if token.startswith("-") else [text]
+            value = [convert(p["type"]["element"], word) for word in words]
         elif (
             (root_show and p["name"] == "target")
             or p.get("metadata", {}).get("lumen", {}).get("type") == "ResourceRef"
@@ -380,6 +384,7 @@ def project(client, tokens, *, reflected=False):
     args, metadata, mode = bind(
         body["signature"].get("parameters", []), args, client.policy,
         root_show=show and not reflected,
+        legacy=client.legacy,
     )
     if show:
         ref = args["target"]
