@@ -57,7 +57,7 @@ def steps(c):
         yield from step.get("parallel", [step])
 
 
-def inventory(rows, *, bindings=False):
+def inventory(rows, *, bindings=False, dependencies=False):
     packages = SPEC.parents[1]
     roots = {
         "annotation": packages / "annotation" / "rc7",
@@ -105,8 +105,13 @@ def inventory(rows, *, bindings=False):
             op = s.get("op", "")
             if op.startswith("issue/"):
                 allowed, required = signatures[op]
-                if bindings and s["expect"] == {"bare": "invalid-parameter"}:
-                    from bindings import validate_fault
+                if (bindings or dependencies) and s["expect"] == {
+                    "bare": "invalid-parameter"
+                }:
+                    if dependencies:
+                        from dependency_inputs import validate_fault
+                    else:
+                        from bindings import validate_fault
 
                     validate_fault(s, allowed, required)
                 else:
@@ -115,6 +120,15 @@ def inventory(rows, *, bindings=False):
                         f"{c['id']} {op} expects {required} within {allowed}",
                     )
                 counts[op] += 1
+    if dependencies:
+        selected = {op: n for op, n in counts.items() if n}
+        need(
+            len(rows) == 35
+            and len(selected) == 7
+            and all(op.startswith("issue/dep/") for op in selected),
+            "incomplete dependency inventory",
+        )
+        return selected
     if bindings:
         need(len(counts) == 25 and len(rows) == 15, "incomplete binding inventory")
         return {op: n for op, n in counts.items() if n}
@@ -239,7 +253,13 @@ def main():
     ):
         g.add_argument("--" + key, type=Path)
     parser.add_argument("--save", type=Path)
-    parser.add_argument(
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument(
+        "--dependency-inputs",
+        action="store_true",
+        help="dependency argument and exact-ID controls",
+    )
+    profile.add_argument(
         "--bindings", action="store_true", help="isolated Issue call-input supplement"
     )
     args = parser.parse_args()
@@ -248,7 +268,19 @@ def main():
         parser.error(
             "use --bd, --bd-queues, --bd-cas, --pg or --pg-extended with --save together"
         )
-    if args.bindings:
+    if args.dependency_inputs:
+        if (
+            args.compare_backend
+            or args.compare_beads
+            or args.bd_queues
+            or args.bd_cas
+            or args.pg_extended
+        ):
+            parser.error("use --dependency-inputs with --bd, --pg or offline modes")
+        from dependency_inputs import dependency_cases
+
+        rows = list(dependency_cases())
+    elif args.bindings:
         if args.compare_backend or args.compare_beads or args.bd or args.pg:
             parser.error(
                 "use --bindings with --bd-queues, --bd-cas, --pg-extended or offline modes"
@@ -258,7 +290,9 @@ def main():
         rows = list(binding_cases())
     else:
         rows = list(corpus())
-    counts = inventory(rows, bindings=args.bindings)
+    counts = inventory(
+        rows, bindings=args.bindings, dependencies=args.dependency_inputs
+    )
     result = {
         **pin(rows),
         "cases": len(rows),
@@ -286,6 +320,8 @@ def main():
                 from bindings import isolated as live
             elif args.pg_extended:
                 from postgres import extended as live
+            elif args.pg and args.dependency_inputs:
+                from dependency_inputs import postgres_live as live
             elif args.pg:
                 from postgres import live
             else:

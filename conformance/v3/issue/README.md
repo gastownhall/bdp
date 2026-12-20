@@ -58,6 +58,39 @@ every read must preserve the full GET. Exit 1 means a failed case.
 Exit 2 reports a partial selection without failures, for example missing
 Stdlib operations on the Beads adapter. The 361-case grade is independent.
 
+## Exercise dependency inputs and exact IDs
+
+The independent `--dependency-inputs` selection has 35 scenarios and
+374 steps. It uses the same disposable provider prerequisites below.
+Each invocation starts a fresh store. The global cycle check runs first.
+Subsequent scenarios have disjoint IDs.
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --dependency-inputs --export
+python3.11 -B conformance/v3/issue/run.py --dependency-inputs --bd "$BD" --save bd-deps.json
+python3.11 -B conformance/v3/issue/run.py --dependency-inputs --pg "$BDP" --save pg-deps.json
+python3.11 -B conformance/v3/issue/run.py --dependency-inputs --grade bd-deps.json
+```
+
+Thirty cases each change one argument on one of the seven
+[dependency operations](../../../specs/src/packages/issue/rc7/operations.lumen.md#adddependency).
+[Protocol call-input](../../../specs/src/protocol.lumen.md#call-input-bind-the-request)
+requires a bare 400 invalid-parameter before dispatch. Compare both
+endpoints before and after refusal and require the valid Call to succeed.
+The Issue dependency type vocabulary is closed. An unknown spelling cannot
+silently produce an empty list, even if a native workspace supports extra types.
+
+The other five cases use existing IDs with a common prefix. A missing
+source that is a strict prefix of a live Issue must fail with
+resource-not-found and preserve the longer ID and target. Four reads
+distinguish two live anchors with different outgoing targets and counts.
+These translate parts of the Beads DependencyEditor, EdgeReader, GraphCounter,
+Relations and TreeWalker contracts. The native multi-item transaction,
+case-folding and whitespace behavior are outside this selection.
+
+The 361-case suite and 15 binding cases retain their original digests.
+Do not add these 35 results to those denominators.
+
 ## Exercise Issue argument binding separately
 
 The optional `--bindings` corpus exercises Protocol
