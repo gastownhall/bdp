@@ -7,7 +7,7 @@ import tempfile
 import threading
 import unittest
 
-from check import AMBIENT, BASE, load_package, parse, resolve, surface
+from check import AMBIENT, BASE, load_package, parse, resolve, spelling, surface
 
 
 class Contracts(unittest.TestCase):
@@ -15,13 +15,34 @@ class Contracts(unittest.TestCase):
         manifest = resolve(None, "annotation", None)
         bound = load_package(manifest, resolve=resolve, ambient=AMBIENT)
         self.assertFalse(bound.diagnostics, bound.diagnostics)
-        ops = surface(parse(manifest))
+        tree = parse(manifest)
+        ops = surface(tree)
+        prefix = ops.pop("removeLabelsByPrefix")
+        self.assertEqual(prefix[0], {"extern.cli.hidden": True, "bdp.path": "annotation/label/removeByPrefix"})
+        self.assertFalse(prefix[2])
+        expected = {
+            "renameLabel": ("rename", ["oldLabel", "newLabel", "dryRun"], "LabelRenameResult"),
+            "propagateLabel": ("propagate", ["parent", "label"], "[rep<Label>]"),
+            "removeLabelsByPrefix": ("removeByPrefix", ["refs", "prefix"], "[ref<Label>]"),
+        }
+        for item in tree["items"]:
+            op = item.get("Declaration", {}).get("OperationDeclaration")
+            if not op or op["name"] not in expected:
+                continue
+            path, params, result = expected.pop(op["name"])
+            self.assertEqual(op["metadata"]["bdp.path"], "annotation/label/" + path)
+            self.assertEqual([p["name"] for p in op["parameters"]], params)
+            self.assertEqual(spelling(op["returns"]), result)
+        self.assertFalse(expected)
+        self.assertEqual(ops["renameLabel"][1][-1], ("dryRun", True, {"LiteralExpression": {"value": False}},
+                                                    {"extern.cli.flag": "dry-run"}))
         self.assertEqual({k: (v[0]["extern.cli.name"], v[2]) for k, v in ops.items()},
-                         {"addLabels": ("label add", False), "removeLabels": ("label remove", False),
+                         {"renameLabel": ("label rename", False), "propagateLabel": ("label propagate", False),
+                          "addLabels": ("label add", False), "removeLabels": ("label remove", False),
                           "listComments": ("comments", True)})
         issue = BASE / "issue/rc7"
         commands = surface(parse(issue / "operations.lumen.md"))
-        self.assertTrue(ops.keys().isdisjoint(commands))
+        self.assertTrue((ops.keys() | {"removeLabelsByPrefix"}).isdisjoint(commands))
         names = [op[0]["extern.cli.name"] for op in [*ops.values(), *commands.values()]]
         self.assertEqual(len(names), len(set(names)))
         for name in ("Comment", "Label"):
@@ -94,6 +115,102 @@ class Examples(unittest.TestCase):
         self.assertEqual(add("c", "r-a"), ("c", "r-a"))
         self.assertEqual(self.db.execute("SELECT name FROM label WHERE id='a' AND rev='r-q'").fetchone(),
                          ("red",))
+
+    def rename(self, old, new, preview=False):
+        # label-rename-selection, label-rename-coalesce. Serialize before selecting.
+        old, new = old.strip(), new.strip()
+        if not old or not new or old == new or any(s.startswith("provides:") for s in (old, new)):
+            raise ValueError
+        with self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("""
+                SELECT src.id, dst.id FROM label src LEFT JOIN label dst
+                  ON dst.target=src.target AND dst.live AND dst.name=?
+                WHERE src.live AND src.name=? ORDER BY src.id
+            """, (new, old)).fetchall()
+            if not preview:
+                for src, dst in rows:
+                    if dst is None:
+                        db.execute("UPDATE label SET name=? WHERE id=?", (new, src))
+                    else:
+                        db.execute("UPDATE label SET live=0 WHERE id=?", (src,))
+            return len(rows), sum(dst is not None for _, dst in rows)
+
+    def test_label_rename_coalesce(self):
+        self.db.executescript("""
+            INSERT INTO label VALUES ('a','i','old','r-a',1), ('b','p','old','r-b',1),
+                ('c','b','new','r-c',1), ('d','b','old:more','r-d',1), ('e','i','new','r-e',0);
+        """)
+        before = self.db.total_changes
+        for old, new in [("old", " old "), (" ", "new"), ("old", ""),
+                         ("provides:x", "new"), ("old", "provides:x")]:
+            with self.assertRaises(ValueError):
+                self.rename(old, new)
+        self.assertEqual(self.rename("old", "new", preview=True), (2, 0))
+        self.assertEqual(self.db.total_changes, before)
+        # A destination arrives after preview. The commit must count and preserve it.
+        self.db.executescript("""
+            INSERT INTO label VALUES ('f','i','new','r-f',1);
+            CREATE TRIGGER denied BEFORE UPDATE ON label WHEN old.id='b'
+              BEGIN SELECT RAISE(ABORT,'denied'); END;
+        """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "denied"):
+            self.rename("old", "new")
+        self.assertEqual(self.rename("old", "new", preview=True), (2, 1))
+        self.db.execute("DROP TRIGGER denied")
+        self.assertEqual(self.rename(" old ", "new"), (2, 1))
+        self.assertEqual(self.rename("old", "new"), (0, 0))
+        self.assertEqual(self.db.execute("SELECT target,name FROM label WHERE live ORDER BY id").fetchall(),
+                         [("p", "new"), ("b", "new"), ("b", "old:more"), ("i", "new")])
+        self.assertEqual(self.db.execute("SELECT id,rev,live FROM label WHERE target='i' ORDER BY id").fetchall(),
+                         [("a", "r-a", 0), ("e", "r-e", 0), ("f", "r-f", 1)])
+
+    def test_label_propagate_direct(self):
+        self.db.executescript("""
+            INSERT INTO issue VALUES ('grandchild',1), ('peer',1);
+            INSERT INTO edge VALUES ('i','p','parent'), ('b','p','parent'),
+                ('grandchild','i','parent'), ('peer','p','blocks');
+            INSERT INTO label VALUES ('existing','b','urgent','r-x',1);
+        """)
+        # Parent lacks the label. Repeat preserves both existing and newly added rows.
+        for parent, expected in [("p", 1), ("p", 0), ("peer", 0)]:
+            result = self.db.execute("""
+                INSERT INTO label SELECT 'app-' || src, src, 'urgent', 'r-new', 1 FROM edge
+                WHERE dst=? AND kind='parent'
+                ON CONFLICT(target,name) WHERE live=1 DO NOTHING
+            """, (parent,))
+            self.assertEqual(result.rowcount, expected)
+        self.assertEqual(self.db.execute("SELECT target,id,rev FROM label ORDER BY target").fetchall(),
+                         [("b", "existing", "r-x"), ("i", "app-i", "r-new")])
+
+    def test_label_remove_prefix(self):
+        self.db.executescript("""
+            INSERT INTO label VALUES ('a','i','x%:red','r',1), ('b','p','x%:blue','r',1),
+                ('c','b','x%:red','r',1), ('d','i','xA:red','r',1), ('e','p','X%:red','r',1),
+                ('f','p','ax%:red','r',1), ('g','p','x%:green','r',1);
+        """)
+
+        def remove(targets, prefix):
+            if not targets or not prefix:
+                raise ValueError
+            # label-bulk-selection: resolve every target before changing any application.
+            for target in targets:
+                if not self.db.execute("SELECT id FROM issue WHERE visible AND id=?", (target,)).fetchone():
+                    raise PermissionError
+            with self.db:
+                return sum(self.db.execute("""
+                    UPDATE label SET live=0 WHERE live AND target=? AND instr(name,?)=1
+                """, (target, prefix)).rowcount for target in targets)
+
+        for targets, prefix, error in [([], "x", ValueError), (["i"], "", ValueError),
+                                       (["i", "hidden"], "x", PermissionError),
+                                       (["i", "missing"], "x", PermissionError)]:
+            with self.assertRaises(error):
+                remove(targets, prefix)
+        self.assertEqual(remove(["i", "p", "i"], "x%:"), 3)
+        self.assertEqual(remove(["i", "p"], "x%:"), 0)
+        self.assertEqual(self.db.execute("SELECT id FROM label WHERE live ORDER BY id").fetchall(),
+                         [("c",), ("d",), ("e",), ("f",)])
 
     def append(self, id_, target="i", author="caller", authorized=False, visible=True):
         if author != "caller" and not authorized:

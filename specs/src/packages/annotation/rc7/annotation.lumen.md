@@ -216,3 +216,155 @@ operation removeLabels(
 After authorization the service MUST retire matching live applications
 under the same deletion checks as Core. An absent match succeeds without
 writing a revision or adding a result. Reject a prefix combined with exact names.
+
+## Bulk label operations
+
+These operations use the installed [Issue](../../issue/rc7/issue.lumen.md)
+contract for issue membership and direct children. Resolve that binding
+at the service. Annotation takes bead references to avoid a circular import.
+
+### Requirements
+
+#### [label-bulk-selection] Resolve the complete selection at the service
+
+The service MUST resolve each selection and validate the corresponding
+writes under the same serialization boundary. Enforce live keys, target
+access, authorization and existing retirement rules. Refuse before writing
+if the service cannot establish the complete selection, authorize the
+effects or disclose the result. Never silently truncate a selection or
+reveal hidden matches. A client MUST NOT emulate these calls by listing
+a page and issuing individual edits.
+
+### renameLabel
+
+`bd label rename urgent critical` changes the spelling everywhere in the
+addressed scope. Use `--dry-run` for a preview.
+
+```lumen!
+---: Rename a label across issues and wisps.
+---extern.cli.name: "label rename"
+---bdp.path: annotation/label/rename
+operation renameLabel(
+  ---: Current label name.
+  ---extern.cli.positional: 0
+  oldLabel: string,
+  ---: Destination label name.
+  ---extern.cli.positional: 1
+  newLabel: string,
+  ---: Preview the selection without writing.
+  ---extern.cli.flag: dry-run
+  dryRun?: bool = false
+)
+  ---: Affected targets and the subset already carrying the destination.
+  -> LabelRenameResult
+```
+
+#### LabelRenameResult
+
+```lumen!
+---: Counts include each affected target once.
+type LabelRenameResult {
+  ---: Number carrying the source, including collisions.
+  renamed: integer,
+  ---: Number of those targets already carrying the destination.
+  merged: integer,
+  ---: Affected targets for a preview.
+  issues?: [LabelRenamePreview]
+}
+```
+
+##### LabelRenamePreview
+
+```lumen!
+---: One affected issue or wisp in a preview.
+type LabelRenamePreview {
+  ---: Target of the label application.
+  issue: ref<Bead>,
+  ---: Current issue title.
+  title: string
+}
+```
+
+#### Requirements
+
+##### [label-rename-selection] Match the exact source everywhere
+
+Trim both arguments and reject empty names, equal names and either name
+starting with the reserved `provides:` prefix. The service MUST select
+every issue and wisp carrying the exact live source name, including closed
+issues. An empty selection succeeds with both counts zero. A dry run MUST return
+the preview rows and estimated counts without writes. Execution MUST
+select again, omit preview rows and report actual committed counts.
+
+##### [label-rename-coalesce] Preserve the destination application
+
+The service MUST replace the source with the destination atomically across
+the selection. On each target already carrying both, retire only the source
+and preserve the destination ID, revision and provenance unchanged. Count
+that target once in both totals. Otherwise leave one live destination and
+no live source. Leave destination-only targets untouched. Preserve retained
+history and enforce `label-new-application`. A concurrent add cannot
+produce duplicate live destinations. Any failure rolls back the rename.
+
+### propagateLabel
+
+`bd label propagate P urgent` applies the supplied name to P's immediate
+children. P identifies the group and need not carry that name.
+
+```lumen!
+---: Apply one label to the direct children of an issue.
+---extern.cli.name: "label propagate"
+---bdp.path: annotation/label/propagate
+operation propagateLabel(
+  ---: Parent issue.
+  ---extern.cli.positional: 0
+  parent: ref<Bead>,
+  ---: Name to apply.
+  ---extern.cli.positional: 1
+  label: string
+)
+  ---: One current application per direct child.
+  -> [rep<Label>]
+```
+
+#### Requirements
+
+##### [label-propagate-direct] Follow only the immediate parent relation
+
+Trim the name and reject empty or `provides:` names. Require a live,
+accessible Issue parent. The service MUST apply `label-key-upsert` to
+each live direct child, preserving existing applications without revision
+changes. Exclude the parent, deeper descendants and unrelated dependency
+edges. Return an empty array when there are no children.
+
+### removeLabelsByPrefix
+
+`bd label remove A B --prefix pool:` removes each target's own matching
+names. The existing `label remove` binding dispatches this flag form to
+the dedicated operation. It introduces no second command. The prefix
+form of `removeLabels` has the same semantics.
+
+```lumen!
+---: Retire labels matching a literal prefix on the specified targets.
+---extern.cli.hidden: true
+---bdp.path: annotation/label/removeByPrefix
+operation removeLabelsByPrefix(
+  ---: One or more targets.
+  refs: [ref<Bead>],
+  ---: Nonempty literal prefix.
+  prefix: string
+)
+  ---: Identities of applications retired by this call.
+  -> [ref<Label>]
+```
+
+#### Requirements
+
+##### [label-remove-prefix] Match each target separately
+
+With `--prefix`, every positional argument MUST resolve to a target.
+Reject missing targets, an empty prefix or a combination with exact names.
+The service MUST retire every live match on those targets only, once per
+application. Match the start of the exact name, case sensitively, without
+patterns or substring search. Apply `label-remove-absent` to unmatched
+targets. When no target has a match return an empty array.

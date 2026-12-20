@@ -39,3 +39,13 @@ point reads under the same visibility, and repeat after closing a blocker.
 Exercise preview, missing cascade consent and commit with an intervening
 annotation. Verify a denied deletion rolls back the entire set. Resolve
 the old pin after re-add and compare opaque revision IDs verbatim.
+
+For bulk labels, replay label-rename-selection and label-rename-coalesce
+across an issue and a wisp. Preview, add the destination to one target,
+then execute. Compare the committed counts and the retained destination
+ID, revision and provenance. Deny a later update and verify full rollback.
+For label-propagate-direct include a grandchild, a non-parent dependency
+and an already labelled child. For label-remove-prefix give the targets
+different matching names and include a literal wildcard character.
+Verify label-bulk-selection by withholding permission on a later target.
+Capture one dedicated operation call for each command form.
