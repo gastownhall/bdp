@@ -2107,6 +2107,45 @@ class BindingControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, responses))
 
 
+class GraphValueControls(unittest.TestCase):
+    def test_declared_paths_and_no_projection(self):
+        rows = [c for c in corpus() if c["requires"] == ["graph"]]
+        self.assertEqual(len(rows), 3)
+        for case in rows:
+            (step,) = [s for s in case["steps"] if s.get("op") == "stdlib/graph"]
+            want = step["expect"]["value"]
+            nodes = list(reversed(want["nodes"]["$set"]))
+            edges = [
+                {
+                    **edge,
+                    "type": "parent"
+                    if edge["pointer"] == "/parent"
+                    else "dependencies/target",
+                }
+                for edge in reversed(want["edges"]["$set"])
+            ]
+            value = {"nodes": nodes, "edges": edges}
+            grade(step, success(value), {})
+            for i in range(len(nodes)):
+                for extra in (None, {}):
+                    with self.subTest(case=case["id"], node=i, representation=extra):
+                        bad = deepcopy(value)
+                        bad["nodes"][i]["representation"] = extra
+                        with self.assertRaisesRegex(ValueError, "representation"):
+                            grade(step, success(bad), {})
+            for i in range(len(edges)):
+                for wrong in (None, "blocks", edges[i]["pointer"]):
+                    with self.subTest(case=case["id"], edge=i, wrong=wrong):
+                        bad = deepcopy(value)
+                        edge = bad["edges"][i]
+                        if wrong is None:
+                            del edge["type"]
+                        else:
+                            edge["type"] = wrong
+                        with self.assertRaisesRegex(ValueError, "type"):
+                            grade(step, success(bad), {})
+
+
 class GraphProfileControls(unittest.TestCase):
     def setUp(self):
         from graph_profile import MEMBERS, execute
