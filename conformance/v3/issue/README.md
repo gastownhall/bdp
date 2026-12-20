@@ -126,6 +126,32 @@ whole-read check below. Exit 1 reports differences, exit 2 reports empty or
 interrupted comparisons without differences, and exit 0 covers checked pairs
 only. The case and one-based step identify the write.
 
+## Compare dependency source revisions with the observed owner
+
+Run one command for the known revision model of a quiet disposable store.
+The script checks that choice against captured capabilities when available.
+
+```sh
+python3.11 -B conformance/v3/issue/entry_pins.py pg.json --model versioned
+python3.11 -B conformance/v3/issue/entry_pins.py bd.json --model unversioned
+```
+
+[Issue dependency reads](../../../specs/src/packages/issue/rc7/issue.lumen.md#issue-dependency-reads-preserve-direction-and-identity)
+require each source to identify the observed owner. For each successful
+edge list or blocking annotation expected by the fixture, check the entries
+against the fixture first. Then compare the source revision with the same
+caller's preceding current GET or immediate Core update result. A write
+between the GET and the read invalidates the earlier observation. Unversioned
+entries must omit the revision entirely. A response validator cannot
+substitute for a stored revision.
+
+The unit of success is an entry. Failures and exclusions count reads.
+An expected empty list supplies no revision evidence. Exit 1 identifies a
+failed read by case and one-based step. Exit 2 indicates missing coverage
+or no entries checked. Exit 0 covers these comparisons only. Run the
+ordinary scenario and whole-read checks separately. This audit does not
+alter their results.
+
 ## Check whole Issue reads from a saved capture
 
 Scenario expectations often inspect only the fields touched by a particular
