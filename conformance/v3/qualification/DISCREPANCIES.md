@@ -258,7 +258,7 @@ an earlier outcome after a later edit.
 
 ## Replacement build findings
 
-Retain the [five separate selections](rc7-361.tsv). The spec remains the
+Retain the [separate selections](rc7-361.tsv). The spec remains the
 oracle. A passing comparison cannot establish a field that both sides omit.
 
 ### Beads 67597b03 and 35bcddd6
@@ -325,3 +325,54 @@ captures. Regrading the same inputs accepts either a pre-dispatch Problem
 or an execution fault with the correct status and code. Beads returned
 Reply faults and the PostgreSQL replacement returned bare Problems.
 Unknown argument names still require a bare Problem before dispatch.
+
+## Beads 83fec9ee and PostgreSQL upgrade retests
+
+**B7, B8, B9 and W8 passed on Beads 83fec9ee.** The default selection
+retained 237 passes and gained closed-blocks, closed-child,
+scalar-edit-source and four special-field creates. The Milestone whole
+read included closeable. These checks make no claim about ephemeral
+Message or Event storage, attribution of anonymous writes or untested
+workflow operations. Keep the older grades in the [matrix](rc7-361.tsv).
+
+**W5 passed on this Beads build.** Create a Policy named declared, then
+merge an unrelated body change. Check the empty requiredBy and
+subrequirements arrays on the result, immediate whole GET and Core list.
+Create two Requirements named depends and child. Run memory/requires
+with dependent depends and dependency declared, then memory/subrequirement
+with `{"parent":{"id":"declared"},"child":{"id":"child"}}`. Repeat the Policy edit and reads.
+The arrays contained only depends and child respectively. Compare entire
+references, including scope and revision if present.
+
+**W9 · Beads implementation, open on 83fec9ee.** Check the other endpoint
+during the same sequence. Both Memory operations return a representation
+of the changed Constraint on success. After each Call, before any other
+write, GET the returned Requirement ID. The stored links were correct.
+Both success bodies omitted current, isSuperseded, supersedes, requiredBy
+and subrequirements. Each immediate GET included a self reference,
+false and three empty arrays respectively. Require the full successful
+representation to match the immediate GET in this isolated fixture.
+These two findings are independent of the Policy inverse reads and the
+Issue case totals.
+
+**P12 · PostgreSQL implementation, focused fix verified.** With the same
+combined authorities and a disposable versioned store, create memory/Policy
+at exact ID `old` with `{"body":"test"}` and metadata `{"flag":false,"level":0}`.
+Retain the first pin, merge `{"body":"after"}` and retain the second pin. Stop the original server and start the
+candidate on the same database. Repeat after a second restart.
+
+- Seed binary SHA-256 was
+  `263afb09115634386d439061c1d4836da1144dc07dc7e203cd4a5f64a359a7c5`.
+  It stored a legacy URI object without rev and the name memory/Policy.
+- On the P11 replacement above, GET changed the authority to a scalar
+  URI but kept memory/Policy. Explicit Policy lookup missed the row in
+  list, query and count. Guarded delete preview returned 412.
+- On `7450a02030eeb1bb95a78aaaa11edf52be0e2688de27f9744c9881a1030819b0`,
+  both pins and the current GET used the exact scalar URI and relative
+  name Policy. Both saved representations retained their other fields.
+  Exact Policy and is-a Constraint and Memory each matched the one row
+  and allowed preview. Exact Memory matched no rows and refused preview
+  with 412. All previews preserved state.
+
+This checks one unambiguous legacy mapping. Migration of other bindings,
+rev-bearing objects, incompatible installation and rollback remain open.
