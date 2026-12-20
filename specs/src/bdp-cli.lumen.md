@@ -111,6 +111,11 @@ Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
 | `stdlib/count` | Call |
 | `stdlib/graph` | Call |
 
+The current `core/import` binding posts JSONL to
+[`/-/import`](protocol.lumen.md#s6-3) and returns an
+[ImportReport](packages/core/wire.lumen.md#importreport). The
+`ImportAck` name below applies only to the frozen catalog.
+
 For a [multi-ID show](packages/core/core.lumen.md#core-show-get-read-one-resource-by-get),
 read each input with its own GET. Preserve pins, order, duplicates and
 individual misses. Core delete takes a single target. A batch deletion
@@ -726,6 +731,11 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   a declared domain `E`) · `fault` (the Problem's status) · `canceled` (202-settled async).
 - Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,
   domain failure) · `5` other. The Problem/Outcome body is always emitted.
+- When `--conflict=skip` completes with HTTP 200 and a valid `ImportReport`,
+  exit `0` even if the service skipped records. Preserve the skipped count
+  and conflict details in the report. Do not print usage. For example,
+  five unchanged records and one skipped conflict at ordinal 3 are a
+  successful evaluation of the requested policy. An HTTP 409 still exits `4`.
 - **The `Outcome` kinds mapped onto those statuses**, which the list above left implicit:
   `success` → `0` · `failure` → `4` (it IS the "domain failure" that row names) ·
   `fault` → the Problem's own status, by the same mapping a pre-dispatch Problem takes, so one
