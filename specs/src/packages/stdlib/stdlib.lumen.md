@@ -376,7 +376,13 @@ readonly operation graph(
 
     ---: Expands each node's resource inline.
     ---extern.cli.flag: select
-    select?:    selector
+    select?:    selector,
+
+    ---: Override select for roots.
+    rootSelect?: selector,
+
+    ---: Override select for all non-root nodes.
+    neighborSelect?: selector
   )
   ---: The `Subgraph` reached.
   -> Subgraph
@@ -448,11 +454,16 @@ when visited in both directions. Distinct pointers remain distinct edges.
 
 #### [graph-selection] Project each reached node
 
-Without `select`, omit `representation`. With `select`, include it on every
-node, roots included. Apply the same selector as [Core show](../core/core.lumen.md#show)
-to that node's visible representation at the traversal snapshot. Preserve
-identity. Projection neither changes membership nor hides traversal edges.
-Reject `select` before dispatch when `selector` is false.
+Use `rootSelect` for every root, even a root reached from another root.
+Use `neighborSelect` for every other node at any positive depth. Each
+omitted selector falls back independently to `select`. A supplied selector
+replaces the fallback in full, including when supplied as `{}`.
+
+Omit `representation` where no selector applies. Otherwise include it using
+[Core show](../core/core.lumen.md#show) projection on that node's visible
+representation at the traversal snapshot. Preserve identity. Projection
+changes neither membership nor bounds. When `selector` is false, reject
+any of the three selector arguments before dispatch.
 
 #### [graph-result-bounds] Return the complete neighborhood or fault
 

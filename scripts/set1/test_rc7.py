@@ -53,8 +53,9 @@ class Model(unittest.TestCase):
         occurrences = [("a", "/0", "b"), ("a", "/1", "b"), ("c", "/0", "a"),
                        ("a", "/2", "a"), ("hidden", "/0", "a"), ("a", "/3", "hidden")]
 
-        def both(roots, limits, select=None):
-            if select is not None and limits.get("selector") is False:
+        def both(roots, limits, select=None, rootSelect=None, neighborSelect=None):
+            if limits.get("selector") is False and any(
+                    s is not None for s in (select, rootSelect, neighborSelect)):
                 raise ValueError("invalid-parameter")
             depths = dict.fromkeys(roots, 0)
             edges = {}
@@ -69,10 +70,12 @@ class Model(unittest.TestCase):
             nodes = {}
             for key, depth in depths.items():
                 nodes[key] = {"depth": depth, "resource": {"id": key}}
-                if select is not None:
+                override = rootSelect if depth == 0 else neighborSelect
+                effective = select if override is None else override
+                if effective is not None:
                     body = {"title": key.upper(), "detail": "omitted"}
                     nodes[key]["representation"] = {
-                        "id": {"id": key}, "type": "item", "body": {k: body[k] for k in select}}
+                        "id": {"id": key}, "type": "item", "body": {k: body[k] for k in effective}}
             return nodes, edges
 
         roots = ["a", "a", "b"]
@@ -82,6 +85,23 @@ class Model(unittest.TestCase):
                                  ("c", "/0"): "a", ("a", "/2"): "a"})
         for key, node in nodes.items():
             self.assertEqual(node["representation"]["body"], {"title": key.upper()})
+        mixed, same = both(roots, {"maxNodes": 3, "maxEdges": 4}, ["title"],
+                           rootSelect=["detail"], neighborSelect=[])
+        self.assertEqual(same, edges)
+        self.assertEqual(mixed["b"]["representation"]["body"], {"detail": "omitted"})
+        self.assertEqual(mixed["c"]["representation"]["body"], {})
+        self.assertNotIn("hidden", mixed)
+        partial, _ = both(roots, {}, neighborSelect=["title"])
+        self.assertNotIn("representation", partial["b"])
+        self.assertEqual(partial["c"], nodes["c"])
+        fallback, _ = both(roots, {}, ["title"], rootSelect=["detail"])
+        self.assertEqual(fallback["c"], nodes["c"])
+        for override in ({"rootSelect": ["title"]}, {"neighborSelect": ["detail"]}):
+            with self.assertRaisesRegex(ValueError, "invalid-parameter"):
+                both(roots, {"selector": False}, **override)
+            for ceiling in ({"maxNodes": 2}, {"maxEdges": 3}):
+                with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                    both(roots, ceiling, **override)
         plain, empty = both(["isolated"], {"maxEdges": 0})
         self.assertEqual(plain, {"isolated": {"depth": 0, "resource": {"id": "isolated"}}})
         self.assertFalse(empty)

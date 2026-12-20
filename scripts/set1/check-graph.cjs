@@ -16,3 +16,12 @@ assert.ok(!valid("GraphLimits")({ maxNodes: -1 }));
 assert.ok(!valid("GraphLimits")({ maxEdges: 1.5 }));
 assert.ok(valid("graph.arguments")({ roots: [root.resource], direction: "both", depth: 1 }));
 assert.ok(!valid("Subgraph")({ nodes: [root], edges: [], continuation: "more" }));
+const request = { roots: [root.resource], select: { include: ["/body/title"] } };
+const accepts = valid("graph.arguments");
+assert.ok(accepts(request));
+assert.ok(accepts({ ...request, rootSelect: {}, neighborSelect: { omit: ["/body/detail"] } }));
+for (const name of ["rootSelect", "neighborSelect"]) {
+  assert.ok(accepts({ roots: request.roots, [name]: {} }));
+  assert.ok(!accepts({ ...request, [name]: null }));
+  assert.ok(!accepts({ ...request, [name]: { include: "title" } }));
+}

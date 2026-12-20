@@ -79,6 +79,14 @@ def pack_sources():
                 if source.count(projection) != 1:
                     raise ValueError("review GraphNode compatibility projection")
                 source = source.replace(projection, "  depth: integer\n}")
+                selectors = ("    select?:    selector,\n\n"
+                             "    ---: Override select for roots.\n"
+                             "    rootSelect?: selector,\n\n"
+                             "    ---: Override select for all non-root nodes.\n"
+                             "    neighborSelect?: selector\n")
+                if source.count(selectors) != 1:
+                    raise ValueError("review graph selector compatibility projection")
+                source = source.replace(selectors, "    select?:    selector\n")
                 start = source.index("## Read limits\n")
                 end = source.index("## query\n", start)
                 source = source[:start] + before + source[end:] + after
