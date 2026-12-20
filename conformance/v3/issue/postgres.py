@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from beads import connect_http, opposite_edges
+from beads import concurrent_calls, connect_http
 from checkpoint import plan
 from grade import need, resolve
 from harvest import expansion
@@ -121,12 +121,16 @@ def execute(request, rows):
         keys, saved, answers = {}, {}, []
         for step in case["steps"]:
             if "parallel" in step:
-                response = opposite_edges(
+                response = concurrent_calls(
                     request,
-                    step["parallel"],
-                    lambda: {
+                    resolve(step["parallel"], saved),
+                    lambda attempt: {
                         "idempotencyKey": str(uuid4()),
-                        "provenance": {"principals": [{"id": "urn:demo:alice"}]},
+                        "provenance": {
+                            "principals": [
+                                {"id": "urn:demo:" + attempt.get("actor", "alice")}
+                            ]
+                        },
                     },
                 )
             elif "get" in step:
