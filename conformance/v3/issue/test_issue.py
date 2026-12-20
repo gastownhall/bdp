@@ -745,5 +745,70 @@ class StartupControls(unittest.TestCase):
             child.wait.assert_called_once_with(timeout=20)
 
 
+class IdentityControls(unittest.TestCase):
+    def test_match_identity_independently_of_mount(self):
+        from identities import compare
+
+        authorities = {
+            name: "urn:fixture:" + name
+            for name in ("model", "issue", "annotation", "memory")
+        }
+        key = ("BeadType", authorities["issue"], "Task")
+        expected = {key: "issue/Task"}
+        row = {
+            "id": {"id": "actions/42"},
+            "type": "BeadType",
+            "authority": authorities["model"],
+            "body": {"packageAuthority": authorities["issue"], "memberName": "Task"},
+        }
+        second = dict(row, id={"id": "other"})
+        self.assertEqual(
+            compare(authorities, expected, [row, second], [])["matched"], 1
+        )
+        with self.assertRaises(ValueError):
+            compare(authorities, expected, [row, row], [])
+        for change in (
+            {"memberName": "task"},
+            {"memberName": "issue/Task"},
+            {"packageAuthority": authorities["memory"]},
+            {"packageAuthority": {"scope": "uri", "id": authorities["issue"]}},
+        ):
+            result = compare(
+                authorities, expected, [dict(row, body=row["body"] | change)], []
+            )
+            self.assertEqual(result["matched"], 0)
+            self.assertEqual(result["unmatched"], ["issue/Task"])
+            self.assertTrue(result["invalid"])
+        self.assertEqual(
+            compare(authorities, expected, [dict(row, authority="urn:other")], [])[
+                "invalid"
+            ][0]["pointers"],
+            ["/authority"],
+        )
+        self.assertEqual(compare(authorities, expected, [], [])["matched"], 0)
+
+    def test_identity_artifact_pin(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from identities import source_gaps, verified
+
+        with TemporaryDirectory() as root:
+            file = Path(root) / "member"
+            file.write_bytes(b"one")
+            digest = sha256(file.read_bytes()).hexdigest()
+            self.assertEqual(verified(file, digest), b"one")
+            file.write_bytes(b"two")
+            with self.assertRaises(ValueError):
+                verified(file, digest)
+        result = source_gaps(
+            {"specs/src/protocol.lumen.md": "0" * 64, "unrelated": "extra"}
+        )
+        self.assertEqual(result["changed"], ["specs/src/protocol.lumen.md"])
+        self.assertEqual(result["unverified"], ["unrelated"])
+        self.assertIn("specs/src/packages/issue/rc7/issue.lumen.md", result["missing"])
+
+
 if __name__ == "__main__":
     unittest.main()
