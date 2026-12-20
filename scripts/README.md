@@ -1,9 +1,8 @@
-# `scripts/` — generation, gates, and test harnesses
+# Specification tools and provider tests
 
-Build-time tooling for the BDP specification and its reference implementation. **Nothing here is normative**; it produces and checks the artifacts under [`../specs/generated/`](../specs/generated/) and drives the test suites.
+Run from the repository root with Node 24.22.1, pnpm 11.20.0 and Python 3.
 
-- **Generators** (`.lumen` → generated artifacts): `lumen-to-markdown.py` (the Core reference), `lumen-to-openapi.py`, `lumen-to-jsonschema.py`, `lumen-to-callables.py`, `lumen-to-referential-integrity.py`, `generate-schema-bundles.py`, and `generate-bdp-narrative.py` (resolves the narrative's wikilinks to the generated reference). Edit the `.lumen` source and regenerate; never hand-edit the output.
-- **Gates / checks**: `check-generated.py` regenerates every `specs/generated/` artifact and fails on drift or hand-edits; `check-spec-editorial.py` enforces editorial conventions; `check-dependency-boundaries.mjs` enforces package layering; `canonical-spec-revision.mjs` computes the stamped Core spec revision.
-- **Test harnesses**: the `canonical-*` suites, `bd-baseline.*` (baseline capture/verify), `smoke-*` (executable smoke tests), and `ci-impact-selection.*` / `ci-regression-groups.*` (CI test selection). Subdirectories: `perf/`, `test-support/`, `v02-provider-kit/`.
-
-Run these through the package scripts in [`../package.json`](../package.json) (e.g. `pnpm test`) or directly with `python3` / `node`.
+- Install dependencies with `pnpm install --frozen-lockfile`. Run `pnpm test` for the generator, Markdown and provider controls.
+- `python3 -B scripts/check-generated.py` regenerates the projections from the literate sources and checks drift, reference resolution and Ajv schema compilation. `python3 -B scripts/check-spec-editorial.py` validates local links, anchors and JSON examples.
+- Use [read-only](../docs/v02-read-only-provider-kit.md) or [read/write](../docs/v02-read-write-provider-kit.md) qualification for a running endpoint. The [Rust suite](../conformance/README.md) builds and checks a local reference subject.
+- [Historical replay](../apps/bdptest/README.md) is a separate, on-demand operation.

@@ -36,6 +36,7 @@ in v0 this is also the reachable base URL). Resolution order:
 --scope <uri>  ›  $BDP_SCOPE  ›  the saved default (bdp connect <uri>)  ›  http://127.0.0.1:8787
 ```
 
+- `bdp scope` inspects the selected service (§7). It has no `set` or `inspect` subcommand and does not change the default.
 - `bdp connect <uri>` reads the scope's discovery, verifies it, and saves it as the default.
 - `bdp connect` (no arg) prints the current default; `bdp connect --clear` forgets it.
 - `--scope` is the only name (BDP addresses *scopes*, not transports). There is NO
@@ -59,8 +60,9 @@ commands (see §6).
 | `--scope <uri>` | the target scope (§1) |
 | `--principal <id>` | the acting principal — `call` ONLY, see below |
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
-| `--output-mode <mode>` | `json` (default, pretty) · `raw` (compact) · `text` (shape-aware: lists → table, singletons → property view — §5.1). *Deferred:* `jsonl`, `ids` |
-| `--if-revision <rev>` | optimistic-concurrency guard on a write (`If-Match`) |
+| `--output-mode <mode>` | Select the response format through Accept ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
+| `--request-metadata <json>` | Supply one request metadata object ([Core service flags](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)). |
+| `--if-revision <rev>` | Core update and delete bind the revision guard to `arguments.ifRevision` |
 
 > **`--principal` is a `call` flag, and this table used to claim otherwise.** It said the principal
 > "rides in a write/call's `provenance`". The write half is not merely unimplemented — it is
@@ -87,6 +89,34 @@ binding. For example, Core show uses GET, Core list uses Call, and Core
 import and export use the backup endpoints. The flat Protocol walk at
 `GET /-/list` is separate from the filtered Core list command.
 
+### Installed operations
+
+For `bdp scope`, read `GET /` and the advertised capabilities resource
+(`GET /sys/capabilities`) as specified in [§7](#7-introspection).
+The following table gives the [Set 1 catalog](../generated/set1/operations.json)
+keys and bindings. A key identifies a package and member, never a URL.
+Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
+
+| Package member | Binding |
+|---|---|
+| `core/create` | Call |
+| `core/update` | Call |
+| `core/delete` | Call |
+| `core/show` | GET |
+| `core/list` | Call |
+| `core/import` | POST |
+| `core/export` | GET |
+| `stdlib/query` | Call |
+| `stdlib/search` | Call |
+| `stdlib/count` | Call |
+| `stdlib/graph` | Call |
+
+For a [multi-ID show](packages/core/core.lumen.md#core-show-get-read-one-resource-by-get),
+read each input with its own GET. Preserve pins, order, duplicates and
+individual misses. Core delete takes a single target. A batch deletion
+requires a separately supported operation. The number of operands alone
+does not imply a second installed operation.
+
 ### Frozen route ledger
 
 The compatibility check in `scripts/check-cli-coverage.py` compares this
@@ -95,7 +125,7 @@ table with the generated OpenAPI catalog. Use the
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
+| `scope` | discovery | `GET /sys/capabilities` | capabilities leg only. See §7 for both reads |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
 | `list` | enumerate | `GET /-/enumerate` | a page of resources, resume at this URL with `after` |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
@@ -128,6 +158,42 @@ unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
 Nothing is guessed from how a value looks. A guess turned a title of `true` into a boolean (gastownhall/bdp#677). bdp-rs implements this at `ea2c6ac`.
 
+### Batch commit message
+
+For example, `bd batch -m "Cleaning up backlog"` supplies a comment on
+the outer [Call request](packages/core/wire.lumen.md#request). Here is the
+message placement for an illustrative [ordered block](packages/operation/operation.lumen.md)
+with a locally resolved step. This example only shows framing. Running
+`exec` alone does not guarantee rollback of earlier successful steps.
+
+```json
+{
+  "arguments": {
+    "body": {
+      "steps": [{
+        "call": {
+          "op": {"id": "work/close"},
+          "arguments": {"issue": {"kind": "literal", "value": {"id": "work/42"}}}
+        }
+      }]
+    }
+  },
+  "provenance": {"message": "Cleaning up backlog"}
+}
+```
+
+#### Requirements
+
+##### [cli-batch-message] Bind the message once to caller provenance
+
+When submitting a batch through Call, the CLI MUST copy the supplied
+`-m` or `--message` text unchanged to the existing
+[CallerProvenance](packages/core/wire.lumen.md#callerprovenance) field
+`Request.provenance.message`. Preserve other caller context. Do not
+duplicate the message in individual steps, operation arguments or
+service-defined request metadata. The flag supplies no principal and
+changes neither authentication nor the batch's execution guarantees.
+
 ## 4. Scope in a resource id
 
 A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
@@ -151,25 +217,16 @@ cacheable identity. When a scope advertises `selector: false`, the CLI applies
 same view); `--expand` (inlining a ref) requires server support. The default output shaping
 below is always client-side. Server-side honoring is the tracked follow-up.
 
-**Default output shaping** (so `show` isn't a wall of noise):
-1. Field order by importance: `id`, `type`, `body`, then `metadata` / `provenance` /
-   timestamps / envelope.
-2. **Default-valued computed fields are omitted by default** — BLOCKED on discovery, see the note
-   after this list — empty collections
-   (`labels: []`, `comments: []`, `dependencies: []`), zero counts (`blockedByCount: 0`),
-   and false flags (`isBlocked: false`) — precisely, via each property's `computed` marker
-   in discovery (no blanket guessing; a non-computed field is never hidden). They appear
-   only under `--include`/`--expand`.
+**Local output shaping.** For a local human rendering, show identity
+and type first. Only consider hiding default-valued computed fields
+when the resolved [BeadType](packages/model/model.lumen.md#beadtype)
+identifies them as computed. Never infer that a property is computed
+because its value is `false`, zero or an empty collection. Preserve
+explicit selections and machine output. See §5.1 for service Markdown.
 
-> **Shaping rule 2 is blocked on discovery, not merely unimplemented.** It is specified to work
-> "via each property's `computed` marker in discovery", and no scope yet serves the `TypeDef`
-> resources those markers live on (§7 `type list`). Hiding empty collections and false flags BY
-> PATTERN is the blanket guess this rule explicitly forbids, and it would silently hide an
-> authored `false`. So the reference client implements rules 1 and 5's projection and leaves this
-> one alone until discovery can answer it. Recorded here because "omitted by default" reads as
-> done, and it is not.
+### Compatibility paging
 
-**Lists** return a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
+**Legacy pages** use a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
 when more items remain. Each item is a full representation unless the request selects
 a projection.
 
@@ -185,7 +242,36 @@ A client therefore loops while a `cursor` is present and MUST NOT treat a null o
 spins. `head` is the same fact in positive form, for a reader that would rather test a
 boolean than a field's presence.
 
-### 5.1 The `text` output mode — tables & property views
+### 5.1 Human output
+
+#### Requirements
+
+##### [cli-human-output] Choose the representation before dispatch
+
+An explicit `--output-mode` MUST take precedence over terminal detection.
+Reject an unavailable explicit format under
+[Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
+Otherwise choose from the route's offers or derive them from the installed
+signature before dispatch.
+
+- When standard output is a terminal, request `text/markdown` if offered
+  and display the service's Markdown on success. Otherwise request
+  `application/json` if offered and render the successful value locally.
+- When standard output is redirected or piped, request `application/json`
+  if offered and preserve the machine result without local formatting.
+
+These defaults cover ordinary results and finite sequences, including
+`seq<T>` even when streaming encodings are also available. A `stream<T>`
+Call offers neither Markdown nor JSON. Keep its JSONL default or an
+explicit supported streaming choice and require the terminal Reply.
+Preserve the route default when neither preferred format is offered.
+
+Choose once before sending. Never repeat an operation to obtain another
+format, even after a 406, a lost response or a rendering failure. Never
+issue an extra GET to enrich output. Preserve the original failure or
+unknown outcome.
+
+### Legacy local formatting
 
 `--output-mode text` renders by the **shape of the response**:
 
@@ -195,8 +281,8 @@ boolean than a field's presence.
 - A **single resource** → a **property view**: `id` and `type` first, then the body properties
   as aligned `key: value` lines, grouped, with empty computed collections omitted.
 
-Both honor the default shaping (§5) and any `--include`/`--omit`. `text` is the natural TTY
-mode; `json` stays the default and the scripting form.
+Both honor the default shaping (§5) and any `--include`/`--omit`. These legacy
+modes describe local formatting. For RC7, `text` is not a transfer format.
 
 ## 6. Typed commands — `create`, `update`, pack operations
 
@@ -205,7 +291,7 @@ The **type drives the shape of the command**: the CLI reads a type's property de
 pack knowledge.
 
 **EXACT correspondence (normative).** For a pack like Issue, the rendered command shape — the
-verbs, their positionals, flags, short aliases, defaults, and edge sugar — MUST match the
+verbs, their positionals, flags, short aliases and defaults — MUST match the
 pack's declaration (issue.lumen's `cli` hints + op signatures) **exactly**: no command or flag
 the pack does not declare, none it declares missing. The only additions are the **universal
 flags** (§2), which layer on uniformly, and (deferred) the stdin/`--file` input mechanics.
@@ -276,11 +362,16 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 
 **create vs update.** On `create` (no prior state) only the **initializers** apply —
 `--properties` / `--set-property` / typed `--<prop>` (+ the `/metadata` mirror), plus
-`--type` and the edge sugar. The **mutators** (`--replace-*` / `--unset-*` /
+`--type`. The **mutators** (`--replace-*` / `--unset-*` /
 `--patch-*`, and raw `--patch`) presume existing state and are `update`-only.
 
-**Guards.** `--if-revision <rev>` (If-Match — whole-resource OCC) is accepted on `update` AND
-`put`. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
+**RC7 guards.** On Core update and delete, send `--if-revision <rev>`
+once as `arguments.ifRevision` in the Call request. Omit the argument
+when the flag is absent. Do not send an `If-Match` header for this guard.
+See [Core writes](packages/core/core.lumen.md#writes).
+
+**Legacy patch and put.** The compatibility routes use `If-Match` for
+whole-resource revision checks. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
 <key>=<value>` (both repeatable) are `update`-ONLY: each lowers to a JSON-Patch `test` op
 prepended to the patch (`{op:test, path:/body/<field>, value}`, resp. `/metadata/<key>`), so
 the write is refused — `expectation-mismatch` (422) — if the current value differs. That
@@ -288,12 +379,11 @@ mechanism fits `update`'s patch, not `put`'s whole-rep replace; for a CAS'd whol
 use `update --replace-properties {…} --expect-property …`. The guards are **prepended**, so
 they compose with every modifier and are not subject to the whole-tree exclusivity.
 
-**Edge sugar.** A type's `cli.edge` hints render as repeatable create flags that also invoke an
-edge op (e.g. `--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` with `type: Blocks`).
-
-**Relationship field names.** `rel<F, T>` is `{ source, target }` (core.lumen) — so edge ops
-take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.target`. (Not
-`from`/`to`; that was the legacy link CLI.)
+**Dependency flags.** Native `bd` may offer create shortcuts such as
+`--blocks`. The CLI hint vocabulary has no `extern.cli.edge` member.
+A projected client uses the installed dependency operation and its
+declared arguments. A reference field alone does not authorize an
+additional Call during create.
 
 ### 6.1 The `extern.cli` hint vocabulary
 
@@ -426,11 +516,20 @@ type CliSelector {
 }
 ```
 
+> **Open** — [Package mount discovery](https://github.com/gastownhall/bdp/issues/910).
+> A client with only Operation descriptors may lack the package front
+> matter that declares `CliPackageHints.mount`. The compatibility catalog
+> copies it to each operation's `metadata.extern.cli.mount`. That copy is
+> not an authorable `CliOperationHints` key. Dropping it can collapse the
+> `ops purge` and `purge` commands into one. The portable carrier remains
+> undecided. An installed resource path does not establish a command mount.
+
 ##### Requirements
 
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
 - [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
+- [cli-universal-bind] Reserve the §2 spellings on every command. Reject collisions from derived parameter flags, property flags, aliases, file inputs, modes, filters and selectors, including short flags. A parameter with the same meaning as a universal flag can bind it once per command through an explicit `flag` hint. For example, `flag: select` binds the projection parameter to `--select`. A matching derived name never establishes a binding. The client handles `--output-mode` and `--request-metadata` directly. Neither can bind an operation argument. Service hints retain Core's built-in, operation, then service precedence.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -477,7 +576,8 @@ module issue {
 - [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
-- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
+- [cli-array-spelling] For an array parameter or property, read each flag occurrence as a CSV record and append its elements in occurrence order. For example, `--labels a --labels b,c` supplies `["a","b","c"]`. Use CSV double quotes around an element containing a comma, as in `--labels '"a,b",c'`. Each positional argument supplies one whole element, including any commas. This rule applies to package arguments and properties. Core's duplicate-key rule still applies to service request metadata.
+- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. An explicit universal binding under `cli-universal-bind` supplies the argument without creating another flag. Otherwise a non-positional parameter without a `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection
 
@@ -485,7 +585,7 @@ module issue {
 
 #### [cli-scope-discovery] Inspect the addressed scope
 
-For `bdp scope`, read the public service root and follow
+For `bdp scope`, render both discovery results. Read the public service root and follow
 `links.serviceMeta` to the capabilities resource in that scope. Request
 JSON explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is a resource whose `body` carries the
@@ -514,7 +614,7 @@ can still have visible members. Do not reconstruct its full binding map
 from those members or infer CLI mounts from their resource paths.
 
 Package lifecycle commands and the carrier for package-wide CLI hints
-remain open. A service need not provide a package inventory to support
+remain open (see §6.1). A service need not provide a package inventory to support
 member discovery.
 
 ## 8. Aliases — `alias`
@@ -629,14 +729,9 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 ### Open / deferred (tracked for the review)
 
-- `--output-mode`: the `text` table/property view is specified (§5.1); the `jsonl`/`ids`
-  modes, the `cli.summary` table-column hint, and stdin/`--file` input are the next pass.
+- The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
-- `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
-  `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
-- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
-  `computed` markers; see the note in §5.
 - `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
   missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
   offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
@@ -772,13 +867,9 @@ loss. Sidebar at §Open/deferred `ListCaps.sort`.
 > order-tagged so resume is keyset-stable and a cross-`sort` cursor replay faults (beads' `invalid_cursor`
 > guarantee). Severity holds at _degrades_; the capability loss is narrower than first logged.
 
-**A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
-shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
-`POST /v0/beads/issues:delete` deletes many ids in one call (`bd delete <id...>`, `--from-file`); BDP
-`delete` is single-id. Multi-id delete maps to stdlib `deleteMany`, one call for all the ids; the CLI never
-fans it out to one `delete` per id, and refuses the multi-id form on a scope without `deleteMany`. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
-covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
-gap. _(Revisit in the stdlib phase.)_
+**A-002 — collection deletion.** The v0 `issues.delete` command accepts
+multiple IDs. See [§3](#installed-operations) for the current single-target
+Core contract and the separate batch requirement.
 
 **A-003 — precondition failure is `precondition-failed` (412); beads v0 returns typed 409 conflict
 codes.** _Axis 3 (CLI / error fidelity). Severity: degrades (error fidelity, not capability). Disposition:
@@ -955,9 +1046,9 @@ doc-writing, not wire surgery. (§B.4.)
 | text search | — (not v0 HTTP) | stdlib `search` | undocumented | **B-101** (doc; BDP-native extra) |
 | dedup / lint / stale | — (bd CLI-only) | stdlib `duplicates`/`similar`/`lint`/`stale` | undocumented | **B-101** (doc; BDP-native extra) |
 | kv side-store | — | stdlib `KvEntry` (generic `get`/`put`/`list`/`delete`) | undocumented | **B-101** (doc) |
-| delete | `issues.delete` (batch) | core `delete`; stdlib `deleteResource` | §3 single ✓; **multi/cascade undocumented** | **A-002** + **B-101** |
+| delete | `issues.delete` (batch) | `core/delete` | one target per Call | **A-002** + **B-101** |
 | issue workflow | `:claim`/`:release`/`:close`/`:reopen`/`:casMetadata`/`:claimNext`/`:sweep` | issue `claimIssue`/`releaseIssue`/`closeIssue`/… | §6 generic; `bdp claim` named | coherent **except close** (A-006) |
-| dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 edge sugar; **`graph` undocumented** | **A-007** + **B-101** |
+| dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 native dependency shortcuts; **`graph` undocumented** | **A-007** + **B-101** |
 | ready work / context | `ready.list`/`.count`, `context` | issue `listReadyWork`/`countReadyWork`/`getContext` | §6 generic | **coherent** |
 | config | `config.get`/`.set`/`.list`/`.unset` | ops `getConfig`/`setConfig`/`listConfig`/`unsetConfig` | §9 is `bdpd serve` only; **client cmds undocumented** | **B-103** (doc) |
 | admin | — (bd `compact`/`gc`/`purge`, non-v0) | ops `maintain`/`purge`/`recompute`/`health` | undocumented | **B-103** (doc; BDP-native extra) |
@@ -970,17 +1061,10 @@ doc-writing, not wire surgery. (§B.4.)
 _Cluster-1 gaps keep their `A-NNN` ids (Appendix A). The β/model gaps below are new. Disposition
 vocabulary as A.2._
 
-**B-101 — the stdlib command surface is undocumented in `bdp-cli.md`.** _Axis β (doc). Severity:
-degrades (discoverability + A/B parity), NOT behaviour. Disposition: fix-in-cli (new doc section)._
-`stdlib.lumen` declares `query` / `search` / `graph` / `batch` / `count` / `getMany` / `deleteResource`
-/ `stale` / `duplicates` / `similar` / `lint` + the `KvEntry` type, each with `cli.mount:"/"` and a
-`cli.name` so the aggregate tree renders `bd query` / `bd search` / `bd graph` / `bd count` / … and
-the **arity-dispatch** rule (`bd get` / `bd delete` route a SINGLE id to the core primitive and
-MULTIPLE ids to `getMany` / `deleteResource`; `stdlib.lumen` L438–442). §6's discovery-driven
-rendering COVERS this behaviourally, but `bdp-cli.md` has no stdlib section, so the surface is
-invisible to a reader and un-A/B-able against `bd`. _Fix (I own): add a §"Standard-library
-commands" enumerating the stdlib verbs, their flags/positionals (from the `cli` hints), and the
-arity-dispatch. Post-triage authoring pass._
+**B-101 — command discovery.** [§3](#installed-operations) now lists the
+Core and Stdlib bindings. [§7](#7-introspection) describes how clients find
+visible operations. Use the installed signature and hints to render the
+command. A same-named member of another package is a different operation.
 
 **B-102 — the memory command surface is absent from `bdp-cli.md`; and A.1 mis-marked `memories.*`
 "deferred".** _Axis β (doc) + an Appendix-A correction. Severity: degrades (doc). Disposition:
@@ -1013,10 +1097,8 @@ structured DUs; (ii) keep bare strings + a problem-EXTENSION convention on the `
 Recommend (i) for the arms beads enriches, (ii) for the rest — **Lydia's model to set** (see A.3's
 error-model note; #528 stages the issue.lumen half pending it).
 
-**B-105 — `cli.summary` / text-mode column hints not yet carried.** _Axis γ. Severity: cosmetic.
-Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shaping-rule-2
-(computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
-markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
+**B-105 — local presentation.** A `cli.summary` table-column hint remains
+deferred. See §5 for computed fields and §5.1 for Markdown.
 
 ### B.4 Wire-change candidates — 0.2.3-vs-0.2.4 triage
 
@@ -1037,13 +1119,9 @@ change**.
   the residual is the MANDATORY floor + the pagination model. _**Ruled 0.2.3** (Donna, 2026-12-02):
   take the `sort` param. Core `list` gains the wire carrier (grammar keyed to `ListCaps.sort`);
   bdp-cli.md's `list` surface mirrors it once Lydia shapes it in `specs/src`._
-- **#515 — delete referential integrity / cascade (A-002).** Touches core `delete`'s
-  inbound-reference-tracking CAPABILITY (advertised) + the stdlib `deleteResource` facade
-  (`onIncident` dangle/fail/sever/cascade, `dryRun`).
-  _**Landed** on main (merge `b69b5e5d`, 2026-12-02): core `delete` gained `cascade` + `dryRun`,
-  now returns `DeleteResult` (superset of `{rev}` with `cascaded[]`), and added the
-  `referential-integrity` (409) fault + `DeleteCaps`. The stdlib `deleteResource` facade layers
-  over it. RC3's frozen wire includes this._
+- **#515 — delete referential integrity / cascade (A-002).** The historical
+  cascade discussion concerned RC3. For current behavior see
+  [Core delete](packages/core/core.lumen.md#delete).
 
 _Not wire (listed to close the triage): A-006, A-007, B-101, B-102, B-103, B-104 — all pack-op or
 doc. The alias Reading-1 (`create` = `put` + `If-None-Match:*`) is wire-NEUTRAL: it reuses the

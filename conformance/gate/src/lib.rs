@@ -718,8 +718,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // two triggers apart, and this test only checks the row exists.
     Registration {
         text: "A reader refuses (`400`) an `ExportEnd` whose `count` disagrees with the Resource records it closes over — this is what tells a whole file from two exports concatenated (each ending in its own `ExportEnd`), which the implicit record-ordinal (stream position) cannot distinguish.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 15",
+        disposition: Disposition::Behavioural,
+        evidence: "import_bad_framing rejects a complete file with an incorrect count and checks the target is unchanged",
     },
         // Covering `op/import/fault/422` would prove only that the HARD bound faults. The content
         // here is the DISTINCTION from it, so the row says nothing about the soft path. Re-points
@@ -773,6 +773,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
 /// or a newly added obligation with no case bound all fail rather than pass quietly. A `Waived`
 /// obligation is an XFAIL with a tracking issue and binds to nothing.
 pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    ("whose `count` disagrees with the Resource records", &["import rejects miscounted and malformed files"]),
     ("An export CUT ACROSS REQUESTS", &["export/400 ordinal resume"]),
     // "The revision changes exactly when the resource's state changes …"
     (

@@ -129,6 +129,7 @@ type Issue is Bead {
   pinned?: bool,
 
   ---: Set or clear this issue's parent.
+  ---extern.bdp.relationship: ParentChild
   parent?: ref<Issue>,
   ---: Outgoing values. Only the dependency operations edit this set.
   readonly dependencies: set<Dependency>,
@@ -370,13 +371,14 @@ type BondRef is ref<Issue>
 
 ## Dependency
 
-If A needs B before it can proceed, A owns a value with kind `blocks`
+If A needs B before it can proceed, A owns a Blocks value
 and target B. The pair has no separate ID, revision or delete receipt.
 The source revision identifies the version of the set.
 
 ```lumen!
-type Dependency {
-  kind: DependencyKind,
+---extern.bdp.unique: true
+abstract type Dependency is Relationship {
+  computed source: ref<Issue>,
   target: ref<Issue>,
   threadId?: text,
   metadata?: Metadata,
@@ -384,7 +386,31 @@ type Dependency {
   readonly createdAt?: Timestamp
 }
 
-type DependencyKind is "blocks" | "conditional-blocks" | "waits-for"
+---extern.bdp.acyclic: true
+abstract type SchedulingDependency is Dependency {}
+type Blocks is SchedulingDependency {}
+type ConditionalBlocks is SchedulingDependency {}
+type ParentChild is SchedulingDependency {}
+
+type WaitsFor is Dependency {}
+type Related is Dependency {}
+type DiscoveredFrom is Dependency {}
+type RepliesTo is Dependency {}
+type RelatesTo is Dependency {}
+type Duplicates is Dependency {}
+type Supersedes is Dependency {}
+type AuthoredBy is Dependency {}
+type AssignedTo is Dependency {}
+type ApprovedBy is Dependency {}
+type Attests is Dependency {}
+type Tracks is Dependency {}
+type Until is Dependency {}
+type CausedBy is Dependency {}
+type Validates is Dependency {}
+type DelegatedFrom is Dependency {}
+
+---: External spellings for concrete dependency types in Issue operations.
+type DependencyTypeName is "blocks" | "conditional-blocks" | "waits-for"
   | "parent-child" | "related" | "discovered-from" | "replies-to"
   | "relates-to" | "duplicates" | "supersedes" | "authored-by"
   | "assigned-to" | "approved-by" | "attests" | "tracks" | "until"
@@ -398,18 +424,52 @@ type DependencyEntry {
 
 ### Requirements
 
+#### [issue-dependency-family] Preserve the concrete relationship type
+
+Dependency and SchedulingDependency are grouping types. Store only
+concrete descendants. Map each `DependencyTypeName` spelling to the
+local type by capitalizing each hyphen-separated word and joining them.
+For example, `conditional-blocks` selects ConditionalBlocks and
+`relates-to` selects RelatesTo. Resolve these names under the installed
+Issue authority. Reject unknown names and ambiguous mappings.
+
+The subtype determines behavior. There is no writable `kind` property.
+For compatibility, serialize the concrete type as the existing `kind`
+tag in a dependency object and use the same spelling for a native
+dependency row. Decode it once, rejecting missing or conflicting tags.
+A value with tag `blocks` and target B is a Blocks instance. Its target
+and optional payload are ordinary fields. A compact `parent` reference
+always means ParentChild and needs no tag. Synthesize `parent-child`
+when projecting it into a dependency entry. Return the owner in
+`DependencyEntry.source` without duplicating it inside the value.
+
+#### [issue-dependency-lookup] Locate one occurrence by family and endpoints
+
+Resolve the source and target and search the source's stored occurrences
+for a Dependency or any subtype targeting that identity. Include the
+compact parent and exclude unrelated references and computed inverses.
+The inherited uniqueness rule allows at most one match. Refuse inconsistent
+state rather than choosing among duplicates. Apply visibility and write
+authorization before revealing a conflict or changing either owner.
+
+For example, if A blocks on B and B has parent C, C cannot conditionally
+block on A. A directional Related return link is legal if its pair is
+free. Removing B → C clears B.parent. Removing A → B erases the matching
+set element. Neither removal needs a type argument or a relationship ID.
+
 #### [issue-dependency-owner] Store one value per ordered pair
 
 Initialize `dependencies` to the empty set. The service maintains this
 field through `addDependency` and `removeDependency`. Reject a caller's
 attempt to replace it through generic create or update. An array encodes
-the set without imposing order. Reject repeated targets even when kind
+the set without imposing order. Reject repeated targets even when type
 or metadata differs. Preserve available creator facts on edits.
 
 This candidate supports current, local Issue endpoints. Require a live
 target and reject self-links, foreign scopes and pinned destinations.
-A source revision on a write guards the current owner. Never drop a pin.
-An unsupported kind must fail explicitly.
+A source revision on a write guards the current owner. Reject the guard
+on an unversioned scope. Never drop a pin.
+An unsupported dependency type must fail explicitly.
 
 #### [issue-parent-slot] Store the parent on the child
 
@@ -420,18 +480,27 @@ the stored set. Never store it twice. Adding a second parent refuses
 with `existingParent`. Reparent through a single parent edit. Reject
 thread or metadata payloads on parent entries.
 
+For example, if C has parent P and a blocking dependency on B, an
+outgoing [Stdlib graph](../../stdlib/stdlib.lumen.md#graph) read from C
+at depth one with both targets visible and no path filter reaches P
+and B. The occurrence pointers are `/parent` and, for a single
+dependency, `/dependencies/0/target`. Selecting `parent` reaches only
+P. A service that cannot follow a requested path must refuse the read.
+The wire tag `blocks` selects a concrete type. It is not a property path.
+
 #### [issue-dependency-write] Return the changed owner
 
-The default kind is `blocks`. Repeating an add of the same kind preserves
+The default type is Blocks. Repeating an add of the same concrete type preserves
 omitted values and updates supplied metadata or thread ID. A different
-kind for the same target refuses with `alreadyExists`. Remove an existing
+type for the same target refuses with `alreadyExists`. Remove an existing
 pair by its endpoints. An absent pair fails with `resource-not-found`.
 Adding or removing `relates-to` changes both directions atomically.
 `related` is directional. Validate both owners before changing either.
 
-Return the resulting source Issue. Only changed owners advance revision.
+Return the resulting source Issue. On versioned scopes only changed
+owners advance revision.
 A failed write or exact repeat changes no revision. Derived changes to
-another issue never advance its revision. Read a pinned owner to see
+another issue never advance its revision. On a versioned scope read a pinned owner to see
 the dependency values at that revision. Removing a value creates no
 dependency tombstone.
 
@@ -456,10 +525,28 @@ to close. Reject unknown gates.
 
 An unclosed issue is blocked if it has a direct blocker or its parent
 is blocked. A child can have zero direct blockers and still be blocked.
-Closing checks direct blockers, open children and another actor's active
-claim. Inherited blocking alone cannot prevent closing the child.
-Authorized force bypasses these workflow checks, never access checks.
-A closed issue has `closedAt`. Reopen clears that marker.
+
+#### [issue-close-transition] Check the transition on every write path
+
+Refuse closure with direct blockers, open children or another actor's
+active claim. Inherited blocking alone cannot prevent closing a child.
+Apply these checks to `closeIssue` and to any Core edit that would close
+an issue. Check the current graph and claim in the write transaction.
+An implementation that cannot check a generic transition must refuse it.
+Only an explicitly authorized force request can bypass workflow checks.
+Access checks still apply.
+
+A successful close sets `closedAt` and ends the lease. In the default
+workflow reopening clears `closedAt`, the assignee and claim state so
+the next worker can claim the issue if it is ready.
+
+#### [issue-claim-transitions] Protect an active claim across status changes
+
+Check ownership independently of the status label. Another actor cannot
+defer the issue or replace its active claim through a generic edit.
+When the holder defers work, release the assignment and lease in the same
+write. Clear the heartbeat and granting node when ending the lease.
+Refusal preserves the issue, its claim and its revision.
 
 #### [issue-ready-view] Use one snapshot for readiness
 
@@ -470,19 +557,30 @@ ready list, count and claim-next. Apply the requested filters before
 limiting results. A provider unable to check a required dependency
 must fail rather than treating an incomplete graph as ready.
 
+Assignment alone does not remove an otherwise ready issue from the
+list or count. `claimNextIssue` selects an unassigned matching ready
+issue and claims it atomically. If all matches are assigned it returns
+`noneReady`, even when the ready count is positive.
+
 #### [issue-dependency-reads] Preserve direction and identity
 
 List and count the same effective entries, including parent projections.
-Each entry carries the source ID and its observed revision. The issue
-list projects matching targets. The tree includes the root at depth
+Each entry carries the source ID. Include the observed owner revision
+on a versioned scope. On an [unversioned scope](../../../protocol.lumen.md#s2-3)
+omit the revision. A response validator cannot serve as a pin.
+The issue list projects matching targets. The tree includes the root at depth
 zero and follows outgoing effective dependencies breadth first up to
 `maxDepth`. Reject negative depth. Omission visits the reachable graph.
 Emit each Issue once at its minimum distance. Cycles reports
 only scheduling cycles, including mixed cycles in imported data.
+If the provider cannot inspect an imported graph, it must refuse the
+diagnostic instead of reporting an empty set of cycles.
 Blocking annotations return the entries responsible for direct blocking.
 
 #### [issue-retirement] Preserve surviving owners
 
-Refuse retirement with `referential-integrity` while a surviving Issue
-would retain a dependency or parent reference to the retired target.
-Remove those entries explicitly first. Do not cascade into other issues.
+Refuse both delete preview and commit with `referential-integrity` while
+a surviving Issue would retain a dependency or parent reference to the
+retired target. This includes nonblocking links. Neither a preview nor
+a refusal changes either endpoint. Remove the links explicitly first.
+Check again at commit. Do not cascade into other issues.

@@ -52,7 +52,7 @@ nested `via`, even when an earlier branch determines the answer.
 The four reads declare no domain error. Malformed Call envelopes follow Protocol.
 
 After access checks, refuse malformed predicate values and violations of
-advertised limits before dispatch with a bare 400 `invalid-parameter`
+advertised argument limits before dispatch with a bare 400 `invalid-parameter`
 Problem. Keep the standard `type` and `code`. Use the following values
 in the `stdlibReason` extension to distinguish these cases. Execution
 faults after dispatch still use the Reply envelope.
@@ -64,6 +64,21 @@ faults after dispatch still use the Reply envelope.
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
+
+#### [stdlib-field-cost] Apply field costs to the receiving operation
+
+Apply [Core field costs](../core/core.lumen.md#core-list-field-cost-advertise-cheap-fields-per-operation)
+independently to query, count and search. Inspect every `where` leaf,
+including nested conditions and related resources under `via`. Compare
+each field path relative to its own envelope. Traversal paths, search text
+and relevance ranking are outside these sets. Only query accepts sort keys.
+Classify paths before dispatch. An unlisted path is valid input. If the
+service declines execution on that basis, return a `limit-exceeded` execution fault,
+distinct from unsupported syntax or capabilities.
+
+Use the same visible whole representation as a point read for every
+predicate and query sort key, including computed fields. Apply search
+predicates before ranking and count each matching resource once.
 
 ## Read limits
 
@@ -82,6 +97,10 @@ omits it and the whole result would exceed that bound, report a
 
 ```lumen!
 type QueryLimits {
+  ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
+  ---jsonschema: { uniqueItems: true }
+  sortFields?: [FieldPath],
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }
@@ -110,6 +129,8 @@ A supplied `modes` list must include `lexical`.
 ```lumen!
 type SearchLimits {
   ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
+  ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }
   matchModes?: [MatchMode],
@@ -125,12 +146,18 @@ type SearchLimits {
 ### GraphLimits
 
 A positive `maxGraphDepth` bounds the requested depth. The selector
-restriction applies to inline expansion.
+restriction applies to inline expansion. Advertise each applicable result
+ceiling on the installed graph operation. Omission imposes no ceiling on
+that dimension. Zero permits none.
 
 ```lumen!
 type GraphLimits {
   ---jsonschema: { minimum: 1 }
   maxGraphDepth?: integer,
+  ---jsonschema: { minimum: 0 }
+  maxNodes?: integer,
+  ---jsonschema: { minimum: 0 }
+  maxEdges?: integer,
   selector?: bool
 }
 ```
@@ -143,6 +170,8 @@ including an empty conjunction. Reject a conflicting `via: true`.
 
 ```lumen!
 type CountLimits {
+  ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
   ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   ---jsonschema: { uniqueItems: true }
@@ -169,6 +198,7 @@ readonly operation query(
     sort?: [ SortKey ],
 
     ---: Projects each resource.
+    ---extern.cli.flag: select
     select?: selector,
 
     ---: Maximum number of matches to deliver.
@@ -370,7 +400,13 @@ readonly operation graph(
 
     ---: Expands each node's resource inline.
     ---extern.cli.flag: select
-    select?:    selector
+    select?:    selector,
+
+    ---: Override select for roots.
+    rootSelect?: selector,
+
+    ---: Override select for all non-root nodes.
+    neighborSelect?: selector
   )
   ---: The `Subgraph` reached.
   -> Subgraph
@@ -387,7 +423,10 @@ type GraphNode {
   resource: ref<resource>,
 
   ---: The fewest hops from any root at which it was found.
-  depth: integer
+  depth: integer,
+
+  ---: The selected representation of this node.
+  representation?: ProjectedResource
 }
 ```
 
@@ -427,6 +466,36 @@ type Subgraph { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 Include each node once at its lowest depth. Retain edges that close cycles. Return the bounded graph in one result.
 
 ### Requirements
+
+#### [graph-visible-neighborhood] Traverse the caller's visible graph
+
+Include each visible root at depth zero, even when isolated. Traverse only
+visible reference occurrences between visible resources. Never reach another
+node through a hidden resource. With `direction: "both"` and `depth: 1`,
+follow incoming and outgoing references at every root. Preserve the original
+source and target. Count each occurrence once by source and pointer, even
+when visited in both directions. Distinct pointers remain distinct edges.
+
+#### [graph-selection] Project each reached node
+
+Use `rootSelect` for every root, even a root reached from another root.
+Use `neighborSelect` for every other node at any positive depth. Each
+omitted selector falls back independently to `select`. A supplied selector
+replaces the fallback in full, including when supplied as `{}`.
+
+Omit `representation` where no selector applies. Otherwise include it using
+[Core show](../core/core.lumen.md#show) projection on that node's visible
+representation at the traversal snapshot. Preserve identity. Projection
+changes neither membership nor bounds. When `selector` is false, reject
+any of the three selector arguments before dispatch.
+
+#### [graph-result-bounds] Return the complete neighborhood or fault
+
+Compare the distinct visible node and edge counts with the installed
+`maxNodes` and `maxEdges` independently. Include roots, self-links and
+cycle-closing edges in their respective counts. Equality fits. If either
+count exceeds its ceiling, return a `limit-exceeded` execution fault in the
+Reply with no graph, partial output or continuation. Never page a graph.
 
 #### [graph-depth-bound] Too deep faults rather than truncating
 

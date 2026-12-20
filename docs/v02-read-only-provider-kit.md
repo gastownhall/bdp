@@ -5,13 +5,12 @@ takes writes has its own [read/write profile](v02-read-write-provider-kit.md)):
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
 node scripts/current-provider-kit.mjs --spec v0.2 --profile read-only \
   --scope https://provider.example/ --allow-refusal-probes
 node --test scripts/wire-discrimination.node-test.mjs
 ```
 
-The default entry point retains its existing v0.1 behavior when `--spec` is absent.
+The historical command name now dispatches to the v0.2 provider kit.
 The v0.2 profile follows [RC6 Core](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md) and the stdlib source in
 `specs/src/packages/stdlib/stdlib.lumen.md`. It uses structured
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,
@@ -134,6 +133,11 @@ rest), not as a JSON Schema document. An `is-type` condition is sent with a
 `supertypes` of the resource's type, never its path prefix, so a type no listed
 `BeadType` declares is-a only itself. The lint case reads its rules from a
 `BeadType`'s metadata, by `memberName`.
+
+When the scope offers `stdlib/query`, the checker distinguishes malformed argument
+objects (including duplicate names) from binding errors. A missing `where`, an
+unknown parameter, or a null or array value for the integer `limit` must fail with
+`400 invalid-parameter`. A malformed envelope requires `400 malformed-request`.
 
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects malformed `limit` values with a BDP Problem and cause

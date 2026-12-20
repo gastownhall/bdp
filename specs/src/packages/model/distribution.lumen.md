@@ -247,7 +247,7 @@ remains open.
 Resolve `type: Title` to the local string schema in the example. Both title
 positions must enforce its minimum length. The ticket parameter stays a
 resource reference even though the ticket body has a known record schema.
-Its type argument documents intent. Do not synthesize a `Ref.to` constraint
+Outside [relationship endpoints](model.lumen.md#relationship), its type argument documents intent. Do not synthesize a `Ref.to` constraint
 from that argument. A separately declared enforced target requires a
 membership check.
 Never interpret a type-shaped object inside metadata or a literal.

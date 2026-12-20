@@ -10,12 +10,15 @@ This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is
 
 **BDP 0.2.3** · Use [Protocol](specs/src/protocol.lumen.md) and
 [Model, Core and Stdlib](specs/src/packages/README.md) for current work.
+Download the [public Set 1 bundle](specs/generated/set1/) and
+[verify it offline](scripts/set1/PUBLIC.md) without the Lumen compiler.
 Use the [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
 for frozen RC6 behavior.
 
 ## Start here
 
 - **The specification.** [Protocol](specs/src/protocol.lumen.md) defines HTTP. [Model](specs/src/packages/model/model.lumen.md), [Core](specs/src/packages/core/core.lumen.md) and [Stdlib](specs/src/packages/stdlib/stdlib.lumen.md) define the shared vocabulary and operations.
+- **Package conformance.** [V3 milestones and current Issue work](conformance/v3/PLAN.md) track portable HTTP and CLI scenarios.
 - **The conformance suite.** [`conformance/`](conformance/README.md) is the wire-level, black-box gate: cases run over HTTP against a reference endpoint, and a spec change that moves a wire shape with no covering case fails CI and cannot merge. It is how "conformant" is made checkable rather than asserted.
 - **Reference implementations.** The [bdp-rs](https://github.com/donnabox/bdp-rs) repository holds reference implementations of the protocol: a canonical CLI BDP client, and two reference BDP services (one on Postgres, one on filesystem + GitHub + Obsidian). These implementations are INFORMATIVE and not NORMATIVE. When they disagree, the spec and conformance suite in this repo are authoritative. Feel free to file GitHub issues noting discrepancies between the implementation and the spec. Spec bugs should be filed in this repo.
 
@@ -44,7 +47,7 @@ The split specification under [`specs/src/`](specs/README.md) is the working edi
 ```sh
 pnpm install --frozen-lockfile
 python3 scripts/check-generated.py   # regenerate specs/generated and fail on any drift
-pnpm test                            # the full artifact, schema, markdown and boundary checks
+pnpm test                            # the provider kit, schema, Markdown and baseline tests
 ```
 
 Specification-artifact checks (schemas, generated projections and authored contracts agree) are distinct from endpoint-interoperability checks (behaviour exercised through public HTTP). A specification edit does not by itself qualify an implementation.

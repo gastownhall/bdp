@@ -76,6 +76,11 @@ export function normalizeSubject(given) {
     if (subject[key] === undefined) throw new HarnessError("The subject lacks a required member");
   if (subject.body === null || typeof subject.body !== "object" || Array.isArray(subject.body))
     throw new HarnessError("The subject body must be a JSON object");
+  if (subject.call !== undefined) {
+    const args = subject.call?.arguments;
+    if (!args || typeof args !== "object" || Array.isArray(args))
+      throw new HarnessError("The subject call must supply an arguments object");
+  }
   if (!subject.idPrefix.endsWith("/"))
     throw new HarnessError("The subject idPrefix must end with /");
   return subject;

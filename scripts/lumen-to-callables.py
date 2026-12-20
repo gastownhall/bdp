@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # Lumen pack -> callable catalog (the op/fault coverage surface for conformance).
 #
-# Each `command`/`fn` operation in a pack is a CALLABLE — invoked via the generic
-# `call` primitive, not a REST route of its own. Its element path (`stdlib/query`) is the
-# member's name, not its call address: installed, it is called at its path from the root,
-# POST /sys/packages/<binding>/<name>/-/call, where <binding> is the binding the package is
-# installed under (the package's name unless the service rebinds it) and <name> is the
-# member's memberName (`query`), which is its element path without the package
-# (core.lumen.md#call, gastownhall/bdp#727). This emits a
+# This compatibility catalog retains element paths such as stdlib/query.
+# To call query, resolve the relative member key in Package.members and POST
+# to /{installed-id}/-/call. For example, a binding may map query to
+# sys/packages/stdlib/query or to actions/42. A CLI mount or bdp.path
+# cannot establish the installed ID. See Model [member-target] and
+# Stdlib [stdlib-binding] (gastownhall/bdp#727). This emits a
 # catalog enumerating every callable with: its element path (the module blocks it is
 # declared in, joined by `/` with its name, or the op's `bdp.path` metadata where present;
 # never read out of prose), cli name, its `about`, parameters (name / type / required / about /

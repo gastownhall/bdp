@@ -1,0 +1,264 @@
+"""Issue package corpus, adapter interchange and independent grading."""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+from cases import corpus
+from grade import evaluate, loads, need
+
+SPEC = Path(__file__).resolve().parents[3] / "specs/src/packages/issue/rc7"
+HASHES = {
+    "protocol": "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
+    "issue": "0183c15f84f184ad7666b44a03d3a4370ef3128a34040c3ccd1b58491cde5ee5",
+    "operations": "99cf556cfa6cc22dcaf0f8e274fc4beffaf034f8cb1d8d617b3c81395d1cf19d",
+    "core": "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
+    "wire": "38a0d784bde6c4700dd573c4e3377d04d99acaa9043510152bea4ff455473e1f",
+    "stdlib": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
+}
+CONTROLS = {
+    "core-absent-plain": "core-absent-fresh",
+    "core-absent-guard": "core-absent-fresh",
+    "special-timer": "type-gate",
+    "special-sender": "type-message",
+    "special-molecule": "type-molecule",
+    "special-event": "type-event",
+    "invalid-owner-size": "field-max-owner",
+    "invalid-estimate": "field-estimate-zero",
+    "invalid-assignee-size": "field-max-assignee",
+    "invalid-title-size": "field-max-title",
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def steps(c):
+    for step in c["steps"]:
+        yield from step.get("parallel", [step])
+
+
+def inventory(rows):
+    packages = SPEC.parents[1]
+    roots = {
+        "core": packages / "core",
+        "wire": packages / "core",
+        "stdlib": packages / "stdlib",
+        "protocol": packages.parent,
+    }
+    for k, h in HASHES.items():
+        need(
+            digest((roots.get(k, SPEC) / (k + ".lumen.md")).read_bytes()) == h,
+            "review changed " + k + " spec",
+        )
+    spec = (SPEC / "operations.lumen.md").read_text()
+    clean = "\n".join(
+        line
+        for line in spec.splitlines()
+        if not line.lstrip().startswith("---") or line.startswith("---bdp.path:")
+    )
+    signatures = {}
+    for op, params in re.findall(
+        r"^---bdp\.path: (issue/\S+)\n(?:readonly )?operation \w+\((.*?)\)",
+        clean,
+        re.MULTILINE | re.DOTALL,
+    ):
+        signatures[op] = (
+            {
+                k
+                for k, _, _ in re.findall(
+                    r"^\s*(\w+)(\??):([^\n]*)", params, re.MULTILINE
+                )
+            },
+            {
+                k
+                for k, opt, t in re.findall(
+                    r"^\s*(\w+)(\??):([^\n]*)", params, re.MULTILINE
+                )
+                if not opt and "=" not in t
+            },
+        )
+    need(len({c["id"] for c in rows}) == len(rows), "duplicate scenario")
+    counts = dict.fromkeys(signatures, 0)
+    for c in rows:
+        for s in steps(c):
+            op = s.get("op", "")
+            if op.startswith("issue/"):
+                allowed, required = signatures[op]
+                need(
+                    required <= set(s["arguments"]) <= allowed,
+                    f"{c['id']} {op} expects {required} within {allowed}",
+                )
+                counts[op] += 1
+    need(
+        len(counts) == 25 and all(counts.values()),
+        "uncovered Issue operations " + str(counts),
+    )
+    return counts
+
+
+def pin(rows):
+    return {
+        "format": "issue-v1",
+        "specHashes": HASHES,
+        "corpus": digest(json.dumps(rows, sort_keys=True).encode()),
+    }
+
+
+def inputs(rows):
+    result = loads(json.dumps(rows))
+    for c in result:
+        for step in c["steps"]:
+            step.pop("expect", None)
+        for s in steps(c):
+            s.pop("expect", None)
+            for key in ("same", "remember", "replay"):
+                s.pop(key, None)
+    return result
+
+
+def report(rows, capture):
+    need(isinstance(capture, dict), "expected capture object")
+    for k, v in pin(rows).items():
+        need(capture[k] == v, "wrong " + k)
+    seen = capture["observations"]
+    skipped = capture["skipped"]
+    need(
+        isinstance(seen, dict)
+        and isinstance(skipped, dict)
+        and not seen.keys() & skipped.keys()
+        and seen.keys() | skipped.keys() == {c["id"] for c in rows},
+        "incomplete or overlapping case inventory",
+    )
+    need(
+        all(
+            isinstance(rs, list)
+            and rs
+            and all(isinstance(reason, str) and reason.strip() for reason in rs)
+            for rs in skipped.values()
+        ),
+        "missing skip reason",
+    )
+    errors = {}
+    for c in rows:
+        name = c["id"]
+        if name in seen:
+            need(isinstance(seen[name], list), "invalid trace")
+            failed = evaluate(c, seen[name])
+            if failed:
+                errors[name] = failed
+    passed = set(seen) - errors.keys()
+    inconclusive = {
+        k: v
+        for k, v in CONTROLS.items()
+        if k in passed
+        and v not in passed
+        and k.startswith(("invalid-", "core-absent-"))
+    }
+    passed -= inconclusive.keys()
+    affected = {k: v for k, v in CONTROLS.items() if k in errors and v in errors}
+    covered = {
+        s["op"]
+        for c in rows
+        if c["id"] in passed
+        for s in steps(c)
+        if s.get("op", "").startswith("issue/")
+    }
+    gaps = {}
+    if "updateDescriptor" in capture:
+        descriptor = capture["updateDescriptor"]
+        if descriptor["status"] != 200:
+            gaps["core/update"] = "installed signature unavailable"
+        else:
+            body = descriptor["body"]["body"]
+            if "ifAbsent" not in {p["name"] for p in body["signature"]["parameters"]}:
+                gaps["core/update"] = {
+                    "missingParameter": "ifAbsent",
+                    "packageAuthority": body.get("packageAuthority"),
+                }
+    return {
+        **pin(rows),
+        "contractGaps": gaps,
+        "snapshotSha256": capture.get("snapshotSha256"),
+        "providerSha256": capture.get("providerSha256"),
+        "cases": len(rows),
+        "executed": len(seen),
+        "passed": len(passed),
+        "passedCases": sorted(passed),
+        "failed": len(errors),
+        "failures": errors,
+        "alsoFailedControl": affected,
+        "inconclusive": inconclusive,
+        "skipped": skipped,
+        "passingIssuePaths": sorted(covered),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    g = parser.add_mutually_exclusive_group()
+    for key in ("inputs", "export"):
+        g.add_argument("--" + key, action="store_true")
+    for key in ("bd", "pg", "grade", "compare-beads", "compare-backend"):
+        g.add_argument("--" + key, type=Path)
+    parser.add_argument("--save", type=Path)
+    args = parser.parse_args()
+    binary = args.pg or args.bd
+    if bool(binary) != bool(args.save):
+        parser.error("use --bd or --pg with --save together")
+    rows = list(corpus())
+    counts = inventory(rows)
+    result = {
+        **pin(rows),
+        "cases": len(rows),
+        "requests": sum(1 for c in rows for _ in steps(c)),
+        "issueCalls": counts,
+    }
+    code = 0
+    if args.export or args.inputs:
+        result["scenarios"] = inputs(rows) if args.inputs else rows
+    elif args.compare_backend:
+        from crosswalk import compare_backend
+
+        result["comparison"] = compare_backend(rows, args.compare_backend)
+    elif args.compare_beads:
+        from crosswalk import compare
+
+        result["comparison"] = compare(rows, args.compare_beads)
+    elif args.grade or binary:
+        if binary:
+            if args.pg:
+                from postgres import live
+            else:
+                from beads import live
+
+            with args.save.open("x") as out:
+                capture = {
+                    **pin(rows),
+                    "providerSha256": digest(binary.read_bytes()),
+                    **live(binary, rows),
+                }
+                json.dump(capture, out, allow_nan=False)
+        else:
+            capture = loads(args.grade.read_bytes())
+        result = report(rows, capture)
+        code = (
+            1
+            if result["failed"]
+            else 2
+            if result["inconclusive"] or result["skipped"] or result["contractGaps"]
+            else 0
+        )
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"invalid run: {e}")

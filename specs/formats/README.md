@@ -20,19 +20,14 @@ Historical comparisons and stress receipts in the imported documents remain boun
 
 ## Reproduction
 
-The pure Node schema codec and profile projections are checked separately from provider behavior. The same checks run in CI. Use the repository-pinned Node 24.22.1 and pnpm 11.20.0 after the normal frozen dependency install.
+CI checks the Node schema codec separately from provider behavior. With Node 24.22.1 and pnpm 11.20.0 run:
 
 ```sh
-# Check the complete schema companion and selected profile indexes.
-pnpm markdown:check
-
-# Exercise schema projection, malformed inputs and source correspondence.
+pnpm install --frozen-lockfile
 pnpm test:markdown
-
-# Check adopted intrinsic descriptor documents against immutable publication values.
-pnpm exec vitest run packages/protocol/src/markdown-type-artifact.test.ts --reporter=verbose
-
 ```
+
+The intrinsic descriptor examples from v0.1 were checked by the retired TypeScript suite.
 
 ## Provenance
 

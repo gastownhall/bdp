@@ -1,5 +1,10 @@
 # Canonical CLI: Scope, names and Resource routing
 
+> **Superseded.** The [CLI specification](../../specs/src/bdp-cli.lumen.md#7-introspection)
+> uses `bdp scope` in place of `scope inspect`. Use `bdp connect <uri>`
+> in place of `scope set` to save the default. The commands below describe
+> the earlier proposal.
+
 Paired author candidate for [BDP #280](https://github.com/gastownhall/bdp/issues/280), extracted from private CLI C1 successor `6b9a029a22d2936686575c2ac1b2e75ac523354e`. This defines the relevant CLI design before its matching Core/Write amendment. It is not a shipped client, a complete CLI publication or an independently adoptable BDP contract. The [correspondence record](../design/bdp-v0.1-scope-namespace-correspondence.md) binds the files, proposals and composition holds. [#59](https://github.com/gastownhall/bdp/issues/59) is the sole plan.
 
 ## Set context once
