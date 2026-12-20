@@ -10,6 +10,8 @@ This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is
 
 **BDP 0.2.3** · Use [Protocol](specs/src/protocol.lumen.md) and
 [Model, Core and Stdlib](specs/src/packages/README.md) for current work.
+Download the [public Set 1 bundle](specs/generated/set1/) and
+[verify it offline](scripts/set1/PUBLIC.md) without the Lumen compiler.
 Use the [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
 for frozen RC6 behavior.
 
