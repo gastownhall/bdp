@@ -19,6 +19,33 @@ by adapter. Preserve separate rows for product policy, conflicting contracts,
 unimplemented operations, fixture limitations and transport-only assertions.
 Green controls and matching test counts cannot establish behavioral parity.
 
+## Current milestone · Issue dependencies in Beads CI
+
+**Next action** — Review [Issue #1024](https://github.com/gastownhall/bdp/pull/1024)
+against the pinned corpus. Preserve the existing baseline. Record each changed
+requirement, its new or revised scenarios and the first independent replay
+before changing the lock. Carry over the parent selection and unfiltered
+graph regressions. Keep attachment to a closed parent observational until ruled.
+
+| Work | Responsible role | Evidence to advance |
+| --- | --- | --- |
+| Issue contract handoff | Package maintainer | Exact source revision, changed requirement IDs, unresolved decisions |
+| Publish the Issue harness | V3 maintainer | Reviewed BDP commit, green offline CI, pinned [pilot membership](issue/dependency-pilot.json) |
+| Exercise the PR-built binary | Beads CI maintainer with V3 | Public CI run, exact provider and harness commits, binary digest, 57 HTTP passes and five paired passes on each surface |
+| Promote the pilot | Beads maintainers | Repeat on a fresh runner, demonstrate a missing case fails, preserve native and bridge controls |
+
+The first milestone is complete when the Beads job enforces the pilot.
+A local run or a green offline job alone cannot close it. The full Issue
+report travels alongside the pilot, including failures outside the selected
+subset. The remaining Issue workflows expand with provider support.
+
+**Review habit.** Start each handoff here. Update the next action on a
+change of evidence or blocker. Link the run and identify the first failed
+case, responsible role and next decision. Keep daily results in CI rather
+than copying changing counts into several documents. Review the next
+unmapped product family after the pilot is running. Defer the general Go
+adapter and bulk Core or Stdlib migration until then.
+
 ## One scenario, independent executions
 
 Use trusted Python for control flow, races, clocks, state and assertions.

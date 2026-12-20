@@ -1,0 +1,112 @@
+"""Summarize the Issue milestone. Only explicit product inputs earn live credit."""
+
+import argparse
+import re
+from collections import Counter
+from pathlib import Path
+
+from cases import corpus
+from crosswalk import mapping
+from grade import loads, need
+from paired import PILOT
+from run import inventory, pin, report, steps
+
+
+def plan(rows):
+    paths = inventory(rows)
+    manifest = loads(Path(__file__).with_name("dependency-pilot.json").read_bytes())
+    need(
+        manifest["corpus"] == pin(rows)["corpus"],
+        "review pilot against the changed corpus",
+    )
+    available = {c["id"]: c for c in rows}
+    required = {p for p in paths if p.startswith("issue/dep/")}
+    need(len(required) == 7, "review dependency surface")
+    for mode, size in [("http", 57), ("paired", 5)]:
+        names = manifest[mode]
+        need(
+            len(names) == len(set(names)) == size and set(names) <= available.keys(),
+            "invalid pilot membership",
+        )
+        covered = {s.get("op") for name in names for s in steps(available[name])}
+        need(required <= covered, "missing dependency operation")
+    need(
+        sorted(PILOT) == manifest["paired"] and set(PILOT) <= set(manifest["http"]),
+        "paired case mismatch",
+    )
+    return manifest
+
+
+def product(rows, manifest, capture, pair, binary):
+    need(
+        isinstance(binary, str) and re.fullmatch("[0-9a-f]{64}", binary),
+        "expected binary SHA-256",
+    )
+    need(
+        capture.get("providerSha256") == pair.get("binary") == binary,
+        "wrong provider build",
+    )
+    for k, v in pin(rows).items():
+        need(pair[k] == v, "wrong paired " + k)
+    full = report(rows, capture)
+    missing = sorted(set(manifest["http"]) - set(full["passedCases"]))
+    print(
+        f"HTTP dependency scenarios passed {len(manifest['http']) - len(missing)}/{len(manifest['http'])}"
+    )
+    print(
+        f"Full HTTP corpus · {full['passed']} passed, {full['failed']} failed, {len(full['inconclusive'])} inconclusive, {len(full['skipped'])} skipped"
+    )
+    for mode in ("http", "cli"):
+        data = pair[mode]
+        need(
+            isinstance(data, dict) and sorted(data) == manifest["paired"],
+            "incomplete paired " + mode,
+        )
+        bad = [k for k, v in data.items() if v != []]
+        print(f"Paired {mode} passed {len(data) - len(bad)}/{len(data)}")
+        missing.extend(mode + "/" + k for k in bad)
+    if missing:
+        print("Missing passes", ", ".join(missing))
+    return int(bool(missing))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capture", type=Path)
+    parser.add_argument("--pair", type=Path)
+    parser.add_argument("--sha256")
+    args = parser.parse_args()
+    rows = list(corpus())
+    manifest = plan(rows)
+    print("### V3 Issue dependency pilot")
+    print(f"Corpus `{manifest['corpus']}`")
+    print(
+        f"\nAuthored {len(rows)} scenarios across {len(inventory(rows))} Issue operations."
+    )
+    counts = Counter(x["category"] for x in mapping(rows).values())
+    print(
+        "\nBeads served corpus · "
+        + ", ".join(
+            f"{counts[k]} {k}" for k in ("analogue", "partial", "gap", "outside")
+        )
+    )
+    if any(v is not None for v in vars(args).values()):
+        if not all(vars(args).values()):
+            parser.error("product mode requires --capture, --pair and --sha256")
+        print(f"\nProduct binary `{args.sha256}`")
+        return product(
+            rows,
+            manifest,
+            loads(args.capture.read_bytes()),
+            loads(args.pair.read_bytes()),
+            args.sha256,
+        )
+    print(
+        "\n**Offline only.** Product runs pending in this job. Target 57 HTTP cases and five paired HTTP/CLI cases across seven dependency operations."
+    )
+    print("\nNext action in `conformance/v3/PLAN.md`.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

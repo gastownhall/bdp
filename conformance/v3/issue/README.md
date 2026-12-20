@@ -160,3 +160,33 @@ per pass covering all seven dependency operations and nine independent HTTP
 readbacks in the CLI pass. This uses `bd package` and JSON output. It makes
 no claim about native commands, other clients, exact wire routing, negative
 paths or concurrency. See the [plan](../PLAN.md) for expansion.
+
+## Milestone checkpoint
+
+From the repository root, run `python3 conformance/v3/issue/checkpoint.py`
+for the authored inventory. BDP CI prints this offline summary. The
+[plan](../PLAN.md) gives the next handoff and exit criteria.
+
+For the proposed Beads CI job, use the same disposable setup as above,
+a fresh scratch directory per build and a trusted, pinned V3 checkout.
+Keep the existing full HTTP report and its exit code. A failed expectation
+in the broader corpus exits 1. The separate pilot checks exact named cases.
+
+```sh
+set -eu
+export TMPDIR="$scratch" V3_CORE_PROFILE=named
+python=.venv-issue/bin/python
+suite=conformance/v3/issue
+sha=$("$python" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$BD_BINARY")
+status=0
+"$python" "$suite/run.py" --bd "$BD_BINARY" --save "$scratch/capture.json" > "$scratch/full.json" || status=$?
+echo "Full Issue report exit $status"
+test -s "$scratch/full.json"
+"$python" "$suite/paired.py" --bd "$BD_BINARY" > "$scratch/pair.json"
+"$python" "$suite/checkpoint.py" --capture "$scratch/capture.json" --pair "$scratch/pair.json" --sha256 "$sha"
+```
+
+Use the reports from this job only. The checker verifies the corpus, binary
+digest, HTTP observations and paired result membership. It trusts the paired
+runner for its CLI evidence. Record both source commits in CI. Keep raw
+captures private. Publish sanitized summaries even when a job fails.

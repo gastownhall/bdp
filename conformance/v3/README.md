@@ -1,6 +1,6 @@
 # V3 conformance
 
-See the [package conformance plan](PLAN.md) for Python scenarios, paired HTTP and CLI execution, and Beads test reuse.
+**Current milestone** · [Issue dependencies in Beads CI](PLAN.md). [Check the pilot](issue/README.md#milestone-checkpoint) from a clean checkout.
 
 **Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
 
@@ -28,6 +28,8 @@ python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v
 python -m pip check
 python conformance/v3/ci.py client
 python conformance/v3/ci.py service
+python conformance/v3/ci.py issue
+python conformance/v3/issue/checkpoint.py
 (cd conformance/v3/service && python -m witness.rc6_reads fixtures/rc6)
 python conformance/v3/ci.py provider
 ```

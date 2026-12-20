@@ -258,3 +258,46 @@ class PairedControls(unittest.TestCase):
                     "arguments": {"source": {"id": "a", "rev": "pinned"}},
                 }
             )
+
+
+class CheckpointControls(unittest.TestCase):
+    def test_pilot_rejects_evidence_drift(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        from checkpoint import plan, product
+
+        rows = list(corpus())
+        manifest = plan(rows)
+        binary = "a" * 64
+        capture = {"providerSha256": binary}
+        pair = {
+            **pin(rows),
+            "binary": binary,
+            **{
+                mode: {name: [] for name in manifest["paired"]}
+                for mode in ("cli", "http")
+            },
+        }
+        passes = manifest["http"].copy()
+        full = {
+            "passedCases": passes,
+            "passed": len(passes),
+            "failed": 1,
+            "inconclusive": {},
+            "skipped": {},
+        }
+        with patch("checkpoint.report", return_value=full), redirect_stdout(StringIO()):
+            self.assertEqual(product(rows, manifest, capture, pair, binary), 0)
+            with self.assertRaises(ValueError):
+                product(rows, manifest, capture, pair, "b" * 64)
+            passes[0] = "unrelated"
+            self.assertEqual(product(rows, manifest, capture, pair, binary), 1)
+            passes[0] = manifest["http"][0]
+            case = manifest["paired"][0]
+            pair["cli"][case] = ["wrong value"]
+            self.assertEqual(product(rows, manifest, capture, pair, binary), 1)
+            del pair["cli"][case]
+            with self.assertRaises(ValueError):
+                product(rows, manifest, capture, pair, binary)
