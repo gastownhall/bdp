@@ -363,6 +363,7 @@ def expansion():
         scalar_edits,
         close_guards,
         title_boundaries,
+        repeat_edges,
     ):
         yield from group()
 
@@ -680,3 +681,33 @@ def unsupported_revision():
         yield c.call(
             op, args, expect={"bare": "capability-not-supported", "status": 501}
         ).get("a", same="prior")
+
+
+def repeat_edges():
+    # The portable contract diverges from the native idempotent removal.
+    # Check both endpoints, including the symmetric edge and compact parent.
+    for kind in KINDS:
+        case = Case("repeat-" + kind, "issue-dependency-write").seed()
+        parent = kind == "parent-child"
+        payload = (
+            {}
+            if parent
+            else {"threadId": "thread", "metadata": {"weight": 0, "active": False}}
+        )
+        case.edge(kind=kind, **payload)
+        fields = (
+            {"parent": case.ref("b"), "dependencies": unordered()}
+            if parent
+            else {"dependencies": unordered(dep(case.ref("b"), kind, **payload))}
+        )
+        case.get("a", save="source", **fields).get("b", save="target")
+        repeat = (
+            {} if parent else dict(payload, metadata={"active": False, "weight": 0})
+        )
+        case.edge(kind=kind, **repeat)
+        case.get("a", same="source").get("b", same="target")
+        case.call("dep/count", {"source": case.ref("a")}, 1)
+        case.edge(remove=True).owner("a", parent=CLEAR).owner("b")
+        case.get("a", save="removed").get("b", save="other")
+        case.edge(remove=True, expect=refuse("resource-not-found"))
+        yield case.get("a", same="removed").get("b", same="other")
