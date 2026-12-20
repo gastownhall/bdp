@@ -1269,6 +1269,111 @@ class BindingControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, responses))
 
 
+class EntryPinControls(unittest.TestCase):
+    def setUp(self):
+        self.owner = {"id": "demo-owner", "rev": "before"}
+        self.entry = {
+            "source": deepcopy(self.owner),
+            "dependency": {"target": {"id": "demo-target"}, "kind": "blocks"},
+        }
+        expected = deepcopy(self.entry)
+        del expected["source"]["rev"]
+        self.steps = [
+            {"actor": "alice", "get": "demo-owner"},
+            {
+                "actor": "alice",
+                "op": "issue/dep/edges",
+                "arguments": {},
+                "expect": {"value": {"$set": [expected]}},
+            },
+        ]
+        self.answers = [
+            http({"id": self.owner, "body": {}}),
+            success([self.entry]),
+        ]
+
+    def test_owner_revision_is_exact(self):
+        from entry_pins import inspect
+
+        for op in ("issue/dep/edges", "issue/blocking-annotations"):
+            self.steps[-1]["op"] = op
+            self.entry["source"] = deepcopy(self.owner)
+            self.assertEqual(
+                inspect(self.steps, self.answers, 1, "versioned"), {"get": 1}
+            )
+            for wrong in (None, "after", False):
+                self.entry["source"]["rev"] = wrong
+                with self.assertRaisesRegex(ValueError, "source/rev"):
+                    inspect(self.steps, self.answers, 1, "versioned")
+            del self.entry["source"]["rev"]
+            with self.assertRaisesRegex(ValueError, "source/rev"):
+                inspect(self.steps, self.answers, 1, "versioned")
+
+    def test_omission_is_distinct_from_null(self):
+        from entry_pins import inspect
+
+        del self.owner["rev"]
+        for wrong in (None, "etag"):
+            self.entry["source"]["rev"] = wrong
+            with self.assertRaisesRegex(ValueError, "omitted"):
+                inspect(self.steps, self.answers, 1, "unversioned")
+        del self.entry["source"]["rev"]
+        self.assertEqual(
+            inspect(self.steps, self.answers, 1, "unversioned"), {"get": 1}
+        )
+        with self.assertRaisesRegex(ValueError, "missing owner revision"):
+            inspect(self.steps, self.answers, 1, "versioned")
+
+    def test_matching_but_wrong_id_is_not_a_witness(self):
+        from entry_pins import inspect
+
+        self.owner["id"] = self.entry["source"]["id"] = "demo-target"
+        with self.assertRaises(ValueError):
+            inspect(self.steps, self.answers, 1, "versioned")
+
+    def test_intervening_edit_replaces_or_invalidates_witness(self):
+        from entry_pins import inspect
+
+        edit = {
+            "actor": "alice",
+            "op": "core/update",
+            "arguments": {"target": {"id": "demo-owner"}},
+        }
+        self.steps.insert(1, edit)
+        self.answers.insert(
+            1, success({"id": {**self.owner, "rev": "after"}, "body": {}})
+        )
+        with self.assertRaisesRegex(ValueError, "source/rev"):
+            inspect(self.steps, self.answers, 2, "versioned")
+        self.entry["source"]["rev"] = "after"
+        self.assertEqual(inspect(self.steps, self.answers, 2, "versioned"), {"edit": 1})
+        for change in (
+            {"actor": "bob"},
+            {"replay": "first"},
+            {"key": "k"},
+            {"op": "issue/dep/add"},
+        ):
+            self.steps[1] = {**edit, **change}
+            self.assertIsNone(inspect(self.steps, self.answers, 2, "versioned"))
+
+    def test_declared_model_and_capture_coverage(self):
+        from entry_pins import audit
+
+        rows = list(corpus())
+        capture = {
+            **pin(rows),
+            "providerSha256": "a" * 64,
+            "observations": {},
+            "skipped": {c["id"]: ["isolated"] for c in rows},
+            "capabilities": http({"body": {"scope": {"revisionModel": "unversioned"}}}),
+        }
+        with self.assertRaisesRegex(ValueError, "differs from discovery"):
+            audit(rows, capture, "versioned")
+        result = audit(rows, capture, "unversioned")
+        self.assertEqual(result["matchedEntries"], 0)
+        self.assertGreater(result["excludedReads"]["skipped"], 0)
+
+
 class WholeReadControls(unittest.TestCase):
     def setUp(self):
         from whole_reads import INDEX, ROOT, reviewed_index
