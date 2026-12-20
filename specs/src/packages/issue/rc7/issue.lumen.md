@@ -371,15 +371,14 @@ type BondRef is ref<Issue>
 
 ## Dependency
 
-If A needs B before it can proceed, A owns a value with kind `blocks`
+If A needs B before it can proceed, A owns a Blocks value
 and target B. The pair has no separate ID, revision or delete receipt.
 The source revision identifies the version of the set.
 
 ```lumen!
 ---extern.bdp.unique: true
-type Dependency is Relationship {
+abstract type Dependency is Relationship {
   computed source: ref<Issue>,
-  kind: DependencyKind,
   target: ref<Issue>,
   threadId?: text,
   metadata?: Metadata,
@@ -388,12 +387,30 @@ type Dependency is Relationship {
 }
 
 ---extern.bdp.acyclic: true
-type SchedulingDependency is Dependency {}
+abstract type SchedulingDependency is Dependency {}
 type Blocks is SchedulingDependency {}
 type ConditionalBlocks is SchedulingDependency {}
 type ParentChild is SchedulingDependency {}
 
-type DependencyKind is "blocks" | "conditional-blocks" | "waits-for"
+type WaitsFor is Dependency {}
+type Related is Dependency {}
+type DiscoveredFrom is Dependency {}
+type RepliesTo is Dependency {}
+type RelatesTo is Dependency {}
+type Duplicates is Dependency {}
+type Supersedes is Dependency {}
+type AuthoredBy is Dependency {}
+type AssignedTo is Dependency {}
+type ApprovedBy is Dependency {}
+type Attests is Dependency {}
+type Tracks is Dependency {}
+type Until is Dependency {}
+type CausedBy is Dependency {}
+type Validates is Dependency {}
+type DelegatedFrom is Dependency {}
+
+---: External spellings for concrete dependency types in Issue operations.
+type DependencyTypeName is "blocks" | "conditional-blocks" | "waits-for"
   | "parent-child" | "related" | "discovered-from" | "replies-to"
   | "relates-to" | "duplicates" | "supersedes" | "authored-by"
   | "assigned-to" | "approved-by" | "attests" | "tracks" | "until"
@@ -407,40 +424,52 @@ type DependencyEntry {
 
 ### Requirements
 
-#### [issue-dependency-family] Interpret the existing kind
+#### [issue-dependency-family] Preserve the concrete relationship type
 
-| Stored form | Effective relationship |
-|---|---|
-| `dependencies` entry of kind `blocks` | Blocks |
-| `dependencies` entry of kind `conditional-blocks` | ConditionalBlocks |
-| `parent` | ParentChild with fixed kind `parent-child` |
-| All other supported stored kinds | Dependency |
+Dependency and SchedulingDependency are grouping types. Store only
+concrete descendants. Map each `DependencyTypeName` spelling to the
+local type by capitalizing each hyphen-separated word and joining them.
+For example, `conditional-blocks` selects ConditionalBlocks and
+`relates-to` selects RelatesTo. Resolve these names under the installed
+Issue authority. Reject unknown names and ambiguous mappings.
 
-This mapping belongs to Issue. Keep the existing kind strings and
-payload. Never accept a second discriminator. A provider using native
-dependency rows applies the same mapping. Count a parent only once.
-The compact parent has no additional payload. DependencyEntry supplies
-its owner as the outer source. Never require another source in a stored
-dependency. A plain Issue reference elsewhere is not a dependency.
+The subtype determines behavior. There is no writable `kind` property.
+For compatibility, serialize the concrete type as the existing `kind`
+tag in a dependency object and use the same spelling for a native
+dependency row. Decode it once, rejecting missing or conflicting tags.
+A value with tag `blocks` and target B is a Blocks instance. Its target
+and optional payload are ordinary fields. A compact `parent` reference
+always means ParentChild and needs no tag. Synthesize `parent-child`
+when projecting it into a dependency entry. Return the owner in
+`DependencyEntry.source` without duplicating it inside the value.
 
-Uniqueness spans all four rows. Only the first three share the scheduling
-cycle check. For example, if A blocks on B and B has parent C, C cannot
-conditionally block on A. A directional `related` return link is legal
-if its ordered pair is free.
+#### [issue-dependency-lookup] Locate one occurrence by family and endpoints
+
+Resolve the source and target and search the source's stored occurrences
+for a Dependency or any subtype targeting that identity. Include the
+compact parent and exclude unrelated references and computed inverses.
+The inherited uniqueness rule allows at most one match. Refuse inconsistent
+state rather than choosing among duplicates. Apply visibility and write
+authorization before revealing a conflict or changing either owner.
+
+For example, if A blocks on B and B has parent C, C cannot conditionally
+block on A. A directional Related return link is legal if its pair is
+free. Removing B → C clears B.parent. Removing A → B erases the matching
+set element. Neither removal needs a type argument or a relationship ID.
 
 #### [issue-dependency-owner] Store one value per ordered pair
 
 Initialize `dependencies` to the empty set. The service maintains this
 field through `addDependency` and `removeDependency`. Reject a caller's
 attempt to replace it through generic create or update. An array encodes
-the set without imposing order. Reject repeated targets even when kind
+the set without imposing order. Reject repeated targets even when type
 or metadata differs. Preserve available creator facts on edits.
 
 This candidate supports current, local Issue endpoints. Require a live
 target and reject self-links, foreign scopes and pinned destinations.
 A source revision on a write guards the current owner. Reject the guard
 on an unversioned scope. Never drop a pin.
-An unsupported kind must fail explicitly.
+An unsupported dependency type must fail explicitly.
 
 #### [issue-parent-slot] Store the parent on the child
 
@@ -457,13 +486,13 @@ at depth one with both targets visible and no path filter reaches P
 and B. The occurrence pointers are `/parent` and, for a single
 dependency, `/dependencies/0/target`. Selecting `parent` reaches only
 P. A service that cannot follow a requested path must refuse the read.
-The dependency kind `blocks` is data on the entry, not a path.
+The wire tag `blocks` selects a concrete type. It is not a property path.
 
 #### [issue-dependency-write] Return the changed owner
 
-The default kind is `blocks`. Repeating an add of the same kind preserves
+The default type is Blocks. Repeating an add of the same concrete type preserves
 omitted values and updates supplied metadata or thread ID. A different
-kind for the same target refuses with `alreadyExists`. Remove an existing
+type for the same target refuses with `alreadyExists`. Remove an existing
 pair by its endpoints. An absent pair fails with `resource-not-found`.
 Adding or removing `relates-to` changes both directions atomically.
 `related` is directional. Validate both owners before changing either.
