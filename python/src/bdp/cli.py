@@ -48,6 +48,24 @@ def hints(obj):
     return obj.get("metadata", {}).get("extern", {}).get("cli", {})
 
 
+def parameter_hints(param):
+    # Current signatures carry a literal key. Older peers nest it under extern.
+    metadata = param.get("metadata", {})
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("extern", {}), dict):
+        raise ValueError("invalid parameter hints")
+    legacy = metadata.get("extern", {})
+    value = metadata.get("extern.cli", legacy.get("cli", {}))
+    if not isinstance(value, dict):
+        raise ValueError("invalid parameter hints")
+    if "positional" in value and (
+        type(value["positional"]) is not int or value["positional"] < 0
+    ):
+        raise ValueError("invalid positional parameter hints")
+    if "cli" in legacy and legacy["cli"] != value:
+        raise ValueError("conflicting parameter hints")
+    return value
+
+
 def kebab(name):
     return re.sub("([A-Z])", r"-\1", name).lower()
 
@@ -116,7 +134,7 @@ def parameter_flags(params):
         flags[flag] = (p, file)
 
     for p in params:
-        h = hints(p)
+        h = parameter_hints(p)
         if connection(p):
             continue
         if "positional" in h:
@@ -194,7 +212,7 @@ def bind(params, tokens, policy, *, root_show=False):
         add(p, value)
     for p in params:
         name = p["name"]
-        h = hints(p)
+        h = parameter_hints(p)
         if name in values:
             continue
         if connection(p):
@@ -317,7 +335,7 @@ def project(client, tokens, *, reflected=False):
         flags, _ = parameter_flags(params)
         service_help(client.policy, flags)
         for p in params:
-            print("--" + kebab(hints(p).get("flag", p["name"])), p["name"])
+            print("--" + kebab(parameter_hints(p).get("flag", p["name"])), p["name"])
         return
     selected = [
         modes[arg.split("=", 1)[0]] for arg in args if arg.split("=", 1)[0] in modes
