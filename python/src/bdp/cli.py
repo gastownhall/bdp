@@ -175,6 +175,17 @@ def parameter_flags(params):
     return flags, positions
 
 
+# csv.reader(strict=True) still accepts a quote inside an unquoted field.
+_CSV_FIELD = r'(?:[^",\r\n]*|"(?:[^"]|"")*")'
+_CSV_RECORD = re.compile(rf"{_CSV_FIELD}(?:,{_CSV_FIELD})*(?:\r?\n)?")
+
+
+def array_flag(text):
+    if not text.rstrip("\r\n") or not _CSV_RECORD.fullmatch(text):
+        raise ValueError("expected one CSV record per flag")
+    return next(csv.reader([text], strict=True))
+
+
 def bind(params, tokens, policy, *, root_show=False, legacy=False):
     flags, positions = parameter_flags(params)
     if root_show and not positions:
@@ -229,7 +240,7 @@ def bind(params, tokens, policy, *, root_show=False, legacy=False):
                 raise ValueError("expected JSON array")
         elif p["type"]["kind"] == "array" and not legacy:
             # Only flags use CSV. A positional is always one whole element.
-            words = next(csv.reader([text], strict=True)) if token.startswith("-") else [text]
+            words = array_flag(text) if token.startswith("-") else [text]
             value = [convert(p["type"]["element"], word) for word in words]
         elif (
             (root_show and p["name"] == "target")
