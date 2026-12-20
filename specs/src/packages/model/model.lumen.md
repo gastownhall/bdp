@@ -573,8 +573,10 @@ Calls even if no discovery read occurred. They do not grant authorization.
 After the applicable access checks, reject violating arguments before
 dispatch with a bare `400 invalid-parameter` Problem unless Protocol
 specifies a different refusal, such as 501 for an unsupported write guard.
-Only advertise limits
-that can be checked before dispatch. Execution faults, live quotas and
+Only advertise argument restrictions that can be checked before dispatch.
+An operation may also declare a fixed result ceiling with an explicit
+execution fault. Enforce that ceiling on the visible result before returning
+success. It does not make a valid argument invalid. Execution faults, live quotas and
 dynamic resource exhaustion follow Protocol independently. Never relax a
 guard, retry through a fallback or change an existing replay outcome.
 
