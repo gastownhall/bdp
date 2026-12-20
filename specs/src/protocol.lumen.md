@@ -1127,6 +1127,17 @@ transaction identity. A client requiring these fields must negotiate a
 machine representation. Failures, faults, cancellations and refusals keep
 their JSON envelopes and statuses from [§5.4](#s5-4) in every format.
 
+###### [service-ref-title] Supplement a visible reference in Markdown <a id="service-ref-title"></a>
+
+When projecting a successful read or a settled Call success as Markdown,
+the service MAY append an escaped title to a visible reference label.
+Keep the ID and destination intact. Use only a title the caller may read
+for that target, scope and revision under the applicable projection.
+If the title is unavailable or visibility is uncertain, keep the default
+label without revealing why. This permission changes only presentation.
+It MUST NOT change the machine value, settlement or status, expose hidden
+fields or trigger another client request.
+
 ###### [call-stream-settlement] Only the final Reply settles a streamed invocation
 
 In JSONL, terminate the opening and each item with LF. Only the

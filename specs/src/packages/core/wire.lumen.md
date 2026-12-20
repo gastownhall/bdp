@@ -774,6 +774,15 @@ decoding, repeated flags and conflicts between producers even when the
 values agree. Check supplied values and missing required inputs without
 defaults before sending. Never fill in an omitted default on the client.
 
+##### [service-actor-hint] Treat actor as a service flag
+
+Expose `--actor` as a service flag only when the selected service
+advertises that spelling on a request metadata declaration and the
+usual precedence rules permit it. For example, a declaration named
+`attribution` with flag `actor` sends the value under `attribution`.
+This creates no universal flag. The value MUST NOT override the
+authenticated principal or grant authority.
+
 ##### [service-output-mode] Use one standard format preference
 
 The built-in `--output-mode` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
