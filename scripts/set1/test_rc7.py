@@ -9,6 +9,75 @@ import yaml
 from rc7 import ROOT, build, selectors, sources
 
 
+class AccessSchema(unittest.TestCase):
+    def test_bead_type(self):
+        from projection import Projection
+
+        docs = {key: yaml.safe_load((ROOT / f"specs/generated/set1/{key}.yaml").read_text())
+                for key in ("model", "core", "stdlib")}
+        compiler = Projection(docs)
+        for mode in ("read", "create", "replace", "merge"):
+            with self.subTest(mode=mode):
+                schema = compiler.access_schema("model.BeadType", mode)
+                fields = schema["properties"]
+                self.assertFalse(schema["additionalProperties"])
+                self.assertEqual(schema.get("required", []),
+                                 [] if mode == "merge" else ["memberName", "bodySchema"])
+                if mode == "read":
+                    self.assertEqual(fields["supertypes"],
+                                     {"type": "array", "items": {"$ref": "#/$defs/model.TypeRef"}})
+                    self.assertIn("model.TypeRef", schema["$defs"])
+                else:
+                    self.assertNotIn("supertypes", fields)
+        # Access-specific definitions must not leak into the published bundle.
+        expected = (ROOT / "specs/generated/set1/set1.schema.json").read_text()
+        self.assertEqual(json.loads(expected), compiler.compile()[0])
+        for name, mode in (("core.Resource", "create"), ("model.TypeRef", "merge"),
+                           ("model.BeadType", "patch"), ("BeadType", "read")):
+            with self.subTest(name=name, mode=mode), self.assertRaises(ValueError):
+                compiler.access_schema(name, mode)
+
+    def test_refinement_and_nested_merge(self):
+        from projection import Projection
+
+        fields = {"name": {"type": "string"}, "stamp": {"type": "string", "access": "readonly"}}
+        child = {"refines": "Base", "additionalProperties": {"type": "any"},
+                 "properties": {"next": {"type": "Child", "optional": True},
+                                "derived": {"type": "string", "access": "computed"}}}
+        docs = {"p": {"beadTypes": {"Base": {"properties": fields}, "Child": child}}}
+        compiler = Projection(docs)
+        read = compiler.access_schema("p.Child", "read")
+        self.assertEqual(set(read["properties"]), {"name", "stamp", "derived", "next"})
+        self.assertEqual(read["required"], ["name"])
+        for mode in ("create", "replace", "merge"):
+            with self.subTest(mode=mode):
+                body = compiler.access_schema("p.Child", mode)
+                for record in (body, body["$defs"]["p.Child"]):
+                    self.assertEqual(set(record["properties"]), {"name", "next"})
+                    self.assertEqual(record["propertyNames"], {"not": {"enum": ["stamp", "derived"]}})
+                self.assertEqual(body.get("required", []), [] if mode == "merge" else ["name"])
+                self.assertEqual(body["$defs"]["p.Child"]["required"], ["name"])
+        child["properties"]["stamp"] = {"type": "string"}
+        with self.assertRaisesRegex(ValueError, "unsupported refinement"):
+            compiler.access_schema("p.Child", "create")
+
+    def test_memory_registry(self):
+        from memory import MemoryProjection
+
+        files = build(ROOT, memory=True)
+        docs = {key: yaml.safe_load(files[key + ".yaml"]) for key in ("model", "core", "memory")}
+        compiler = MemoryProjection(docs)
+        managed = {"current", "isSuperseded", "supersedes", "requiredBy", "subrequirements"}
+        for mode in ("read", "create", "replace", "merge"):
+            with self.subTest(mode=mode):
+                schema = compiler.access_schema("memory.Policy", mode)
+                self.assertFalse(schema["additionalProperties"])
+                self.assertEqual(schema.get("required", []), [] if mode == "merge" else ["body"])
+                self.assertEqual(managed.intersection(schema["properties"]),
+                                 managed if mode == "read" else set())
+                self.assertTrue(schema["properties"]["requirements"]["uniqueItems"])
+
+
 class Model(unittest.TestCase):
     def test_native_reflection_examples(self):
         from memory import installed
