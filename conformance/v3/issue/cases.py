@@ -671,8 +671,8 @@ def workflow():
     c = work("claim-next", "issue-ready-view").seed().edge()
     yield (
         ready(c, "b")
-        .call("claim-next", {}, c.rep("b", assignee="alice"))
-        .get("b", assignee="alice")
+        .call("claim-next", {}, c.rep("b", assignee="urn:demo:alice"))
+        .get("b", assignee="urn:demo:alice")
     )
     for name, setup, err in [
         (
@@ -723,16 +723,16 @@ def actions():
                 op, expect=failure("not-owner" if claimed else "not-claimed")
             ).get("a", same="old")
     c = work("actor", "claim").seed("a")
-    c.action("claim", body={"assignee": "alice"}).get(
-        "a", save="claimed", assignee="alice", startedAt={"$time": True}
+    c.action("claim", body={"assignee": "urn:demo:alice"}).get(
+        "a", save="claimed", assignee="urn:demo:alice", startedAt={"$time": True}
     )
     c.action("claim", actor="bob", expect=failure("already-claimed")).get(
         "a", same="claimed"
     )
-    c.action("unclaim", ifAssignee="alice").get(
+    c.action("unclaim", ifAssignee="urn:demo:alice").get(
         "a", assignee={"$clear": True}, leaseExpiresAt=ABSENT
     )
-    yield c.action("claim", actor="bob").get("a", assignee="bob")
+    yield c.action("claim", actor="bob").get("a", assignee="urn:demo:bob")
     c = work("claim-closed", "claim").seed("a").action("close").get("a", save="closed")
     yield c.action("claim", expect=failure("closed")).get("a", same="closed")
     c = work("lease-renew", "heartbeat", ["clock"]).seed("a").action("claim")

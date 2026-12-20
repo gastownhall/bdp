@@ -89,6 +89,28 @@ fresh key unless a case reuses its local `key` label. Match the saved logical
 Reply on replay and read back the later state. This covers in-process retry
 only. Captures retain the installed update descriptor for diagnosing drift.
 
+### Extend the PostgreSQL run
+
+Use the same environment as the PG profile above, with `createdb` also
+on PATH. The extended profile runs the original 136 cases first. It then
+uses a separate database for point reads and writes with disjoint fixture
+IDs. Each additional list, readiness, global aggregate or sweep scenario
+gets its own database, service and verified loopback listener. All 44
+databases live inside one disposable socket-only cluster.
+
+```sh
+python3 conformance/v3/issue/run.py --pg-extended "$BDP_BINARY" \
+  --save pg-extended.json > pg-report.json
+python3 conformance/v3/issue/run.py --grade pg-extended.json
+```
+
+All 284 executed cases use the same fixture identity mapping. For example,
+actor `alice` maps to `urn:demo:alice`. Arbitrary assigned strings in
+filter fixtures remain literal data. The test for a pinned read uses the observed version
+as the Protocol `revision` query parameter. Three clock cases and two
+cases requiring the absence of service defaults remain explicit skips.
+A comment result shape alone gives no attribution or authorization credit.
+
 ## Run the Beads subset on disposable stores
 
 Use a full BDP checkout, Dolt on PATH and a trusted executable built with
