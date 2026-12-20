@@ -27,7 +27,7 @@ The private reference path has its own
 [Event handling](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/packages/server/src/retained-v01/events.ts) and
 [recovery](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/packages/server/src/retained-v01/recovery.ts), with Bead, Link,
 edit and alias slices. The
-[point-read HTTP tests](../../apps/bdptest/src/retained-v01-point-read.test.ts)
+[point-read HTTP tests](https://github.com/gastownhall/bdp/blob/f08e13b474abb4eeb5da9989e4cec24809aa7ae3/apps/bdptest/src/retained-v01-point-read.test.ts)
 include an actual generic-client to HTTP to SQLite preparation/submission/read
 case. This delivery remains private. It establishes no complete Core/Write
 profile, canonical CLI activation, Go implementation or production TLS/auth

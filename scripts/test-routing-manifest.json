@@ -136,30 +136,6 @@
       "reason": "Retained for the Rust subsumption inventory and historical replay only."
     },
     {
-      "path": "apps/bdptest/src/retained-v01-aliases-reference.test.ts",
-      "runner": "archive",
-      "lane": "archive",
-      "reason": "Retained for the Rust subsumption inventory and historical replay only."
-    },
-    {
-      "path": "apps/bdptest/src/retained-v01-links-reference.test.ts",
-      "runner": "archive",
-      "lane": "archive",
-      "reason": "Retained for the Rust subsumption inventory and historical replay only."
-    },
-    {
-      "path": "apps/bdptest/src/retained-v01-point-read.test.ts",
-      "runner": "archive",
-      "lane": "archive",
-      "reason": "Retained for the Rust subsumption inventory and historical replay only."
-    },
-    {
-      "path": "apps/bdptest/src/retained-v01-reference.test.ts",
-      "runner": "archive",
-      "lane": "archive",
-      "reason": "Retained for the Rust subsumption inventory and historical replay only."
-    },
-    {
       "path": "apps/bdptest/src/server-composition.test.ts",
       "runner": "archive",
       "lane": "archive",

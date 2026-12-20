@@ -241,6 +241,10 @@ The installed operation can restrict predicates, sorting, projection and result 
 ```lumen!
 type ListLimits {
   ---jsonschema: { uniqueItems: true }
+  filterFields?: [FieldPath],
+  ---jsonschema: { uniqueItems: true }
+  sortFields?: [FieldPath],
+  ---jsonschema: { uniqueItems: true }
   conditions?: [ConditionKind],
   sort?: bool,
   selector?: bool,
@@ -273,6 +277,28 @@ order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence without a continuation. JSON materializes it as an array. With no matches return `[]` in JSON or zero items and the successful terminal Reply in JSONL or SSE.
+
+#### [core-list-field-cost] Advertise cheap fields per operation
+
+On the installed operation, `filterFields` lists cheap predicate paths and
+`sortFields` lists cheap explicit sort paths. Compare whole segment arrays
+exactly, without prefix matching. Check every field condition, including
+under `not`, and every explicit sort key. A fieldless test such as `isType`
+needs no entry. These sets do not restrict projection or write guards.
+
+For each use independently, omission promises support without a field
+cost restriction. An empty set promises no cheap paths. Only when a
+requested path falls outside a present set MAY the service refuse an
+otherwise supported read on field cost grounds with `limit-exceeded`.
+It MAY instead execute the full request. Never refuse an in-set path on
+cost grounds. Apply argument and capability checks first. Listing a field
+neither enables a disabled feature nor grants access.
+
+#### [core-list-computed-order] Use the point-read view
+
+Computed fields participate in filtering and ordering like stored fields,
+subject to the same installed limits. Use the caller's visible point-read
+values before projection and limiting, even for keys absent from the result.
 
 #### [core-list-limits] Enforce the installed restrictions
 

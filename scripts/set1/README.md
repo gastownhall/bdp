@@ -1,5 +1,8 @@
 # Set 1 offline engineering build
 
+For the current public bundle and release procedure, see
+[Public Set 1](PUBLIC.md). Consumers need no Lumen checkout.
+
 ## RC7 working tree
 
 Run `python3.11 -B scripts/set1/test_rc7.py` and

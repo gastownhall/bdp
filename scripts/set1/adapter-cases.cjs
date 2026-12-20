@@ -169,6 +169,12 @@ function listExample(schema, operations, packageAuthority) {
   assert.equal(list.limits, "#/$defs/ListLimits");
   assert.ok(schema("Authority")(packageAuthority));
   const valid = schema("ListLimits");
+  const computed = ["body", "ready"];
+  assert.ok(valid({ filterFields: [], sortFields: [computed] }));
+  assert.ok(valid({ filterFields: [computed], sortFields: [computed] }));
+  assert.ok(!valid({ filterFields: [computed, computed] }));
+  assert.ok(!valid({ sortFields: ["body.ready"] }));
+  assert.ok(!valid({ filterFields: [["body", 1]] }));
   const limits = { conditions: ["compare", "is-type"], sort: false, selector: false, maxLimit: 50 };
   for (const value of [limits, {}, { conditions: [], maxLimit: 0 }]) assert.ok(valid(value));
   for (const value of [
