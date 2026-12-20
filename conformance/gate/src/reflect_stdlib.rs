@@ -464,6 +464,9 @@ mod tests {
         let ids = requirement_ids(current);
         // Current read requirements outside the frozen surface.
         let scoped: BTreeSet<String> = [
+            "graph-result-bounds",
+            "graph-selection",
+            "graph-visible-neighborhood",
             "query-delivery",
             "query-order",
             "queryexpr-conditions",
