@@ -390,3 +390,29 @@ after supersession. The successor named the original Memory in supersedes.
 This resolves W9 for these local endpoints on the
 [replacement binary](README.md#core-edit-supplement). Foreign endpoint
 support, migration and public installation remain separate.
+
+### W10 queue representations on Beads c23b4938
+
+Implementation defect assigned to the Beads adapter owner. Reproduce with
+[`--queue-views`](../issue/README.md#check-issue-queue-views) on the
+ffd5072a profile. In `view-short` step 7 all three IDs match, but the Issue
+representations omit `body.ready` despite the preceding GETs. In
+`view-inherited` step 11 both the direct and inherited blocked rows omit
+`body.isBlocked`. Require the computed booleans on every applicable row
+and preserve the exact membership, counts, refusals and unchanged GETs.
+
+Both captures used the isolated pilot and reproduced byte-identical reports
+with the public grader. Each executed 121 steps across seven scenarios,
+without skips or inconclusive cases. Corpus SHA-256
+`368601521b1161234519a0a22bd8dfcca3e6f712aee9b46ee103a873bab52461`.
+These results are separate from the 361-case matrix.
+
+| Build | Passed | Failed | Report SHA-256 |
+| --- | ---: | ---: | --- |
+| Beads c23b4938 | 1 | 6 | `bfde4740db671dfa014f8950258eeb803541512f183731e233b823058b169fc5` |
+| PostgreSQL d9629977 | 7 | 0 | `40278cdb614b3f229ef0aedeb93783aea939ffebb080d422d543bd5cea982e34` |
+
+Only `view-missing-empty` passed on Beads. Separately comparing sorted IDs
+including multiplicity found exact membership on all 32 successful list
+Calls per provider. Beads omitted the field in 29 of 29 ready rows and
+8 of 8 blocked rows. PostgreSQL included it in all 37.

@@ -57,7 +57,7 @@ def steps(c):
         yield from step.get("parallel", [step])
 
 
-def inventory(rows, *, bindings=False, dependencies=False, edits=False):
+def inventory(rows, *, bindings=False, dependencies=False, edits=False, queues=False):
     packages = SPEC.parents[1]
     roots = {
         "annotation": packages / "annotation" / "rc7",
@@ -124,6 +124,16 @@ def inventory(rows, *, bindings=False, dependencies=False, edits=False):
                         f"{c['id']} {op} expects {required} within {allowed}",
                     )
                 counts[op] += 1
+    if queues:
+        from beads import QUEUE_OPS
+
+        selected = {op: n for op, n in counts.items() if n}
+        need(
+            len(rows) == 7
+            and set(selected) == QUEUE_OPS | {"issue/dep/add", "issue/dep/remove"},
+            "incomplete queue view inventory",
+        )
+        return selected
     if dependencies:
         selected = {op: n for op, n in counts.items() if n}
         need(
@@ -264,6 +274,11 @@ def main():
         help="dependency argument and exact-ID controls",
     )
     profile.add_argument(
+        "--queue-views",
+        action="store_true",
+        help="isolated Issue queue, type and dependency views",
+    )
+    profile.add_argument(
         "--core-edits",
         action="store_true",
         help="Core metadata edits and guard order on Issue resources",
@@ -277,7 +292,7 @@ def main():
         parser.error(
             "use --bd, --bd-queues, --bd-cas, --pg or --pg-extended with --save together"
         )
-    if args.dependency_inputs or args.core_edits:
+    if args.dependency_inputs or args.core_edits or args.queue_views:
         if (
             args.compare_backend
             or args.compare_beads
@@ -285,10 +300,12 @@ def main():
             or args.bd_cas
             or args.pg_extended
         ):
-            parser.error(
-                "use --dependency-inputs or --core-edits with --bd, --pg or offline modes"
-            )
-        if args.core_edits:
+            parser.error("use this profile with --bd, --pg or offline modes")
+        if args.queue_views:
+            from queue_views import queue_cases
+
+            rows = list(queue_cases())
+        elif args.core_edits:
             from core_edits import core_edits
 
             rows = list(core_edits())
@@ -311,6 +328,7 @@ def main():
         bindings=args.bindings,
         dependencies=args.dependency_inputs,
         edits=args.core_edits,
+        queues=args.queue_views,
     )
     result = {
         **pin(rows),
@@ -331,7 +349,13 @@ def main():
         result["comparison"] = compare(rows, args.compare_beads)
     elif args.grade or binary:
         if binary:
-            if args.bd_cas:
+            if args.queue_views:
+                from functools import partial
+
+                from type_lookup import capture as isolated_capture
+
+                live = partial(isolated_capture, beads=args.bd is not None)
+            elif args.bd_cas:
                 from beads import metadata as live
             elif args.bd_queues:
                 from beads import queues as live
