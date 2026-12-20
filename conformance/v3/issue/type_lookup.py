@@ -40,7 +40,7 @@ def cases():
         c.get("a", save="before", expect={"value": rep})
         for name in ("MemoryX", "Constraint", "Memory"):
             cond = {"kind": "is-type", "match": "is-a", "type": {**pair, "type": name}}
-            expect = {"bare": "invalid-parameter"}
+            expect = refuse("invalid-parameter")
             match = name == "Memory"
             if op == "core/update":
                 args = {
@@ -91,6 +91,25 @@ def capture(binary, rows, beads):
     return result
 
 
+def lookup_report(rows, data):
+    result = report(rows, data)
+    observed = {}
+    for key, trace in data["observations"].items():
+        if len(trace) < 3:
+            continue
+        response = trace[2]
+        doc = response.get("body")
+        kind = "other"
+        if isinstance(doc, dict):
+            if isinstance(doc.get("outcome"), dict):
+                kind = "reply-" + str(doc["outcome"].get("kind"))
+            elif response.get("media") == "application/problem+json":
+                kind = "bare-problem"
+        observed[key] = {"status": response["status"], "envelope": kind}
+    result["unresolvedPair"] = observed
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -116,7 +135,7 @@ def main():
             json.dump(data, out, allow_nan=False)
     else:
         data = loads(args.grade.read_bytes())
-    result = report(rows, data)
+    result = lookup_report(rows, data)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result["failed"] else 2 if result["skipped"] else 0
 

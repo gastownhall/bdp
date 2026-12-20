@@ -995,7 +995,7 @@ class TypeLookupControls(unittest.TestCase):
             steps = case["steps"]
             initial = steps[0]["expect"]["value"]
             self.assertEqual(len(steps), 8)
-            self.assertEqual(steps[2]["expect"], {"bare": "invalid-parameter"})
+            self.assertEqual(steps[2]["expect"], {"refuse": "invalid-parameter"})
             op = steps[2]["op"]
             if op == "core/update":
                 mismatch = false_guard
@@ -1016,7 +1016,21 @@ class TypeLookupControls(unittest.TestCase):
                 http(final),
             ]
             self.assertFalse(evaluate(case, trace))
+            wrapped = deepcopy(false_guard)
+            wrapped["status"] = 400
+            wrapped["body"]["outcome"]["problem"] = invalid["body"]
+            trace[2] = wrapped
+            self.assertFalse(evaluate(case, trace))
             for i, wrong in (
+                (
+                    2,
+                    http(
+                        {**invalid["body"], "callId": "mixed"},
+                        400,
+                        "application/problem+json",
+                    ),
+                ),
+                (2, false_guard),
                 (2, mismatch),
                 (4, invalid),
                 (6, mismatch),
