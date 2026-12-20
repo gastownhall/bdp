@@ -28,6 +28,13 @@ installed descriptor address. Use `ID@REV` to read a particular revision.
 `bdp-python reflected --help` for other packages, advertised aliases
 and legacy scopes.
 
+On scopes using GET discovery, terminal output prefers service Markdown
+and accepts JSON in the same request. Pipes, redirects, trailing `--json`
+and legacy reflection default to JSON. An explicit `--output-mode` takes
+precedence and requests just that format. The CLI keeps internal discovery
+in JSON and never reissues a command to change the format. SDK methods
+continue to default to JSON.
+
 On scopes using GET discovery, each positional argument to an array
 supplies one element. For example, `red,blue` stays one name. When the
 operation declares an array flag, `--labels red,blue --labels green`

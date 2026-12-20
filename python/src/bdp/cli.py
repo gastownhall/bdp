@@ -8,7 +8,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import Client, ProtocolError, Settlement
+from . import Client, ProtocolError, Settlement, _PREFER_MARKDOWN
 from .metadata import BUILTINS, Options, encode, is_bool
 
 # Mirror the reviewed Set 1 manifest in the standalone wheel. Never resolve
@@ -263,7 +263,7 @@ def bind(params, tokens, policy, *, root_show=False, legacy=False):
             values[name] = h["default"]
         elif p.get("required"):
             raise ValueError(f"missing {name}")
-    return values, options.values, options.mode if options.mode is not None else "json"
+    return values, options.values, options.mode
 
 
 def service_help(policy, occupied):
@@ -290,16 +290,24 @@ def command_offset(tokens, policy):
     return i
 
 
-def emit(client, value, mode):
+def emit(client, value):
     if client.last_transfer is not None:
         sys.stdout.buffer.write(client.last_transfer)
-    elif mode == "markdown":
+    elif client.last_media == "text/markdown":
         sys.stdout.write(value)
     else:
         print(encode(value))
 
 
-def project(client, tokens, *, reflected=False):
+def output_mode(client, explicit, machine):
+    if explicit is not None:
+        return explicit
+    if machine or client.legacy or not sys.stdout.isatty():
+        return "json"
+    return _PREFER_MARKDOWN
+
+
+def project(client, tokens, *, reflected=False, machine=False):
     caps = client.bootstrap()
     offset = command_offset(tokens, client.policy)
     prefix, tokens = tokens[:offset], tokens[offset:]
@@ -314,8 +322,11 @@ def project(client, tokens, *, reflected=False):
             service_help(client.policy, ())
             return
         _, metadata, mode = bind([], prefix + tokens[1:], client.policy)
+        mode = output_mode(client, mode, machine)
+        if mode == "jsonl" and tokens[0] in ("discover", "capabilities"):
+            raise ValueError("requested format unavailable")
         value = direct[tokens[0]](metadata=metadata, mode=mode)
-        emit(client, value, mode)
+        emit(client, value)
         return
     commands = {}
     listed = set()
@@ -386,7 +397,10 @@ def project(client, tokens, *, reflected=False):
         root_show=show and not reflected,
         legacy=client.legacy,
     )
+    mode = output_mode(client, mode, machine)
     if show:
+        if mode == "jsonl":
+            raise ValueError("requested format unavailable")
         ref = args["target"]
         if ref.get("scope") is not None:
             raise ValueError("expected local target")
@@ -405,7 +419,7 @@ def project(client, tokens, *, reflected=False):
         value = client.call(
             row["id"]["id"], args, key=key, metadata=metadata, mode=mode
         )
-    emit(client, value, mode)
+    emit(client, value)
 
 
 def main():
@@ -427,11 +441,11 @@ def main():
         reflected = argv[:1] == ["reflected"]
         if reflected:
             argv = argv[1:]
-        # Preserve flag values verbatim. JSON is already the default.
-        if argv[-1:] == ["--json"]:
+        machine = argv[-1:] == ["--json"]
+        if machine:
             argv.pop()
         client = Client(url)
-        project(client, argv, reflected=reflected)
+        project(client, argv, reflected=reflected, machine=machine)
         return 0
     except Settlement as exc:
         if client.last_transfer is not None:

@@ -155,11 +155,12 @@ class Mounted(unittest.TestCase):
                 self.client.call(path, {})
         self.assertFalse(self.events)
 
-    def invoke(self, *words, status=0):
+    def invoke(self, *words, status=0, tty=False):
         out = io.StringIO()
         with (
             patch.object(sys, "argv", ["bdp-python", *words]),
             patch.dict(os.environ, BDP_SCOPE=self.url),
+            patch.object(out, "isatty", return_value=tty),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
         ):
@@ -182,6 +183,80 @@ class Mounted(unittest.TestCase):
         }
         self.responses["/store/-/operations"][1].append(row)
         return row
+
+    def test_terminal_call(self):
+        body = self.install("core", "list")["body"]
+        path = "/store/sys/packages/core/list/-/call"
+        for kind in ("array", "sequence"):
+            body["signature"]["success"] = {"kind": kind}
+            self.responses[path] = (200, b"# Result", ("Content-Type", "text/markdown"))
+            self.assertEqual(self.invoke("list", tty=True), "# Result")
+            self.assertEqual(
+                [h["Accept"] for h in self.headers[-4:]],
+                ["application/json"] * 3 + ["text/markdown, application/json;q=0.5"],
+            )
+            self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+            self.responses[path] = (
+                200,
+                {
+                    "cause": "c",
+                    "callId": "id",
+                    "outcome": {"kind": "success", "value": []},
+                },
+            )
+            for tty, args in [
+                (True, []),
+                (False, []),
+                (True, ["--json"]),
+                (True, ["--output-mode=json"]),
+            ]:
+                self.assertEqual(self.invoke("list", *args, tty=tty), "[]\n")
+                if args or not tty:
+                    self.assertEqual(self.headers[-1]["Accept"], "application/json")
+            self.invoke("list", "--output-mode=markdown", status=5)
+        self.responses[path] = (406, {"code": "not-acceptable", "status": 406})
+        self.events.clear()
+        self.invoke("list", tty=True, status=4)
+        self.assertEqual([e[0] for e in self.events], ["GET"] * 3 + ["POST"])
+
+    def test_terminal_discovery(self):
+        self.responses["/store/-/types"] = (
+            200,
+            b"# Types",
+            ("Content-Type", "text/markdown"),
+        )
+        self.assertEqual(self.invoke("types", tty=True), "# Types")
+        self.assertEqual(self.invoke("types", "--output-mode", "markdown"), "# Types")
+        self.assertEqual(
+            [h["Accept"] for h in self.headers],
+            [
+                "application/json",
+                "application/json",
+                "text/markdown, application/json;q=0.5",
+                "application/json",
+                "application/json",
+                "text/markdown",
+            ],
+        )
+        self.events.clear()
+        self.invoke("discover", "--output-mode=jsonl", status=2)
+        self.assertEqual(len(self.events), 2)
+
+    def test_terminal_show(self):
+        self.install("core", "show")["body"]["signature"]["parameters"] = [
+            {"name": "target", "type": {"kind": "ref"}, "required": True}
+        ]
+        path = "/store/a?revision=r7"
+        self.responses[path] = (200, b"# Item", ("Content-Type", "text/markdown"))
+        self.assertEqual(self.invoke("show", "a@r7", tty=True), "# Item")
+        self.assertEqual(
+            self.headers[-1]["Accept"], "text/markdown, application/json;q=0.5"
+        )
+        self.responses[path] = (200, "literal")
+        self.assertEqual(self.invoke("show", "a@r7", tty=True), '"literal"\n')
+        self.invoke("show", "a@r7", "--output-mode=markdown", status=5)
+        self.assertEqual(self.headers[-1]["Accept"], "text/markdown")
+        self.assertEqual(self.events.count(("GET", path, None)), 3)
 
     def test_root_help(self):
         names = [
