@@ -1041,6 +1041,31 @@ class ImportReads(unittest.TestCase):
         self.issue["body"]["version"] = "0.2.0"
         self.assertEqual(self.check(), [["mount/issue", None, "version"]])
 
+    def test_foreign_pin_relative_to_observed_store(self):
+        scope = "https://example.org/catalog/"
+        ref = self.issue["body"]["imports"]["annotation"]
+        target = self.reads["mount/issue"]["annotation"]
+        ref["scope"] = scope
+        self.assertTrue(self.check())  # Same ID and pin alone are insufficient.
+        capture = {"observedScope": scope, "response": target}
+        self.reads["mount/issue"]["annotation"] = capture
+        for value in (None, scope):
+            target["id"]["scope"] = value
+            self.assertEqual(self.check(), [])
+        target["id"]["scope"] = "https://other.example/"
+        self.assertTrue(self.check())
+        del target["id"]["scope"]
+        self.assertEqual(self.check(), [])
+        self.assertNotIn("scope", target["id"])
+        capture["observedScope"] = scope + "other/"
+        self.assertTrue(self.check())
+        capture["observedScope"] = scope
+        target["id"]["rev"] = "r2"
+        self.assertTrue(self.check())
+        target["id"]["rev"] = "r1"
+        del ref["scope"]
+        self.assertTrue(self.check())
+
     def test_disagreeing_shared_import(self):
         from identities import incomplete
 
