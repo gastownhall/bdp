@@ -21,7 +21,7 @@ The inventory checks seven source digests (Protocol, Issue, its operations,
 Annotation, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 342 scenarios have 2,456 requests including Core setup, GET readbacks
+The 361 scenarios have 2,779 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
 
 ## Closure, title length and revision support
@@ -105,7 +105,7 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The profile includes all 129 harvest cases and the same 57 dependency
+the same store. The profile includes all 148 harvest cases and the same 57 dependency
 scenarios used in Beads CI. The remaining 156 scenarios are explicitly
 outside this profile. To check only those 57 HTTP results against the
 original locked IDs, run the following command with the tested binary digest.
@@ -124,7 +124,7 @@ only. Captures retain the installed update descriptor for diagnosing drift.
 ### Extend the PostgreSQL run
 
 Use the same environment as the PG profile above, with `createdb` also
-on PATH. The extended profile runs the 186 base cases first. It then
+on PATH. The extended profile runs the 205 base cases first. It then
 uses a separate database for point reads and writes with disjoint fixture
 IDs. Each additional list, readiness, global aggregate or sweep scenario
 gets its own database, service and verified loopback listener. All 44
@@ -136,7 +136,7 @@ python3 conformance/v3/issue/run.py --pg-extended "$BDP_BINARY" \
 python3 conformance/v3/issue/run.py --grade pg-extended.json
 ```
 
-All 334 executed cases use the same fixture identity mapping. For example,
+All 353 executed cases use the same fixture identity mapping. For example,
 actor `alice` maps to `urn:demo:alice`. Arbitrary assigned strings in
 filter fixtures remain literal data. The test for a pinned read uses the observed version
 as the Protocol `revision` query parameter. Three clock cases, three unversioned refusals and two cases requiring
@@ -279,8 +279,8 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
 a [second inventory](backend.tsv). The command checks that name digest
-and the source filename for each row, emits route totals and 82 leads
-and lists 679 unmapped names. It cannot detect changes inside a function.
+and the source filename for each row, emits route totals and 89 leads
+and lists 672 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
 inspired race-disjoint. Its oracle is the Core write-atomic rule.
@@ -288,13 +288,19 @@ The Go close/reopen test keeps the holder. The Issue default workflow
 clears the assignment on reopen, so lease-end-close checks the latter.
 The Go tree walker rejects zero depth and excludes RelatesTo. Issue returns
 the root at depth zero and traverses effective outgoing dependencies.
+The native editor permits unlisted kinds and foreign repository targets.
+Issue requires a concrete kind and a current local target. Native removal
+of an absent pair succeeds. Issue requires resource-not-found. For all
+19 kinds repeat the add with unchanged values, compare both whole GETs,
+remove once, then require refusal and unchanged GETs on a fresh second
+remove. The parent uses the compact slot without a payload.
 The diamond setup uses individual Calls and makes no batch atomicity claim.
 
 Every row has one primary review route. Read the Go function before
 translating a lead. Extract public effects and refusals using the pinned BDP
 contract. Leave any additional Go-only expectations in native CI. A route
 is a first-pass classification by test intent, not a verdict or a count of
-independent requirements. The 82 links overlap these groups.
+independent requirements. The 89 links overlap these groups.
 
 | Route | Functions | What to review |
 | --- | ---: | --- |
