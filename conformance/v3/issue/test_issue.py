@@ -2993,5 +2993,164 @@ class LabelLifecycleControls(unittest.TestCase):
                 replay(data)
 
 
+class ComputedGuardControls(unittest.TestCase):
+    def setUp(self):
+        from computed_guards import MEMBERS, authorities, cases
+
+        self.rows = list(cases())
+        self.owners = authorities()
+        self.ops = {}
+        for op, member in MEMBERS.items():
+            params = sorted(
+                {
+                    k
+                    for c in self.rows
+                    for s in c["steps"]
+                    if s.get("op") == op
+                    for k in s["arguments"]
+                }
+            )
+            self.ops[op] = {
+                "id": {"id": "sys/packages/" + op},
+                "type": "Operation",
+                "authority": self.owners["model"],
+                "body": {
+                    "memberName": member,
+                    "packageAuthority": self.owners[op.split("/")[0]],
+                    "signature": {
+                        "parameters": [{"name": k} for k in params],
+                        "success": {},
+                    },
+                    "limitsFor": "0.2.3",
+                },
+            }
+
+    def request(self, path, args=None):
+        self.assertIsNone(args, "unexpected write")
+        if path == "-/operations":
+            return http(list(self.ops.values()))
+        return http(deepcopy(self.ops[path.removeprefix("sys/packages/")]))
+
+    def test_discovery_before_setup_and_replay(self):
+        from computed_guards import execute, guard_report
+
+        for op in ("core/delete", "core/update"):
+            self.ops[op]["body"]["limits"] = {"precondition": False}
+        data = {**pin(self.rows), **execute(self.request, self.rows)}
+        self.assertEqual(len(guard_report(self.rows, data)["skipped"]), 13)
+        for fault in (
+            "limits",
+            "authority",
+            "signature",
+            "point",
+            "binding",
+            "selection",
+        ):
+            damaged = deepcopy(data)
+            row = damaged["inventory"]["body"][-1]
+            body = row["body"]
+            address = row["id"]["id"]
+            if fault == "limits":
+                body["limits"]["precondition"] = 0
+            elif fault == "authority":
+                body["packageAuthority"] = self.owners["issue"]
+            elif fault == "signature":
+                body["signature"]["parameters"] = []
+            elif fault == "point":
+                damaged["points"][address]["status"] = 404
+            elif fault == "binding":
+                damaged["bindings"]["core/delete"] = "other"
+            else:
+                damaged["skipped"].pop("guard-edit-count")
+            if fault in ("limits", "authority", "signature"):
+                damaged["points"][address] = http(row)
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                guard_report(self.rows, damaged)
+        del self.ops["issue/dep/add"]
+        self.assertEqual(len(execute(self.request, self.rows)["skipped"]), 13)
+
+    def test_bad_inventory_or_point_never_writes(self):
+        from computed_guards import execute
+
+        def drift(path, args=None):
+            response = self.request(path, args)
+            if path.endswith("/delete"):
+                response["body"]["body"]["limits"] = {"precondition": False}
+            return response
+
+        with self.assertRaises(ValueError):
+            execute(drift, self.rows)
+        self.ops["core/delete"]["body"]["limitsFor"] = "unknown"
+        with self.assertRaises(ValueError):
+            execute(self.request, self.rows)
+
+    def test_setup_failure_stops_before_guard(self):
+        from computed_guards import execute
+
+        def failed(path, args=None):
+            if path.startswith(("sys/packages/", "-/")) and args is None:
+                return self.request(path)
+            self.assertNotIn(
+                path, ("sys/packages/core/delete", "sys/packages/core/update")
+            )
+            return http({}, 500)
+
+        result = report(self.rows, {**pin(self.rows), **execute(failed, self.rows)})
+        self.assertEqual(result["failed"], 13)
+
+    def test_commit_refusal_needs_all_three_unchanged(self):
+        c = next(c for c in self.rows if c["id"] == "guard-commit-missing")
+        # Isolate the read/guard/read sequence from fixture setup.
+        case = {**c, "steps": c["steps"][5:]}
+        target, x, y = [s["get"] for s in case["steps"][:3]]
+        rows = [
+            http(
+                {
+                    "id": {"id": target},
+                    "authority": self.owners["issue"],
+                    "type": "Task",
+                    "body": {
+                        "priority": 2,
+                        "title": "work a",
+                        "blockedByCount": 2,
+                        "blockedBy": [{"id": y}, {"id": x}],
+                        "ready": False,
+                        "isBlocked": True,
+                    },
+                }
+            )
+        ]
+        rows.extend(
+            http({"id": {"id": k}, "body": {"blocks": [{"id": target}]}})
+            for k in (x, y)
+        )
+        refusal = http(
+            {
+                "callId": "a",
+                "cause": "b",
+                "outcome": {
+                    "kind": "fault",
+                    "problem": wire_problem(412, "precondition-failed"),
+                },
+            },
+            412,
+        )
+        trace = rows + [refusal] + deepcopy(rows)
+        self.assertEqual(evaluate(case, trace), [])
+        for i in (4, 5, 6):
+            changed = deepcopy(trace)
+            changed[i]["body"]["metadata"] = {"leak": True}
+            self.assertTrue(evaluate(case, changed))
+        for r in (
+            success({"dryRun": False}),
+            http(
+                wire_problem(412, "precondition-failed"),
+                412,
+                "application/problem+json",
+            ),
+        ):
+            self.assertTrue(evaluate(case, rows + [r] + deepcopy(rows)))
+
+
 if __name__ == "__main__":
     unittest.main()

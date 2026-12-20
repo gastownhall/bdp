@@ -21,12 +21,12 @@ def read(response, path):
         isinstance(response, dict)
         and response.get("status") == 200
         and response.get("media") == "application/json",
-        f"graph discovery GET failed for {path}",
+        f"discovery GET failed for {path}",
     )
     return response.get("body")
 
 
-def resolve(inventory, point):
+def resolve(inventory, point, members=MEMBERS):
     """Resolve by definition, then confirm each local address before any write."""
     index, _ = reviewed_index(
         ROOT / "conformance/v3/qualification/identities.json", INDEX
@@ -53,7 +53,7 @@ def resolve(inventory, point):
             "invalid or duplicate installed operation address",
         )
         addresses[path] = row
-        for op, name in MEMBERS.items():
+        for op, name in members.items():
             owner = owners[op.split("/")[0]]
             matches = (
                 body.get("packageAuthority") == owner and body.get("memberName") == name
