@@ -10,6 +10,10 @@ These draft format specifications originate in the Memory experiment. BDP keeps 
 | [Bead and Link Type definitions](markdown-type-definitions.md) | 0.1 draft | Adopted for canonical intrinsic descriptor documentation; descriptor fields, sibling property schemas and owned exact Refines declarations. Authoring intent and recorded source stay distinct; no Type-format compiler is delivered. |
 | [Markdown Bead/Link authoring bundles](../../experimental/formats/markdown-bead-bundles.md) | 0.1 | Nascent experiment; identity binding, revision pins and edit/delete mechanics remain open. |
 
+## Generated schemas
+
+[Bead body schemas by access mode](body-access.md) defines the read, create, replace and merge projections and shows how to emit a schema from the public bundle.
+
 ## Maintenance and evidence
 
 The proposed schema0.6 edition extends the imported notation against the actual BDP bundle: general named schemas, arbitrary names, constraints/maps, references, composition, conditionals and evaluated closure. Its bounded offline codec projects the complete unchanged schema resource; it neither fetches references nor implements BDP admission. The [Read](../../docs/history/profiles/core/read-contracts.md) and [Write](../../docs/history/profiles/write/write-contracts.md) contract indexes identify selected roots without promoting inherited helpers. The Type-definition notation composes that schema language with the existing descriptor and owned declarations, rather than defining another property-schema grammar.

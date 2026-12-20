@@ -1,4 +1,5 @@
 """Check public Set 1 release inputs, then replay the standalone consumer in isolation."""
+import argparse
 import hashlib
 import json
 import shutil
@@ -55,6 +56,7 @@ def consistency(manifest, payload):
     # the files consumed by the independent vectors with this reconstruction.
     for name, value in zip(OUTPUTS, Projection(docs).compile(), strict=True):
         require(payload[name] == encode(value), f"package projection mismatch: {name}")
+    return docs
 
 
 def rejected(action, expected):
@@ -126,11 +128,46 @@ def authority_controls(manifest, files):
             require(not accepts(current, name, value), f"legacy authority accepted in {name}")
 
 
+MODES = ("read", "create", "replace", "merge")
+
+
+def access_controls(projection):
+    # Validate actual body instances. The public full-representation schema
+    # and the service duty to report ancestry remain independent checks.
+    supplied = {"memberName": "Task", "bodySchema": {"kind": "any"}}
+    for mode in MODES:
+        schema = projection.access_schema("model.BeadType", mode)
+        Draft202012Validator.check_schema(schema)
+        valid = Draft202012Validator(schema, format_checker=FormatChecker()).is_valid
+        require(valid(supplied), f"client fields rejected on {mode}")
+        require(valid({"memberName": "Task"}) == (mode == "merge"), f"required bodySchema on {mode}")
+        require(valid({"bodySchema": {"kind": "any"}}) == (mode == "merge"),
+                f"inherited memberName on {mode}")
+        require(valid(dict(supplied, supertypes=[])) == (mode == "read"),
+                f"computed assignment on {mode}")
+        require(not valid(dict(supplied, supertypes=False)), f"malformed supertypes on {mode}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--access-schema", metavar="PACKAGE.TYPE", help="emit one body schema")
+    parser.add_argument("--mode", choices=MODES)
+    args = parser.parse_args()
+    if (args.access_schema is None) != (args.mode is None):
+        parser.error("--access-schema and --mode must be supplied together")
     folder = ROOT / "specs/generated/set1"
     pin = (HERE / "set1.sha256").read_text().strip()
     manifest, files = load(folder, pin)
-    consistency(manifest, files)
+    projection = Projection(consistency(manifest, files))
+    if args.access_schema is not None:
+        try:
+            schema = projection.access_schema(args.access_schema, args.mode)
+        except (ValueError, KeyError) as exc:
+            parser.error(str(exc))
+        Draft202012Validator.check_schema(schema)
+        sys.stdout.buffer.write(encode(schema))
+        return
+    access_controls(projection)
     authority_controls(manifest, files)
     require(load(folder, pin) == (manifest, files), "verified bundle changed during staging")
     with tempfile.TemporaryDirectory() as tmp:
