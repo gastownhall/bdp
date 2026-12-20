@@ -6,6 +6,28 @@ Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md).
 
+## Latest extended comparison
+
+Harness `2aa9bfc6`, corpus `d90068a332f9d6f116aa2087ba3826017ed0869ee1441e183a3333a99c596e06`.
+The [289-case index](extended.json) pins the seven sources, both binaries,
+snapshot where supplied, and graded report digests. Use the [Issue
+runner](../issue/README.md) with `--bd` or `--pg-extended` on the replacement
+binaries below. Regrading both captures at this pin reproduced each report
+byte for byte. The extended capture started before the failed-setup stop
+control was added. It completed all scheduled requests. No provider has a
+verified matching current installation.
+
+| Provider | Passed | Failed | Skipped | Inconclusive |
+| --- | ---: | ---: | ---: | ---: |
+| Beads 4701d9cc | 143 | 28 | 116 | 2 |
+| Rust PostgreSQL private comparison | 249 | 33 | 5 | 2 |
+
+Both retained 57/57 on the dependency pilot. All eight new contention and
+transfer scenarios passed on PostgreSQL. Beads lacks the required workflow
+or revision fixtures. Three force cases and one unsupported predicate
+contribute to the raw PostgreSQL failure count. Keep the original verdicts
+visible while resolving these fixture gaps. See [triage](DISCREPANCIES.md#extended-profile).
+
 ## Evidence boundaries
 
 - Integrated BDP source `2bcc5e18b4b3425bd7a6324d6e8e8b5546fcfc52`.

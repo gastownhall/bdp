@@ -142,3 +142,35 @@ outside this comparison.
   as M5, the unselected current JSON GET returned current but omitted
   isSuperseded and supersedes immediately after create and after edits.
   Require false and [] respectively in both responses on matching packages.
+
+## Extended profile
+
+The [case index](extended.json) retains each failed expectation. Apply these
+classifications to the named cases before drawing conclusions about a provider.
+The PostgreSQL comparison uses an older package implementation.
+
+| ID | Class and owner | Reproduction and retest |
+| --- | --- | --- |
+| P7 | Implementation integration, Rust | All 13 concrete Issue type probes create successfully. GET returns lowercase paths such as issue/task. Verify the stored identity against the actual installed case-sensitive member and defining URI. Never accept a case-folded match. Revisit the literal spelling assertion for a verified alternative binding. |
+| P8 | Implementation, Rust | Core create accepted and persisted owner and assignee of length 256 and estimatedMinutes of -1. Require rejection, GET 404 and intact 255 and zero positive controls. |
+| P9 | Implementation or unresolved type naming, Rust and Issue maintainers | Compare type equality for Epic, ready type, exclusion, combined filters, limit and blocked type against direct GETs. Verify alternate spelling and installed identities separately before deciding whether the type filter or fixture is wrong. |
+| P10 | Missing implementation, Rust | No installed advance, comment or sweepIssues. Four Calls returned 404. Require installation, then grade the declared success or domain refusal and effects. No dispatch or attribution credit. |
+| B2 | Implementation, both | Newly created Issues omit computed body.updatedAt. Require current revision provenance.committedAt and all three fixture IDs for the updated-after-2000 filter. |
+| T4 | Fixture limitation, V3 | Direct blocker, open child and foreign claim each produced the expected ordinary close refusal and unchanged GET. The requested force override then failed with 400 force requires authorization. The provider owner confirms there is no authorized fixture. Require an explicitly authorized principal before assigning provider failure or success to the override. |
+| T5 | Fixture limitation, V3 | The private Core list descriptor offers compare, missing and is-type. The matches probe returned 400 unsupported condition. Score successful substring selection only on a provider with that capability. Grade the refusal separately against the limits contract. |
+
+For B1 the 32 additional single-field probes on Beads 4701d9cc separate
+priority zero from pinned false. Create and edit each accepted priority 0,
+description and a 255-character title. Both refused pinned true and false,
+estimatedMinutes 0 and 1, owner, notes, sourceSystem, design, acceptanceCriteria,
+specId, externalRef and dueAt. Creating in_progress succeeded and updating
+to it failed. Each probe started with an independent Task ID. These
+diagnostics do not increase the portable scenario count.
+
+**M5 replacement check.** Rust private comparison plus a historical read
+patch, SHA-256 `3211723c4906cf8b1e532c4ff2dfd38ea2fbc9176f8f0c6f1d6da1725a675856`,
+passed the isolated case. After successful body and metadata edits the
+head revision had changed. GET on the original revision exactly matched the
+original whole representation, including all three computed properties.
+This does not settle the mixed-time graph interpretation. Retest on the
+integrated binary. No score change to the 289 cases.
