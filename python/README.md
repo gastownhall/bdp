@@ -16,8 +16,14 @@ bdp-python count
 ```
 
 Replace the URL with the scope root, including its mount. Core and Stdlib
-commands appear directly at the CLI root. For example, the descriptor for
-`show` stays at `sys/packages/core/show`, and `show ID` reads `GET /ID`.
+commands appear directly at the CLI root. The wheel recognizes the exact
+Core and Stdlib authority URIs in the [Set 1 manifest](../specs/generated/set1/manifest.json)
+at build time. Legacy recognition uses complete scope, ID and revision
+triples for RC6, RC5.1 Core and the v1 test peer. A matching name or
+address alone cannot grant root command status.
+
+`show ID` and `show --target ID` read `GET /ID` regardless of the
+installed descriptor address. Use `ID@REV` to read a particular revision.
 `count` sends a Call to the installed Stdlib count ID. Use
 `bdp-python reflected --help` for other packages, advertised aliases
 and legacy scopes.
