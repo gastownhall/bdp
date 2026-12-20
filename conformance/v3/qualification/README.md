@@ -216,6 +216,15 @@ nonlocal reads. Inspect `bindings.importErrors` for mismatches. A clean
 result covers direct import identities only. It cannot verify the act
 of installation, transitive bindings or the authenticity of a capture.
 
+An ID local to a foreign GET is relative to the service that answered.
+When the response omits its scope or gives null, place the unchanged
+Package GET in `response` alongside `observedScope` at that alias.
+For example, use `{"observedScope":"https://example.org/catalog/","response":…}`.
+Record the absolute scope independently from the trusted test setup.
+Never copy it from the import being checked. The scope must match the
+import and any explicit scope in the response. Keep the original revision.
+The checker only reads files and never contacts an imported service.
+
 For #991 and #997 retain separate evidence for installation changes.
 On a disposable fixture capture both inventories, each Package map, one
 typed resource, a pinned GET when supported and a passing and failing type
