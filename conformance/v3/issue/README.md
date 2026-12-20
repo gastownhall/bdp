@@ -98,6 +98,42 @@ a fresh ID. Expect four applications, two live and `retained: null`.
 There is no pin or revision evidence in this profile. The grader rejects
 swapping the two capture formats.
 
+## Check computed Issue guards with disposable stores
+
+This opt-in profile creates 13 independent groups of three Tasks. One case
+**attempts a real delete** under a false guard. Use the disposable executable
+setup below with the reviewed combined snapshot. Neither adapter accepts a
+running service URL.
+
+```sh
+python3.11 -B conformance/v3/issue/computed_guards.py --export
+python3.11 -B conformance/v3/issue/computed_guards.py --pg "$BDP" --save pg-guards.json
+python3.11 -B conformance/v3/issue/computed_guards.py --bd "$BD" --save bd-guards.json
+python3.11 -B conformance/v3/issue/computed_guards.py --grade pg-guards.json
+python3.11 -B conformance/v3/issue/computed_guards.py --grade bd-guards.json
+```
+
+Before setup and on replay, verify unique installed Core create, update,
+delete and Issue addDependency identities, whole descriptor GET parity,
+the named inputs used and the 0.2.3 guard limits. Missing operations and
+explicitly disabled guards skip their dependent cases. Conflicting
+discovery evidence stops the check. A missing precondition restriction
+in a verified contract permits the guard.
+
+Each Task under test has two open blockers. Check the Task identity,
+direct blockers, count, blocked and ready values and both inverse edges
+before the guarded request. Compare stored priority as a positive control.
+Under Core `core-list-selection`, `write-atomic` and `write-preview`,
+a matching computed predicate must permit the otherwise valid update
+or preview. A wrong count or a test for a missing count must produce a
+412 `precondition-failed` Reply fault. Every preview and refusal must
+preserve all three complete GETs, including revisions when present.
+These checks use the default workflow without a privileged actor.
+
+Reports are separate from the default corpus and historical grades.
+Exit 0 means every case passed, 1 indicates failure and 2 indicates
+skips without failures. A setup failure cannot earn refusal credit.
+
 ## Check a qualified type against the installed Memory vocabulary
 
 The [Model lookup rule](../../../specs/src/packages/model/model.lumen.md#type-lookup-resolve-shorthand-once)
