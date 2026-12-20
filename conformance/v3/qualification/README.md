@@ -1,0 +1,81 @@
+# RC7 independent qualification
+
+**Open.** The spec determines the expected behavior. A Go test supplies
+a scenario. A match between two providers alone cannot establish correctness.
+Keep the original result when a new pin arrives. Close a discrepancy only
+after independent replay. See the [register](DISCREPANCIES.md) and
+[Issue instructions](../issue/README.md).
+
+## Evidence boundaries
+
+- Integrated BDP source `2bcc5e18b4b3425bd7a6324d6e8e8b5546fcfc52`.
+  [Model](../../../specs/src/packages/model/model.lumen.md) defines type
+  identity, lookup, ancestry, installation and Markdown. See also
+  [Memory](../../../specs/src/packages/memory/rc7/memory.lumen.md).
+- With Lumen `8890fdb718c83e2c508cc3bd2ee8cc3be46b3424`, Python 3.11
+  and PyYAML 6.0.5, two independent builds using
+  `python3 -B scripts/set1/rc7.py --memory OUT` matched. The manifest SHA-256
+  was `47af87ebb3bd2987a97ba87454f7a69cce6ac2929d08da48ba26a1713956ad98`.
+  Eleven tests in `scripts/set1/test_rc7.py` and
+  `node scripts/set1/check-memory.cjs OUT` passed (215 definitions, 26
+  representations). The prior 24c63433 build yielded `c04bf5a7`. These
+  are offline checks. Do not infer runtime installation from them.
+- Beads OSS engineering source `26c952f36642eed1bc00d6229dadc83644552044`,
+  arm64 SHA-256 `929a35433931d5ce03e08e79fc47abea8d56b88ed465f60ad662845508b4aa3e`,
+  combined snapshot manifest `f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48`.
+  Fresh external Dolt, provision mode, index enabled, native and Stdlib
+  switches off. Only seven dependency Calls and 18 Memory Calls in those
+  two packages. Do not infer support from the number of declarations.
+- Rust PostgreSQL `690fc1c5c9c07a547be57dfde1eab44445e6a66c`, arm64 SHA-256
+  `728bc3276659a09c85ee3c50cc4839dedbf0d9d194449c90a96dd1aad7c018b6`.
+  Fresh PostgreSQL 17 socket-only cluster, `serve --rc7`. Older embedded
+  Common definition `09735a43`. No arbitrary installer exercised.
+
+Neither provider demonstrated the same verified authority closure as the
+integrated reference. **All live counts are compatibility results.** Require
+a verified authority match before scoring a provider for release. Keep
+unsupported profiles explicit. A skipped or inconclusive required case
+blocks qualification.
+
+## Acceptance checklist
+
+| Criterion | Beads OSS | Rust PostgreSQL | Remaining evidence |
+| --- | --- | --- | --- |
+| #991.1 absolute URI, exact spelling, absence | URI returned. Relative and legacy inputs refused | Object authority returned | Exact spelling variants, informal adoption, omitted versus null edits |
+| #991.2 immutable import closure | Fixed snapshot | Fixed snapshot | Install twice with one changed transitive import. Require atomic refusal and intact old lookup, writes and guards |
+| #991.3 identity across descriptors, limits and guards | Policy ancestry works on list and update. Empty type inventory | Declared names disagree with stored names and guards | Verify the complete Model envelope, member, limits and ResourceRef matrix on current pins |
+| #991.4 equal names, aliases, rebinding and foreign pin | Foreign property refused, query and count absent | Foreign property refused, case mismatch across reads and guards | Two definitions, two mounts, explicit lookup, historical reads across upgrade |
+| #991.5 generation, clients and upgrade | Named remote recall and show work | Descriptor ID became informal | Verify current clients, complete legacy migration or refusal and unchanged RC6 fixtures |
+| #997.1 shared type checks | Positive and negative guards exercised | Negative guard works, declared positive fails | Same contract and full read matrix |
+| #997.2 storage | SQL row and public Memory agree. Task unchanged. No private key observed | Typed public readback | Existing native project coexistence unverified |
+| #997.3 projection and history | Missing, empty and overflow preserved. Invalid null rejected. Unversioned | Values preserved. Historical GET drops derived properties | Both lack title in Markdown front matter. Nullable fixture and protected projections pending |
+| #997.4 workflow isolation | Reserved workspace fences native commands | Outside Beads-specific check | Native counts, export, sync, import, bulk writes, restore and old writers |
+| #997.5 2.0 comparison | Reserved JSON and fallback columns require decoding and writer isolation | No Beads layout | At close measure scan versus indexed query cost, concurrent writes, fidelity and isolation. Do not assume new columns fix old writers |
+
+The 1.5 design uses a private discriminator, ID, authority and slot states.
+The proposed 2.0 layout separates indexed public ID, type identity and the full
+body. These are adapter choices. The Model contract mandates neither layout.
+
+## Portable Issue and Core matrix
+
+Harness `10f01300`, corpus `53f2c33ddece6547150f14289a0ddd4dcbdc630ee62a7c8eca9e0fc0c5f5f3b3`.
+Use the disposable [Issue runner](../issue/README.md). The count is by
+scenario, including setup. Failed setup cannot prove a downstream behavior.
+Each row partitions 281 cases. The HTTP pilot is a subset.
+
+| Provider | Passed | Failed | Skipped | Inconclusive | HTTP pilot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Beads 26c952f3 | 142 | 29 | 108 | 2 | 57/57 |
+| PostgreSQL 690fc1c5 | 72 | 54 | 153 | 2 | 48/57 |
+| Earlier PostgreSQL a87575aea2 | 124 | 2 | 153 | 2 | 57/57 |
+
+The earlier isolated PostgreSQL build carried different package code.
+Do not transplant its passes to main. See [per-case results](results.json)
+for first errors and skip reasons on the current engineering runs. Run
+`python3 conformance/v3/issue/run.py --grade CAPTURE` to reproduce a full
+report. A failing full report exits 1 even when the pilot passes.
+
+The full reports were captured with the pre-Annotation contract at the
+harness pin above. Regrade them at that pin. The subsequent 0d26ee44
+source added issue-comment-author. Neither provider earned Annotation
+credit. Use fresh captures for the new source lock.

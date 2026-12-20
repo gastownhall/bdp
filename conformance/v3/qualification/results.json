@@ -1,0 +1,2794 @@
+{
+  "corpus": "53f2c33ddece6547150f14289a0ddd4dcbdc630ee62a7c8eca9e0fc0c5f5f3b3",
+  "harness": "10f01300",
+  "providers": {
+    "bd": {
+      "binary": "929a35433931d5ce03e08e79fc47abea8d56b88ed465f60ad662845508b4aa3e",
+      "snapshot": "f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48",
+      "cases": {
+        "abstract-dependency": {
+          "verdict": "pass"
+        },
+        "abstract-scheduling-dependency": {
+          "verdict": "pass"
+        },
+        "actor": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/unclaim",
+            "workflow"
+          ]
+        },
+        "advance-empty": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/advance",
+            "workflow"
+          ]
+        },
+        "advance-ordinary": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/advance",
+            "workflow"
+          ]
+        },
+        "annotate-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "annotate-conditional-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "atomic-dependents": {
+          "verdict": "pass"
+        },
+        "atomic-heartbeatat": {
+          "verdict": "pass"
+        },
+        "atomic-priority": {
+          "verdict": "pass"
+        },
+        "atomic-ready": {
+          "verdict": "pass"
+        },
+        "atomic-title": {
+          "verdict": "pass"
+        },
+        "atomic-updatedat": {
+          "verdict": "pass"
+        },
+        "blocked-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "blocked-conditional-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "blocked-related": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "blocked-relates-to": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "blocked-tracks": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/blocking-annotations",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "blocked-type-limit": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "workflow"
+          ]
+        },
+        "cas-array": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-empty": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-false": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-null": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-object": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-siblings": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "cas-zero": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/metadata/compare-and-set",
+            "workflow"
+          ]
+        },
+        "claim-closed": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "claim-fence-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "workflow"
+          ]
+        },
+        "claim-fence-deferuntil": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "workflow"
+          ]
+        },
+        "claim-next": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim-next",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "clear-assignee": {
+          "verdict": "pass"
+        },
+        "close-children": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "close-direct": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "close-owner": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "close-reopen": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "sys/packages/issue/reopen",
+            "workflow"
+          ]
+        },
+        "combined-assignment": {
+          "verdict": "pass"
+        },
+        "comment": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/comment",
+            "workflow",
+            "annotation"
+          ]
+        },
+        "context": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/context",
+            "workflow"
+          ]
+        },
+        "core-absent-fresh": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "upsert"
+          ]
+        },
+        "core-absent-guard": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "upsert"
+          ]
+        },
+        "core-absent-live": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "upsert"
+          ]
+        },
+        "core-absent-plain": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "upsert"
+          ]
+        },
+        "core-close-child": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "core-close-claimed": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "workflow"
+          ]
+        },
+        "core-close-direct": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "core-metadata-rollback": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-add": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-copy": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-move": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-ok": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-remove": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-replace": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-patch-test": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-replace": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-retry": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "keyed"
+          ]
+        },
+        "core-shallow": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-sort": {
+          "verdict": "skip",
+          "reason": [
+            "generic"
+          ]
+        },
+        "core-stale-delete": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "versioned"
+          ]
+        },
+        "core-stale-preview": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "versioned"
+          ]
+        },
+        "core-stale-update": {
+          "verdict": "skip",
+          "reason": [
+            "generic",
+            "versioned"
+          ]
+        },
+        "counter-direction": {
+          "verdict": "pass"
+        },
+        "create-assignee": {
+          "verdict": "pass"
+        },
+        "create-boundary": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "create-external": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "create-fields": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "create-priority-zero": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "create-progress": {
+          "verdict": "pass"
+        },
+        "create-timing": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "cycle-0": {
+          "verdict": "pass"
+        },
+        "cycle-1": {
+          "verdict": "pass"
+        },
+        "cycle-2": {
+          "verdict": "pass"
+        },
+        "cycle-3": {
+          "verdict": "pass"
+        },
+        "cycle-4": {
+          "verdict": "pass"
+        },
+        "cycle-reparent": {
+          "verdict": "pass"
+        },
+        "default-kind": {
+          "verdict": "pass"
+        },
+        "diamond-blocks": {
+          "verdict": "pass"
+        },
+        "diamond-conditional-blocks": {
+          "verdict": "pass"
+        },
+        "diamond-parent-child": {
+          "verdict": "pass"
+        },
+        "duplicate-id": {
+          "verdict": "pass"
+        },
+        "edge-filter": {
+          "verdict": "pass"
+        },
+        "edge-metadata": {
+          "verdict": "pass"
+        },
+        "edge-repeat": {
+          "verdict": "pass"
+        },
+        "edge-thread": {
+          "verdict": "pass"
+        },
+        "edit-status": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "2 core/update: expected success, got 400 fault"
+        },
+        "empty-gate-false": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "empty-gate-true": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "empty-tree": {
+          "verdict": "pass"
+        },
+        "epic-rollup": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "field-deferred": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-description": {
+          "verdict": "pass"
+        },
+        "field-due": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-estimate-zero": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-max-assignee": {
+          "verdict": "pass"
+        },
+        "field-max-owner": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-max-title": {
+          "verdict": "pass"
+        },
+        "field-maximum": {
+          "verdict": "pass"
+        },
+        "field-minimum": {
+          "verdict": "pass"
+        },
+        "field-notes": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-pinned": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-ref": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "field-start": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "filter-all": {
+          "verdict": "pass"
+        },
+        "filter-metadata": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "4 core/update: expected success, got 400 fault"
+        },
+        "filter-missing-assignee": {
+          "verdict": "pass"
+        },
+        "filter-multi-id": {
+          "verdict": "pass"
+        },
+        "filter-parent": {
+          "verdict": "pass"
+        },
+        "filter-type": {
+          "verdict": "pass"
+        },
+        "filter-updated-after": {
+          "verdict": "fail",
+          "finding": "B2",
+          "first": "4 core/list: /value wrong cardinality"
+        },
+        "graph-all": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/stdlib/graph",
+            "graph"
+          ]
+        },
+        "graph-parent": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/stdlib/graph",
+            "graph"
+          ]
+        },
+        "graph-reverse": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/stdlib/graph",
+            "graph"
+          ]
+        },
+        "guard-assignee": {
+          "verdict": "pass"
+        },
+        "guard-priority": {
+          "verdict": "pass"
+        },
+        "guard-status": {
+          "verdict": "pass"
+        },
+        "guarded-delete": {
+          "verdict": "skip",
+          "reason": [
+            "versioned",
+            "retirement"
+          ]
+        },
+        "guarded-edge": {
+          "verdict": "skip",
+          "reason": [
+            "versioned"
+          ]
+        },
+        "guarded-entry": {
+          "verdict": "skip",
+          "reason": [
+            "versioned"
+          ]
+        },
+        "guarded-update": {
+          "verdict": "skip",
+          "reason": [
+            "versioned"
+          ]
+        },
+        "heartbeat-expired": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/heartbeat",
+            "workflow",
+            "clock"
+          ]
+        },
+        "heartbeat-free": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/heartbeat",
+            "workflow"
+          ]
+        },
+        "heartbeat-other": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/heartbeat",
+            "workflow"
+          ]
+        },
+        "inherited": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/blocked",
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "invalid-assignee-size": {
+          "verdict": "pass"
+        },
+        "invalid-bad-actor": {
+          "verdict": "pass"
+        },
+        "invalid-computed": {
+          "verdict": "pass"
+        },
+        "invalid-computed-blockers": {
+          "verdict": "pass"
+        },
+        "invalid-creator": {
+          "verdict": "pass"
+        },
+        "invalid-estimate": {
+          "verdict": "inconclusive",
+          "control": "field-estimate-zero",
+          "finding": "B4"
+        },
+        "invalid-lease-readonly": {
+          "verdict": "pass"
+        },
+        "invalid-negative": {
+          "verdict": "pass"
+        },
+        "invalid-owner-size": {
+          "verdict": "inconclusive",
+          "control": "field-max-owner",
+          "finding": "B4"
+        },
+        "invalid-priority-bool": {
+          "verdict": "pass"
+        },
+        "invalid-priority-high": {
+          "verdict": "pass"
+        },
+        "invalid-status-empty": {
+          "verdict": "pass"
+        },
+        "invalid-title-empty": {
+          "verdict": "pass"
+        },
+        "invalid-title-null": {
+          "verdict": "pass"
+        },
+        "invalid-title-size": {
+          "verdict": "fail",
+          "finding": "B3",
+          "first": "1 core/create: expected refusal, got 503"
+        },
+        "kind-approved-by": {
+          "verdict": "pass"
+        },
+        "kind-assigned-to": {
+          "verdict": "pass"
+        },
+        "kind-attests": {
+          "verdict": "pass"
+        },
+        "kind-authored-by": {
+          "verdict": "pass"
+        },
+        "kind-blocks": {
+          "verdict": "pass"
+        },
+        "kind-caused-by": {
+          "verdict": "pass"
+        },
+        "kind-conditional-blocks": {
+          "verdict": "pass"
+        },
+        "kind-delegated-from": {
+          "verdict": "pass"
+        },
+        "kind-discovered-from": {
+          "verdict": "pass"
+        },
+        "kind-duplicates": {
+          "verdict": "pass"
+        },
+        "kind-parent-child": {
+          "verdict": "pass"
+        },
+        "kind-related": {
+          "verdict": "pass"
+        },
+        "kind-relates-to": {
+          "verdict": "pass"
+        },
+        "kind-replies-to": {
+          "verdict": "pass"
+        },
+        "kind-supersedes": {
+          "verdict": "pass"
+        },
+        "kind-tracks": {
+          "verdict": "pass"
+        },
+        "kind-until": {
+          "verdict": "pass"
+        },
+        "kind-validates": {
+          "verdict": "pass"
+        },
+        "kind-waits-for": {
+          "verdict": "pass"
+        },
+        "lease-end-close": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/close",
+            "sys/packages/issue/heartbeat",
+            "sys/packages/issue/reopen",
+            "workflow"
+          ]
+        },
+        "lease-end-defer": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/defer",
+            "sys/packages/issue/heartbeat",
+            "workflow"
+          ]
+        },
+        "lease-end-unclaim": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/heartbeat",
+            "sys/packages/issue/unclaim",
+            "workflow"
+          ]
+        },
+        "lease-renew": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/heartbeat",
+            "workflow",
+            "clock"
+          ]
+        },
+        "list-assignee": {
+          "verdict": "pass"
+        },
+        "list-combined": {
+          "verdict": "pass"
+        },
+        "list-external": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "list-id": {
+          "verdict": "pass"
+        },
+        "list-limit": {
+          "verdict": "pass"
+        },
+        "list-priority": {
+          "verdict": "pass"
+        },
+        "list-range": {
+          "verdict": "pass"
+        },
+        "list-status": {
+          "verdict": "pass"
+        },
+        "list-substring": {
+          "verdict": "pass"
+        },
+        "list-title": {
+          "verdict": "pass"
+        },
+        "merge-fields": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "2 core/update: expected success, got 400 fault"
+        },
+        "metadata-edit": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "2 core/update: expected success, got 400 fault"
+        },
+        "missing-priority": {
+          "verdict": "skip",
+          "reason": [
+            "no-service-defaults"
+          ]
+        },
+        "missing-status": {
+          "verdict": "skip",
+          "reason": [
+            "no-service-defaults"
+          ]
+        },
+        "missing-title": {
+          "verdict": "pass"
+        },
+        "mixed-lookup": {
+          "verdict": "pass"
+        },
+        "mixed-types": {
+          "verdict": "pass"
+        },
+        "owned-create": {
+          "verdict": "pass"
+        },
+        "owned-update": {
+          "verdict": "pass"
+        },
+        "pair-approved-by": {
+          "verdict": "pass"
+        },
+        "pair-assigned-to": {
+          "verdict": "pass"
+        },
+        "pair-attests": {
+          "verdict": "pass"
+        },
+        "pair-authored-by": {
+          "verdict": "pass"
+        },
+        "pair-blocks": {
+          "verdict": "pass"
+        },
+        "pair-caused-by": {
+          "verdict": "pass"
+        },
+        "pair-conditional-blocks": {
+          "verdict": "pass"
+        },
+        "pair-delegated-from": {
+          "verdict": "pass"
+        },
+        "pair-discovered-from": {
+          "verdict": "pass"
+        },
+        "pair-duplicates": {
+          "verdict": "pass"
+        },
+        "pair-parent-child": {
+          "verdict": "pass"
+        },
+        "pair-related": {
+          "verdict": "pass"
+        },
+        "pair-relates-to": {
+          "verdict": "pass"
+        },
+        "pair-replies-to": {
+          "verdict": "pass"
+        },
+        "pair-supersedes": {
+          "verdict": "pass"
+        },
+        "pair-tracks": {
+          "verdict": "pass"
+        },
+        "pair-until": {
+          "verdict": "pass"
+        },
+        "pair-validates": {
+          "verdict": "pass"
+        },
+        "pair-waits-for": {
+          "verdict": "pass"
+        },
+        "parent-edit": {
+          "verdict": "pass"
+        },
+        "parent-metadata": {
+          "verdict": "pass"
+        },
+        "parent-threadid": {
+          "verdict": "pass"
+        },
+        "preserve-sibling": {
+          "verdict": "pass"
+        },
+        "race-opposite": {
+          "verdict": "pass"
+        },
+        "ready-assigned-only": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim-next",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow",
+            "empty"
+          ]
+        },
+        "ready-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "workflow"
+          ]
+        },
+        "ready-combined": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "workflow"
+          ]
+        },
+        "ready-default": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-deferred": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/defer",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-empty": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim-next",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-exclude": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-limit": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "workflow"
+          ]
+        },
+        "ready-parent": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/defer",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-past": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/defer",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "ready-type": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "workflow"
+          ]
+        },
+        "reclaim-empty": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/reclaim",
+            "workflow"
+          ]
+        },
+        "reclaim-expired": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/reclaim",
+            "workflow",
+            "clock"
+          ]
+        },
+        "reject-absent": {
+          "verdict": "pass"
+        },
+        "reject-foreign": {
+          "verdict": "pass"
+        },
+        "reject-gate": {
+          "verdict": "pass"
+        },
+        "reject-missing": {
+          "verdict": "pass"
+        },
+        "reject-pinned": {
+          "verdict": "pass"
+        },
+        "reject-self": {
+          "verdict": "pass"
+        },
+        "remove-symmetric": {
+          "verdict": "pass"
+        },
+        "remove-unblocks": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "retire-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "retire-parent-child": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "retype": {
+          "verdict": "pass"
+        },
+        "second-parent": {
+          "verdict": "pass"
+        },
+        "show-missing": {
+          "verdict": "pass"
+        },
+        "soft-related": {
+          "verdict": "pass"
+        },
+        "soft-tracks": {
+          "verdict": "pass"
+        },
+        "soft-waits-for": {
+          "verdict": "pass"
+        },
+        "special-event": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "special-molecule": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "special-sender": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "special-timer": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "stats": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/stats",
+            "workflow"
+          ]
+        },
+        "sweep-preview": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/sweepIssues",
+            "workflow"
+          ]
+        },
+        "tree-0": {
+          "verdict": "pass"
+        },
+        "tree-1": {
+          "verdict": "pass"
+        },
+        "tree-2": {
+          "verdict": "pass"
+        },
+        "tree-loop-related": {
+          "verdict": "pass"
+        },
+        "tree-loop-relates-to": {
+          "verdict": "pass"
+        },
+        "tree-loop-tracks": {
+          "verdict": "pass"
+        },
+        "tree-loop-waits-for": {
+          "verdict": "pass"
+        },
+        "tree-negative1": {
+          "verdict": "pass"
+        },
+        "tree-none": {
+          "verdict": "pass"
+        },
+        "type-bug": {
+          "verdict": "pass"
+        },
+        "type-chore": {
+          "verdict": "pass"
+        },
+        "type-decision": {
+          "verdict": "pass"
+        },
+        "type-epic": {
+          "verdict": "pass"
+        },
+        "type-event": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "type-feature": {
+          "verdict": "pass"
+        },
+        "type-gate": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "type-message": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "type-milestone": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "type-molecule": {
+          "verdict": "fail",
+          "finding": "B1",
+          "first": "1 core/create: expected success, got 400 fault"
+        },
+        "type-spike": {
+          "verdict": "pass"
+        },
+        "type-story": {
+          "verdict": "pass"
+        },
+        "type-task": {
+          "verdict": "pass"
+        },
+        "unblock": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "sys/packages/issue/ready",
+            "sys/packages/issue/ready-count",
+            "sys/packages/issue/reopen",
+            "workflow"
+          ]
+        },
+        "unclaim-free": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/unclaim",
+            "workflow"
+          ]
+        },
+        "unclaim-other": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/claim",
+            "sys/packages/issue/unclaim",
+            "workflow"
+          ]
+        },
+        "unknown": {
+          "verdict": "pass"
+        },
+        "unlink-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-blocks-cascade": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-parent-child": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-parent-child-cascade": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-related": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-related-cascade": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-relates-to": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "unlink-relates-to-cascade": {
+          "verdict": "skip",
+          "reason": [
+            "retirement"
+          ]
+        },
+        "wait-all-children0": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "wait-all-children1": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "wait-all-children2": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "wait-any-children0": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "wait-any-children1": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "wait-any-children2": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "wait-default0": {
+          "verdict": "skip",
+          "reason": [
+            "workflow"
+          ]
+        },
+        "wait-default1": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        },
+        "wait-default2": {
+          "verdict": "skip",
+          "reason": [
+            "sys/packages/issue/close",
+            "workflow"
+          ]
+        }
+      }
+    },
+    "pg": {
+      "binary": "728bc3276659a09c85ee3c50cc4839dedbf0d9d194449c90a96dd1aad7c018b6",
+      "snapshot": null,
+      "cases": {
+        "abstract-dependency": {
+          "verdict": "pass"
+        },
+        "abstract-scheduling-dependency": {
+          "verdict": "pass"
+        },
+        "actor": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "advance-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "advance-ordinary": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "annotate-blocks": {
+          "verdict": "pass"
+        },
+        "annotate-conditional-blocks": {
+          "verdict": "pass"
+        },
+        "atomic-dependents": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "atomic-heartbeatat": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "atomic-priority": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "atomic-ready": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "atomic-title": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "atomic-updatedat": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-conditional-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-related": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-relates-to": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-tracks": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "blocked-type-limit": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-array": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-false": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-null": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-object": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-siblings": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cas-zero": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "claim-closed": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "claim-fence-assignee": {
+          "verdict": "fail",
+          "finding": "P1",
+          "first": "4 core/update: expected refusal, got 200"
+        },
+        "claim-fence-deferuntil": {
+          "verdict": "fail",
+          "finding": "P1",
+          "first": "4 core/update: expected refusal, got 200"
+        },
+        "claim-next": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "clear-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "close-children": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "close-direct": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "close-owner": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "close-reopen": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "combined-assignment": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "comment": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "context": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "core-absent-fresh": {
+          "verdict": "fail",
+          "finding": "P6",
+          "first": "3 core/update: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "core-absent-guard": {
+          "verdict": "inconclusive",
+          "control": "core-absent-fresh",
+          "finding": "P6"
+        },
+        "core-absent-live": {
+          "verdict": "fail",
+          "finding": "P6",
+          "first": "3 core/update: expected HTTP 412 Reply fault"
+        },
+        "core-absent-plain": {
+          "verdict": "inconclusive",
+          "control": "core-absent-fresh",
+          "finding": "P6"
+        },
+        "core-close-child": {
+          "verdict": "fail",
+          "finding": "P1",
+          "first": "6 core/update: expected refusal, got 200"
+        },
+        "core-close-claimed": {
+          "verdict": "fail",
+          "finding": "P1",
+          "first": "6 core/update: expected refusal, got 200"
+        },
+        "core-close-direct": {
+          "verdict": "fail",
+          "finding": "P1",
+          "first": "6 core/update: expected refusal, got 200"
+        },
+        "core-metadata-rollback": {
+          "verdict": "pass"
+        },
+        "core-patch-add": {
+          "verdict": "pass"
+        },
+        "core-patch-copy": {
+          "verdict": "pass"
+        },
+        "core-patch-move": {
+          "verdict": "pass"
+        },
+        "core-patch-ok": {
+          "verdict": "pass"
+        },
+        "core-patch-remove": {
+          "verdict": "pass"
+        },
+        "core-patch-replace": {
+          "verdict": "pass"
+        },
+        "core-patch-test": {
+          "verdict": "pass"
+        },
+        "core-replace": {
+          "verdict": "pass"
+        },
+        "core-retry": {
+          "verdict": "pass"
+        },
+        "core-shallow": {
+          "verdict": "pass"
+        },
+        "core-sort": {
+          "verdict": "pass"
+        },
+        "core-stale-delete": {
+          "verdict": "pass"
+        },
+        "core-stale-preview": {
+          "verdict": "pass"
+        },
+        "core-stale-update": {
+          "verdict": "pass"
+        },
+        "counter-direction": {
+          "verdict": "pass"
+        },
+        "create-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-boundary": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-external": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-fields": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-priority-zero": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-progress": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "create-timing": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "cycle-0": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "5 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "cycle-1": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "5 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "cycle-2": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "5 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "cycle-3": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "7 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "cycle-4": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "7 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "cycle-reparent": {
+          "verdict": "pass"
+        },
+        "default-kind": {
+          "verdict": "pass"
+        },
+        "diamond-blocks": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "16 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "diamond-conditional-blocks": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "16 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "diamond-parent-child": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "16 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "duplicate-id": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "edge-filter": {
+          "verdict": "pass"
+        },
+        "edge-metadata": {
+          "verdict": "pass"
+        },
+        "edge-repeat": {
+          "verdict": "pass"
+        },
+        "edge-thread": {
+          "verdict": "pass"
+        },
+        "edit-status": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "empty-gate-false": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "empty-gate-true": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "empty-tree": {
+          "verdict": "pass"
+        },
+        "epic-rollup": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-deferred": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-description": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-due": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-estimate-zero": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-max-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-max-owner": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-max-title": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-maximum": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-minimum": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-notes": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-pinned": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-ref": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "field-start": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-all": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-metadata": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-missing-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-multi-id": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-parent": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-type": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "filter-updated-after": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "graph-all": {
+          "verdict": "fail",
+          "finding": "P3",
+          "first": "9 stdlib/graph: /value/nodes wrong cardinality"
+        },
+        "graph-parent": {
+          "verdict": "fail",
+          "finding": "P3",
+          "first": "9 stdlib/graph: /value/nodes wrong cardinality"
+        },
+        "graph-reverse": {
+          "verdict": "fail",
+          "finding": "P3",
+          "first": "9 stdlib/graph: /value/nodes wrong cardinality"
+        },
+        "guard-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guard-priority": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guard-status": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guarded-delete": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guarded-edge": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guarded-entry": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "guarded-update": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "heartbeat-expired": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "heartbeat-free": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "heartbeat-other": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "inherited": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-assignee-size": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-bad-actor": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-computed": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-computed-blockers": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-creator": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-estimate": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-lease-readonly": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-negative": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-owner-size": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-priority-bool": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-priority-high": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-status-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-title-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-title-null": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "invalid-title-size": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "kind-approved-by": {
+          "verdict": "pass"
+        },
+        "kind-assigned-to": {
+          "verdict": "pass"
+        },
+        "kind-attests": {
+          "verdict": "pass"
+        },
+        "kind-authored-by": {
+          "verdict": "pass"
+        },
+        "kind-blocks": {
+          "verdict": "pass"
+        },
+        "kind-caused-by": {
+          "verdict": "pass"
+        },
+        "kind-conditional-blocks": {
+          "verdict": "pass"
+        },
+        "kind-delegated-from": {
+          "verdict": "pass"
+        },
+        "kind-discovered-from": {
+          "verdict": "pass"
+        },
+        "kind-duplicates": {
+          "verdict": "pass"
+        },
+        "kind-parent-child": {
+          "verdict": "pass"
+        },
+        "kind-related": {
+          "verdict": "pass"
+        },
+        "kind-relates-to": {
+          "verdict": "pass"
+        },
+        "kind-replies-to": {
+          "verdict": "pass"
+        },
+        "kind-supersedes": {
+          "verdict": "pass"
+        },
+        "kind-tracks": {
+          "verdict": "pass"
+        },
+        "kind-until": {
+          "verdict": "pass"
+        },
+        "kind-validates": {
+          "verdict": "pass"
+        },
+        "kind-waits-for": {
+          "verdict": "pass"
+        },
+        "lease-end-close": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "7 issue/heartbeat: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "lease-end-defer": {
+          "verdict": "fail",
+          "finding": "P4",
+          "first": "6 GET: /value/body/heartbeatAt not cleared"
+        },
+        "lease-end-unclaim": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "7 issue/heartbeat: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "lease-renew": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-combined": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-external": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-id": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-limit": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-priority": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-range": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-status": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-substring": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "list-title": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "merge-fields": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "metadata-edit": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "missing-priority": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "missing-status": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "missing-title": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "mixed-lookup": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "mixed-types": {
+          "verdict": "pass"
+        },
+        "owned-create": {
+          "verdict": "pass"
+        },
+        "owned-update": {
+          "verdict": "pass"
+        },
+        "pair-approved-by": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-assigned-to": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-attests": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-authored-by": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-blocks": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-caused-by": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-conditional-blocks": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-delegated-from": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-discovered-from": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-duplicates": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-parent-child": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-related": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-relates-to": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-replies-to": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-supersedes": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-tracks": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-until": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-validates": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "pair-waits-for": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "9 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "parent-edit": {
+          "verdict": "pass"
+        },
+        "parent-metadata": {
+          "verdict": "pass"
+        },
+        "parent-threadid": {
+          "verdict": "pass"
+        },
+        "preserve-sibling": {
+          "verdict": "pass"
+        },
+        "race-opposite": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "3 GET: race must produce one winner and one refusal"
+        },
+        "ready-assigned-only": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "5 issue/claim-next: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "ready-assignee": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-combined": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-default": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-deferred": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-exclude": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-limit": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-parent": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-past": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "ready-type": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "reclaim-empty": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "reclaim-expired": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "reject-absent": {
+          "verdict": "pass"
+        },
+        "reject-foreign": {
+          "verdict": "pass"
+        },
+        "reject-gate": {
+          "verdict": "pass"
+        },
+        "reject-missing": {
+          "verdict": "pass"
+        },
+        "reject-pinned": {
+          "verdict": "pass"
+        },
+        "reject-self": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "4 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "remove-symmetric": {
+          "verdict": "pass"
+        },
+        "remove-unblocks": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "retire-blocks": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "retire-parent-child": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "retype": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "5 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "second-parent": {
+          "verdict": "fail",
+          "finding": "P2",
+          "first": "6 issue/dep/add: HTTP 400 application/problem+json: invalid-parameter"
+        },
+        "show-missing": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "soft-related": {
+          "verdict": "pass"
+        },
+        "soft-tracks": {
+          "verdict": "pass"
+        },
+        "soft-waits-for": {
+          "verdict": "pass"
+        },
+        "special-event": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "special-molecule": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "special-sender": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "special-timer": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "stats": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "sweep-preview": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "tree-0": {
+          "verdict": "pass"
+        },
+        "tree-1": {
+          "verdict": "pass"
+        },
+        "tree-2": {
+          "verdict": "pass"
+        },
+        "tree-loop-related": {
+          "verdict": "pass"
+        },
+        "tree-loop-relates-to": {
+          "verdict": "pass"
+        },
+        "tree-loop-tracks": {
+          "verdict": "pass"
+        },
+        "tree-loop-waits-for": {
+          "verdict": "pass"
+        },
+        "tree-negative1": {
+          "verdict": "pass"
+        },
+        "tree-none": {
+          "verdict": "pass"
+        },
+        "type-bug": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-chore": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-decision": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-epic": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-event": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-feature": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-gate": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-message": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-milestone": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-molecule": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-spike": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-story": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "type-task": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "unblock": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "unclaim-free": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "unclaim-other": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "unknown": {
+          "verdict": "pass"
+        },
+        "unlink-blocks": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-blocks-cascade": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-parent-child": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-parent-child-cascade": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-related": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-related-cascade": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-relates-to": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "unlink-relates-to-cascade": {
+          "verdict": "fail",
+          "finding": "P5",
+          "first": "6 core/delete: /code expected 'referential-integrity', got 'invalid-parameter'"
+        },
+        "wait-all-children0": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-all-children1": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-all-children2": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-any-children0": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-any-children1": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-any-children2": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-default0": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-default1": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        },
+        "wait-default2": {
+          "verdict": "skip",
+          "reason": [
+            "outside PostgreSQL harvest profile"
+          ]
+        }
+      }
+    }
+  }
+}

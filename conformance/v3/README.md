@@ -1,5 +1,7 @@
 # V3 conformance
 
+[RC7 provider matrix and discrepancy register](qualification/README.md)
+
 **Current milestone** · [Issue dependencies in Beads CI](PLAN.md). [Check the pilot](issue/README.md#milestone-checkpoint) from a clean checkout.
 
 **Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
