@@ -310,7 +310,9 @@ collections. In front matter store the link as a YAML string. Use the
 visible ID as label and the Protocol read address as destination, preserving
 scope, mount and revision. Encode URL components and escape link labels.
 Use a web URI directly only for safe HTTP(S) destinations. Render unsafe
-destinations as literal text. Never dereference to discover a title.
+destinations as literal text. The default renderer
+MUST NOT dereference a link to discover a title. A service may supplement
+the label only under the [Protocol presentation rule](../../protocol.lumen.md#service-ref-title).
 
 [Protocol Show](../../protocol.lumen.md#s4-2) defaults to Markdown for
 bead reads without `Accept`. For a whole envelope request JSON without
@@ -571,8 +573,10 @@ Calls even if no discovery read occurred. They do not grant authorization.
 After the applicable access checks, reject violating arguments before
 dispatch with a bare `400 invalid-parameter` Problem unless Protocol
 specifies a different refusal, such as 501 for an unsupported write guard.
-Only advertise limits
-that can be checked before dispatch. Execution faults, live quotas and
+Only advertise argument restrictions that can be checked before dispatch.
+An operation may also declare a fixed result ceiling with an explicit
+execution fault. Enforce that ceiling on the visible result before returning
+success. It does not make a valid argument invalid. Execution faults, live quotas and
 dynamic resource exhaustion follow Protocol independently. Never relax a
 guard, retry through a fallback or change an existing replay outcome.
 

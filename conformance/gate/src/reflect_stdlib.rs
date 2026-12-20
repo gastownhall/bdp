@@ -462,14 +462,18 @@ mod tests {
     fn stdlib_retains_only_portable_reads() {
         let current = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
         let ids = requirement_ids(current);
-        // These rules were inline prose before the RC6 editorial pass.
+        // Current read requirements outside the frozen surface.
         let scoped: BTreeSet<String> = [
+            "graph-result-bounds",
+            "graph-selection",
+            "graph-visible-neighborhood",
             "query-delivery",
             "query-order",
             "queryexpr-conditions",
             "stdlib-addressed-scope",
             "stdlib-binding",
             "stdlib-faults",
+            "stdlib-field-cost",
             "subgraph-membership",
         ]
         .into_iter()
