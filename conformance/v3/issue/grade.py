@@ -221,6 +221,40 @@ def grade(step, response, saved):
         saved[step["save"]] = value
 
 
+def single_winner(step, replies, following, saved):
+    race = step["expect"]["race"]
+    need(race in ("claim", "revision"), "unknown race")
+    conflict = 409 if race == "claim" else 412
+    need(
+        len(replies) == 2 and sorted(r["status"] for r in replies) == [200, conflict],
+        "expected one success and one refusal",
+    )
+    winner = next(i for i, r in enumerate(replies) if r["status"] == 200)
+    won, lost = step["parallel"][winner], step["parallel"][1 - winner]
+    args = won["arguments"]
+    if race == "revision":
+        fields = {"title": "work a", "priority": 2, **args["body"]["value"]}
+        target = args["target"]
+        refusal = {"refuse": "revision-mismatch"}
+    else:
+        fields = {
+            "assignee": "urn:demo:" + won["actor"],
+            "leaseExpiresAt": {"$time": True},
+        }
+        target = args["issue"]
+        refusal = {"failure": {"kind": "already-claimed"}}
+    expected = {"value": {"id": target, "body": fields}}
+    grade({**won, "expect": expected}, replies[winner], saved)
+    grade({**lost, "expect": refusal}, replies[1 - winner], saved)
+    grade({"get": target["id"], "expect": expected}, following, saved)
+    if race == "revision":
+        rev = replies[winner]["body"]["outcome"]["value"]["id"]["rev"]
+        need(
+            isinstance(rev, str) and rev and following["body"]["id"]["rev"] == rev,
+            "winner revision mismatch",
+        )
+
+
 def evaluate(case, responses):
     errors = []
     saved = {}
@@ -229,6 +263,9 @@ def evaluate(case, responses):
     for i, (step, res) in enumerate(zip(case["steps"], responses, strict=True)):
         try:
             if "parallel" in step:
+                if step["expect"]["race"] != "one-edge":
+                    single_winner(step, res, responses[i + 1], saved)
+                    continue
                 need(
                     len(res) == 2 and sorted(x["status"] for x in res) == [200, 409],
                     "race must produce one winner and one refusal",

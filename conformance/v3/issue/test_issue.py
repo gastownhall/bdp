@@ -29,8 +29,8 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 281)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2227)
+        self.assertGreaterEqual(len(self.rows), 289)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2280)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
@@ -126,6 +126,70 @@ class Controls(unittest.TestCase):
         self.assertTrue(evaluate(case, answers[:-1]))
         answers[-1]["body"]["body"]["dependencies"][0]["target"] = a
         self.assertTrue(evaluate(case, answers))
+
+    def test_revision_winner_matches_storage(self):
+        from grade import single_winner
+
+        step = self.by_id["race-disjoint"]["steps"][2]
+        target = step["parallel"][0]["arguments"]["target"]
+        saved = {"original": {"id": dict(target, rev="r1")}}
+        loss = http(
+            {
+                "callId": "lost",
+                "cause": "c",
+                "outcome": {
+                    "kind": "fault",
+                    "problem": {"status": 412, "code": "revision-mismatch"},
+                },
+            },
+            412,
+        )
+        for winner in (0, 1):
+            patch = step["parallel"][winner]["arguments"]["body"]["value"]
+            stored = {
+                "id": dict(target, rev="r2"),
+                "body": {"title": "work a", "priority": 2, **patch},
+            }
+            replies = [loss, loss]
+            replies[winner] = success(stored)
+            single_winner(step, replies, http(stored), saved)
+            for bad in (
+                dict(stored, id=dict(target, rev="r3")),
+                dict(stored, body={"priority": 0, "title": "first"}),
+            ):
+                with self.assertRaises(ValueError):
+                    single_winner(step, replies, http(bad), saved)
+            with self.assertRaises(ValueError):
+                single_winner(step, [success(stored)] * 2, http(stored), saved)
+            with self.assertRaises(ValueError):
+                single_winner(step, replies[::-1], http(stored), saved)
+
+    def test_claim_race_checks_owner_and_error(self):
+        from grade import single_winner
+
+        step = self.by_id["race-claim"]["steps"][1]
+        stored = {
+            "id": step["parallel"][1]["arguments"]["issue"],
+            "body": {
+                "assignee": "urn:demo:bob",
+                "leaseExpiresAt": "2030-01-01T00:00:00Z",
+            },
+        }
+        loss = http(
+            {
+                "callId": "lost",
+                "cause": "c",
+                "outcome": {"kind": "failure", "error": {"kind": "already-claimed"}},
+            },
+            409,
+        )
+        replies = [loss, success(stored)]
+        single_winner(step, replies, http(stored), {})
+        with self.assertRaises(ValueError):
+            single_winner(step, replies[::-1], http(stored), {})
+        loss["body"]["outcome"]["error"]["kind"] = "closed"
+        with self.assertRaises(ValueError):
+            single_winner(step, replies, http(stored), {})
 
     def test_race_requires_effect(self):
         case = {"steps": self.by_id["race-opposite"]["steps"][2:]}
@@ -367,7 +431,7 @@ class HarvestControls(unittest.TestCase):
         rows = list(corpus())
         result = execute(request, rows)
         names = [case.name for case in expansion()]
-        self.assertEqual(len(names), 71)
+        self.assertEqual(len(names), 79)
         from checkpoint import plan
 
         names[1:1] = plan(rows)["http"]
@@ -404,7 +468,7 @@ class HarvestControls(unittest.TestCase):
         from crosswalk import backend_links
 
         rows = list(corpus())
-        self.assertEqual(len(backend_links(rows)), 72)
+        self.assertEqual(len(backend_links(rows)), 77)
         with self.assertRaises(ValueError):
             backend_links([c for c in rows if c["id"] != "lease-end-close"])
 
