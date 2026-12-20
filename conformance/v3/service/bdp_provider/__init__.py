@@ -400,4 +400,9 @@ def main(argv=None):
         print(f"BDP RC6 {mode} sample ({SOURCE[:8]})")
         for r in check.results:
             print(f"{r['status'].upper():11} {r['case']}  {r['detail']}")
+            if r["case"] == "GET / json" and r["status"] == "fail":
+                print(
+                    "Check the provider's intended profile. A failure against "
+                    "frozen RC6 alone cannot determine validity under another profile."
+                )
     return code
