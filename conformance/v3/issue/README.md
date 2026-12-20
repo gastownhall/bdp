@@ -17,7 +17,8 @@ python3 conformance/v3/issue/run.py --inputs > issue-inputs.json
 
 The offline controls exercise the grader and check that all twelve Issue requirement
 IDs, 19 dependency kinds and 25 Issue operation paths are represented.
-The inventory checks six source digests (Protocol, Issue, its operations, Core, wire and Stdlib), named arguments and required
+The inventory checks seven source digests (Protocol, Issue, its operations,
+Annotation, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
 The 281 scenarios have 2,227 requests including Core setup, GET readbacks

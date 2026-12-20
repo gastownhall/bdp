@@ -12,7 +12,7 @@ from grade import evaluate, loads, need
 
 SPEC = Path(__file__).resolve().parents[3] / "specs/src/packages/issue/rc7"
 HASHES = {
-    "annotation": "0f0a88f6fae73477daa708a2e5c2854596df135dd8ae75d8a2cafb6eac2d42d3",
+    "annotation": "f54e0909615fabac5a73a058d79217187091ac1feec5cfc5b3b7dd0cf0b0c433",
     "protocol": "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
     "issue": "0183c15f84f184ad7666b44a03d3a4370ef3128a34040c3ccd1b58491cde5ee5",
     "operations": "5008f3fb1947d7b8458069f59c3032883feb9d949323d0998644ab2a5792dbdb",

@@ -80,8 +80,11 @@ class Examples(unittest.TestCase):
             self.db.execute(f"""CREATE TRIGGER retarget_{table} BEFORE UPDATE OF target ON {table}
                 WHEN NOT EXISTS (SELECT 1 FROM issue WHERE visible AND id=new.target)
                 BEGIN SELECT RAISE(ABORT,'target'); END""")
-        self.db.execute("""CREATE TRIGGER retire_label AFTER DELETE ON issue
-            BEGIN UPDATE label SET live=0 WHERE target=old.id AND live; END""")
+        self.db.execute("""CREATE TRIGGER retire_annotations AFTER DELETE ON issue
+            BEGIN
+                UPDATE label SET live=0 WHERE target=old.id AND live;
+                UPDATE comment SET live=0 WHERE target=old.id AND live;
+            END""")
 
     def test_label_live_key(self):
         # Two independent transactions race a direct Core create.
@@ -254,6 +257,8 @@ class Examples(unittest.TestCase):
 
     def test_annotation_live_target_and_retirement(self):
         self.append("a", target="p")
+        self.append("e")
+        self.append("f")
         self.db.execute("INSERT INTO label VALUES ('b','i','red','r-x',1)")
         self.db.execute("INSERT INTO label VALUES ('c','i','blue','r-y',1)")
         self.db.execute("INSERT INTO label VALUES ('d','p','red','r-z',1)")
@@ -265,17 +270,30 @@ class Examples(unittest.TestCase):
             for table in ("comment", "label"):
                 with self.assertRaisesRegex(sqlite3.IntegrityError, "target"):
                     self.db.execute(f"UPDATE {table} SET target=?", (target,))
+        # A refusal on a Comment follows the Label updates in the same statement.
+        self.db.execute("""CREATE TRIGGER deny_comment BEFORE UPDATE OF live ON comment
+            WHEN old.id='f' BEGIN SELECT RAISE(ABORT, 'denied'); END""")
         self.db.commit()
-        for rollback in (True, False):
-            self.db.execute("DELETE FROM issue WHERE id='i'")
-            if rollback:
-                self.db.rollback()
-            else:
-                self.db.commit()
+
+        def check(live):
             self.assertEqual(self.db.execute("SELECT count(*) FROM issue WHERE id='i'").fetchone(),
-                             (int(rollback),))
+                             (live,))
             self.assertEqual(self.db.execute("SELECT id,live FROM label ORDER BY id").fetchall(),
-                             [("b", int(rollback)), ("c", int(rollback)), ("d", 1)])
+                             [("b", live), ("c", live), ("d", 1)])
+            self.assertEqual(self.db.execute("SELECT id,live FROM comment ORDER BY id").fetchall(),
+                             [("a", 1), ("e", live), ("f", live)])
+
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "denied"):
+            self.db.execute("DELETE FROM issue WHERE id='i'")
+        check(1)
+        self.db.execute("DROP TRIGGER deny_comment")
+        self.db.commit()
+        self.db.execute("DELETE FROM issue WHERE id='i'")
+        self.db.rollback()
+        check(1)
+        with self.db:
+            self.db.execute("DELETE FROM issue WHERE id='i'")
+        check(0)
 
 
 if __name__ == "__main__":
