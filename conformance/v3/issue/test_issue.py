@@ -1179,6 +1179,118 @@ class TypeLookupControls(unittest.TestCase):
                 self.assertTrue(evaluate(case, broken))
 
 
+class CoreEditControls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from core_edits import core_edits
+
+        cls.rows = list(core_edits())
+        cls.cases = {c["id"]: c["steps"] for c in cls.rows}
+
+    def test_pinned_write_signatures(self):
+        self.assertEqual(
+            inventory(self.rows, edits=True),
+            {"core/create": 12, "core/update": 25, "core/delete": 4},
+        )
+        self.assertEqual(sum(len(c["steps"]) for c in self.rows), 83)
+        with self.assertRaisesRegex(ValueError, "wrong corpus"):
+            report(self.rows, pin(list(corpus())))
+        bad = deepcopy(self.rows)
+        bad[0]["steps"][0]["arguments"]["scope"] = None
+        with self.assertRaisesRegex(ValueError, "invalid core/create"):
+            inventory(bad, edits=True)
+        with self.assertRaisesRegex(ValueError, "incomplete Core edit"):
+            inventory(self.rows[1:], edits=True)
+
+    def test_metadata_presence_and_nested_replacement(self):
+        for kind in ("merge", "replace", "jsonpatch"):
+            body = {"id": {"id": f"demo-meta-{kind}-a"}, "body": {"title": "edited"}}
+            if kind == "jsonpatch":
+                meta = {
+                    "empty": None,
+                    "group": {"keep": False},
+                    "items": [1, 2, 3],
+                    "zero": 0,
+                }
+            else:
+                meta = {"empty": None, "null": "", "group": {"new": True}, "items": []}
+                if kind == "merge":
+                    meta["zero"] = 0
+            for step, reply in zip(
+                self.cases["meta-" + kind][-2:], (success, http), strict=True
+            ):
+                grade(step, reply({**body, "metadata": meta}), {})
+                bad_values = [dict(meta, empty=""), dict(meta, null=None)]
+                if kind != "jsonpatch":
+                    bad_values.append(dict(meta, group={"new": True, "keep": False}))
+                if kind == "replace":
+                    bad_values.append(dict(meta, zero=0))
+                for bad in bad_values:
+                    with self.assertRaises(ValueError):
+                        grade(step, reply({**body, "metadata": bad}), {})
+
+    def test_rollback_requires_a_working_edit_and_unchanged_state(self):
+        for side in ("body", "metadata"):
+            steps = self.cases["rollback-" + side]
+            broken, unchanged, repaired = steps[3:6]
+            self.assertEqual(unchanged["same"], "before")
+            fixed = deepcopy(broken["arguments"])
+            self.assertEqual(
+                fixed[side]["operations"].pop(), {"op": "remove", "path": "/absent"}
+            )
+            self.assertEqual(fixed, repaired["arguments"])
+            original = {
+                "id": {"id": "demo-rollback-" + side + "-a"},
+                "body": {"title": "work a"},
+                "metadata": {"flag": False},
+            }
+            for delta in ({"body": {"title": "won"}}, {"metadata": {"flag": True}}):
+                with self.assertRaisesRegex(ValueError, "state changed"):
+                    grade(unchanged, http({**original, **delta}), {"before": original})
+
+    def test_revision_precedes_predicate_even_on_noop(self):
+        for mode, code in [
+            ("both", "revision-mismatch"),
+            ("current", "precondition-failed"),
+        ]:
+            steps = self.cases["revision-" + mode]
+            saved = {
+                "original": {"id": {"rev": "old"}},
+                "edited": {"id": {"rev": "new"}},
+            }
+
+            def fault(reason):
+                return http(
+                    {
+                        "callId": "x",
+                        "cause": "y",
+                        "outcome": {
+                            "kind": "fault",
+                            "problem": {"code": reason, "status": 412},
+                        },
+                    },
+                    412,
+                )
+
+            grade(steps[4], fault(code), saved)
+            wrong = "precondition-failed" if mode == "both" else "revision-mismatch"
+            with self.assertRaises(ValueError):
+                grade(steps[4], fault(wrong), saved)
+            self.assertEqual(
+                steps[4]["arguments"]["body"], steps[6]["arguments"]["body"]
+            )
+            self.assertEqual(steps[7]["same"], "edited")
+
+    def test_missing_resource_is_not_a_false_guard(self):
+        for mode in ("update", "preview", "delete"):
+            steps = self.cases["missing-before-" + mode]
+            self.assertEqual(steps[3]["expect"], {"refuse": "resource-not-found"})
+            self.assertEqual(steps[6]["expect"], {"refuse": "precondition-failed"})
+            args = deepcopy(steps[3]["arguments"])
+            args["target"]["id"] += "a"
+            self.assertEqual(args, steps[6]["arguments"])
+
+
 class DependencyInputControls(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -240,3 +240,29 @@ def extended(binary, rows):
             }
         expand_profile(fresh, rows, result)
         return result
+
+
+def supplement(binary, rows):
+    """Run point controls with disjoint IDs and record unavailable operations."""
+    with disposable(binary) as request:
+        ops = request("-/operations")
+        need(ops["status"] == 200, "operation discovery failed")
+        installed = {op["id"]["id"] for op in ops["body"]}
+        result = {"operations": sorted(installed), "observations": {}, "skipped": {}}
+        supported = set()
+        if any("versioned" in c["requires"] for c in rows):
+            cap = request("sys/capabilities")
+            need(cap["status"] == 200, "capabilities discovery failed")
+            result["capabilities"] = cap
+            if cap["body"]["body"]["scope"]["revisionModel"] == "versioned":
+                supported.add("versioned")
+        for case in rows:
+            missing = {
+                "sys/packages/" + s["op"] for s in case["steps"] if "op" in s
+            } - installed
+            missing.update(set(case["requires"]) - supported)
+            if missing:
+                result["skipped"][case["id"]] = sorted(missing)
+            else:
+                result["observations"][case["id"]] = scenario(request, case)
+        return result

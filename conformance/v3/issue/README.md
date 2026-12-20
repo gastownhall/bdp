@@ -58,6 +58,41 @@ every read must preserve the full GET. Exit 1 means a failed case.
 Exit 2 reports a partial selection without failures, for example missing
 Stdlib operations on the Beads adapter. The 361-case grade is independent.
 
+## Exercise Core edits on Issue resources
+
+The separate `--core-edits` selection uses Issue Tasks as the common
+writable type. Use the disposable provider prerequisites below, then run
+each command independently.
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --core-edits --export
+python3.11 -B conformance/v3/issue/run.py --core-edits --bd "$BD" --save bd-edits.json
+python3.11 -B conformance/v3/issue/run.py --core-edits --pg "$BDP" --save pg-edits.json
+python3.11 -B conformance/v3/issue/run.py --core-edits --grade pg-edits.json
+```
+
+These 12 cases and 83 steps translate single-resource observations from
+Beads BatchApply, LifecycleUpdate, ExpectedRevision and IssueOperations.
+They check [Core write-edit](../../../specs/src/packages/core/core.lumen.md#write-edit-apply-independent-edits)
+and [write-atomic](../../../specs/src/packages/core/core.lumen.md#write-atomic-commit-the-complete-operation-together).
+They make no claim about native batch transactions, history tables or flags.
+
+- Merge, replace and JSON Patch distinguish null, empty strings, numeric
+  zero and omission. Read both the successful result and the stored record.
+- A failed second patch operation on either the body or metadata must
+  preserve the whole resource. Remove only the bad operation and require
+  the combined edit to succeed.
+- A false condition must refuse even a same-value edit. An absent target
+  must return resource-not-found before a false condition is considered.
+  Compare with an existing longer ID on update, preview and delete.
+- Three versioned cases save real revisions, change the resource, and
+  retry same-value edits. A stale revision wins over a false predicate.
+  A valid no-op must preserve the current revision. The unversioned Beads
+  adapter skips these cases and exits 2.
+
+The result counts are independent of the main inventory. A passing
+selection does not establish whole-provider conformance.
+
 ## Exercise dependency inputs and exact IDs
 
 The independent `--dependency-inputs` selection has 35 scenarios and

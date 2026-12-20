@@ -376,3 +376,17 @@ candidate on the same database. Repeat after a second restart.
 
 This checks one unambiguous legacy mapping. Migration of other bindings,
 rev-bearing objects, incompatible installation and rollback remain open.
+
+### W9 retest on Beads c23b4938
+
+Both original Requirement updates returned the five computed fields
+and matched their immediate GETs in full. Empty and populated Policy
+inverses still passed. On a second disposable store, compare each
+successful result immediately with a whole GET of the changed record.
+All six matched for requires, repeat requires, subrequirement, reference,
+subject-to and supersede. Repeating requires preserved one dependency.
+The governed Memory retained the earlier reference and its constraint
+after supersession. The successor named the original Memory in supersedes.
+This resolves W9 for these local endpoints on the
+[replacement binary](README.md#core-edit-supplement). Foreign endpoint
+support, migration and public installation remain separate.

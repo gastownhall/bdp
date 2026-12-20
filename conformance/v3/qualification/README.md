@@ -503,3 +503,30 @@ For the well-formed reference to a missing source, Beads returned a Reply
 fault and PostgreSQL returned a bare Problem. Both returned 404
 resource-not-found and preserved the live endpoints. In contrast, all
 30 malformed argument cases required a bare 400 invalid-parameter.
+
+## Core edit supplement
+
+[Independent results](core-edits.tsv) cover the
+[Core edits on Issue resources](../issue/README.md#exercise-core-edits-on-issue-resources)
+selection. Both Beads builds passed nine cases and skipped the three
+versioned guards. PostgreSQL passed all twelve on two fresh stores.
+The earlier Beads and first PostgreSQL captures came from the pilot
+adapter. The published grader reproduced both reports byte for byte.
+The second PostgreSQL run and the Beads replacement used the integrated
+command. Each report uses corpus SHA-256
+`92d6d6a92a852021cf5b8b565124c8066f33cfd84efc8ec69fa51ea82d0e9f60`.
+
+| Selection | Report SHA-256 |
+| --- | --- |
+| Beads 83fec9ee | `abc31bc06239779f70a3e2bf6c50c3f79d96e75776401c396c9e0d432158b94d` |
+| Beads c23b4938 | `095c2f4843971b1544c7a62d6a8870c3e5a745071398cfeeeda6b47ad1cb114a` |
+| PostgreSQL d9629977 | `20a2d77da8bebb2a934f8bda9f53388b65c90ce82be0b58f3c6c2dd2ed572856` |
+
+The replacement Beads source was `c23b4938ff068700d0f8921bdb67fe07999f8751`
+with executable SHA-256
+`5b72fa160e91a093b7be2d65ca109c5b8d556a7a4c9caacbf20a66891640a2f9`
+and the same ffd5072a manifest. A separate default Issue replay retained
+the exact 244 passes and 117 exclusions of 83fec9ee. All 696 whole reads
+and 258 immediate write comparisons passed. The default report SHA-256
+was `5a2d7ef344ef6e7a138b29b61fef5b5cf7b392936ee6176ecbf673c2a9c83c8d`.
+Queue and metadata selections from earlier builds do not transfer.

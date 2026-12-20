@@ -90,22 +90,3 @@ def validate_fault(step, allowed, required):
     if "maxDepth" in args and type(args["maxDepth"]) is not int:
         faults.add("maxDepth")
     need(len(faults) == 1, "expected one dependency input fault")
-
-
-def postgres_live(binary, rows):
-    from postgres import disposable, scenario
-
-    with disposable(binary) as request:
-        ops = request("-/operations")
-        need(ops["status"] == 200, "operation discovery failed")
-        installed = {op["id"]["id"] for op in ops["body"]}
-        result = {"operations": sorted(installed), "observations": {}, "skipped": {}}
-        for case in rows:
-            missing = {
-                "sys/packages/" + s["op"] for s in case["steps"] if "op" in s
-            } - installed
-            if missing:
-                result["skipped"][case["id"]] = sorted(missing)
-            else:
-                result["observations"][case["id"]] = scenario(request, case)
-        return result
