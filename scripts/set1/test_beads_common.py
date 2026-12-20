@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from build import ROOT, bind, packages, read_package
+from build import ROOT, VERSION, bind, packages, read_package
 
 
 def declarations(text):
@@ -22,6 +22,20 @@ def declarations(text):
 
 
 class BeadsCommon(unittest.TestCase):
+    def test_draft_import_targets(self):
+        # Module binding below supplies packages directly and bypasses import lookup.
+        targets = {name: (name, VERSION) for name in packages(ROOT)}
+        for name in ("beads-common", "stdlib-proposed"):
+            with self.subTest(package=name):
+                path = ROOT / "specs/src/packages" / name / f"{name}.lumen.md"
+                manifest = yaml.safe_load(path.read_text().split("---\n")[1])
+                actual = {}
+                for alias, spec in manifest["imports"].items():
+                    if isinstance(spec, str):
+                        spec = {"version": spec}
+                    actual[alias] = (spec.get("package", alias), spec["version"])
+                self.assertEqual(actual, targets)
+
     def test_report_examples(self):
         # duplicate-report-facts: exercise the bound report shapes against the published example.
         path = ROOT / "specs/src/packages/beads-common/analysis.lumen.md"
