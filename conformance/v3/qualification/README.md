@@ -59,6 +59,21 @@ a verified authority match before scoring a provider for release. Keep
 unsupported profiles explicit. A skipped or inconclusive required case
 blocks qualification.
 
+## Offline authority controls
+
+Run `python -B conformance/v3/set1_gate.py` from the repository root with the
+[service dependencies](../service/requirements.txt). For #991.2 the gate
+rejects a staged change to Core's Model import under unchanged Stdlib and
+a Model definition inconsistent with the published projection. Both staged
+copies have fresh checksums. The original bundle must still validate.
+
+For #991.5 the gate uses the frozen RC6 Model authority and variants
+differing only in scope or revision. The current schemas reject those
+objects as authorities in a type reference, create or update guard, while
+retaining them as ordinary resource references. This covers refusal at
+the schema boundary. A live installation rollback, persisted guards,
+client migration and explicit legacy mapping still need separate evidence.
+
 ## Acceptance checklist
 
 | Criterion | Beads OSS | Rust PostgreSQL | Remaining evidence |
