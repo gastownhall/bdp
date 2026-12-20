@@ -168,6 +168,37 @@ every read must preserve the full GET. Exit 1 means a failed case.
 Exit 2 reports a partial selection without failures, for example missing
 Stdlib operations on the Beads adapter. The 361-case grade is independent.
 
+### Check Issue reclaim lookup
+
+Use `--reclaim` for a separate six-case corpus. The default Memory
+commands above retain their original corpus and reports. Confirm Task
+and Bug in the same reviewed installation before interpreting this run.
+
+```sh
+python3.11 -B conformance/v3/issue/type_lookup.py --reclaim --export
+python3.11 -B conformance/v3/issue/type_lookup.py --reclaim --pg "$BDP" --save pg-reclaim.json
+python3.11 -B conformance/v3/issue/type_lookup.py --reclaim --bd "$BD" --save bd-reclaim.json
+python3.11 -B conformance/v3/issue/type_lookup.py --reclaim --grade pg-reclaim.json
+```
+
+Each case runs on a fresh disposable store, either empty or holding one
+newly claimed Task. The held cases need Core create and Issue claim with
+the fixture principal `urn:demo:alice`. The actor is asserted by the test.
+Use leases long enough for three immediate reclaim requests and readbacks.
+
+The [reclaim filter](../../../specs/src/packages/issue/rc7/operations.lumen.md#reclaimissues)
+uses an exact type predicate directly, after an ID comparison that matches
+nothing, or under `not`. In each context the same scalar Issue authority
+must work for Task and Bug, returning empty arrays. TaskX must give
+400 `invalid-parameter`. All three checks and their readbacks must pass
+together. A uniform rejection fails the case even if the recorded
+`unresolvedPair` status is 400. The report records the refusal envelope
+without requiring a specific resolution phase.
+
+The empty cases recheck absence of the fixture ID. The held cases compare
+the entire Task after every request, including lease and any revision.
+The suite does not exercise expiration, actual recovery, or authentication.
+
 ## Check Issue queue views
 
 Run the seven scenarios on separate empty stores using the provider setup
