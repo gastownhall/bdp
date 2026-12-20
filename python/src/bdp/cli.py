@@ -11,9 +11,37 @@ from pathlib import Path
 from . import Client, ProtocolError, Settlement
 from .metadata import BUILTINS, Options, encode, is_bool
 
-CORE = "https://pkg.gastownhall.dev/core"
-STDLIB = "https://pkg.gastownhall.dev/stdlib"
+# Mirror the reviewed Set 1 manifest in the standalone wheel. Never resolve
+# a discovery URI over the network or infer its package from a suffix.
+SET1 = "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9"
+STANDARD = {f"{SET1}:{name}": name for name in ("core", "stdlib")}
+LEGACY = {
+    ("uri", f"https://pkg.gastownhall.dev/{name}", revision): name
+    for name in ("core", "stdlib")
+    for revision in (
+        "3cba332cfb16603cc965bd49fcd5eb4846c8948c",  # RC6
+        "v1",  # mounted compatibility peer
+    )
+}
+LEGACY[
+    (
+        "uri",
+        "https://pkg.gastownhall.dev/core",
+        "71e0cc743517af5233f83bbafad309e82c92ad11",
+    )
+] = "core"  # RC5.1
 USAGE = "usage: bdp-python [--scope URL] [reflected] COMMAND [--json]"
+
+
+def standard_package(body):
+    value = body.get("packageAuthority")
+    if isinstance(value, str):
+        return STANDARD.get(value)
+    if isinstance(value, dict) and value.keys() == {"scope", "id", "rev"}:
+        key = (value["scope"], value["id"], value["rev"])
+        if all(isinstance(part, str) for part in key):
+            return LEGACY.get(key)
+    return None
 
 
 def hints(obj):
@@ -107,8 +135,14 @@ def parameter_flags(params):
     return flags, positions
 
 
-def bind(params, tokens, policy):
+def bind(params, tokens, policy, *, root_show=False):
     flags, positions = parameter_flags(params)
+    if root_show and not positions:
+        # The standard root spelling is "show ID" even when discovery
+        # only supplies a named target. Keep --target as an alias.
+        for p in params:
+            if p["name"] == "target":
+                positions[0] = p
     service = policy.flags(flags)
     options = Options()
     values = {}
@@ -244,7 +278,7 @@ def project(client, tokens, *, reflected=False):
         member = body["memberName"]
         if not reflected:
             # Root words are package-relative. Keep the installed ID for dispatch.
-            if body.get("packageAuthority", {}).get("id") not in (CORE, STDLIB):
+            if standard_package(body) is None:
                 continue
             h = {}
         if "modeOf" in h:
@@ -294,14 +328,13 @@ def project(client, tokens, *, reflected=False):
         row = selected[0]
     if row["id"].get("scope") is not None:
         raise ValueError("expected local operation")
-    args, metadata, mode = bind(
-        row["body"]["signature"].get("parameters", []), args, client.policy
-    )
     body = row["body"]
-    if (
-        body.get("packageAuthority", {}).get("id") == CORE
-        and body["memberName"] == "show"
-    ):
+    show = standard_package(body) == "core" and body["memberName"] == "show"
+    args, metadata, mode = bind(
+        body["signature"].get("parameters", []), args, client.policy,
+        root_show=show and not reflected,
+    )
+    if show:
         ref = args["target"]
         if ref.get("scope") is not None:
             raise ValueError("expected local target")
