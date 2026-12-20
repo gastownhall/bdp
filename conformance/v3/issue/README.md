@@ -41,7 +41,7 @@ python3.11 -B conformance/v3/issue/run.py --bindings --grade bd-binding.json
 
 Run each independently. PostgreSQL starts a fresh database per case. The
 Beads queue profile selects only three ready-count cases on separate stores.
-The other twelve are explicitly skipped. Exit 2 means incomplete coverage
+The other twelve are explicitly skipped in that selection. Exit 2 means incomplete coverage
 when no case fails. A partial selection cannot qualify all five operations.
 
 Each case requires a bare 400 invalid-parameter, unchanged full GET and a
@@ -52,6 +52,22 @@ compare-and-set, a stored null is present and omission of the required
 value cannot delete it. A subsequent swap expecting null must still work.
 Treat a missing operation, setup error or failed positive control separately
 when diagnosing a failing sequence.
+
+## Exercise metadata compare-and-set on a dedicated Beads store
+
+```sh
+python3.11 -B conformance/v3/issue/run.py --bd-cas "$BD" --save bd-cas.json
+python3.11 -B conformance/v3/issue/run.py --bindings --bd-cas "$BD" --save bd-cas-binding.json
+```
+
+Use the same disposable setup as the queue profile. Each command runs in
+a fresh store. The first selects seven cases from the original inventory.
+The second selects three missing-argument cases from the separate binding
+supplement. Each case creates a distinct Task. Only exact-ID reads, setup
+creates and metadata compare-and-set are selected. No clock control or
+multiple principals are required. Missing operations remain skipped. The
+partial profile exits 2 if all selected cases pass. Keep both reports
+separate from the queue and default profiles.
 
 ## Compare write results with the next GET
 

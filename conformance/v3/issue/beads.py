@@ -159,3 +159,24 @@ def queues(binary, rows):
         result["skipped"].update(current["skipped"])
     need("operations" in result, "no queue fixtures selected")
     return result
+
+
+def metadata_case(case):
+    operation = "issue/metadata/compare-and-set"
+    ops = {s.get("op") for s in case["steps"] if "get" not in s}
+    return (
+        case["requires"] == ["workflow"]
+        and ops == {"core/create", operation}
+        and all(s.get("actor") == "alice" and "clock" not in s for s in case["steps"])
+    )
+
+
+def metadata(binary, rows):
+    """Use one fresh store for independent, exact-ID metadata fixtures."""
+    selected = [dict(c, requires=[]) for c in rows if metadata_case(c)]
+    need(selected, "no metadata fixtures selected")
+    result = live(binary, selected)
+    for c in rows:
+        if not metadata_case(c):
+            result["skipped"][c["id"]] = ["outside metadata profile"]
+    return result
