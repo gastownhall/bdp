@@ -59,7 +59,7 @@ commands (see §6).
 | `--scope <uri>` | the target scope (§1) |
 | `--principal <id>` | the acting principal — `call` ONLY, see below |
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
-| `--output-mode <mode>` | `json` (default, pretty) · `raw` (compact) · `text` (shape-aware: lists → table, singletons → property view — §5.1). *Deferred:* `jsonl`, `ids` |
+| `--output-mode <mode>` | Select the response format through Accept ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
 | `--if-revision <rev>` | optimistic-concurrency guard on a write (`If-Match`) |
 
 > **`--principal` is a `call` flag, and this table used to claim otherwise.** It said the principal
@@ -185,7 +185,36 @@ A client therefore loops while a `cursor` is present and MUST NOT treat a null o
 spins. `head` is the same fact in positive form, for a reader that would rather test a
 boolean than a field's presence.
 
-### 5.1 The `text` output mode — tables & property views
+### 5.1 Human output
+
+#### Requirements
+
+##### [cli-human-output] Choose the representation before dispatch
+
+An explicit `--output-mode` MUST take precedence over terminal detection.
+Reject an unavailable explicit format under
+[Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
+Otherwise choose from the route's offers or derive them from the installed
+signature before dispatch.
+
+- When standard output is a terminal, request `text/markdown` if offered
+  and display the service's Markdown on success. Otherwise request
+  `application/json` if offered and render the successful value locally.
+- When standard output is redirected or piped, request `application/json`
+  if offered and preserve the machine result without local formatting.
+
+These defaults cover ordinary results and finite sequences, including
+`seq<T>` even when streaming encodings are also available. A `stream<T>`
+Call offers neither Markdown nor JSON. Keep its JSONL default or an
+explicit supported streaming choice and require the terminal Reply.
+Preserve the route default when neither preferred format is offered.
+
+Choose once before sending. Never repeat an operation to obtain another
+format, even after a 406, a lost response or a rendering failure. Never
+issue an extra GET to enrich output. Preserve the original failure or
+unknown outcome.
+
+### Legacy local formatting
 
 `--output-mode text` renders by the **shape of the response**:
 
@@ -195,8 +224,8 @@ boolean than a field's presence.
 - A **single resource** → a **property view**: `id` and `type` first, then the body properties
   as aligned `key: value` lines, grouped, with empty computed collections omitted.
 
-Both honor the default shaping (§5) and any `--include`/`--omit`. `text` is the natural TTY
-mode; `json` stays the default and the scripting form.
+Both honor the default shaping (§5) and any `--include`/`--omit`. These legacy
+modes describe local formatting. For RC7, `text` is not a transfer format.
 
 ## 6. Typed commands — `create`, `update`, pack operations
 
@@ -629,8 +658,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 ### Open / deferred (tracked for the review)
 
-- `--output-mode`: the `text` table/property view is specified (§5.1); the `jsonl`/`ids`
-  modes, the `cli.summary` table-column hint, and stdin/`--file` input are the next pass.
+- The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
 - `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
   `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).

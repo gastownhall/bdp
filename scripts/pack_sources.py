@@ -83,6 +83,22 @@ def pack_sources():
                         proposal.count("type ") != 1 or "type CountGroup {" not in proposal):
                     raise ValueError("review groupCount declarations")
                 source = prefix + suffix
+
+                # The compatibility catalog still has the two-field GraphNode.
+                projection = ("  depth: integer,\n\n"
+                              "  ---: The selected representation of this node.\n"
+                              "  representation?: ProjectedResource\n}")
+                if source.count(projection) != 1:
+                    raise ValueError("review GraphNode compatibility projection")
+                source = source.replace(projection, "  depth: integer\n}")
+                selectors = ("    select?:    selector,\n\n"
+                             "    ---: Override select for roots.\n"
+                             "    rootSelect?: selector,\n\n"
+                             "    ---: Override select for all non-root nodes.\n"
+                             "    neighborSelect?: selector\n")
+                if source.count(selectors) != 1:
+                    raise ValueError("review graph selector compatibility projection")
+                source = source.replace(selectors, "    select?:    selector\n")
                 start = source.index("## Read limits\n")
                 end = source.index("## query\n", start)
                 source = source[:start] + before + source[end:] + after

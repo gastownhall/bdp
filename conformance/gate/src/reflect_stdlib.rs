@@ -466,12 +466,17 @@ mod tests {
         let scoped: BTreeSet<String> = [
             "group-count-membership",
             "group-count-result",
+
+            "graph-result-bounds",
+            "graph-selection",
+            "graph-visible-neighborhood",
             "query-delivery",
             "query-order",
             "queryexpr-conditions",
             "stdlib-addressed-scope",
             "stdlib-binding",
             "stdlib-faults",
+            "stdlib-field-cost",
             "subgraph-membership",
         ]
         .into_iter()
