@@ -105,9 +105,9 @@ def grade(step, response, saved):
         )
     if "bare" in want:
         need(
-            status == 400
+            status == want.get("status", 400)
             and media == "application/problem+json"
-            and doc.get("status") == 400
+            and doc.get("status") == status
             and doc.get("code") == want["bare"]
             and "outcome" not in doc
             and "callId" not in doc,
@@ -191,7 +191,10 @@ def grade(step, response, saved):
     expected = want["value"]
     if isinstance(expected, dict) and "body" in expected:
         # These workflow fixtures use full reads and the default done status.
-        if step.get("op") in {"core/create", "core/update", "issue/close"} or "get" in step:
+        if (
+            step.get("op") in {"core/create", "core/update", "issue/close"}
+            or "get" in step
+        ):
             body = value.get("body") if isinstance(value, dict) else None
             if isinstance(body, dict) and body.get("status") == "closed":
                 check(body.get("closedAt"), {"$time": True}, "/body/closedAt")
@@ -212,6 +215,13 @@ def grade(step, response, saved):
                 "body": {**expected["body"], "leaseExpiresAt": {"$time": True}},
             }
     check(value, expected, "/value")
+    if step.get("compareClosedAt"):
+        need("closeResult" in saved, "missing successful closing write")
+        need(
+            datetime.fromisoformat(value["body"]["closedAt"])
+            == datetime.fromisoformat(saved["closeResult"]["body"]["closedAt"]),
+            "closing timestamp differs",
+        )
     if "revision" in step:
         check(value["id"]["rev"], saved[step["revision"]]["id"]["rev"], "/id/rev")
     if step.get("save") in ("new", "edited") and "original" in saved:

@@ -21,8 +21,28 @@ The inventory checks seven source digests (Protocol, Issue, its operations,
 Annotation, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 324 scenarios have 2,381 requests including Core setup, GET readbacks
+The 342 scenarios have 2,456 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
+
+## Closure, title length and revision support
+
+The close cases supply a valid timestamp. Check a closed create and an
+unblocked edit before testing a direct blocker, open child and foreign
+claim. Require a timestamp in both the success and stored representation.
+The stored value must agree with the response. A handler can set the
+timestamp itself. Refusal checks reread both endpoints. A blanket refusal
+of the unblocked edit renders the dependent negative results inconclusive.
+
+Use 255 and 256 repetitions of characters that take two, three and four
+UTF-8 bytes. Inspect create and edit independently. A rejected create
+must leave the ID absent and a rejected edit must leave the prior
+representation intact.
+
+For a scope advertising unversioned storage, send a syntactically valid
+revision token to update, delete preview and delete. Require a bare 501
+`capability-not-supported` and identical readbacks. These are negative
+controls for unsupported guards. The versioned cases always use an actual
+revision from the same store.
 
 ## Single-field controls
 
@@ -85,8 +105,8 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The profile includes all 114 harvest cases and the same 57 dependency
-scenarios used in Beads CI. The remaining 153 scenarios are explicitly
+the same store. The profile includes all 129 harvest cases and the same 57 dependency
+scenarios used in Beads CI. The remaining 156 scenarios are explicitly
 outside this profile. To check only those 57 HTTP results against the
 original locked IDs, run the following command with the tested binary digest.
 This check does not award CLI credit or replace the full report.
@@ -104,7 +124,7 @@ only. Captures retain the installed update descriptor for diagnosing drift.
 ### Extend the PostgreSQL run
 
 Use the same environment as the PG profile above, with `createdb` also
-on PATH. The extended profile runs the 171 base cases first. It then
+on PATH. The extended profile runs the 186 base cases first. It then
 uses a separate database for point reads and writes with disjoint fixture
 IDs. Each additional list, readiness, global aggregate or sweep scenario
 gets its own database, service and verified loopback listener. All 44
@@ -116,11 +136,11 @@ python3 conformance/v3/issue/run.py --pg-extended "$BDP_BINARY" \
 python3 conformance/v3/issue/run.py --grade pg-extended.json
 ```
 
-All 319 executed cases use the same fixture identity mapping. For example,
+All 334 executed cases use the same fixture identity mapping. For example,
 actor `alice` maps to `urn:demo:alice`. Arbitrary assigned strings in
 filter fixtures remain literal data. The test for a pinned read uses the observed version
-as the Protocol `revision` query parameter. Three clock cases and two
-cases requiring the absence of service defaults remain explicit skips.
+as the Protocol `revision` query parameter. Three clock cases, three unversioned refusals and two cases requiring
+the absence of service defaults remain explicit skips.
 A comment result shape alone gives no attribution or authorization credit.
 
 ## Run the Beads subset on disposable stores
@@ -148,7 +168,8 @@ For an external engineering snapshot, export both `V3_ISSUE_SNAPSHOT`
 (the directory containing manifest.json) and `V3_ISSUE_SHA256` (the
 manifest digest) before both runs. This enables the generic index on the
 server. The paired and HTTP captures must agree on the snapshot.
-Cases share one initially empty store with disjoint IDs. Only the scheduling
+Cases share one initially empty store with disjoint IDs. The three revision
+refusal cases require an unversioned scope in GET sys/capabilities. Only the scheduling
 cycle reads are global and expect no surviving scheduling cycles. Workflow
 cases need isolated inventories and actor fixtures and are excluded by this
 adapter even if advertised. The use of a barrier synchronizes two client
@@ -258,8 +279,8 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
 a [second inventory](backend.tsv). The command checks that name digest
-and the source filename for each row, emits route totals and 81 leads
-and lists 680 unmapped names. It cannot detect changes inside a function.
+and the source filename for each row, emits route totals and 82 leads
+and lists 679 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
 inspired race-disjoint. Its oracle is the Core write-atomic rule.
@@ -273,7 +294,7 @@ Every row has one primary review route. Read the Go function before
 translating a lead. Extract public effects and refusals using the pinned BDP
 contract. Leave any additional Go-only expectations in native CI. A route
 is a first-pass classification by test intent, not a verdict or a count of
-independent requirements. The 81 links overlap these groups.
+independent requirements. The 82 links overlap these groups.
 
 | Route | Functions | What to review |
 | --- | ---: | --- |

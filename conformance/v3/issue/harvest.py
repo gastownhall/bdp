@@ -361,6 +361,8 @@ def expansion():
         traversal,
         competing_writes,
         scalar_edits,
+        close_guards,
+        title_boundaries,
     ):
         yield from group()
 
@@ -597,3 +599,84 @@ def scalar_edits():
         yield c.update("a", {**sibling, **invalid}, expect=refuse()).get(
             "a", same="original"
         )
+
+
+def close_guards():
+    # Supplied timestamps cannot bypass any guard. An ordinary successful
+    # closure in this exact form is the control for each negative case.
+    from cases import PAST
+
+    c = Case("closed-create", "issue-close-transition")
+    c.create("a", status="closed", closedAt=PAST)
+    # The handler may issue its own timestamp. Require a valid value and
+    # consistency between the write result and the independently read state.
+    c.steps[-1]["expect"]["value"]["body"]["closedAt"] = {"$time": True}
+    c.steps[-1]["save"] = "closeResult"
+    c.get("a", status="closed", closedAt={"$time": True})
+    c.steps[-1]["compareClosedAt"] = True
+    yield c
+    for guard in ("free", "blocks", "child", "owner"):
+        needs = ["workflow"] if guard == "owner" else []
+        c = Case("closed-" + guard, "issue-close-transition", needs).seed()
+        if guard == "blocks":
+            c.edge()
+        elif guard == "child":
+            c.edge("b", "a", "parent-child")
+        elif guard == "owner":
+            c.action("claim", actor="bob")
+        c.get("a", save="before").get("b", save="peer")
+        fields = {"status": "closed", "title": "override"}
+        c.update(
+            "a",
+            {**fields, "closedAt": PAST},
+            fields=fields,
+            expect=refuse() if guard != "free" else None,
+        )
+        if guard == "free":
+            c.steps[-1]["save"] = "closeResult"
+            c.get("a", **fields, closedAt={"$time": True})
+            c.steps[-1]["compareClosedAt"] = True
+        else:
+            c.get("a", same="before")
+        yield c.get("b", same="peer")
+
+
+def title_boundaries():
+    # Character length is independent of the wire byte count. The older
+    # fixtures already cover ASCII and the positive two-byte boundary.
+    for width, ch in ((2, "λ"), (3, "語"), (4, "🙂")):
+        for op in ("create", "edit"):
+            for size in (255, 256):
+                if width == 2 and size == 255:
+                    continue
+                label = f"title-{width}-{op}"
+                c = Case(("invalid-" if size == 256 else "") + label, "Issue")
+                title = ch * size
+                if op == "create":
+                    c.create("a", title=title, bad=size == 256)
+                else:
+                    c.seed("a").get("a", save="before")
+                    c.update(
+                        "a", {"title": title}, expect=refuse() if size == 256 else None
+                    )
+                    if size == 256:
+                        c.get("a", same="before")
+                if size == 255:
+                    c.get("a", title=title)
+                yield c
+
+
+def unsupported_revision():
+    for mode in ("update", "preview", "delete"):
+        c = Case("unsupported-revision-" + mode, "write-guard-limits", ["unversioned"])
+        c.seed("a").get("a", save="prior")
+        # A syntactically valid token only. No such revision is claimed.
+        args = {"target": c.ref("a"), "ifRevision": "r-test"}
+        if mode == "update":
+            args["body"] = {"kind": "merge", "value": {"title": "must-not-change"}}
+        else:
+            args["dryRun"] = mode == "preview"
+        op = "core/update" if mode == "update" else "core/delete"
+        yield c.call(
+            op, args, expect={"bare": "capability-not-supported", "status": 501}
+        ).get("a", same="prior")

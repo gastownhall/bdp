@@ -73,6 +73,12 @@ def execute(port, rows):
     need(ops["status"] == 200, "operation discovery failed")
     installed = {op["id"]["id"] for op in ops["body"]}
     report = {"operations": sorted(installed), "observations": {}, "skipped": {}}
+    unversioned = False
+    if any(c["requires"] == ["unversioned"] for c in rows):
+        cap = request("sys/capabilities")
+        need(cap["status"] == 200, "capabilities discovery failed")
+        unversioned = cap["body"]["body"]["scope"]["revisionModel"] == "unversioned"
+        report["capabilities"] = cap
     for c in rows:
         missing = sorted(
             {
@@ -83,8 +89,11 @@ def execute(port, rows):
             }
             - installed
         )
-        if missing or c["requires"]:
-            report["skipped"][c["id"]] = missing + c["requires"]
+        required = (
+            [] if unversioned and c["requires"] == ["unversioned"] else c["requires"]
+        )
+        if missing or required:
+            report["skipped"][c["id"]] = missing + required
             continue
         answers = []
         for s in c["steps"]:
