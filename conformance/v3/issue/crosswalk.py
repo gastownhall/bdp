@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from hashlib import sha256
+from pathlib import Path
 
 from grade import need
 
@@ -258,26 +259,57 @@ def backend_links(rows):
     return pairs
 
 
+BACKEND_SHA = "2c8058edd792550896ac2450bb7cf005f284ddd3f60be0e3ab0af345bf1c3c09"
+ROUTES = {
+    "issue",
+    "core",
+    "stdlib",
+    "annotation",
+    "memory",
+    "protocol",
+    "api",
+    "workspace",
+    "storage",
+    "native",
+    "batch",
+    "plane",
+}
+
+
+def backend_inventory(path=None):
+    if path is None:
+        path = Path(__file__).with_name("backend.tsv")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    need(lines[:1] == ["contract\tfunction\troute"], "invalid backend header")
+    routes = {}
+    for line in lines[1:]:
+        fields = line.split("\t")
+        need(len(fields) == 3, "invalid backend row")
+        family, name, route = fields
+        need(re.fullmatch("[a-z_]+", family) and route in ROUTES, line)
+        need(name not in routes, "duplicate backend function " + name)
+        routes[name] = (family, route)
+    digest = sha256("".join(n + "\n" for n in sorted(routes)).encode()).hexdigest()
+    need(digest == BACKEND_SHA, "review changed Beads backend test names")
+    return routes
+
+
 def compare_backend(rows, root):
+    routes = backend_inventory()
     paths = sorted((root / "backend/conformance").glob("*_contract.go"))
-    names = sorted(
-        name
+    actual = [
+        (name, path.name.removesuffix("_contract.go"))
         for path in paths
         for name in re.findall(r"^func (Run\w+)\(", path.read_text(), re.MULTILINE)
-    )
-    inventory = sha256("".join(name + "\n" for name in names).encode()).hexdigest()
-    need(
-        inventory == "2c8058edd792550896ac2450bb7cf005f284ddd3f60be0e3ab0af345bf1c3c09",
-        "review changed Beads backend test names",
-    )
+    ]
+    expected = [(name, family) for name, (family, _) in routes.items()]
+    need(sorted(actual) == sorted(expected), "review changed Beads backend contracts")
     links = backend_links(rows)
-    need(
-        links.keys() <= set(names),
-        "unknown backend test " + str(links.keys() - set(names)),
-    )
+    need(links.keys() <= routes.keys(), "unknown backend lead")
     return {
-        "inventory": inventory,
-        "total": len(names),
+        "inventory": BACKEND_SHA,
+        "total": len(routes),
+        "routes": Counter(route for _, route in routes.values()),
         "leads": links,
-        "unmapped": sorted(set(names) - links.keys()),
+        "unmapped": sorted(routes.keys() - links.keys()),
     }

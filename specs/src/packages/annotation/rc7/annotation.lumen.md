@@ -57,16 +57,17 @@ writer when creating or retargeting a Label or Comment, including by Core
 and import. Serialize validation with retirement. A failed check MUST
 leave state unchanged and disclose no protected target information.
 
-#### [annotation-retirement] Retire live Labels with the target
+#### [annotation-retirement] Retire live Labels and Comments with the target
 
 When a target is retired, the service MUST retire all its live Labels
-in the same transaction. Include those Labels in the affected set for
-[Core delete](../../core/core.lumen.md#delete). Validate surviving managed
-links against the final set and recheck at commit. Any refusal leaves
-the entire set unchanged. Removing a Label alone never retires its target.
+and Comments in the same transaction. Include them in the affected set
+for [Core delete](../../core/core.lumen.md#delete). Validate surviving
+managed links against the final set and recheck at commit. Any refusal
+leaves the entire set unchanged. Removing a Label or Comment alone never
+retires its target. A reply's `inReplyTo` is distinct from its target.
 
-> **Open** — Additional consent and Comment retirement policy remain
-> under review. This Label rule does not change Core delete controls.
+> **Open** — Additional consent remains under review. This rule does
+> not change Core delete controls.
 
 #### [annotation-rev-neutral] Keep histories separate
 
