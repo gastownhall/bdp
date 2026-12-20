@@ -72,6 +72,17 @@ def pack_sources():
                 # and omit RC7-only limits from the frozen catalog.
                 with open(os.path.join(HERE, "compat", "stdlib-types.md"), encoding="utf-8") as compat:
                     before, after = compat.read().split("<!-- legacy tail -->")
+                # Exclude exactly the engineering proposal from legacy publication.
+                begin, end = "<!-- begin groupCount -->", "<!-- end groupCount -->"
+                if source.count(begin) != 1 or source.count(end) != 1:
+                    raise ValueError("review groupCount compatibility boundary")
+                prefix, proposal = source.split(begin)
+                proposal, suffix = proposal.split(end)
+                if (proposal.count("operation ") != 1 or
+                        "readonly operation groupCount(" not in proposal or
+                        proposal.count("type ") != 1 or "type CountGroup {" not in proposal):
+                    raise ValueError("review groupCount declarations")
+                source = prefix + suffix
                 start = source.index("## Read limits\n")
                 end = source.index("## query\n", start)
                 source = source[:start] + before + source[end:] + after

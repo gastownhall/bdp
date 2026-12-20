@@ -7,7 +7,7 @@ extern.cli.mount: /
 
 # Stdlib
 
-[query](#query) · [search](#search) · [graph](#graph) · [count](#count)
+[query](#query) · [search](#search) · [graph](#graph) · [count](#count) · [groupCount](#groupcount)
 
 Stdlib adds predicate queries, ranked search, graph traversal and counting to the [Core](../core/core.lumen.md) data operations.
 
@@ -28,7 +28,7 @@ display name or skip a missing binding by guessing a default route.
 
 #### [stdlib-addressed-scope] Use the addressed store
 
-For all four reads, the request URL selects the store.
+For all reads, the request URL selects the store.
 Under [Protocol Call](../../protocol.lumen.md#s5-2), reject any top-level
 `arguments.scope`, including `null`, before dispatch with a bare
 `400 invalid-parameter` Problem. A scope inside a reference remains
@@ -49,7 +49,7 @@ Resolve restrictions on each installed Operation independently under
 [Model limits](../model/model.lumen.md#operation-limits). No read inherits
 another operation's limits. Inspect every predicate branch, including
 nested `via`, even when an earlier branch determines the answer.
-The four reads declare no domain error. Malformed Call envelopes follow Protocol.
+These reads declare no domain error. Malformed Call envelopes follow Protocol.
 
 After access checks, refuse malformed predicate values and violations of
 advertised limits before dispatch with a bare 400 `invalid-parameter`
@@ -463,3 +463,69 @@ readonly operation count(
 `QueryExpr`. An implementation advertising `flatOnly: true` MUST accept only
 an `all` of `cond` expressions and fault `query-capability-unsupported`
 on richer predicates.
+
+<!-- begin groupCount -->
+## groupCount
+
+Count matches by one [field path](../core/core.lumen.md#fieldpath).
+Use [count](#count) for a scalar total. Resolve the complete member name
+`groupCount` independently. An installation offering only `count` has no
+grouping support.
+
+> **Open** — This engineering proposal uses one path, structural JSON
+> equality and unordered buckets. Review missing values, support for
+> structured keys, result size and release placement before publication.
+
+```lumen!
+---: Count visible matches for each distinct field value.
+---extern.bdp.limits: CountLimits
+---bdp.path: stdlib/groupCount
+readonly operation groupCount(
+    ---: The field to group by, starting at the envelope.
+    ---jsonschema: { minItems: 1 }
+    by: FieldPath,
+
+    ---: Restrict matches before grouping.
+    where?: QueryExpr
+  )
+  ---: One bucket per distinct key.
+  -> [ CountGroup ]
+```
+
+### CountGroup
+
+An absent key represents a missing field. A present key can be JSON null.
+
+```lumen!
+type CountGroup {
+  ---: The visible field value when present.
+  key?: any,
+
+  ---: The number of matching resources in this bucket.
+  ---jsonschema: { minimum: 1 }
+  count: integer
+}
+```
+
+### Requirements
+
+#### [group-count-membership] Filter before grouping
+
+Use this member's own [CountLimits](#countlimits) and the predicate rules
+of [count](#count). An omitted predicate matches all current visible
+resources in the addressed store. Evaluate both predicate and nonempty
+`by` path against the same visible point-read view, including computed
+fields. Reject an empty path with `invalid-parameter` before dispatch.
+Count each matching resource exactly once, regardless of how many related
+resources satisfy a traversal.
+
+#### [group-count-result] Return complete counts
+
+Group equal JSON values together, comparing numbers numerically, strings
+by exact code points, arrays in order and objects by member names and
+values irrespective of member order. Distinct JSON kinds never compare
+equal. Group missing fields separately from null. Return each nonempty
+bucket once in unspecified order. No matches yield `[]`. The sum equals
+the scalar count for the same predicate and visible snapshot. Return the
+whole array or fault. Never truncate, page or substitute scalar count.
+<!-- end groupCount -->
