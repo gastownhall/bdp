@@ -65,3 +65,33 @@ wire inputs from `c2fd5193`. Never relabel historical results as URI evidence.
 For the older incremental captures from authority `7d581486`, use the
 checker and sources at `73a11630`. Those captures predate explicit
 keyed-retry discovery. Keep their original identity when replaying them.
+
+## Replay the four captured exchanges
+
+With the same isolated output directory, run this offline check.
+
+```sh
+node scripts/check-issue-sync.cjs "$out/split/split.schema.json" \
+  conformance/v3/issue-sync urn:bdp:issue-sync:fixture:5f099ada 0.2.3
+```
+
+The [fixture](../../conformance/v3/issue-sync/) contains the discovery
+descriptor, the four installed IDs and operation bodies, and one successful
+request and reply per operation. Unrelated operations, outer operation
+envelopes and HTTP headers are excluded. The local URL is recorded data.
+The checker does not contact it. The fixture URI and version select the
+experimental contract at `5f099ada` and carry no release designation.
+
+A Go adapter and a Rust provider using a simulated GitHub repository
+exercised this contract through a disposable Dolt store. The writer ran
+serially. Two local binding views shared one upstream repository. The
+harness exercised stale lists, preserved manual blocking and binding
+identity, refused reassigned peers and replayed lost replies. Explicitly
+removing a blocking edge preserved the parent. A lost upstream response
+left an unresolved intent after one upstream effect. These observations
+require independent store and dispatch counters to reproduce. Payload
+replay alone checks only the four successful exchanges.
+
+Earlier live GitHub tests used a different contract revision. The
+recordings here do not establish live authentication, a production
+installation, independent remote convergence or multi-writer safety.

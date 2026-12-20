@@ -1,0 +1,42 @@
+{
+  "request": {
+    "arguments": {
+      "target": {
+        "id": "41"
+      }
+    }
+  },
+  "reply": {
+    "callId": "call-18f2e0e0e6804f90-a",
+    "cause": "call-18f2e0e0e6804f90-a",
+    "outcome": {
+      "kind": "success",
+      "value": {
+        "dependencies": [
+          {
+            "direction": "outgoing",
+            "kind": "ParentChild",
+            "peer": {
+              "id": "42"
+            }
+          }
+        ],
+        "fields": {
+          "blocked": false,
+          "description": "Text",
+          "labels": [
+            "preserved"
+          ],
+          "status": "open",
+          "title": "Parent"
+        },
+        "identifier": "4041",
+        "ref": {
+          "id": "41"
+        },
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "url": "https://example.invalid/org/original/issues/41"
+      }
+    }
+  }
+}
