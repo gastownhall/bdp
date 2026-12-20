@@ -353,5 +353,96 @@ def clean_ready():
 
 
 def expansion():
-    for group in clean_ready, relationships, transitions, core:
+    for group in clean_ready, relationships, transitions, core, traversal:
         yield from group()
+
+
+def traversal():
+    # The new predecessor forces a walk across both paths to the shared
+    # leaf. Only the return edge is a cycle. Use single-edge operations.
+    for kind in ("blocks", "parent-child", "conditional-blocks"):
+        c = Case("diamond-" + kind, "issue-scheduling-cycle").seed("abcde")
+        c.edge("a", "b").edge("a", "c").edge("b", "d", kind).edge("c", "d", kind)
+        c.edge("e", "a")
+        for name in "abcde":
+            c.get(name, save=name)
+        c.edge(
+            "d",
+            "a",
+            "blocks",
+            expect=failure(
+                "would-cycle",
+                source=c.ref("d"),
+                blocker=c.ref("a"),
+                blockerIsAncestor={"$bool": True},
+            ),
+        )
+        c.call("dep/count", {"source": c.ref("a")}, 2)
+        c.call(
+            "dep/tree",
+            {"root": c.ref("e")},
+            {
+                "$layers": [
+                    [c.rep("e")],
+                    [c.rep("a")],
+                    [c.rep("b"), c.rep("c")],
+                    [c.rep("d")],
+                ]
+            },
+        )
+        c.call("dep/cycles", {}, [])
+        for name in "abcde":
+            c.get(name, same=name)
+        yield c
+
+    for kind in ("related", "tracks", "waits-for", "relates-to"):
+        c = Case("tree-loop-" + kind, "issue-dependency-reads").seed("abcd")
+        c.edge().edge("b", "c").edge("c", "a", kind).edge("c", "d")
+        if kind != "relates-to":
+            c.edge("a", "c", "related")
+        for name in "abcd":
+            c.get(name, save=name)
+        for depth in (1, 2, None):
+            args = {"root": c.ref("a")}
+            if depth is not None:
+                args["maxDepth"] = depth
+            layers = [[c.rep("a")], [c.rep("b"), c.rep("c")], [c.rep("d")]]
+            c.call(
+                "dep/tree", args, {"$layers": layers[: depth + 1] if depth else layers}
+            )
+        c.call("dep/cycles", {}, []).call("dep/cycles", {}, [])
+        for name in "abcd":
+            c.get(name, same=name)
+        yield c
+
+    c = Case("counter-direction", "issue-dependency-reads").seed("abcd")
+    c.edge("a", "b", "tracks").edge("a", "c", "parent-child").edge("d", "a")
+    for name in "abcd":
+        c.get(name, save=name)
+    for name, neighbors in (("a", "bc"), ("b", ""), ("c", ""), ("d", "a")):
+        args = {"source": c.ref(name)}
+        c.call("dep/count", args, len(neighbors)).call(
+            "dep/list", args, unordered(*(c.rep(x) for x in neighbors))
+        )
+    for name in "abcd":
+        c.get(name, same=name)
+    yield c
+
+    for kind in ("blocks", "conditional-blocks"):
+        c = Case("annotate-" + kind, "issue-blocked-by", ["workflow"]).seed("abcd")
+        c.edge("a", "b", kind).edge("a", "c", "related").edge("d", "a", "parent-child")
+        for closed in (False, True):
+            if closed:
+                c.action("close", "b")
+            c.get(
+                "a", save="owner", isBlocked=not closed, blockedByCount=int(not closed)
+            )
+            c.get("d", save="child", isBlocked=not closed, blockedByCount=0)
+            c.call(
+                "blocking-annotations",
+                {"issue": c.ref("a")},
+                [] if closed else [c.entry("a", "b", kind)],
+            )
+            c.call("blocking-annotations", {"issue": c.ref("d")}, [])
+            c.get("a", same="owner").get("d", same="child")
+        yield c

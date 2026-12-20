@@ -20,12 +20,12 @@ IDs, 19 dependency kinds and 25 Issue operation paths are represented.
 The inventory checks six source digests (Protocol, Issue, its operations, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 271 scenarios have 2,005 requests including Core setup, GET readbacks
+The 281 scenarios have 2,227 requests including Core setup, GET readbacks
 and both sides of a race. These counts describe authored coverage.
 
 ## Harvest at BDP 24c63433
 
-The [new cases](harvest.py) add 42 Issue scenarios and 19 independent
+The [new cases](harvest.py) add 52 Issue scenarios and 19 independent
 Core and Protocol scenarios. The original 210 scenarios and the membership
 of the 57-case pilot are preserved. Use Git history for the earlier lock.
 
@@ -33,6 +33,9 @@ of the 57-case pilot are preserved. Use Git history for the earlier lock.
 | --- | --- |
 | issue-dependency-family | Each of the 19 concrete kinds shares a source with another edge. A retype must leave all three resources unchanged. Check exact filtered edges, list, count and survival of the sibling after removal. Reject both abstract kinds. |
 | issue-dependency-lookup | A mixed scheduling cycle must fail. A directional Related return link succeeds. Remove the compact parent and the set entry by pair. |
+| issue-scheduling-cycle | Build a diamond with two paths to a shared leaf, add a predecessor, then reject a return edge on that same graph. Recheck all five owners. |
+| issue-dependency-reads | Follow soft loops at three depths. Emit a shared target only at minimum distance. Check outgoing counts and read-only effects across all endpoints. |
+| issue-blocked-by | Compare direct annotations and inherited blocking before and after closing a blocker, with a nonblocking sibling. |
 | issue-parent-slot | Compare the depth-one node and pointer sets for all outgoing, parent-only and reverse parent graph reads. |
 | issue-close-transition and issue-claim-transitions | Try bypassing the workflow through Core. Check refusal rollback, lease cleanup, heartbeat after release or close, reopening and a new claim. |
 | issue-ready-view | An assigned open issue can count as ready even when claim-next has no candidate. Then add one eligible issue. |
@@ -52,7 +55,7 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The profile includes all 61 harvest cases and the same 57 dependency
+the same store. The profile includes all 71 harvest cases and the same 57 dependency
 scenarios used in Beads CI. The remaining 153 scenarios are explicitly
 outside this profile. To check only those 57 HTTP results against the
 original locked IDs, run the following command with the tested binary digest.
@@ -181,28 +184,31 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
-a second inventory. The command checks that name digest, emits 41 leads
-and lists 720 unmapped names. It cannot detect changes inside a function.
+a second inventory. The command checks that name digest, emits 72 leads
+and lists 689 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
 suggests the sequential stale-update case, which does not exercise overlap.
 The Go close/reopen test keeps the holder. The Issue default workflow
 clears the assignment on reopen, so lease-end-close checks the latter.
+The Go tree walker rejects zero depth and excludes RelatesTo. Issue returns
+the root at depth zero and traverses effective outgoing dependencies.
+The diamond setup uses individual Calls and makes no batch atomicity claim.
 
 ### Disposable compatibility checks at 24c63433
 
-Corpus `73ad6852ed8beddf9683c657133b4e7fca5817a476d2394c4c077ff6fc801b5b`.
+Corpus `53f2c33ddece6547150f14289a0ddd4dcbdc630ee62a7c8eca9e0fc0c5f5f3b3`.
 The engineering providers predate the source lock. These runs cannot
 establish matching package authorities or release qualification.
 
 | Provider | Passed | Failed | Inconclusive | Outside profile or skipped |
 | --- | ---: | ---: | ---: | ---: |
-| Rust PostgreSQL a87575aea2 | 114 | 2 | 2 | 153 |
-| Beads f549d38c8 | 134 | 29 | 2 | 106 |
+| Rust PostgreSQL a87575aea2 | 124 | 2 | 2 | 153 |
+| Beads f549d38c8 | 142 | 29 | 2 | 108 |
 
 Rust executable SHA-256
 `9cd65ec21c130b92b5bef10e6dfe10dd6eea45cca2633990daffb58e38bc29f0`.
-All 57 dependency pilot scenarios, 42 additional Issue scenarios and 15 of 19 Core and replay scenarios passed.
+All 57 dependency pilot scenarios, 52 additional Issue scenarios and 15 of 19 Core and replay scenarios passed.
 The installed Core update descriptor at authority revision `3cba332c`
 omitted ifAbsent. Both valid uses got bare 400. Neither incompatible
 argument refusal earns credit until a valid use passes.
@@ -211,7 +217,7 @@ Beads executable SHA-256
 `89c83a55f26235ae88a544368dce8b3ba10203d92ea8483ae05efce55c678621`,
 snapshot manifest SHA-256
 `f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48`.
-All 22 newly applicable dependency cases passed, as did the original
+All 30 newly applicable dependency cases passed, as did the original
 57-case dependency pilot and both five-case passes. Failures outside
 the pilot include field and subtype refusals, updatedAt filtering and a
 503 for an oversized title. The estimate and owner probes still lack

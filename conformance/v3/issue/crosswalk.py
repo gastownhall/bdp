@@ -144,7 +144,50 @@ def compare(rows, path):
 # Beads OSS d021f43ba0. These are leads to related behaviors. No assertion
 # about product fixture, Go errors, history, actor policy or backend parity.
 BACKEND = {
+    "TreeWalker": {
+        "AnswersARootWithNoEdges": "empty-tree",
+        "BoundsTheDescentAtMaxDepth": "tree-1",
+        "RefusesAnInvalidRequest": "tree-negative1",
+        "RendersASharedSubtreeOnce": "diamond-blocks",
+        "TerminatesOnACycle": "tree-loop-related",
+        "WalksTheDependenciesOfARoot": "tree-none",
+        "WritesNothing": "tree-loop-tracks",
+        "FollowsEveryTypeButRelatesTo": "tree-loop-relates-to",
+    },
+    "GraphCounter": {
+        "CountsOutboundEdges": "counter-direction",
+        "FiltersEdgesNotAnchors": "edge-filter",
+        "WritesNothing": "counter-direction",
+    },
+    "CycleDetector": {
+        "ReportsNoCycleForAnAcyclicSubgraph": "diamond-conditional-blocks",
+        "FollowsOnlyBlockingEdges": "tree-loop-waits-for",
+        "ReportsTheSameCyclesEveryRun": "tree-loop-related",
+        "WritesNothing": "tree-loop-tracks",
+    },
+    "BlockingAnnotator": {
+        "IgnoresNonBlockingEdgeTypes": "annotate-blocks",
+        "ReportsOpenBlockersOnly": "annotate-conditional-blocks",
+        "ReportsTheTransitiveBlockedFlag": "inherited",
+        "SeparatesParentFromBlockers": "annotate-blocks",
+        "WritesNothing": "annotate-conditional-blocks",
+    },
+    "ReadyCounter": {
+        "CountsOnlyTheOpenRowsItsListingLists": "unblock",
+        "CountsTheBlockerAwareSet": "blocked-blocks",
+        "EmptyFrontIsZeroAndNil": "ready-empty",
+        "EqualsTheUnboundedPage": "ready-default",
+    },
+    "ReaderList": {
+        "FilterFamiliesNarrowToTheirRows": "filter-multi-id",
+        "LimitBoundaryUnderASortTheDatabaseCanExpress": "core-sort",
+        "ReadyFlagAnswersTheBlockerAwareSet": "blocked-conditional-blocks",
+        "ReadyFlagCarriesTheAssigneeAndPriorityFilters": "ready-combined",
+        "TimeBoundsAreStrictAndWholeSecond": "filter-updated-after",
+    },
+    "LeaseReclaimer": {"RevertsAStaleLease": "reclaim-expired"},
     "DependencyEditor": {
+        "AcceptsADiamond": "diamond-blocks",
         "SameTypeReAddIsIdempotent": "edge-repeat",
         "SameTypeReAddWithChangedMetadataMintsOneVersion": "edge-metadata",
         "SameTypeReAddWithChangedThreadMintsOneVersion": "edge-thread",

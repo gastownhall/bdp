@@ -29,8 +29,8 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 271)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2005)
+        self.assertGreaterEqual(len(self.rows), 281)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2227)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
@@ -349,7 +349,7 @@ class HarvestControls(unittest.TestCase):
         rows = list(corpus())
         result = execute(request, rows)
         names = [case.name for case in expansion()]
-        self.assertEqual(len(names), 61)
+        self.assertEqual(len(names), 71)
         from checkpoint import plan
 
         names[1:1] = plan(rows)["http"]
@@ -363,11 +363,30 @@ class HarvestControls(unittest.TestCase):
         self.assertEqual(names[0], "ready-assigned-only")
         self.assertIn("core-sort", names)
 
+    def test_diamond_uses_minimum_distance_and_rejects_a_second_visit(self):
+        case = next(c for c in corpus() if c["id"] == "tree-loop-tracks")
+        trees = [s for s in case["steps"] if s.get("op") == "issue/dep/tree"]
+        want = trees[-1]["expect"]["value"]
+        root, siblings, leaf = want["$layers"]
+        a, b, c, d = root[0], siblings[0], siblings[1], leaf[0]
+        check([a, c, b, d], want)
+        for wrong in (
+            [a, b, d, c],
+            [a, b, c, c, d],
+            [a, b, c, d, a],
+            [a, b, c],
+            [a, c, c, d],
+        ):
+            with self.assertRaises(ValueError):
+                check(wrong, want)
+        with self.assertRaises(ValueError):
+            check([a, b, c, d], trees[0]["expect"]["value"])
+
     def test_beads_inventory_links(self):
         from crosswalk import backend_links
 
         rows = list(corpus())
-        self.assertEqual(len(backend_links(rows)), 41)
+        self.assertEqual(len(backend_links(rows)), 72)
         with self.assertRaises(ValueError):
             backend_links([c for c in rows if c["id"] != "lease-end-close"])
 
