@@ -360,6 +360,7 @@ def expansion():
         core,
         traversal,
         competing_writes,
+        scalar_edits,
     ):
         yield from group()
 
@@ -528,4 +529,71 @@ def competing_writes():
             c.get("a", same="edited")
             if label == "stale"
             else c.get("a", title="accepted", assignee={"$present": True})
+        )
+
+
+# The OSS lifecycle tests exercise many fields in one request. Preserve
+# independent controls so one unsupported field cannot hide another.
+SCALARS = {
+    "priority": {"priority": 0},
+    "unpinned": {"pinned": False},
+    "pinned": {"pinned": True},
+    "owner": {"owner": "alice"},
+    "estimate": {"estimatedMinutes": 1},
+    "zero": {"estimatedMinutes": 0},
+    "notes": {"notes": "OK"},
+    "source": {"sourceSystem": "tracker"},
+    "design": {"design": "sample"},
+    "criteria": {"acceptanceCriteria": "ok"},
+    "spec": {"specId": "id1"},
+    "external": {"externalRef": "test"},
+    "due": {"dueAt": FUTURE},
+    "status": {"status": "in_progress"},
+    "description": {"description": "sample"},
+    "title": {"title": "x" * 255},
+    "unicode-title": {"title": "λ" * 255},
+    "owner-limit": {"owner": "λ" * 255},
+    "assignee-limit": {"assignee": "λ" * 255},
+}
+
+
+def scalar_edits():
+    # Existing field-* scenarios already supply these create controls.
+    existing = {
+        "priority",
+        "pinned",
+        "zero",
+        "notes",
+        "external",
+        "due",
+        "status",
+        "description",
+        "title",
+    }
+    for label, patch in SCALARS.items():
+        if label not in existing:
+            yield (
+                Case("scalar-create-" + label, "Issue")
+                .create("a", **patch)
+                .get("a", **patch)
+            )
+        c = Case("scalar-edit-" + label, "write-edit").seed("a")
+        after = {"title": "work a", "priority": 2, "status": "open", **patch}
+        yield c.update("a", patch, fields=after).get("a", **after)
+    for label, invalid in {
+        "title": {"title": "λ" * 256},
+        "owner": {"owner": "λ" * 256},
+        "assignee": {"assignee": "λ" * 256},
+        "estimate": {"estimatedMinutes": -1},
+        "priority": {"priority": 5},
+        "status": {"status": ""},
+    }.items():
+        c = (
+            Case("invalid-edit-" + label, "write-atomic")
+            .seed("a")
+            .get("a", save="original")
+        )
+        sibling = {"priority": 0} if label == "title" else {"title": "must roll back"}
+        yield c.update("a", {**sibling, **invalid}, expect=refuse()).get(
+            "a", same="original"
         )

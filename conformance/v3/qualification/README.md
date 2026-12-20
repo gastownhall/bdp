@@ -143,3 +143,70 @@ stable. See [deltas](DISCREPANCIES.md#replacement-builds-on-the-281-case-invento
   Report SHA-256 `040c183862e3bb61074b2631c94d3bd4c1a0af5552f372b6ce908cb614001771`.
 
 Neither runtime establishes qualification against current RC7 authorities.
+
+## Compare engineering identities offline
+
+Supply a trusted combined snapshot directory and the independently
+recorded SHA-256 of its manifest.json. Save the JSON arrays from successful
+`GET /-/types` and `GET /-/operations` over the same mount, principal and
+stable installation. Check response status and completeness before saving.
+
+```sh
+python3 -B conformance/v3/issue/identities.py "$SNAPSHOT" "$DIGEST" \
+  types.json operations.json
+```
+
+The command verifies the manifest pin and all three member file hashes,
+then compares the known repository source files. It reports unverified
+inputs separately. Member matching requires a Model envelope and the exact
+declaring package URI, kind and relative member name. Multiple mounts may
+represent the same definition. An installed ID can be arbitrary. The
+command never treats the address as the relative member name and never
+fetches a referenced URI. It exits nonzero for differences, including
+unverified sources or members outside the trusted authority set. Review
+extra installations separately. This is a strict snapshot comparison,
+without signature, transitive closure, limits or runtime behavior credit.
+
+On BDP `e7b7f2ad` the `f27d1acf` combined manifest differed for Core,
+Issue operations, Model and Stdlib. It lacked the current Annotation input.
+The older Annotation path and an Issue key file remain unverified. The
+snapshot contains 67 domain member definitions including 23 types.
+
+| Discovery comparison | Matched definitions | Unmatched | Descriptor rows with differences |
+| --- | ---: | ---: | ---: |
+| Beads 581e5571 | 52 | 15 | 5 |
+| Rust PostgreSQL 3211723c | 41 | 26 | 38 |
+
+Beads matched all 23 domain types and 29 operations. The 15 unmatched
+definitions were 14 Issue operations and Memory forget. All five Core
+operation descriptors retained legacy authority objects. Rust matched 41
+operations. Its 20 advertised domain types differed and the three Annotation types were absent. Issue advance,
+comment and sweep were absent. A mismatch is distinct from an absent
+resource. These observations do not establish an RC7 authority match.
+
+## Scalar and queue supplements
+
+The [scalar suite](https://github.com/gastownhall/bdp/pull/1067) at
+`3f3943c6` and the [queue adapter](https://github.com/gastownhall/bdp/pull/1068)
+at `32d2d662` use corpus
+`85f4b3ed8f8d3820b73ed62eb7df5c3e6e2102ef0202210374683bf89427f43f`.
+These runs predate the separate closedAt invariant. Regrade at the original
+pins. The 324 scenarios include the 289 above. Each report reproduced
+exactly on regrade. Do not aggregate different provider builds.
+
+| Provider and mode | Passed | Failed | Skipped | Inconclusive |
+| --- | ---: | ---: | ---: | ---: |
+| Beads 4701d9cc, --bd | 150 | 52 | 116 | 6 |
+| Rust PostgreSQL 3211723c, --pg-extended | 281 | 36 | 5 | 2 |
+| Beads 581e5571, --bd-queues | 7 | 5 | 312 | 0 |
+
+Both full runs retained the 57/57 dependency pilot. The replacement Beads
+binary at `581e557158ed3048c85839180d15b70091359b65` has SHA-256
+`d4a2cce4d36929108d050a8ac41423ced103f229b5ea15e7560478eaa1647e50`
+and uses the same f27d1acf snapshot. See [scalar and queue findings](DISCREPANCIES.md#scalar-and-queue-retests).
+
+Report SHA-256 in table order
+
+- `840d4f0a566b3404b6a1a48fa90ac95da5e404b1008b170c1abafe48e01e70d6`
+- `ff4d091c28a755b033561e55d8f109170a545742de77807e4d2a612c92dea3a5`
+- `e89954edf4b00f13face5b201679c7d3cd16c62580ae9ca57cfd8ae0f0368457`
