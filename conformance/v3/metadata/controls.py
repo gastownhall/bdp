@@ -75,6 +75,12 @@ def mutations(row, obs):
         yield dict(obs, exit=int(not obs["exit"]))
         yield dict(obs, events=obs["events"] + [target(CALL)])
         if row["expect"]["action"] == "send":
+            # cli-command-round-trips permits discovery but forbids
+            # preparatory reads and extra hydration around a single target.
+            for index in (-1, len(obs["events"])):
+                extra = deepcopy(obs)
+                extra["events"].insert(index, target("issues/42", accept=MEDIA["json"]))
+                yield extra
             altered = deepcopy(obs)
             altered["events"][-1]["headers"].append(("BDP-Meta-outputMode", '"json"'))
             yield altered
