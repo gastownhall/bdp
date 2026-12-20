@@ -12,9 +12,10 @@ from grade import evaluate, loads, need
 
 SPEC = Path(__file__).resolve().parents[3] / "specs/src/packages/issue/rc7"
 HASHES = {
+    "annotation": "0f0a88f6fae73477daa708a2e5c2854596df135dd8ae75d8a2cafb6eac2d42d3",
     "protocol": "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
     "issue": "0183c15f84f184ad7666b44a03d3a4370ef3128a34040c3ccd1b58491cde5ee5",
-    "operations": "99cf556cfa6cc22dcaf0f8e274fc4beffaf034f8cb1d8d617b3c81395d1cf19d",
+    "operations": "5008f3fb1947d7b8458069f59c3032883feb9d949323d0998644ab2a5792dbdb",
     "core": "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
     "wire": "38a0d784bde6c4700dd573c4e3377d04d99acaa9043510152bea4ff455473e1f",
     "stdlib": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
@@ -45,6 +46,7 @@ def steps(c):
 def inventory(rows):
     packages = SPEC.parents[1]
     roots = {
+        "annotation": packages / "annotation" / "rc7",
         "core": packages / "core",
         "wire": packages / "core",
         "stdlib": packages / "stdlib",

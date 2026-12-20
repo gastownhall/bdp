@@ -15,7 +15,7 @@ AMBIENT = ("any", "bool", "null", "number", "string", "Result", "Outcome", "seq"
 
 def resolve(_, key, requirement):
     if key == "annotation":
-        return HERE / "fixtures/annotation.lumen.md"
+        return BASE / key / "rc7/annotation.lumen.md"
     return BASE / key / (key + ".lumen.md")
 
 
@@ -131,6 +131,10 @@ def check_package(name, size):
     if name == "issue":
         check_dependencies(tree)
     old = surface(parse(base / manifest.name, legacy=True), legacy=True)
+    if name == "issue":
+        # Preserve every legacy binding and require both additive comment hints.
+        old["addComment"][0]["extern.cli.aliases"] = ["/comments/add"]
+        old["addComment"][1].append(("author", True, None, {}))
     new = surface(parse(manifest.with_name("operations.lumen.md")))
     if len(new) != size or new != old:
         raise ValueError((name, len(new), [k for k in new.keys() | old.keys() if new.get(k) != old.get(k)]))
