@@ -228,6 +228,73 @@ class Mounted(unittest.TestCase):
                 )
                 self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
 
+    def test_operation_hints_on_mounted_peer(self):
+        row = self.install("issue", "countReadyWork", "actions/42")
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": 0}})
+        hints = {"name": "ready-count", "aliases": ["/pending/count"]}
+        for metadata in (
+            {"extern.cli": hints},
+            {"extern": {"cli": hints}},
+            {"extern.cli": hints, "extern": {"cli": dict(reversed(hints.items()))}},
+        ):
+            row["metadata"] = metadata
+            for words in (("ready-count",), ("pending", "count")):
+                self.assertEqual(self.invoke("reflected", *words).strip(), "0")
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+        row["body"]["metadata"] = row.pop("metadata")
+        self.assertIn("ready-count", self.invoke("reflected", "--help").splitlines())
+        self.assertNotIn("ready-count", self.invoke("--help").splitlines())
+
+    def test_hidden_operation_is_callable_but_unlisted(self):
+        row = self.install("issue", "addComment", "installed/append")
+        row["metadata"] = {"extern.cli": {
+            "name": "comment", "aliases": ["/comments/add"], "hidden": True,
+        }}
+        path = "/store/installed/append/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": {}}})
+        self.assertEqual(self.invoke("reflected", "--help").strip(), "")
+        self.invoke("reflected", "comments", "add")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_literal_operation_and_parameter_names(self):
+        for member, command in (("deferIssue", "defer"), ("releaseIssue", "unclaim")):
+            row = self.install("issue", member, "installed/" + member)
+            row["metadata"] = {"extern.cli": {"name": command, "mount": "/"}}
+            row["body"]["signature"]["parameters"] = [
+                {"name": "issue", "required": True, "type": {"kind": "ref"},
+                 "metadata": {"extern.cli": {"positional": 0}}}
+            ]
+            path = "/store/installed/" + member + "/-/call"
+            self.responses[path] = (200, {"outcome": {"kind": "success", "value": {}}})
+            self.invoke("reflected", command, "item@r5")
+            self.assertEqual(self.events[-1], ("POST", path, {
+                "arguments": {"issue": {"id": "item", "rev": "r5"}}
+            }))
+
+    def test_conflicting_operation_hints_refused_before_dispatch(self):
+        row = self.install("issue", "countDependencyEdges")
+        old = {"name": "dep count"}
+        for other in ({"name": "other"}, {}, [], None):
+            row["metadata"] = {"extern.cli": other, "extern": {"cli": old}}
+            self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+        for invalid in ({"name": 1}, {"aliases": "foo"}, {"aliases": [None]}, {"hidden": 1}):
+            row["metadata"] = {"extern.cli": invalid}
+            self.assertIn("operation hints", self.invoke("reflected", "--help", status=2))
+        row["metadata"] = {"extern.cli": old}
+        row["body"]["metadata"] = {"extern": {"cli": {"name": "other"}}}
+        self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+        self.assertFalse(any(event[0] == "POST" for event in self.events))
+
+    def test_root_ignores_reflected_operation_names(self):
+        row = self.install("core", "list", "mounted/custom")
+        row["metadata"] = {"extern.cli": {"name": "browse items"}}
+        path = "/store/mounted/custom/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": []}})
+        for words in (("list",), ("reflected", "browse", "items")):
+            self.invoke(*words)
+            self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
     def test_literal_parameter_hints(self):
         row = self.install("memory", "remember", "actions/42")
         title = {"positional": 0}
@@ -294,6 +361,19 @@ class Mounted(unittest.TestCase):
         self.assertEqual(
             self.events[-1], ("POST", "/store/opaque/37/-/call", {"arguments": {}})
         )
+
+    def test_standard_show_target_without_parameter_hints(self):
+        row = self.install("core", "show", "actions/42")
+        row["body"]["signature"]["parameters"] = [{
+            "name": "target", "required": True,
+            "type": {"kind": "json-type", "jsonSchema": {
+                "kind": "inline", "text": '{"type":"object"}',
+            }},
+        }]
+        self.responses["/store/a?revision=r7"] = (200, {"id": {"id": "a", "rev": "r7"}})
+        for args in (("a@r7",), ("--target", "a@r7"), ('{"id":"a","rev":"r7"}',)):
+            self.invoke("show", *args)
+            self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
 
     def test_rc6_standard_packages(self):
         root = Path(__file__).resolve().parents[1]
