@@ -1,8 +1,10 @@
-"""Check Label identity across retirement on a fresh versioned PostgreSQL store."""
+"""Check Label identity across retirement on fresh PostgreSQL and Beads stores."""
 
 import argparse
 import json
 import re
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from beads import handle_termination
@@ -20,11 +22,27 @@ def authorities():
     return index["authorities"]
 
 
-def exercise(request, owners):
+def exercise(request, owners, *, unversioned=False):
     def read(path, **kwargs):
         response = request(path, **kwargs)
         need(response["status"] == 200, f"GET failed for {path}")
         return response["body"]
+
+    if unversioned:
+        scope = read("sys/capabilities")["body"]["scope"]
+        need(
+            scope["revisionModel"] == "unversioned" and scope["idModel"] == "reusable",
+            "expected an unversioned store with reusable IDs",
+        )
+
+    def valid_revision(ref):
+        if unversioned:
+            return ref.get("rev") is None
+        return isinstance(ref.get("rev"), str) and bool(ref["rev"])
+
+    def check_retired(key):
+        expected = 404 if unversioned else 410
+        need(request(key)["status"] == expected, "expected retired application")
 
     inventory = read("-/operations")
 
@@ -65,10 +83,8 @@ def exercise(request, owners):
     )
     original = created["id"]
     need(
-        original["id"] == target["id"]
-        and isinstance(original.get("rev"), str)
-        and original["rev"],
-        "versioned target required",
+        original["id"] == target["id"] and valid_revision(original),
+        "wrong target identity or revision",
     )
     live, seen = {}, {target["id"]}
 
@@ -94,8 +110,10 @@ def exercise(request, owners):
         )
         need(
             ref.get("scope") is None
-            and all(isinstance(ref[k], str) and ref[k] for k in ("id", "rev")),
-            "expected local pin",
+            and isinstance(ref.get("id"), str)
+            and ref["id"]
+            and valid_revision(ref),
+            "wrong application identity or revision",
         )
         key = ref["id"]
         need(key not in seen, "reused application ID")
@@ -119,7 +137,7 @@ def exercise(request, owners):
         del live[key]
         check_target()
         need(call(remove, **args) == [], "repeat removal returned an application")
-        need(request(key)["status"] == 410, "expected retired application")
+        check_retired(key)
         check_target()
         application(args)
         retired.append(row)
@@ -127,18 +145,21 @@ def exercise(request, owners):
         need(read(key) == expected, "surviving application changed")
     for row in retired:
         ref = row["id"]
-        need(request(ref["id"])["status"] == 410, "old ID became live again")
-        need(read(ref["id"], revision=ref["rev"]) == row, "prior pin changed")
+        check_retired(ref["id"])
+        if not unversioned:
+            need(read(ref["id"], revision=ref["rev"]) == row, "prior pin changed")
     return {
         "applications": len(retired) + len(live),
         "live": len(live),
-        "retained": len(retired),
+        "retained": None if unversioned else len(retired),
     }
 
 
 def replay(data):
+    unversioned = data["format"] == "label-lifecycle-reusable-v1"
     need(
-        data["format"] == "label-lifecycle-v1" and data["index"] == INDEX,
+        (unversioned or data["format"] == "label-lifecycle-v1")
+        and data["index"] == INDEX,
         "wrong profile",
     )
     need(
@@ -153,32 +174,50 @@ def replay(data):
         need(entry["request"] == [path, args, revision], "request mismatch")
         return entry["response"]
 
-    report = exercise(request, authorities())
+    report = exercise(request, authorities(), unversioned=unversioned)
     need(next(records, end) is end, "extra exchanges")
     return {**report, "providerSha256": data["providerSha256"]}
+
+
+@contextmanager
+def store(args):
+    if args.bd:
+        sys.path.insert(0, str(ROOT / "conformance/v3/service"))
+        from witness.five import disposable
+        from beads import connect_http
+
+        with disposable(str(args.bd.resolve()), issue_snapshot=True) as (_, _, _, port):
+            yield connect_http(port)
+    else:
+        from postgres import disposable
+
+        with disposable(args.pg) as send:
+            yield send
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--pg", type=Path)
+    group.add_argument("--bd", type=Path)
     group.add_argument("--grade", type=Path)
     parser.add_argument("--save", type=Path)
     args = parser.parse_args()
-    if bool(args.pg) != bool(args.save):
-        parser.error("use --save with --pg only")
-    if args.pg:
-        from postgres import disposable
-
+    binary = args.pg or args.bd
+    if bool(binary) != bool(args.save):
+        parser.error("use --save only with --pg or --bd")
+    if binary:
         data = {
-            "format": "label-lifecycle-v1",
+            "format": "label-lifecycle-reusable-v1"
+            if args.bd
+            else "label-lifecycle-v1",
             "index": INDEX,
-            "providerSha256": digest(args.pg.read_bytes()),
+            "providerSha256": digest(binary.read_bytes()),
             "exchanges": [],
         }
         with args.save.open("x") as out:
             try:
-                with disposable(args.pg) as send:
+                with store(args) as send:
 
                     def request(path, args=None, *, revision=None):
                         response = send(path, args, revision=revision)
@@ -187,7 +226,7 @@ def main():
                         )
                         return response
 
-                    exercise(request, authorities())
+                    exercise(request, authorities(), unversioned=bool(args.bd))
             finally:
                 json.dump(data, out, allow_nan=False)
     else:

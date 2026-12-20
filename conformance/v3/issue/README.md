@@ -53,6 +53,24 @@ The check requires retained history. It gives no credit for concurrent
 writers, visibility across callers, import, the change feed or computed
 fields on historical Task reads. It leaves the main matrix unchanged.
 
+### Unversioned Beads with reusable IDs
+
+Use the [disposable Beads setup](#run-the-beads-subset-on-disposable-stores)
+below with the same three operations installed. The runner checks that the
+scope advertises unversioned storage and reusable IDs before creating a Task.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/label_lifecycle.py --bd "$BD_BINARY" --save "$scratch/labels.json"
+python3.11 conformance/v3/issue/label_lifecycle.py --grade "$scratch/labels.json"
+```
+
+The separate `label-lifecycle-reusable-v1` profile expects 404 for a
+removed application. Even on this store, re-adding a label must allocate
+a fresh ID. Expect four applications, two live and `retained: null`.
+There is no pin or revision evidence in this profile. The grader rejects
+swapping the two capture formats.
+
 ## Check a qualified type against the installed Memory vocabulary
 
 The [Model lookup rule](../../../specs/src/packages/model/model.lumen.md#type-lookup-resolve-shorthand-once)

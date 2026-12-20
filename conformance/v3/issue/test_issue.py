@@ -2202,6 +2202,69 @@ class LabelLifecycleControls(unittest.TestCase):
             with self.subTest(step=i), self.assertRaises(ValueError):
                 replay(damaged)
 
+    def test_reusable_label_lifecycle(self):
+        from label_lifecycle import replay
+
+        data = self.capture()
+        data["format"] = "label-lifecycle-reusable-v1"
+        with self.assertRaises(ValueError):
+            replay(data)
+        rows = data["exchanges"]
+        rows[:] = [r for r in rows if r["request"][2] is None]
+        scope = {"revisionModel": "unversioned", "idModel": "reusable"}
+        rows.insert(
+            0,
+            {
+                "request": ["sys/capabilities", None, None],
+                "response": {"status": 200, "body": {"body": {"scope": scope}}},
+            },
+        )
+        for row in rows:
+            response = row["response"]
+            if response["status"] == 410:
+                response.update(status=404, body={"code": "resource-not-found"})
+            body = response["body"]
+            if "outcome" in body:
+                body = body["outcome"]["value"]
+            for item in body if isinstance(body, list) else [body]:
+                if isinstance(item.get("id"), dict):
+                    item["id"].pop("rev", None)
+        self.assertEqual(
+            replay(data),
+            {
+                "applications": 4,
+                "live": 2,
+                "retained": None,
+                "providerSha256": "a" * 64,
+            },
+        )
+        for i in range(len(rows)):
+            damaged = deepcopy(data)
+            damaged["exchanges"][i]["response"]["status"] = 503
+            with self.subTest(step=i), self.assertRaises(ValueError):
+                replay(damaged)
+        with self.assertRaises(ValueError):
+            replay(dict(data, format="label-lifecycle-v1"))
+        for key, value in [("revisionModel", "versioned"), ("idModel", "permanent")]:
+            previous = scope[key]
+            scope[key] = value
+            with self.assertRaises(ValueError):
+                replay(data)
+            scope[key] = previous
+        adds = [
+            row["response"]["body"]["outcome"]["value"][0]
+            for row in rows
+            if row["request"][0] == "x/add" and row["request"][1] is not None
+        ]
+        original = adds[2]["id"]
+        adds[2]["id"] = adds[0]["id"]
+        with self.assertRaisesRegex(ValueError, "reused application ID"):
+            replay(data)
+        adds[2]["id"] = original
+        adds[0]["id"]["rev"] = "invented"
+        with self.assertRaises(ValueError):
+            replay(data)
+
     def test_lifecycle_mutations(self):
         from label_lifecycle import replay
 
