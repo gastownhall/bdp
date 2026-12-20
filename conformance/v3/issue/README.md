@@ -1,0 +1,291 @@
+# Issue conformance for the RC7 draft
+
+This is a black-box suite for [Issue](../../../specs/src/packages/issue/rc7/issue.lumen.md)
+and its [operations](../../../specs/src/packages/issue/rc7/operations.lumen.md).
+The suite targets the nested owner-value package at `0.1.0-draft.1`. Its
+expectations are independent of Beads. Native product tests supply coverage ideas.
+No Proposed operations, installed provider or product checkout are needed in CI.
+
+## Run from the BDP root with Python 3.11
+
+```sh
+python3 conformance/v3/ci.py issue
+python3 conformance/v3/issue/run.py
+python3 conformance/v3/issue/run.py --export > issue-cases.json
+python3 conformance/v3/issue/run.py --inputs > issue-inputs.json
+```
+
+The offline controls exercise the grader and check that all twelve Issue requirement
+IDs, 19 dependency kinds and 25 Issue operation paths are represented.
+The inventory checks six source digests (Protocol, Issue, its operations, Core, wire and Stdlib), named arguments and required
+parameters against the pinned signatures. It doesn't perform full Lumen type
+checking. A changed specification requires review before changing the lock.
+The 281 scenarios have 2,227 requests including Core setup, GET readbacks
+and both sides of a race. These counts describe authored coverage.
+
+## Harvest at BDP 24c63433
+
+The [new cases](harvest.py) add 52 Issue scenarios and 19 independent
+Core and Protocol scenarios. The original 210 scenarios and the membership
+of the 57-case pilot are preserved. Use Git history for the earlier lock.
+
+| Requirement or behavior | What can falsify it |
+| --- | --- |
+| issue-dependency-family | Each of the 19 concrete kinds shares a source with another edge. A retype must leave all three resources unchanged. Check exact filtered edges, list, count and survival of the sibling after removal. Reject both abstract kinds. |
+| issue-dependency-lookup | A mixed scheduling cycle must fail. A directional Related return link succeeds. Remove the compact parent and the set entry by pair. |
+| issue-scheduling-cycle | Build a diamond with two paths to a shared leaf, add a predecessor, then reject a return edge on that same graph. Recheck all five owners. |
+| issue-dependency-reads | Follow soft loops at three depths. Emit a shared target only at minimum distance. Check outgoing counts and read-only effects across all endpoints. |
+| issue-blocked-by | Compare direct annotations and inherited blocking before and after closing a blocker, with a nonblocking sibling. |
+| issue-parent-slot | Compare the depth-one node and pointer sets for all outgoing, parent-only and reverse parent graph reads. |
+| issue-close-transition and issue-claim-transitions | Try bypassing the workflow through Core. Check refusal rollback, lease cleanup, heartbeat after release or close, reopening and a new claim. |
+| issue-ready-view | An assigned open issue can count as ready even when claim-next has no candidate. Then add one eligible issue. |
+| issue-retirement | Check refusal on linked preview and commit, including nonblocking edges and cascade requests. Relink between preview and commit, then unlink to retire. |
+| Core and Protocol | Use ordinary notes for shallow merge, replace, ordered JSON Patch, metadata rollback, stale guards, upsert, filter and sort before limit, and keyed replay after another edit. |
+
+### Replay the harvest on PostgreSQL
+
+Use the service dependencies below, PostgreSQL 17 tools on PATH and a
+trusted RC7 Rust executable. The launcher creates a temporary Unix socket
+cluster with TCP disabled and a loopback HTTP server. Run as a non-root user.
+
+```sh
+V3_CORE_PROFILE=named .venv-issue/bin/python conformance/v3/issue/run.py \
+  --pg "$BDP_BINARY" --save pg-capture.json > pg-report.json
+python3 conformance/v3/issue/run.py --grade pg-capture.json
+```
+
+The first case needs an empty inventory. Later cases use disjoint IDs in
+the same store. The profile includes all 71 harvest cases and the same 57 dependency
+scenarios used in Beads CI. The remaining 153 scenarios are explicitly
+outside this profile. To check only those 57 HTTP results against the
+original locked IDs, run the following command with the tested binary digest.
+This check does not award CLI credit or replace the full report.
+
+```sh
+python3 conformance/v3/issue/checkpoint.py --http-only --capture pg-capture.json --sha256 "$BDP_SHA256"
+```
+
+The adapter sends demo principals as provenance. This exercises the demo
+actor mapping and provides no authentication evidence. Each Call gets a
+fresh key unless a case reuses its local `key` label. Match the saved logical
+Reply on replay and read back the later state. This covers in-process retry
+only. Captures retain the installed update descriptor for diagnosing drift.
+
+## Run the Beads subset on disposable stores
+
+Use a full BDP checkout, Dolt on PATH and a trusted executable built with
+the builtin RC7 snapshot. The launcher creates private HOME, SQL, service
+and client directories, binds both servers to loopback and removes them on
+exit. It performs writes and accepts **no existing server URL**. Choose a
+scratch directory outside the system temporary tree for Beads initialization.
+
+```sh
+python3 -m venv .venv-issue
+.venv-issue/bin/python -m pip install -r conformance/v3/service/requirements.txt
+scratch=$(mktemp -d "$HOME/issue-v3.XXXXXX")
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/run.py --bd "$BD_BINARY" --save "$scratch/capture.json" \
+  > "$scratch/report.json" 2> "$scratch/launch.log"
+python3 conformance/v3/issue/run.py --grade "$scratch/capture.json"
+```
+
+Set `BD_BINARY` to an absolute file path. The adapter uses a new demo workspace,
+Core writes, generic snapshot `builtin:rc7` and mode `provision`. It checks
+GET `/-/operations` for canonical installed IDs under `sys/packages/`.
+For an external engineering snapshot, export both `V3_ISSUE_SNAPSHOT`
+(the directory containing manifest.json) and `V3_ISSUE_SHA256` (the
+manifest digest) before both runs. This enables the generic index on the
+server. The paired and HTTP captures must agree on the snapshot.
+Cases share one initially empty store with disjoint IDs. Only the scheduling
+cycle reads are global and expect no surviving scheduling cycles. Workflow
+cases need isolated inventories and actor fixtures and are excluded by this
+adapter even if advertised. The use of a barrier synchronizes two client
+starts without proving server-side overlap. No retries are issued.
+
+A report exits 1 for failed expectations, 2 for incomplete coverage alone
+and 0 for a complete pass. Invalid input or setup also exits nonzero.
+Captures are exclusive-create files. Keep captures and logs local.
+`passedCases` gives individual results. A passing path means at least one
+passing scenario used it. Missing operations, unsupported fixture
+requirements and failing valid controls never contribute passing cases.
+
+## Replay another implementation
+
+Give the adapter only the `--inputs` document. Run each scenario on a fresh
+disposable fixture. Use an empty visible inventory, the default workflow
+and the named local principals with permission for each requested action.
+Use a controlled clock between 2000 and 2099. Use a versioned fixture when
+requested. Only run `no-service-defaults` when the provider has no creation
+defaults. The two omitted fields can otherwise be populated at creation.
+
+* Send each `op` via the installed path with the given named arguments.
+  For `get` read the resource directly. Preserve array order and JSON types.
+  Use the authenticated `actor` for workflow steps. Never infer identity
+  from caller metadata. Use one stable principal for the anonymous graph profile.
+* Save the GET representation under `save`. Substitute `{"$rev":"label"}`
+  with that representation's actual `id.rev`. A `revision` label selects a
+  pinned GET. A clock instruction advances within the lease or beyond expiry
+  before the indicated request. Run `parallel` requests concurrently and
+  retain responses in input order.
+* Copy `format`, `specHashes` and `corpus` to the capture. Include
+  `providerSha256` if known. Map each case ID exactly once in either
+  `observations` to an ordered array of responses or `skipped` to a nonempty
+  array of reasons. Each response is an object with integer `status`, base
+  media type `media` and parsed JSON `body`. Parallel responses are one
+  nested array. Replay with `run.py --grade capture.json`. The grader trusts
+  the adapter for fixture, request and timing evidence.
+* Objects match the specified fields. Lists are ordered unless marked as
+  sets or breadth-first layers. A saved unchanged read compares the entire
+  representation including metadata. Named domain failures are distinct
+  from faults and bare Problems. Unspecified validation refusals check
+  rejection and state without imposing a particular error code. The
+  dedicated Protocol suite owns detailed wire compliance.
+
+## Product comparison
+
+The [crosswalk](crosswalk.py) is indexed by one-based rows in the exact
+Beads served corpus at `bbe457ac0e4d8b7bf998ef2ee963556ae6760cbd`.
+The following optional check verifies its digest and prints every original
+ID with one primary scenario or disposition.
+
+```sh
+python3 conformance/v3/issue/run.py --compare-beads \
+  "$BEADS_ROOT/backend/http/corpus/testdata/corpus.yaml"
+```
+
+| Product rows | Interpretation |
+| ---: | --- |
+| 48 | A portable scenario exercises the central behavior |
+| 65 | Partial overlap, such as one filter, one item of a batch or a related guard |
+| 2 | Gaps for creation-time filtering and session cleanup |
+| 41 | Outside Issue, including wisps, orchestration, other packages, SQL and administration |
+
+This maps intent only. Multiple rows can share a scenario. It gives no
+credit for CLI formatting, flag parsing, native routing or transport counts.
+The denominator covers the served corpus alone. Additional cases draw on
+the backend contract suites in `backend/conformance` and the claim, heartbeat,
+metadata CAS and close-guard tests in `internal/httpapi`.
+
+| Product family | Portable witnesses and differences |
+| --- | --- |
+| Lifecycle create and update | Subtypes, field boundaries, readonly fields, omitted inputs, atomic refusal, guards, parent edits and filters |
+| Dependency editor and tree walker | Direction, all kinds, repeats, thread and metadata preservation, conflicting pairs, diamond depth, mixed cycles and opposing writes. The package rejects foreign targets, unknown kinds and absent removals even where a native test allows them. |
+| Blocked lister, blocking annotator and ready counter | Direct versus inherited blockers, child gates, deferred parent, filters and count agreement. Empty claim-next expects the declared none-ready failure. |
+| Close and reopen | Force, ownership, blockers, children and readback. Repeated close expects already-closed even where native close is idempotent. |
+| Claims, heartbeat and reclaim | Two principals, release, non-holder refusal, expiry and renewal |
+| Metadata CAS | Absent, null, false, zero, empty string, arrays, objects and sibling preservation. The package requires a value. Key removal is a separate Core edit. |
+| Sweep, comments, context, stats and advance | Preview or shape controls and negative paths. Positive molecule progression, imported cycles, authorization boundaries and full application output remain open. |
+
+### Backend contract inventory
+
+```sh
+python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
+```
+
+At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
+of 761 top-level Run functions in backend/conformance/*_contract.go form
+a second inventory. The command checks that name digest, emits 72 leads
+and lists 689 unmapped names. It cannot detect changes inside a function.
+Each lead points to a related portable scenario. These are research links,
+never parity credit. For example, the disjoint-column concurrency test
+suggests the sequential stale-update case, which does not exercise overlap.
+The Go close/reopen test keeps the holder. The Issue default workflow
+clears the assignment on reopen, so lease-end-close checks the latter.
+The Go tree walker rejects zero depth and excludes RelatesTo. Issue returns
+the root at depth zero and traverses effective outgoing dependencies.
+The diamond setup uses individual Calls and makes no batch atomicity claim.
+
+### Disposable compatibility checks at 24c63433
+
+Corpus `53f2c33ddece6547150f14289a0ddd4dcbdc630ee62a7c8eca9e0fc0c5f5f3b3`.
+The engineering providers predate the source lock. These runs cannot
+establish matching package authorities or release qualification.
+
+| Provider | Passed | Failed | Inconclusive | Outside profile or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Rust PostgreSQL a87575aea2 | 124 | 2 | 2 | 153 |
+| Beads f549d38c8 | 142 | 29 | 2 | 108 |
+
+Rust executable SHA-256
+`9cd65ec21c130b92b5bef10e6dfe10dd6eea45cca2633990daffb58e38bc29f0`.
+All 57 dependency pilot scenarios, 52 additional Issue scenarios and 15 of 19 Core and replay scenarios passed.
+The installed Core update descriptor at authority revision `3cba332c`
+omitted ifAbsent. Both valid uses got bare 400. Neither incompatible
+argument refusal earns credit until a valid use passes.
+
+Beads executable SHA-256
+`89c83a55f26235ae88a544368dce8b3ba10203d92ea8483ae05efce55c678621`,
+snapshot manifest SHA-256
+`f27d1acf5151c07f20b980aaf010effaefd7ed94bd05bd03fd3f6c6f879d4d48`.
+All 30 newly applicable dependency cases passed, as did the original
+57-case dependency pilot and both five-case passes. Failures outside
+the pilot include field and subtype refusals, updatedAt filtering and a
+503 for an oversized title. The estimate and owner probes still lack
+passing positive controls. No Issue workflow or retirement credit.
+
+### First disposable Beads run
+
+BDP source `4e5be574`, Beads source above, executable SHA-256
+`b125c40cbf3400c9ea64475262c30236ad5418cf988a3a5cf164627db9c4b383`.
+The snapshot installed the seven dependency operations. All 54 graph
+scenarios and three extra dependency checks passed. Across 773 HTTP
+observations, 112 scenarios passed, 29 failed, two were inconclusive and
+67 were skipped. Four failed subtype-specific cases also failed the basic
+create control for their type. This is a partial
+implementation comparison. It does not establish release readiness.
+
+Five subtype creates failed for Event, Gate, Message, Milestone and Molecule.
+Other failures include unsupported fields, compound writes, status and
+metadata edits, and filters. Filtering on computed updatedAt returned no
+matches. A 255-character title succeeded. A 256-character title produced
+HTTP 503 and no stored issue. Negative owner-length and estimate results
+remain inconclusive because their valid controls failed. The other 18 Issue
+operations still need a capable provider and fixture adapter.
+
+## Paired HTTP and CLI pilot
+
+With the same setup as the disposable run, execute five existing success
+scenarios on two independently initialized stores.
+
+```sh
+TMPDIR="$scratch" V3_CORE_PROFILE=named .venv-issue/bin/python \
+  conformance/v3/issue/paired.py --bd "$BD_BINARY"
+```
+
+Each scenario appears under both `http` and `cli` with an array of errors.
+An empty array means that pass met its expectations. The first run at the
+executable digest above passed all five in both modes. There were 49 steps
+per pass covering all seven dependency operations and nine independent HTTP
+readbacks in the CLI pass. This uses `bd package` and JSON output. It makes
+no claim about native commands, other clients, exact wire routing, negative
+paths or concurrency. See the [plan](../PLAN.md) for expansion.
+
+## Milestone checkpoint
+
+From the repository root, run `python3 conformance/v3/issue/checkpoint.py`
+for the authored inventory. BDP CI prints this offline summary. The
+[plan](../PLAN.md) gives the next handoff and exit criteria.
+
+For the proposed Beads CI job, use the same disposable setup as above,
+a fresh scratch directory per build and a trusted, pinned V3 checkout.
+Keep the existing full HTTP report and its exit code. A failed expectation
+in the broader corpus exits 1. The separate pilot checks exact named cases.
+
+```sh
+set -eu
+export TMPDIR="$scratch" V3_CORE_PROFILE=named
+python=.venv-issue/bin/python
+suite=conformance/v3/issue
+sha=$("$python" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$BD_BINARY")
+report_exit=0
+"$python" "$suite/run.py" --bd "$BD_BINARY" --save "$scratch/capture.json" > "$scratch/full.json" || report_exit=$?
+echo "Full Issue report exit $report_exit"
+test -s "$scratch/full.json"
+"$python" "$suite/paired.py" --bd "$BD_BINARY" > "$scratch/pair.json"
+"$python" "$suite/checkpoint.py" --capture "$scratch/capture.json" --pair "$scratch/pair.json" --sha256 "$sha"
+```
+
+Use the reports from this job only. The checker verifies the corpus, binary
+digest, HTTP observations and paired result membership. It trusts the paired
+runner for its CLI evidence. Record both source commits in CI. Keep raw
+captures private. Publish sanitized summaries even when a job fails.

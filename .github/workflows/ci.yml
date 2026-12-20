@@ -40,10 +40,20 @@ jobs:
           python -m pip check
       - name: Public Set 1 release gate
         run: python -B conformance/v3/set1_gate.py
+      - name: Recovery controls and disposable SQLite stores
+        working-directory: conformance/v3/recovery
+        run: |
+          python -B run.py --controls
+          python -B exercise.py > "$RUNNER_TEMP/recovery.json"
+          python -B run.py --grade "$RUNNER_TEMP/recovery.json"
       - name: Client harness
         run: python conformance/v3/ci.py client
       - name: Service harness
         run: python conformance/v3/ci.py service
+      - name: Issue corpus and grader controls (offline)
+        run: python conformance/v3/ci.py issue
+      - name: Summarize Issue coverage (offline)
+        run: python -B conformance/v3/issue/checkpoint.py >> "$GITHUB_STEP_SUMMARY"
       - name: Frozen RC6 Core and Stdlib bindings
         working-directory: conformance/v3/service
         run: python -m witness.rc6_reads fixtures/rc6

@@ -36,6 +36,7 @@ in v0 this is also the reachable base URL). Resolution order:
 --scope <uri>  ›  $BDP_SCOPE  ›  the saved default (bdp connect <uri>)  ›  http://127.0.0.1:8787
 ```
 
+- `bdp scope` inspects the selected service (§7). It has no `set` or `inspect` subcommand and does not change the default.
 - `bdp connect <uri>` reads the scope's discovery, verifies it, and saves it as the default.
 - `bdp connect` (no arg) prints the current default; `bdp connect --clear` forgets it.
 - `--scope` is the only name (BDP addresses *scopes*, not transports). There is NO
@@ -88,6 +89,34 @@ binding. For example, Core show uses GET, Core list uses Call, and Core
 import and export use the backup endpoints. The flat Protocol walk at
 `GET /-/list` is separate from the filtered Core list command.
 
+### Installed operations
+
+For `bdp scope`, read `GET /` and the advertised capabilities resource
+(`GET /sys/capabilities`) as specified in [§7](#7-introspection).
+The following table gives the [Set 1 catalog](../generated/set1/operations.json)
+keys and bindings. A key identifies a package and member, never a URL.
+Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
+
+| Package member | Binding |
+|---|---|
+| `core/create` | Call |
+| `core/update` | Call |
+| `core/delete` | Call |
+| `core/show` | GET |
+| `core/list` | Call |
+| `core/import` | POST |
+| `core/export` | GET |
+| `stdlib/query` | Call |
+| `stdlib/search` | Call |
+| `stdlib/count` | Call |
+| `stdlib/graph` | Call |
+
+For a [multi-ID show](packages/core/core.lumen.md#core-show-get-read-one-resource-by-get),
+read each input with its own GET. Preserve pins, order, duplicates and
+individual misses. Core delete takes a single target. A batch deletion
+requires a separately supported operation. The number of operands alone
+does not imply a second installed operation.
+
 ### Frozen route ledger
 
 The compatibility check in `scripts/check-cli-coverage.py` compares this
@@ -96,7 +125,7 @@ table with the generated OpenAPI catalog. Use the
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
+| `scope` | discovery | `GET /sys/capabilities` | capabilities leg only. See §7 for both reads |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
 | `list` | enumerate | `GET /-/enumerate` | a page of resources, resume at this URL with `after` |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
@@ -188,25 +217,16 @@ cacheable identity. When a scope advertises `selector: false`, the CLI applies
 same view); `--expand` (inlining a ref) requires server support. The default output shaping
 below is always client-side. Server-side honoring is the tracked follow-up.
 
-**Default output shaping** (so `show` isn't a wall of noise):
-1. Field order by importance: `id`, `type`, `body`, then `metadata` / `provenance` /
-   timestamps / envelope.
-2. **Default-valued computed fields are omitted by default** — BLOCKED on discovery, see the note
-   after this list — empty collections
-   (`labels: []`, `comments: []`, `dependencies: []`), zero counts (`blockedByCount: 0`),
-   and false flags (`isBlocked: false`) — precisely, via each property's `computed` marker
-   in discovery (no blanket guessing; a non-computed field is never hidden). They appear
-   only under `--include`/`--expand`.
+**Local output shaping.** For a local human rendering, show identity
+and type first. Only consider hiding default-valued computed fields
+when the resolved [BeadType](packages/model/model.lumen.md#beadtype)
+identifies them as computed. Never infer that a property is computed
+because its value is `false`, zero or an empty collection. Preserve
+explicit selections and machine output. See §5.1 for service Markdown.
 
-> **Shaping rule 2 is blocked on discovery, not merely unimplemented.** It is specified to work
-> "via each property's `computed` marker in discovery", and no scope yet serves the `TypeDef`
-> resources those markers live on (§7 `type list`). Hiding empty collections and false flags BY
-> PATTERN is the blanket guess this rule explicitly forbids, and it would silently hide an
-> authored `false`. So the reference client implements rules 1 and 5's projection and leaves this
-> one alone until discovery can answer it. Recorded here because "omitted by default" reads as
-> done, and it is not.
+### Compatibility paging
 
-**Lists** return a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
+**Legacy pages** use a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
 when more items remain. Each item is a full representation unless the request selects
 a projection.
 
@@ -496,6 +516,14 @@ type CliSelector {
 }
 ```
 
+> **Open** — [Package mount discovery](https://github.com/gastownhall/bdp/issues/910).
+> A client with only Operation descriptors may lack the package front
+> matter that declares `CliPackageHints.mount`. The compatibility catalog
+> copies it to each operation's `metadata.extern.cli.mount`. That copy is
+> not an authorable `CliOperationHints` key. Dropping it can collapse the
+> `ops purge` and `purge` commands into one. The portable carrier remains
+> undecided. An installed resource path does not establish a command mount.
+
 ##### Requirements
 
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
@@ -557,7 +585,7 @@ module issue {
 
 #### [cli-scope-discovery] Inspect the addressed scope
 
-For `bdp scope`, read the public service root and follow
+For `bdp scope`, render both discovery results. Read the public service root and follow
 `links.serviceMeta` to the capabilities resource in that scope. Request
 JSON explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is a resource whose `body` carries the
@@ -586,7 +614,7 @@ can still have visible members. Do not reconstruct its full binding map
 from those members or infer CLI mounts from their resource paths.
 
 Package lifecycle commands and the carrier for package-wide CLI hints
-remain open. A service need not provide a package inventory to support
+remain open (see §6.1). A service need not provide a package inventory to support
 member discovery.
 
 ## 8. Aliases — `alias`
@@ -704,8 +732,6 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
-- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
-  `computed` markers; see the note in §5.
 - `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
   missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
   offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
@@ -841,13 +867,9 @@ loss. Sidebar at §Open/deferred `ListCaps.sort`.
 > order-tagged so resume is keyset-stable and a cross-`sort` cursor replay faults (beads' `invalid_cursor`
 > guarantee). Severity holds at _degrades_; the capability loss is narrower than first logged.
 
-**A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
-shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
-`POST /v0/beads/issues:delete` deletes many ids in one call (`bd delete <id...>`, `--from-file`); BDP
-`delete` is single-id. Multi-id delete maps to stdlib `deleteMany`, one call for all the ids; the CLI never
-fans it out to one `delete` per id, and refuses the multi-id form on a scope without `deleteMany`. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
-covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
-gap. _(Revisit in the stdlib phase.)_
+**A-002 — collection deletion.** The v0 `issues.delete` command accepts
+multiple IDs. See [§3](#installed-operations) for the current single-target
+Core contract and the separate batch requirement.
 
 **A-003 — precondition failure is `precondition-failed` (412); beads v0 returns typed 409 conflict
 codes.** _Axis 3 (CLI / error fidelity). Severity: degrades (error fidelity, not capability). Disposition:
@@ -1024,7 +1046,7 @@ doc-writing, not wire surgery. (§B.4.)
 | text search | — (not v0 HTTP) | stdlib `search` | undocumented | **B-101** (doc; BDP-native extra) |
 | dedup / lint / stale | — (bd CLI-only) | stdlib `duplicates`/`similar`/`lint`/`stale` | undocumented | **B-101** (doc; BDP-native extra) |
 | kv side-store | — | stdlib `KvEntry` (generic `get`/`put`/`list`/`delete`) | undocumented | **B-101** (doc) |
-| delete | `issues.delete` (batch) | core `delete`; stdlib `deleteResource` | §3 single ✓; **multi/cascade undocumented** | **A-002** + **B-101** |
+| delete | `issues.delete` (batch) | `core/delete` | one target per Call | **A-002** + **B-101** |
 | issue workflow | `:claim`/`:release`/`:close`/`:reopen`/`:casMetadata`/`:claimNext`/`:sweep` | issue `claimIssue`/`releaseIssue`/`closeIssue`/… | §6 generic; `bdp claim` named | coherent **except close** (A-006) |
 | dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 native dependency shortcuts; **`graph` undocumented** | **A-007** + **B-101** |
 | ready work / context | `ready.list`/`.count`, `context` | issue `listReadyWork`/`countReadyWork`/`getContext` | §6 generic | **coherent** |
@@ -1039,17 +1061,10 @@ doc-writing, not wire surgery. (§B.4.)
 _Cluster-1 gaps keep their `A-NNN` ids (Appendix A). The β/model gaps below are new. Disposition
 vocabulary as A.2._
 
-**B-101 — the stdlib command surface is undocumented in `bdp-cli.md`.** _Axis β (doc). Severity:
-degrades (discoverability + A/B parity), NOT behaviour. Disposition: fix-in-cli (new doc section)._
-`stdlib.lumen` declares `query` / `search` / `graph` / `batch` / `count` / `getMany` / `deleteResource`
-/ `stale` / `duplicates` / `similar` / `lint` + the `KvEntry` type, each with `cli.mount:"/"` and a
-`cli.name` so the aggregate tree renders `bd query` / `bd search` / `bd graph` / `bd count` / … and
-the **arity-dispatch** rule (`bd get` / `bd delete` route a SINGLE id to the core primitive and
-MULTIPLE ids to `getMany` / `deleteResource`; `stdlib.lumen` L438–442). §6's discovery-driven
-rendering COVERS this behaviourally, but `bdp-cli.md` has no stdlib section, so the surface is
-invisible to a reader and un-A/B-able against `bd`. _Fix (I own): add a §"Standard-library
-commands" enumerating the stdlib verbs, their flags/positionals (from the `cli` hints), and the
-arity-dispatch. Post-triage authoring pass._
+**B-101 — command discovery.** [§3](#installed-operations) now lists the
+Core and Stdlib bindings. [§7](#7-introspection) describes how clients find
+visible operations. Use the installed signature and hints to render the
+command. A same-named member of another package is a different operation.
 
 **B-102 — the memory command surface is absent from `bdp-cli.md`; and A.1 mis-marked `memories.*`
 "deferred".** _Axis β (doc) + an Appendix-A correction. Severity: degrades (doc). Disposition:
@@ -1082,10 +1097,8 @@ structured DUs; (ii) keep bare strings + a problem-EXTENSION convention on the `
 Recommend (i) for the arms beads enriches, (ii) for the rest — **Lydia's model to set** (see A.3's
 error-model note; #528 stages the issue.lumen half pending it).
 
-**B-105 — `cli.summary` / text-mode column hints not yet carried.** _Axis γ. Severity: cosmetic.
-Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shaping-rule-2
-(computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
-markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
+**B-105 — local presentation.** A `cli.summary` table-column hint remains
+deferred. See §5 for computed fields and §5.1 for Markdown.
 
 ### B.4 Wire-change candidates — 0.2.3-vs-0.2.4 triage
 
@@ -1106,13 +1119,9 @@ change**.
   the residual is the MANDATORY floor + the pagination model. _**Ruled 0.2.3** (Donna, 2026-12-02):
   take the `sort` param. Core `list` gains the wire carrier (grammar keyed to `ListCaps.sort`);
   bdp-cli.md's `list` surface mirrors it once Lydia shapes it in `specs/src`._
-- **#515 — delete referential integrity / cascade (A-002).** Touches core `delete`'s
-  inbound-reference-tracking CAPABILITY (advertised) + the stdlib `deleteResource` facade
-  (`onIncident` dangle/fail/sever/cascade, `dryRun`).
-  _**Landed** on main (merge `b69b5e5d`, 2026-12-02): core `delete` gained `cascade` + `dryRun`,
-  now returns `DeleteResult` (superset of `{rev}` with `cascaded[]`), and added the
-  `referential-integrity` (409) fault + `DeleteCaps`. The stdlib `deleteResource` facade layers
-  over it. RC3's frozen wire includes this._
+- **#515 — delete referential integrity / cascade (A-002).** The historical
+  cascade discussion concerned RC3. For current behavior see
+  [Core delete](packages/core/core.lumen.md#delete).
 
 _Not wire (listed to close the triage): A-006, A-007, B-101, B-102, B-103, B-104 — all pack-op or
 doc. The alias Reading-1 (`create` = `put` + `If-None-Match:*`) is wire-NEUTRAL: it reuses the
