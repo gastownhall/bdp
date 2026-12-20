@@ -1344,6 +1344,64 @@ class ImportReads(unittest.TestCase):
         del ref["scope"]
         self.assertTrue(self.check())
 
+    def test_unreadable_imports_are_incomplete_per_mount(self):
+        from identities import incomplete
+
+        reads = self.reads["mount/annotation"]
+        for alias, status, code in (
+            ("core", 404, "resource-not-found"),
+            ("model", 403, "forbidden"),
+        ):
+            reads[alias] = {
+                "type": f"tag:bdp.dev,2026:problem/{code}",
+                "status": status,
+                "title": "Cannot read package",
+                "code": code,
+                "retry": "never",
+                "detail": "private diagnostic",
+            }
+        errors = self.check()
+        self.assertEqual(
+            errors,
+            [
+                ["mount/annotation", "core", "unverified-404"],
+                ["mount/annotation", "model", "unverified-403"],
+            ],
+        )
+        self.assertTrue(
+            incomplete(
+                {
+                    "errors": [],
+                    "missingPackages": [],
+                    "unbound": [],
+                    "importErrors": errors,
+                }
+            )
+        )
+        # Other mounts' successful reads cannot stand in for these two GETs.
+        reads["model"] = deepcopy(self.reads["mount/memory"]["model"])
+        reads["model"]["body"]["version"] = "9.0.0"
+        self.assertEqual(
+            self.check(), [errors[0], ["mount/annotation", "model", "identity"]]
+        )
+
+    def test_unreadable_pinned_import_in_foreign_scope(self):
+        scope = "https://example.org/catalog/"
+        self.issue["body"]["imports"]["annotation"]["scope"] = scope
+        self.reads["mount/issue"]["annotation"] = {
+            "observedScope": scope,
+            "response": {
+                "type": "tag:bdp.dev,2026:problem/resource-not-found",
+                "status": 404,
+                "title": "No such resource",
+                "code": "resource-not-found",
+                "retry": "never",
+            },
+        }
+        self.assertEqual(
+            self.check(), [["mount/issue", "annotation", "unverified-404"]]
+        )
+
     def test_disagreeing_shared_import(self):
         from identities import incomplete
 

@@ -207,6 +207,16 @@ full local ID and the literal alias. For example, if the Package at
 JSON response at `reads["projects/42"]["annotation"]`. Include a separate
 entry for each mount, even when two mounts share an authority.
 
+If a direct GET returns a Problem, keep its JSON body at that alias.
+For example, a 404 at the Core import of `projects/42` produces
+`["projects/42", "core", "unverified-404"]` in `bindings.importErrors`.
+The checker retains the other results and exits nonzero. The number comes
+from the body. Check the HTTP status and Problem format separately.
+Under Model `package-visibility`, a caller may see an import identity
+without permission to read the imported map. To distinguish access limits
+from a missing installation, repeat with a caller who can read the complete
+maps or obtain trusted installation evidence.
+
 The checker compares the direct target ID, scope and any requested pin,
 the Model envelope, defining authority and package version. It also
 compares repeated observations of the same target. An older pinned
