@@ -969,6 +969,85 @@ class IdentityControls(unittest.TestCase):
         self.assertIn("specs/src/packages/issue/rc7/issue.lumen.md", result["missing"])
 
 
+class BindingControls(unittest.TestCase):
+    def test_argument_inventory(self):
+        from beads import queue_case
+        from bindings import binding_cases
+
+        rows = list(binding_cases())
+        self.assertEqual(len(inventory(rows, bindings=True)), 5)
+        self.assertEqual(sum(len(c["steps"]) for c in rows), 96)
+        self.assertEqual(sum(map(queue_case, rows)), 3)
+        self.assertNotEqual(pin(rows), pin(list(corpus())))
+        with self.assertRaisesRegex(ValueError, "wrong corpus"):
+            report(rows, pin(list(corpus())))
+        step = rows[0]["steps"][2]
+        for args in ({}, {"limit": 1, "offset": 1}):
+            step["arguments"] = args
+            with self.assertRaisesRegex(ValueError, "one argument fault"):
+                inventory(rows, bindings=True)
+
+    def test_binding_traces(self):
+        from bindings import binding_cases
+
+        problem = http(
+            {"status": 400, "code": "invalid-parameter"},
+            400,
+            "application/problem+json",
+        )
+        wrapped = http(
+            {
+                "callId": "x",
+                "cause": "y",
+                "outcome": {"kind": "fault", "problem": problem["body"]},
+            },
+            400,
+        )
+        for case in binding_cases():
+            with self.subTest(case=case["id"]):
+                before = None
+                responses = []
+                for step in case["steps"]:
+                    if "bare" in step["expect"]:
+                        responses.append(problem)
+                        continue
+                    value = deepcopy(step["expect"]["value"])
+                    if step.get("op") == "core/create":
+                        value["body"]["dependencies"] = []
+                    if "get" in step:
+                        if step.get("same"):
+                            value = deepcopy(before)
+                        value.setdefault("id", {"id": step["get"]})
+                        value.setdefault("body", {})
+                        if value["body"].get("assignee") == {"$clear": True}:
+                            del value["body"]["assignee"]
+                        if step.get("save"):
+                            before = deepcopy(value)
+                        responses.append(http(value))
+                    else:
+                        responses.append(success(value))
+                self.assertFalse(evaluate(case, responses))
+                i = responses.index(problem)
+                self.assertEqual(case["steps"][i]["op"], case["steps"][i + 2]["op"])
+                for bad in (
+                    wrapped,
+                    success(None),
+                    http(
+                        {"code": "malformed-request", "status": 400},
+                        400,
+                        "application/problem+json",
+                    ),
+                ):
+                    changed = deepcopy(responses)
+                    changed[i] = bad
+                    self.assertTrue(evaluate(case, changed))
+                changed = deepcopy(responses)
+                changed[i + 1]["body"]["metadata"] = {"lane": "mutated"}
+                self.assertTrue(evaluate(case, changed))
+                responses[i + 2] = problem
+                self.assertTrue(evaluate(case, responses))
+
+
 class WholeReadControls(unittest.TestCase):
     def setUp(self):
         from whole_reads import INDEX, ROOT, reviewed_index
