@@ -426,24 +426,65 @@ class Controls(unittest.TestCase):
 
     def test_race_requires_effect(self):
         case = {"steps": self.by_id["race-opposite"]["steps"][2:]}
-        a, b = ({"id": "demo-race-opposite-" + n} for n in "ab")
-        winner = {"id": a, "body": {"dependencies": [{"target": b, "kind": "blocks"}]}}
-        loser = {"id": b, "body": {"dependencies": []}}
-        fault = http(
-            {
-                "callId": "c",
-                "cause": "d",
-                "outcome": {"kind": "failure", "error": {"kind": "would-cycle"}},
-            },
-            409,
-        )
-        replies = [[success(winner), fault], http(winner), http(loser)]
-        self.assertEqual(evaluate(case, replies), [])
-        self.assertTrue(
-            evaluate(case, [[success(winner), success(loser)], *replies[1:]])
-        )
-        loser["body"]["dependencies"].append({"target": a, "kind": "blocks"})
-        self.assertTrue(evaluate(case, replies))
+        attempts = case["steps"][0]["parallel"]
+        for lost in (0, 1):
+            args = attempts[lost]["arguments"]
+            source, blocker = args["source"], args["target"]
+            error = {
+                "kind": "would-cycle",
+                "source": source,
+                "blocker": blocker,
+                "blockerIsAncestor": False,
+            }
+            refusal = http(
+                {
+                    "callId": "c",
+                    "cause": "d",
+                    "outcome": {"kind": "failure", "error": error},
+                },
+                409,
+            )
+            winner = {
+                "id": blocker,
+                "body": {"dependencies": [{"kind": "blocks", "target": source}]},
+            }
+            loser = {"id": source, "body": {"dependencies": []}}
+            calls = [success(winner)]
+            calls.insert(lost, refusal)
+            reads = [http(winner)]
+            reads.insert(lost, http(loser))
+            self.assertEqual(evaluate(case, [calls, *reads]), [])
+            two_winners = list(calls)
+            two_winners[lost] = success(loser)
+            self.assertTrue(evaluate(case, [two_winners, *reads]))
+            changed = deepcopy(reads)
+            changed[lost]["body"]["body"]["dependencies"].append(
+                {"target": blocker, "kind": "blocks"}
+            )
+            self.assertTrue(evaluate(case, [calls, *changed]))
+            for j in (0, 1):
+                for key in ("callId", "cause"):
+                    with self.subTest(lost=lost, call=j, key=key):
+                        altered = deepcopy(calls)
+                        altered[j]["body"][key] = ""
+                        self.assertTrue(evaluate(case, [altered, *reads]))
+            with self.subTest(lost=lost, swapped=True):
+                altered = deepcopy(calls)
+                detail = altered[lost]["body"]["outcome"]["error"]
+                detail["source"], detail["blocker"] = blocker, source
+                self.assertTrue(evaluate(case, [altered, *reads]))
+            for field, wrong in (
+                ("source", blocker),
+                ("blocker", source),
+                ("blockerIsAncestor", 0),
+            ):
+                with self.subTest(lost=lost, field=field):
+                    altered = deepcopy(calls)
+                    detail = altered[lost]["body"]["outcome"]["error"]
+                    del detail[field]
+                    self.assertTrue(evaluate(case, [altered, *reads]))
+                    detail[field] = wrong
+                    self.assertTrue(evaluate(case, [altered, *reads]))
 
     def test_rejection_not_crash(self):
         step = {"expect": {"refuse": None}}

@@ -285,11 +285,13 @@ def evaluate(case, responses):
             f"wrong step count: received {len(responses)} of {len(case['steps'])}"
         )
     for i, (step, res) in enumerate(zip(case["steps"], responses, strict=False)):
+        label = step.get("op", "GET")
         try:
             if "parallel" in step:
                 if step["expect"]["race"] != "one-edge":
                     single_winner(step, res, responses[i + 1], saved)
                     continue
+                label = "one-edge race"
                 need(
                     len(res) == 2 and sorted(x["status"] for x in res) == [200, 409],
                     "race must produce one winner and one refusal",
@@ -297,6 +299,7 @@ def evaluate(case, responses):
                 for j, (attempt, out) in enumerate(
                     zip(step["parallel"], res, strict=True)
                 ):
+                    label = f"{attempt['op']} attempt {j + 1}"
                     args = attempt["arguments"]
                     deps = {
                         "$set": [{"kind": "blocks", "target": args["target"]}]
@@ -311,9 +314,16 @@ def evaluate(case, responses):
                             }
                         }
                         if out["status"] == 200
-                        else {"failure": {"kind": "would-cycle"}}
+                        else {
+                            "failure": {
+                                "kind": "would-cycle",
+                                "source": args["source"],
+                                "blocker": args["target"],
+                                "blockerIsAncestor": {"$bool": True},
+                            }
+                        }
                     )
-                    grade({"expect": expect}, out, saved)
+                    grade({**attempt, "expect": expect}, out, saved)
                     check(
                         responses[i + 1 + j]["body"],
                         {"id": args["source"], "body": {"dependencies": deps}},
@@ -321,7 +331,7 @@ def evaluate(case, responses):
             else:
                 grade(step, res, saved)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
-            errors.append(f"{i + 1} {step.get('op', 'GET')}: {exc}")
+            errors.append(f"{i + 1} {label}: {exc}")
     return errors
 
 
