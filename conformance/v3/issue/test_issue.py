@@ -29,8 +29,8 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 324)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2381)
+        self.assertGreaterEqual(len(self.rows), 342)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2456)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
@@ -68,10 +68,73 @@ class Controls(unittest.TestCase):
             step["expect"] = {"value": {"body": {"status": "closed"}}}
             wrap = http if route == "get" else success
             for fields in ({}, {"closedAt": None}, {"closedAt": "invalid"}):
-                with self.subTest(route=route, fields=fields), self.assertRaises(ValueError):
+                with (
+                    self.subTest(route=route, fields=fields),
+                    self.assertRaises(ValueError),
+                ):
                     grade(step, wrap({"body": {"status": "closed", **fields}}), {})
             body = {"status": "closed", "closedAt": "2026-12-19T21:01:01Z"}
             grade(step, wrap({"body": body}), {})
+
+    def test_guard_requires_live_positive(self):
+        from run import CONTROLS
+
+        for guard in ("owner", "child", "blocks"):
+            self.assertEqual(CONTROLS["closed-" + guard], "closed-free")
+        c = self.by_id["closed-create"]
+        rep = {
+            "id": {"id": "demo-closed-create-a"},
+            "body": {
+                "status": "closed",
+                "title": "work a",
+                "priority": 2,
+                "dependencies": [],
+                "closedAt": "2026-01-01T00:00:00Z",
+            },
+        }
+        answers = [success(rep), http(deepcopy(rep))]
+        self.assertEqual(evaluate(c, answers), [])
+        answers[-1]["body"]["body"]["closedAt"] = "2026-01-02T00:00:00Z"
+        self.assertTrue(evaluate(c, answers))
+
+    def test_unsupported_revision_must_be_bare(self):
+        step = self.by_id["unsupported-revision-update"]["steps"][2]
+        body = {"code": "capability-not-supported", "status": 501}
+        grade(step, http(body, 501, "application/problem+json"), {})
+        for bad in (
+            dict(body, status=400),
+            dict(body, callId="bad"),
+            dict(body, outcome={}),
+            dict(body, code="invalid-parameter"),
+        ):
+            with self.assertRaises(ValueError):
+                grade(step, http(bad, bad["status"], "application/problem+json"), {})
+
+    def test_unversioned_capability_required(self):
+        from unittest.mock import patch
+
+        from beads import execute
+
+        case = self.by_id["unsupported-revision-update"]
+        ops = http(
+            [{"id": {"id": "sys/packages/core/" + op}} for op in ("create", "update")]
+        )
+        cap = http({"body": {"scope": {"revisionModel": "versioned"}}})
+        with patch("beads.connect_http") as connect:
+            connect.return_value.side_effect = [ops, cap]
+            record = execute(1, [case])
+            self.assertEqual(record["observations"], {})
+            self.assertEqual(record["skipped"][case["id"]], ["unversioned"])
+            self.assertEqual(connect.return_value.call_count, 2)
+        cap["body"]["body"]["scope"]["revisionModel"] = "unversioned"
+        with patch("beads.connect_http") as connect:
+            connect.return_value.side_effect = [ops, cap] + [http({})] * 4
+            record = execute(1, [case])
+            self.assertEqual(record["skipped"], {})
+            self.assertEqual(
+                connect.return_value.call_args_list[4].args[1]["ifRevision"], "r-test"
+            )
+            self.assertEqual(connect.return_value.call_count, 6)
 
     def test_closed_inventory(self):
         rows = [self.by_id["show-missing"]]
@@ -490,7 +553,7 @@ class HarvestControls(unittest.TestCase):
         result = execute(request, rows)
         original = deepcopy(result["observations"])
         expand_profile(lambda: nullcontext(request), rows, result)
-        self.assertEqual(len(result["observations"]), 319)
+        self.assertEqual(len(result["observations"]), 334)
         self.assertEqual(
             result["skipped"],
             {
@@ -499,6 +562,10 @@ class HarvestControls(unittest.TestCase):
                 "lease-renew": ["clock"],
                 "heartbeat-expired": ["clock"],
                 "reclaim-expired": ["clock"],
+                **{
+                    "unsupported-revision-" + k: ["unversioned"]
+                    for k in ("update", "preview", "delete")
+                },
             },
         )
         for name, evidence in original.items():
@@ -654,12 +721,12 @@ class HarvestControls(unittest.TestCase):
         rows = list(corpus())
         result = execute(request, rows)
         names = [case.name for case in expansion()]
-        self.assertEqual(len(names), 114)
+        self.assertEqual(len(names), 129)
         from checkpoint import plan
 
         names[1:1] = plan(rows)["http"]
         self.assertEqual(list(result["observations"]), names)
-        self.assertEqual(len(result["skipped"]), 153)
+        self.assertEqual(len(result["skipped"]), 156)
         self.assertEqual(len(result["observations"]["race-opposite"][2]), 2)
         from collections import Counter
 
@@ -691,7 +758,7 @@ class HarvestControls(unittest.TestCase):
         from crosswalk import backend_links
 
         rows = list(corpus())
-        self.assertEqual(len(backend_links(rows)), 81)
+        self.assertEqual(len(backend_links(rows)), 82)
         with self.assertRaises(ValueError):
             backend_links([c for c in rows if c["id"] != "lease-end-close"])
 
@@ -746,6 +813,18 @@ class StartupControls(unittest.TestCase):
 
 
 class IdentityControls(unittest.TestCase):
+    def test_public_reference(self):
+        from identities import ROOT, reviewed_index, source_gaps
+
+        path = ROOT / "conformance/v3/qualification/identities.json"
+        digest = "917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6"
+        index, members = reviewed_index(path, digest)
+        self.assertEqual(len(members), 73)
+        self.assertEqual(sum(k[0] == "Operation" for k in members), 50)
+        self.assertFalse(any(source_gaps(index["sources"]).values()))
+        with self.assertRaises(ValueError):
+            reviewed_index(path, "0" * 64)
+
     def test_match_identity_independently_of_mount(self):
         from identities import compare
 
