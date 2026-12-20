@@ -128,6 +128,42 @@ unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
 Nothing is guessed from how a value looks. A guess turned a title of `true` into a boolean (gastownhall/bdp#677). bdp-rs implements this at `ea2c6ac`.
 
+### Batch commit message
+
+For example, `bd batch -m "Cleaning up backlog"` supplies a comment on
+the outer [Call request](packages/core/wire.lumen.md#request). Here is the
+message placement for an illustrative [ordered block](packages/operation/operation.lumen.md)
+with a locally resolved step. This example only shows framing. Running
+`exec` alone does not guarantee rollback of earlier successful steps.
+
+```json
+{
+  "arguments": {
+    "body": {
+      "steps": [{
+        "call": {
+          "op": {"id": "work/close"},
+          "arguments": {"issue": {"kind": "literal", "value": {"id": "work/42"}}}
+        }
+      }]
+    }
+  },
+  "provenance": {"message": "Cleaning up backlog"}
+}
+```
+
+#### Requirements
+
+##### [cli-batch-message] Bind the message once to caller provenance
+
+When submitting a batch through Call, the CLI MUST copy the supplied
+`-m` or `--message` text unchanged to the existing
+[CallerProvenance](packages/core/wire.lumen.md#callerprovenance) field
+`Request.provenance.message`. Preserve other caller context. Do not
+duplicate the message in individual steps, operation arguments or
+service-defined request metadata. The flag supplies no principal and
+changes neither authentication nor the batch's execution guarantees.
+
 ## 4. Scope in a resource id
 
 A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
