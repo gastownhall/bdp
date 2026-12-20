@@ -27,6 +27,115 @@ class Controls(unittest.TestCase):
         cls.rows = list(corpus())
         cls.by_id = {c["id"]: c for c in cls.rows}
 
+    def test_beads_workflow_selection(self):
+        from beads import workflow_groups
+        from bindings import binding_cases
+
+        original = deepcopy(self.rows)
+        groups, skipped = workflow_groups(self.rows)
+        self.assertEqual([len(g) for g in groups], [36] + [1] * 14)
+        ids = [c["id"] for g in groups for c in g]
+        self.assertEqual(len(set(ids)), 50)
+        self.assertEqual(set(skipped), set(self.by_id) - set(ids))
+        self.assertEqual(self.rows, original)
+        created = [
+            s["arguments"]["requestedId"]
+            for case in groups[0]
+            for s in steps(case)
+            if s.get("op") == "core/create"
+        ]
+        self.assertTrue(all(ref["kind"] == "exact" for ref in created))
+        self.assertEqual(len(created), len({ref["value"] for ref in created}))
+        shared = {c["id"] for c in groups[0]}
+        self.assertTrue(
+            {
+                "lease-end-unclaim",
+                "lease-end-defer",
+                "race-claim",
+                "closed-owner",
+                "closed-free",
+            }
+            <= shared
+        )
+        self.assertEqual(skipped["close-owner"], ["requires authorized force"])
+        self.assertFalse(workflow_groups([self.by_id["closed-free"]])[0])
+        self.assertTrue(
+            {"stats", "claim-next", "context", "reclaim-empty"}
+            <= {g[0]["id"] for g in groups[1:]}
+        )
+        groups, skipped = workflow_groups(list(binding_cases()))
+        self.assertEqual([len(g) for g in groups], [1] * 9)
+        self.assertIn("bind-unclaim-force", {g[0]["id"] for g in groups})
+        self.assertEqual(len(skipped), 6)
+
+    def test_beads_workflow_provenance(self):
+        from unittest.mock import patch
+
+        from beads import asserted_actor, execute, workflow_groups
+
+        rows = [self.by_id[n] for n in ("claim-fence-assignee", "race-claim")]
+        group = workflow_groups(rows)[0][0]
+        calls = []
+        installed = {
+            "sys/packages/" + s["op"] for c in group for s in steps(c) if "op" in s
+        }
+
+        def request(path, args=None, **context):
+            if path == "-/operations":
+                return http([{"id": {"id": p}} for p in installed])
+            if args is None:
+                self.assertFalse(context)
+            else:
+                calls.append(
+                    (path.split("/")[-1], context["provenance"]["principals"][0]["id"])
+                )
+            return http({})
+
+        with patch("beads.connect_http", return_value=request):
+            execute(1, group, context=asserted_actor)
+            self.assertEqual(
+                calls[:3],
+                [
+                    ("create", "urn:demo:alice"),
+                    ("claim", "urn:demo:bob"),
+                    ("update", "urn:demo:alice"),
+                ],
+            )
+            self.assertCountEqual(
+                calls[-2:], [("claim", "urn:demo:alice"), ("claim", "urn:demo:bob")]
+            )
+            calls.clear()
+            self.assertFalse(execute(1, rows)["observations"])
+            installed.remove("sys/packages/issue/claim")
+            missing = execute(1, group, context=asserted_actor)
+            self.assertEqual(
+                missing["skipped"]["race-claim"], ["sys/packages/issue/claim"]
+            )
+            self.assertFalse(calls)
+
+    def test_beads_workflow_drift(self):
+        from unittest.mock import patch
+
+        from beads import workflow_groups, workflows
+
+        rows = [self.by_id[n] for n in ("stats", "context")]
+        first = {
+            "operations": [],
+            "snapshotSha256": "a",
+            "observations": {},
+            "skipped": {},
+        }
+        for change in ({"operations": ["extra"]}, {"snapshotSha256": "b"}):
+            with (
+                patch("beads.live", side_effect=[first, first | change]),
+                self.assertRaisesRegex(ValueError, "installation changed"),
+            ):
+                workflows(None, rows)
+        bad = deepcopy(rows)
+        bad[0]["steps"][0]["clock"] = 1
+        with self.assertRaisesRegex(ValueError, "unsupported workflow step"):
+            workflow_groups(bad)
+
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
         self.assertGreaterEqual(len(self.rows), 361)

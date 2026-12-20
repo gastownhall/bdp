@@ -259,6 +259,7 @@ def main():
         "bd",
         "bd-queues",
         "bd-cas",
+        "bd-workflows",
         "pg",
         "pg-extended",
         "grade",
@@ -287,10 +288,17 @@ def main():
         "--bindings", action="store_true", help="isolated Issue call-input supplement"
     )
     args = parser.parse_args()
-    binary = args.pg_extended or args.pg or args.bd_queues or args.bd_cas or args.bd
+    binary = (
+        args.pg_extended
+        or args.pg
+        or args.bd_queues
+        or args.bd_cas
+        or args.bd_workflows
+        or args.bd
+    )
     if bool(binary) != bool(args.save):
         parser.error(
-            "use --bd, --bd-queues, --bd-cas, --pg or --pg-extended with --save together"
+            "use --bd, --bd-queues, --bd-cas, --bd-workflows, --pg or --pg-extended with --save together"
         )
     if args.dependency_inputs or args.core_edits or args.queue_views:
         if (
@@ -298,6 +306,7 @@ def main():
             or args.compare_beads
             or args.bd_queues
             or args.bd_cas
+            or args.bd_workflows
             or args.pg_extended
         ):
             parser.error("use this profile with --bd, --pg or offline modes")
@@ -316,7 +325,7 @@ def main():
     elif args.bindings:
         if args.compare_backend or args.compare_beads or args.bd or args.pg:
             parser.error(
-                "use --bindings with --bd-queues, --bd-cas, --pg-extended or offline modes"
+                "use --bindings with --bd-queues, --bd-cas, --bd-workflows, --pg-extended or offline modes"
             )
         from bindings import binding_cases
 
@@ -355,6 +364,8 @@ def main():
                 from type_lookup import capture as isolated_capture
 
                 live = partial(isolated_capture, beads=args.bd is not None)
+            elif args.bd_workflows:
+                from beads import workflows as live
             elif args.bd_cas:
                 from beads import metadata as live
             elif args.bd_queues:

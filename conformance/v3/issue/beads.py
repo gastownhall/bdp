@@ -67,7 +67,7 @@ def concurrent_calls(request, attempts, context=None):
         return list(pool.map(attempt, attempts))
 
 
-def execute(port, rows):
+def execute(port, rows, *, context=None):
     request = connect_http(port)
     ops = request("-/operations")
     need(ops["status"] == 200, "operation discovery failed")
@@ -98,22 +98,25 @@ def execute(port, rows):
         answers = []
         for s in c["steps"]:
             if "parallel" in s:
-                answers.append(concurrent_calls(request, s["parallel"]))
+                answers.append(concurrent_calls(request, s["parallel"], context))
             elif "get" in s:
                 answers.append(request(s["get"]))
             else:
-                answers.append(request("sys/packages/" + s["op"], s["arguments"]))
+                extra = context(s) if context else {}
+                answers.append(
+                    request("sys/packages/" + s["op"], s["arguments"], **extra)
+                )
         report["observations"][c["id"]] = answers
     return report
 
 
-def live(binary, rows):
+def live(binary, rows, *, context=None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "service"))
     from witness.five import disposable
 
     with disposable(str(binary.resolve()), issue_snapshot=True) as (_, _, env, port):
         return {
-            **execute(port, rows),
+            **execute(port, rows, context=context),
             "snapshotSha256": env.get("BD_EXPERIMENTAL_GENERIC_SHA256"),
         }
 
@@ -179,4 +182,89 @@ def metadata(binary, rows):
     for c in rows:
         if not metadata_case(c):
             result["skipped"][c["id"]] = ["outside metadata profile"]
+    return result
+
+
+# Only exact-ID operations can share a fresh workspace. Global selectors,
+# binding probes and any new operations get their own empty inventory.
+LOCAL_WORKFLOW = QUEUE_SETUP | {
+    "core/update",
+    "issue/dep/remove",
+    "issue/claim",
+    "issue/unclaim",
+    "issue/heartbeat",
+    "issue/defer",
+    "issue/close",
+    "issue/reopen",
+    "issue/blocking-annotations",
+}
+
+
+def workflow_groups(rows):
+    shared, isolated, skipped = [], [], {}
+    needs_control = any(c["id"] == "closed-owner" for c in rows)
+    for c in rows:
+        name = c["id"]
+        needs = set(c["requires"])
+        control = needs_control and name == "closed-free" and not needs
+        if not control and (
+            "workflow" not in needs
+            or needs - {"workflow", "two-actors", "empty"}
+            or queue_case(c)
+            or metadata_case(c)
+        ):
+            skipped[name] = ["outside asserted workflow profile"]
+            continue
+        calls = [s for step in c["steps"] for s in step.get("parallel", [step])]
+        # bind-unclaim-force deliberately sends an undeclared argument.
+        if any(
+            s.get("arguments", {}).get("force") and name != "bind-unclaim-force"
+            for s in calls
+        ):
+            skipped[name] = ["requires authorized force"]
+            continue
+        for s in calls:
+            need(
+                set(s)
+                <= {
+                    "op",
+                    "arguments",
+                    "actor",
+                    "get",
+                    "expect",
+                    "save",
+                    "same",
+                    "compareClosedAt",
+                },
+                f"unsupported workflow step in {name}",
+            )
+        selected = dict(c, requires=[])
+        if (
+            "empty" in needs
+            or c["rule"] == "call-input"
+            or any(s["op"] not in LOCAL_WORKFLOW for s in calls if "op" in s)
+        ):
+            isolated.append([selected])
+        else:
+            shared.append(selected)
+    return ([shared] if shared else []) + isolated, skipped
+
+
+def asserted_actor(step):
+    return {"provenance": {"principals": [{"id": "urn:demo:" + step["actor"]}]}}
+
+
+def workflows(binary, rows):
+    groups, skipped = workflow_groups(rows)
+    need(groups, "no workflow fixtures selected")
+    result = {"observations": {}, "skipped": skipped}
+    for group in groups:
+        current = live(binary, group, context=asserted_actor)
+        for key in ("operations", "snapshotSha256"):
+            need(
+                result.setdefault(key, current[key]) == current[key],
+                "workflow installation changed",
+            )
+        result["observations"].update(current["observations"])
+        result["skipped"].update(current["skipped"])
     return result
