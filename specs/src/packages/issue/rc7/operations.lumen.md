@@ -326,10 +326,10 @@ operation addDependency(
     ---extern.cli.positional: 1
     target: ref<Issue>,
 
-    ---: The dependency kind. Defaults to blocks.
+    ---: Concrete dependency type. Defaults to blocks.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind,
+    type?: DependencyTypeName,
 
     ---: The conversation grouping.
     ---extern.cli.hidden: true
@@ -370,10 +370,10 @@ readonly operation listDependencies(
     ---extern.cli.positional: 0
     source?: ref<Issue>,
 
-    ---: Only edges of this type.
+    ---: Only edges of this exact concrete type.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind
+    type?: DependencyTypeName
   )
   -> [DependencyEntry]
 ```
@@ -388,8 +388,8 @@ readonly operation countDependencyEdges(
     ---: Only edges from this issue.
     source?: ref<Issue>,
 
-    ---: Only edges of this type.
-    type?: DependencyKind
+    ---: Only edges of this exact concrete type.
+    type?: DependencyTypeName
   )
   ---: The count.
   -> integer
@@ -406,10 +406,10 @@ readonly operation listRelatedIssues(
     ---extern.cli.positional: 0
     source: ref<Issue>,
 
-    ---: Only follow edges of this type.
+    ---: Only follow edges of this exact concrete type.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind
+    type?: DependencyTypeName
   )
   ---: The related issues.
   -> [ rep<Issue> ]

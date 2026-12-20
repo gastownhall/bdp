@@ -53,6 +53,133 @@ class Model(unittest.TestCase):
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
 
+    def test_installed_field_sets(self):
+        # core-list-field-cost, stdlib-field-cost
+        files = build(ROOT)
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        ops = json.loads(files["operations.json"])
+        for route in ("core/list", "stdlib/query", "stdlib/search", "stdlib/count"):
+            entry = defs[ops[route]["limits"].split("/")[-1]]
+            limits = defs[entry["$ref"].split("/")[-1]]
+            fields = limits["properties"]
+            self.assertFalse(limits.get("required"))
+            self.assertFalse(limits["additionalProperties"])
+            self.assertEqual("sortFields" in fields, route in ("core/list", "stdlib/query"))
+            for name in ("filterFields", "sortFields"):
+                if name in fields:
+                    self.assertEqual(fields[name], {
+                        "type": "array", "uniqueItems": True,
+                        "items": {"$ref": "#/$defs/core.FieldPath"},
+                    })
+        self.assertNotIn("filterFields", defs["stdlib.GraphLimits"]["properties"])
+
+    def test_computed_field_vectors(self):
+        # core-list-computed-order. Reference cases use point reads after access checks.
+        field = ["body", "visibleLinks"]
+        links = {"a": ["b", "hidden"], "b": ["hidden"], "c": ["a", "b"]}
+
+        def point(key):
+            return {"id": key, "body": {"visibleLinks": sum(i in links for i in links[key])}}
+
+        def read(limits, predicate, sort=()):
+            # Exercise the permitted refusal policy, including non-primary keys.
+            for name, paths in (("filterFields", [predicate]), ("sortFields", sort)):
+                if name in limits and any(path not in limits[name] for path in paths):
+                    raise ValueError("limit-exceeded")
+            rows = [point(key) for key in links]
+            matches = [row for row in rows if row["body"][predicate[1]] > 0]
+            for path in reversed(sort):
+                matches.sort(key=lambda row: row["body"][path[1]], reverse=True)
+            return len(matches), [row["id"] for row in matches[:1]]
+
+        self.assertEqual(read({}, field, [field]), (2, ["c"]))
+        self.assertEqual(read({"filterFields": [field]}, field), (2, ["a"]))
+        for limits in ({"filterFields": []}, {"sortFields": [["body"]]},
+                       {"sortFields": [field], "filterFields": [["id"]]}):
+            with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                read(limits, field, [field])
+        with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+            read({"sortFields": [field]}, field, [field, ["body", "title"]])
+
+    def test_graph_wire(self):
+        files = build(ROOT)
+        defs = json.loads(files["set1.schema.json"])["$defs"]
+        node = defs["stdlib.GraphNode"]
+        self.assertEqual(node["required"], ["resource", "depth"])
+        self.assertEqual(node["properties"]["representation"],
+                         {"$ref": "#/$defs/core.ProjectedResource"})
+        for name in ("maxNodes", "maxEdges"):
+            self.assertEqual(defs["stdlib.GraphLimits"]["properties"][name]["minimum"], 0)
+        args = defs["stdlib.graph.arguments"]["properties"]
+        self.assertIn({"const": "both"}, args["direction"]["anyOf"])
+        self.assertEqual(args["select"]["$ref"], "#/$defs/core.selector")
+        self.assertEqual(set(defs["stdlib.Subgraph"]["properties"]), {"nodes", "edges"})
+
+    def test_graph_visible_neighborhood(self):
+        # graph-visible-neighborhood, graph-selection, graph-result-bounds.
+        # One-hop reference case with two roots, a self-link and parallel occurrences.
+        visible = {"a", "b", "c", "isolated"}
+        occurrences = [("a", "/0", "b"), ("a", "/1", "b"), ("c", "/0", "a"),
+                       ("a", "/2", "a"), ("hidden", "/0", "a"), ("a", "/3", "hidden")]
+
+        def both(roots, limits, select=None, rootSelect=None, neighborSelect=None):
+            if limits.get("selector") is False and any(
+                    s is not None for s in (select, rootSelect, neighborSelect)):
+                raise ValueError("invalid-parameter")
+            depths = dict.fromkeys(roots, 0)
+            edges = {}
+            for root in roots:
+                for src, pointer, dst in occurrences:
+                    if root in (src, dst) and {src, dst} <= visible:
+                        edges[src, pointer] = dst
+                        depths.setdefault(dst if root == src else src, 1)
+            for name, items in (("maxNodes", depths), ("maxEdges", edges)):
+                if name in limits and len(items) > limits[name]:
+                    raise ValueError("limit-exceeded")
+            nodes = {}
+            for key, depth in depths.items():
+                nodes[key] = {"depth": depth, "resource": {"id": key}}
+                override = rootSelect if depth == 0 else neighborSelect
+                effective = select if override is None else override
+                if effective is not None:
+                    body = {"title": key.upper(), "detail": "omitted"}
+                    nodes[key]["representation"] = {
+                        "id": {"id": key}, "type": "item", "body": {k: body[k] for k in effective}}
+            return nodes, edges
+
+        roots = ["a", "a", "b"]
+        nodes, edges = both(roots, {"maxNodes": 3, "maxEdges": 4}, ["title"])
+        self.assertEqual({k: n["depth"] for k, n in nodes.items()}, {"a": 0, "b": 0, "c": 1})
+        self.assertEqual(edges, {("a", "/0"): "b", ("a", "/1"): "b",
+                                 ("c", "/0"): "a", ("a", "/2"): "a"})
+        for key, node in nodes.items():
+            self.assertEqual(node["representation"]["body"], {"title": key.upper()})
+        mixed, same = both(roots, {"maxNodes": 3, "maxEdges": 4}, ["title"],
+                           rootSelect=["detail"], neighborSelect=[])
+        self.assertEqual(same, edges)
+        self.assertEqual(mixed["b"]["representation"]["body"], {"detail": "omitted"})
+        self.assertEqual(mixed["c"]["representation"]["body"], {})
+        self.assertNotIn("hidden", mixed)
+        partial, _ = both(roots, {}, neighborSelect=["title"])
+        self.assertNotIn("representation", partial["b"])
+        self.assertEqual(partial["c"], nodes["c"])
+        fallback, _ = both(roots, {}, ["title"], rootSelect=["detail"])
+        self.assertEqual(fallback["c"], nodes["c"])
+        for override in ({"rootSelect": ["title"]}, {"neighborSelect": ["detail"]}):
+            with self.assertRaisesRegex(ValueError, "invalid-parameter"):
+                both(roots, {"selector": False}, **override)
+            for ceiling in ({"maxNodes": 2}, {"maxEdges": 3}):
+                with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                    both(roots, ceiling, **override)
+        plain, empty = both(["isolated"], {"maxEdges": 0})
+        self.assertEqual(plain, {"isolated": {"depth": 0, "resource": {"id": "isolated"}}})
+        self.assertFalse(empty)
+        for limits in ({"maxNodes": 2}, {"maxEdges": 3}, {"maxNodes": 0}):
+            with self.assertRaisesRegex(ValueError, "limit-exceeded"):
+                both(roots, limits)
+        with self.assertRaisesRegex(ValueError, "invalid-parameter"):
+            both(roots, {"selector": False}, ["title"])
+
     def test_stdlib_limits(self):
         files = build(ROOT)
         doc = yaml.safe_load(files["stdlib.yaml"])

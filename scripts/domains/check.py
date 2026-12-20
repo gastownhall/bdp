@@ -80,13 +80,56 @@ def surface(tree, legacy=False):
     return result
 
 
+def check_dependencies(tree):
+    """The legacy wire vocabulary maps bijectively to concrete Issue relationships."""
+    types = {}
+    for item in tree["items"]:
+        decl = item.get("Declaration", {}).get("TypeDeclaration")
+        if decl:
+            types[decl["name"]] = decl
+
+    def parent(decl):
+        bases = decl.get("conformance") or []
+        if len(bases) == 1 and "TypeRef" in bases[0]:
+            return bases[0]["TypeRef"]["name"]["path"][-1]
+
+    root = types["Dependency"]
+    scheduling = types["SchedulingDependency"]
+    if (parent(root) != "Relationship" or root["metadata"].get("extern.bdp.unique") is not True
+            or parent(scheduling) != "Dependency"
+            or scheduling["metadata"].get("extern.bdp.acyclic") is not True):
+        raise ValueError("dependency family policies changed")
+    if any(field["name"] == "kind" for field in root["body"]["fields"]):
+        raise ValueError("kind is a wire tag, not a Dependency property")
+    options = types["DependencyTypeName"]["conformance"][0]["UnionType"]["options"]
+    tags = [option["LiteralType"]["value"] for option in options]
+    expected = set("""blocks conditional-blocks waits-for parent-child related discovered-from
+                      replies-to relates-to duplicates supersedes authored-by assigned-to
+                      approved-by attests tracks until caused-by validates delegated-from""".split())
+    if len(tags) != len(expected) or set(tags) != expected:
+        raise ValueError("dependency wire vocabulary changed")
+    families = {name: parent(decl) for name, decl in types.items()
+                if name != "SchedulingDependency" and parent(decl) in ("Dependency", "SchedulingDependency")}
+    for tag in tags:
+        concrete = "".join(part.capitalize() for part in tag.split("-"))
+        group = ("SchedulingDependency" if tag in {"blocks", "conditional-blocks", "parent-child"}
+                 else "Dependency")
+        if families.pop(concrete, None) != group:
+            raise ValueError(f"incorrect relationship mapping for {tag}")
+    if families:
+        raise ValueError(f"unmapped relationship types: {sorted(families)}")
+    print(f"{len(tags)} nominal dependency mappings passed")
+
+
 def check_package(name, size):
     base = BASE / name
     manifest = base / "rc7" / f"{name}.lumen.md"
     package = load_package(manifest, resolve=resolve, ambient=AMBIENT)
     if package.diagnostics:
         raise ValueError(package.diagnostics)
-    parse(manifest)
+    tree = parse(manifest)
+    if name == "issue":
+        check_dependencies(tree)
     old = surface(parse(base / manifest.name, legacy=True), legacy=True)
     new = surface(parse(manifest.with_name("operations.lumen.md")))
     if len(new) != size or new != old:

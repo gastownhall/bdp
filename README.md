@@ -10,6 +10,8 @@ This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is
 
 **BDP 0.2.3** · Use [Protocol](specs/src/protocol.lumen.md) and
 [Model, Core and Stdlib](specs/src/packages/README.md) for current work.
+Download the [public Set 1 bundle](specs/generated/set1/) and
+[verify it offline](scripts/set1/PUBLIC.md) without the Lumen compiler.
 Use the [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6)
 for frozen RC6 behavior.
 
@@ -44,7 +46,7 @@ The split specification under [`specs/src/`](specs/README.md) is the working edi
 ```sh
 pnpm install --frozen-lockfile
 python3 scripts/check-generated.py   # regenerate specs/generated and fail on any drift
-pnpm test                            # the full artifact, schema, markdown and boundary checks
+pnpm test                            # the provider kit, schema, Markdown and baseline tests
 ```
 
 Specification-artifact checks (schemas, generated projections and authored contracts agree) are distinct from endpoint-interoperability checks (behaviour exercised through public HTTP). A specification edit does not by itself qualify an implementation.

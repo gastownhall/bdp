@@ -160,7 +160,14 @@ try {
     "relationship-constraints",
   ]);
   for (const id of ids(read(basis))) assert.equal(retained.has(id), !retired.has(id), id);
-  for (const id of ["type-lookup", "markdown-projection", "show-media"])
+  for (const id of [
+    "type-lookup",
+    "markdown-projection",
+    "show-media",
+    "login-discovery",
+    "login-client-methods",
+    "login-device-binding",
+  ])
     assert.ok(retained.has(id), id);
   assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
@@ -183,10 +190,11 @@ try {
       items: { $ref: "#/$defs/ParameterDeclaration" },
     };
   }
+  original.ServiceDescriptor.properties.authentication = { $ref: "#/$defs/Authentication" };
   delete original.ServiceDescriptor.properties.base;
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
-  original.ProblemCode.enum.push("committed-result-unavailable");
+  original.ProblemCode.enum.push("committed-result-unavailable", "upstream-failure");
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
@@ -220,6 +228,8 @@ try {
   }
   original.CallLeave.properties.streamed = { type: "boolean" };
   original.ExportBegin.properties.history = { type: "boolean" };
+  for (const name of ["created", "updated", "unchanged"])
+    original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
   original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
   for (const [route, field] of [
     ["changes", "tracing"],
@@ -255,6 +265,84 @@ try {
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
   );
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
+  const login = (methods) =>
+    validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  // Exercise the published login examples with the same schema as the reader.
+  const examples = [
+    ...read("specs/guidance/authentication.md").matchAll(/^```json\n([\s\S]*?)\n```$/gm),
+  ].map((match) => JSON.parse(match[1]));
+  assert.equal(examples.length, 3);
+  const [publicRoot, challenge, denied] = examples;
+  assert.ok(validate("ServiceDescriptor")(publicRoot));
+  assert.ok(
+    validate("ServiceDescriptor")({ ...publicRoot, metadata: { "vendor.example/new": 0 } }),
+  );
+  assert.ok(!validate("ServiceDescriptor")({ ...publicRoot, unknown: true }));
+  for (const [body, status, code] of [
+    [challenge, 401, "unauthenticated"],
+    [denied, 403, "forbidden"],
+  ]) {
+    assert.ok(validate("Problem")(body));
+    assert.equal(body.status, status);
+    assert.equal(body.code, code);
+    assert.equal(body.type, `tag:bdp.dev,2026:problem/${code}`);
+  }
+  const manual = { scheme: "Bearer", flow: "manual" };
+  const device = {
+    scheme: "Bearer",
+    flow: "oauth-device",
+    issuer: "https://id.example.org/tenant",
+    clientId: "bdp-public",
+  };
+  // The schema cannot tell whether the service authenticates callers.
+  const qualifies = (descriptor, authenticates) =>
+    validate("ServiceDescriptor")(descriptor) && (!authenticates || !!descriptor.authentication);
+  assert.ok(qualifies(root, false));
+  assert.ok(!qualifies(root, true));
+  for (const methods of [[manual], [device], [manual, device]]) {
+    assert.ok(qualifies({ ...root, authentication: { methods } }, true));
+  }
+  assert.ok(!qualifies({ ...root, authentication: { methods: [] } }, true));
+  assert.ok(login([manual]));
+  assert.ok(login([device]));
+
+  // [login-device-binding] The advertisement cannot supply the trusted registration.
+  const mount = "https://example.org/stores/a/";
+  const registered = { issuer: device.issuer, clientId: device.clientId, service: mount };
+  const usable = (trusted, service) =>
+    trusted?.issuer === device.issuer &&
+    trusted.clientId === device.clientId &&
+    trusted.service === service;
+  assert.ok(usable(registered, mount));
+  assert.ok(!usable(undefined, mount));
+  assert.ok(!usable({ ...registered, clientId: "another" }, mount));
+  assert.ok(!usable({ ...registered, issuer: "https://other.example.org" }, mount));
+  assert.ok(!usable({ ...registered, service: new URL(mount).origin }, mount));
+  assert.ok(!usable(registered, "https://example.org/stores/b/"));
+  assert.ok(!usable(registered, mount + "nested/"));
+  assert.ok(
+    login([
+      { ...manual, instructions: "https://docs.example.org/start" },
+      { ...device, scope: "issues.read issues.write" },
+    ]),
+  );
+  for (const methods of [
+    null,
+    [],
+    [manual, manual],
+    [{ scheme: "Bearer", flow: "password" }],
+    [{ ...manual, instructions: null }],
+    [{ ...manual, instructions: "https://user@docs.example.org" }],
+    [{ ...manual, instructions: "https://docs.example.org/help?token=redacted" }],
+    [{ ...manual, token: "redacted" }],
+    [{ ...device, clientId: "" }],
+    [{ ...device, clientSecret: "redacted" }],
+    [{ ...device, issuer: "http://id.example.org" }],
+    [{ ...device, issuer: "https://id.example.org/#other" }],
+    [{ ...device, scope: "issues.read  issues.write" }],
+    [{ ...device, flow: "manual" }],
+  ])
+    assert.ok(!login(methods), JSON.stringify(methods));
   assert.ok(validate("ProblemCode")("committed-result-unavailable"));
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
@@ -332,7 +420,50 @@ try {
     assert.ok(problem(refusal));
     assert.ok(!problem({ ...refusal, code: stdlibReason }));
   }
-  require("./recovery.cjs")(validate);
+  // [upstream-outcome] Check the actual examples against the split wire schemas.
+  const mapping = protocol.split("###### [upstream-outcome]")[1].split("###### ")[0];
+  const [held, unmapped, refused] = [...mapping.matchAll(/^```json\n([\s\S]*?)\n```/gm)].map(
+    ([, body]) => JSON.parse(body),
+  );
+  assert.ok(validate("Reply")(held));
+  assert.ok(validate("Reply")(unmapped));
+  assert.ok(validate("Problem")(refused));
+  assert.ok(!validate("Reply")(refused));
+  assert.ok(!validate("Problem")(unmapped));
+  assert.equal(refused.code, "invalid-parameter");
+  assert.equal(refused.status, 400);
+  // The example operation declares only the claim conflict.
+  const claim = (upstream, declared) => {
+    if (declared && upstream.meaning === "claim held")
+      return { kind: "failure", error: { code: "already-held" } };
+    const specific = upstream.meaning === "service unavailable";
+    const code = specific ? "temporarily-unavailable" : "upstream-failure";
+    return {
+      kind: "fault",
+      problem: {
+        type: `tag:bdp.dev,2026:problem/${code}`,
+        title: specific ? "Service unavailable" : "Upstream failure",
+        status: specific ? 503 : 502,
+        code,
+        retry: "never",
+        upstream: { status: upstream.status },
+      },
+    };
+  };
+  const conflict = { meaning: "claim held", status: 412 };
+  assert.deepEqual(claim(conflict, true), held.outcome);
+  assert.equal(claim(conflict, false).problem.code, "upstream-failure");
+  assert.deepEqual(
+    claim({ status: 409, code: "already-held", meaning: "other", token: "private" }, true),
+    unmapped.outcome,
+  );
+  assert.equal(claim({ status: 500, meaning: "other" }, true).problem.status, 502);
+  assert.equal(claim({ status: 500, meaning: "service unavailable" }, true).problem.status, 503);
+  const { upstream, ...portable } = unmapped.outcome.problem;
+  assert.deepEqual(upstream, { status: 409 });
+  assert.ok(validate("Problem")(portable));
+  assert.ok(!validate("Problem")({ ...portable, code: "already-held" }));
+  require("./recovery.cjs")(validate, protocol);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

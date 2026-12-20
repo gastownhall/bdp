@@ -129,6 +129,42 @@ unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
 Nothing is guessed from how a value looks. A guess turned a title of `true` into a boolean (gastownhall/bdp#677). bdp-rs implements this at `ea2c6ac`.
 
+### Batch commit message
+
+For example, `bd batch -m "Cleaning up backlog"` supplies a comment on
+the outer [Call request](packages/core/wire.lumen.md#request). Here is the
+message placement for an illustrative [ordered block](packages/operation/operation.lumen.md)
+with a locally resolved step. This example only shows framing. Running
+`exec` alone does not guarantee rollback of earlier successful steps.
+
+```json
+{
+  "arguments": {
+    "body": {
+      "steps": [{
+        "call": {
+          "op": {"id": "work/close"},
+          "arguments": {"issue": {"kind": "literal", "value": {"id": "work/42"}}}
+        }
+      }]
+    }
+  },
+  "provenance": {"message": "Cleaning up backlog"}
+}
+```
+
+#### Requirements
+
+##### [cli-batch-message] Bind the message once to caller provenance
+
+When submitting a batch through Call, the CLI MUST copy the supplied
+`-m` or `--message` text unchanged to the existing
+[CallerProvenance](packages/core/wire.lumen.md#callerprovenance) field
+`Request.provenance.message`. Preserve other caller context. Do not
+duplicate the message in individual steps, operation arguments or
+service-defined request metadata. The flag supplies no principal and
+changes neither authentication nor the batch's execution guarantees.
+
 ## 4. Scope in a resource id
 
 A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
@@ -186,7 +222,36 @@ A client therefore loops while a `cursor` is present and MUST NOT treat a null o
 spins. `head` is the same fact in positive form, for a reader that would rather test a
 boolean than a field's presence.
 
-### 5.1 The `text` output mode — tables & property views
+### 5.1 Human output
+
+#### Requirements
+
+##### [cli-human-output] Choose the representation before dispatch
+
+An explicit `--output-mode` MUST take precedence over terminal detection.
+Reject an unavailable explicit format under
+[Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
+Otherwise choose from the route's offers or derive them from the installed
+signature before dispatch.
+
+- When standard output is a terminal, request `text/markdown` if offered
+  and display the service's Markdown on success. Otherwise request
+  `application/json` if offered and render the successful value locally.
+- When standard output is redirected or piped, request `application/json`
+  if offered and preserve the machine result without local formatting.
+
+These defaults cover ordinary results and finite sequences, including
+`seq<T>` even when streaming encodings are also available. A `stream<T>`
+Call offers neither Markdown nor JSON. Keep its JSONL default or an
+explicit supported streaming choice and require the terminal Reply.
+Preserve the route default when neither preferred format is offered.
+
+Choose once before sending. Never repeat an operation to obtain another
+format, even after a 406, a lost response or a rendering failure. Never
+issue an extra GET to enrich output. Preserve the original failure or
+unknown outcome.
+
+### Legacy local formatting
 
 `--output-mode text` renders by the **shape of the response**:
 
@@ -196,8 +261,8 @@ boolean than a field's presence.
 - A **single resource** → a **property view**: `id` and `type` first, then the body properties
   as aligned `key: value` lines, grouped, with empty computed collections omitted.
 
-Both honor the default shaping (§5) and any `--include`/`--omit`. `text` is the natural TTY
-mode; `json` stays the default and the scripting form.
+Both honor the default shaping (§5) and any `--include`/`--omit`. These legacy
+modes describe local formatting. For RC7, `text` is not a transfer format.
 
 ## 6. Typed commands — `create`, `update`, pack operations
 
@@ -636,8 +701,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 ### Open / deferred (tracked for the review)
 
-- `--output-mode`: the `text` table/property view is specified (§5.1); the `jsonl`/`ids`
-  modes, the `cli.summary` table-column hint, and stdin/`--file` input are the next pass.
+- The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
 - §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with

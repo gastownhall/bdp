@@ -113,24 +113,49 @@ class MemoryLower(Lower):
 ACYCLIC = "extern.bdp.acyclic"
 
 
+RELATIONSHIP = "extern.bdp.relationship"
+
+
 def validate_graph_fields(doc):
-    """The Memory profile supports acyclicity on stored, same-family refs."""
+    """Validate the four direct compact bindings in the Memory profile."""
+    expected = {
+        ("Memory", "supersededBy"): ("Supersession", "Memory", False),
+        ("Memory", "subjectTo"): ("Governance", "Constraint", True),
+        ("Constraint", "subrequirementOf"): ("Containment", "Constraint", False),
+        ("Constraint", "requirements"): ("Requires", "Constraint", True),
+    }
     for name, op in doc["operations"].items():
-        locations = [op, *op["parameters"].values(), op.get("returns", {})]
-        if any(ACYCLIC in loc.get("$metadata", {}) for loc in locations):
-            raise ValueError(f"invalid {ACYCLIC} on operation {name}")
+        for loc in (op, *op["parameters"].values(), op.get("returns", {})):
+            if {ACYCLIC, RELATIONSHIP} & loc.get("$metadata", {}).keys():
+                raise ValueError(f"invalid graph annotation on operation {name}")
     for group in ("beadTypes", "beadSchemas"):
         for name, node in doc.get(group, {}).items():
-            if ACYCLIC in node.get("$metadata", {}):
-                raise ValueError(f"{ACYCLIC} belongs on a stored reference field")
+            md = node.get("$metadata", {})
+            if RELATIONSHIP in md or (ACYCLIC in md and name not in ("Supersession", "Containment")):
+                raise ValueError(f"invalid graph annotation on {name}")
             for key, field in node.get("properties", {}).items():
                 md = field.get("$metadata", {})
-                if ACYCLIC not in md:
-                    continue
-                if (group != "beadTypes" or md[ACYCLIC] is not True
-                        or field.get("access") == "computed" or field.get("type") != "core.ref"
-                        or field.get("arguments") != [{"type": name}]):
+                if ACYCLIC in md:
                     raise ValueError(f"invalid {ACYCLIC} on {name}.{key}")
+                binding = expected.pop((name, key), None)
+                if binding is None:
+                    if RELATIONSHIP in md:
+                        raise ValueError(f"unexpected relationship on {name}.{key}")
+                    continue
+                family, target, many = binding
+                decl = doc["beadSchemas"].get(family, {})
+                endpoint = {"type": "core.ref", "arguments": [{"type": target}]}
+                source = {"type": "core.ref", "arguments": [{"type": name}], "access": "computed"}
+                stored = {"type": "set", "items": endpoint} if many else endpoint
+                if (md.get(RELATIONSHIP) != family or field.get("access") == "computed"
+                        or any(field.get(k) != v for k, v in stored.items())
+                        or decl.get("refines") != "model.Relationship"
+                        or decl.get("properties") != {"source": source, "target": endpoint}):
+                    raise ValueError(f"invalid relationship on {name}.{key}")
+                if not many and decl.get("$metadata", {}).get(ACYCLIC) is not True:
+                    raise ValueError(f"invalid {ACYCLIC} on {family}")
+    if expected:
+        raise ValueError(f"missing Memory bindings: {sorted(expected)}")
 
 
 def add_memory(root, inputs, authorities, bound):
@@ -375,6 +400,11 @@ def installed(docs, definitions, operations):
                     prop = {"name": key, "access": "computed", "type": target, "required": True}
                 else:
                     prop = stored[key]
+                    if family := field.get("$metadata", {}).get(RELATIONSHIP):
+                        link = {"kind": "link", "compact": True,
+                                "relationship": {"authority": authority, "type": family}}
+                        prop["type"] = ({"kind": "set", "element": link}
+                                        if field["type"] == "set" else link)
                 props.append(prop | description(field))
             record["properties"] = props
             record.update({k: item[k] for k in ("title", "body", "show", "list") if k in item})

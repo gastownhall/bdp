@@ -1,5 +1,8 @@
 # Set 1 offline engineering build
 
+For the current public bundle and release procedure, see
+[Public Set 1](PUBLIC.md). Consumers need no Lumen checkout.
+
 ## RC7 working tree
 
 Run `python3.11 -B scripts/set1/test_rc7.py` and
@@ -62,9 +65,11 @@ representations after body validation, run the following command.
 python3.11 -B scripts/set1/check_memory_graph.py "$out/first" rows.json
 ```
 
-The checker reads `extern.bdp.acyclic` from installed field metadata and
-checks succession and containment separately across concrete refinements.
-It also rejects direct self-requirement. It cannot prove that a service
+The builder validates the four compact relationship declarations. The
+checker verifies their installed family identities, endpoint membership,
+duplicates and self-links. It checks succession and containment cycles
+separately across concrete refinements. Mutual requirements are legal.
+It cannot prove that a service
 supplied a complete snapshot or serialized concurrent writes.
 
 ## Frozen RC6 replay

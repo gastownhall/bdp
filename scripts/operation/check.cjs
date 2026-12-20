@@ -117,6 +117,16 @@ function check(bundle) {
     apply: { kind: "operation", op: { id: "local/f" } },
   });
   validate("Args_map", { ...inputs.get("map"), item: "1" }, false);
+  // cli-batch-message belongs outside the operation and its nested calls.
+  const batch = read(join(source, "../../bdp-cli.lumen.md")).split("### Batch commit message")[1];
+  const request = JSON.parse(batch.split("```json\n")[1].split("```")[0]);
+  const { message } = request.provenance;
+  validate("Args_exec", request.arguments);
+  validate("Args_exec", { ...request.arguments, message }, false);
+  validate("Args_exec", { ...request.arguments, provenance: request.provenance }, false);
+  const step = request.arguments.body.steps[0].call;
+  assert.deepEqual(Object.keys(step.arguments), ["issue"]);
+  validate("CallExpression", { ...step, message }, false);
   validate("Args_exec", { body: { steps: [], result: null } }, false);
   validate("Expression", { kind: "binding-ref", name: "x" }, false);
   validate("Expression", { kind: "bindingRef", name: "x", path: [0] }, false);
