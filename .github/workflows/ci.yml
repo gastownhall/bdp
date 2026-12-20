@@ -40,6 +40,12 @@ jobs:
           python -m pip check
       - name: Public Set 1 release gate
         run: python -B conformance/v3/set1_gate.py
+      - name: Recovery controls and disposable SQLite stores
+        working-directory: conformance/v3/recovery
+        run: |
+          python -B run.py --controls
+          python -B exercise.py > "$RUNNER_TEMP/recovery.json"
+          python -B run.py --grade "$RUNNER_TEMP/recovery.json"
       - name: Client harness
         run: python conformance/v3/ci.py client
       - name: Service harness
