@@ -199,3 +199,34 @@ integrated binary. No score change to the 289 cases.
 - **M7 · Beads retest.** On 581e5571 a standalone Memory returned
   current naming policy/build, isSuperseded false and supersedes [] on GET
   before and after edits and on named remote list. No historical credit.
+
+## Focused close and revision checks under the new Issue lock
+
+BDP `58d2eee6` includes the done-state timestamp requirement. Do not
+replace earlier grades. On disposable stores under the same Issue lock,
+the following independent observations preceded the 342-case integration.
+
+- Rust private `3211723c` supplied a timestamp for closed creation and an
+  unblocked transition when omitted. It preserved an explicit timestamp.
+  Direct blockers, open children and another claimant each prevented the
+  generic close with and without a supplied timestamp. Both full endpoint
+  GETs stayed unchanged on each refusal.
+- Beads `581e5571` refused closed creation and free transitions in both
+  forms. Blocker and open-child cases refused without mutation. With
+  neither free transition available, these refusals cannot establish guard
+  enforcement. No foreign-holder fixture was available.
+- Beads `581e5571` advertised an unversioned scope. Sending a revision guard
+  on update, delete preview and delete produced three bare 501 Problems
+  with capability-not-supported and unchanged full GETs. No versioned credit.
+
+The new corpus `f2f5adbfc7ddc7c621b1f1d216a77ac893264c796d53d684eb1b88c64987ad79`
+adds five explicit close cases, ten Unicode boundaries and three unsupported
+guard cases. A focused run on private Rust
+`441b83e079cf3253ae485fc16b4de96c2e220d522ea1f7ee4f77015929beaa7e`
+passed all five explicit close cases. Beads
+`327cb55ca9ec574cac4be25211c8d1997bfceb28df6b04c66fc18425e802aea5`
+repeated the three 501 results. The latter still refused the positive close
+controls. Its two negative examples were inconclusive and the owner case
+had no fixture. Both providers passed all eight three- and four-byte
+title boundary cases. The two-byte negatives need their existing positive
+controls in the same run before credit.

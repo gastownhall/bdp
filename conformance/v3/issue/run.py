@@ -21,6 +21,14 @@ HASHES = {
     "stdlib": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
 }
 CONTROLS = {
+    **{"closed-" + guard: "closed-free" for guard in ("blocks", "child", "owner")},
+    **{
+        f"invalid-title-{width}-{op}": f"title-{width}-{op}"
+        for width in (3, 4)
+        for op in ("create", "edit")
+    },
+    "invalid-title-2-create": "scalar-create-unicode-title",
+    "invalid-title-2-edit": "scalar-edit-unicode-title",
     "invalid-edit-title": "scalar-edit-unicode-title",
     "invalid-edit-owner": "scalar-edit-owner-limit",
     "invalid-edit-assignee": "scalar-edit-assignee-limit",
@@ -124,7 +132,7 @@ def inputs(rows):
             step.pop("expect", None)
         for s in steps(c):
             s.pop("expect", None)
-            for key in ("same", "remember", "replay"):
+            for key in ("same", "remember", "replay", "compareClosedAt"):
                 s.pop(key, None)
     return result
 
@@ -165,7 +173,7 @@ def report(rows, capture):
         for k, v in CONTROLS.items()
         if k in passed
         and v not in passed
-        and k.startswith(("invalid-", "core-absent-"))
+        and k.startswith(("invalid-", "core-absent-", "closed-"))
     }
     passed -= inconclusive.keys()
     affected = {k: v for k, v in CONTROLS.items() if k in errors and v in errors}
