@@ -55,6 +55,16 @@ pass the refusal cases. Wire assertions cover decoded header values, exact
 arguments and metadata, omission, and representation selection. Client
 presentation and client-side terminal Reply validation are outside this lane.
 
+## Python session check
+
+From the repository root with Python 3.11, run
+`python3 -B conformance/v3/metadata/run.py --lane session --adapter python/test_metadata_session.py`.
+Each scenario exercises the Python command projector in one process.
+The scope case uses two loopback services. The account case keeps the same
+client and URL while the peer changes the caller-visible declarations.
+This tests refresh and isolation without exercising login. Both cases
+capture the new request metadata and count dispatches of the stale flag.
+
 ## Adapters and offline replay
 
 ```sh

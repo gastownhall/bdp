@@ -500,6 +500,12 @@
       "runner": "python",
       "lane": "artifact",
       "reason": "Python SDK and projected CLI against a disposable mounted HTTP peer."
+    },
+    {
+      "path": "python/test_metadata_session.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "V3 metadata sessions using the Python CLI projector and disposable scopes."
     }
   ]
 }
