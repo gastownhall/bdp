@@ -222,6 +222,17 @@ def grade(step, response, saved):
                 "body": {**expected["body"], "leaseExpiresAt": {"$time": True}},
             }
     check(value, expected, "/value")
+    if step.get("op") == "stdlib/graph":
+        # The Issue fixtures check occurrence pointers above. GraphEdge.type
+        # names the declared path, independent of the concrete dependency kind.
+        paths = {"/parent": "parent", "/dependencies/0/target": "dependencies/target"}
+        for i, edge in enumerate(value["edges"]):
+            pointer = edge["pointer"]
+            need(pointer in paths, f"unreviewed Issue graph pointer {pointer}")
+            check(edge, {"type": paths[pointer]}, f"/value/edges/{i}")
+        if not {"select", "rootSelect", "neighborSelect"}.intersection(step["arguments"]):
+            for i, node in enumerate(value["nodes"]):
+                check(node, {"representation": {"$absent": True}}, f"/value/nodes/{i}")
     if step.get("compareClosedAt"):
         need("closeResult" in saved, "missing successful closing write")
         need(

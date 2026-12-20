@@ -46,7 +46,10 @@ cases to be explicitly excluded. Exit 2 denotes partial coverage. If an
 operation is missing, inspect the three skip reasons for the unavailable
 paths. No fixture writes run in that case. Conflicting discovery, unequal
 GETs and failed scenarios exit 1. The three cases compare depth, endpoints,
-occurrence pointers and stable reads. They do not qualify selector support.
+occurrence pointers, declared paths and stable reads. For example,
+`/dependencies/0/target` has type `dependencies/target` even when the
+dependency kind is `blocks`. These requests omit selectors, so nodes must
+omit `representation` entirely. They do not qualify selector support.
 
 ## Check Label retirement and re-add on a versioned store
 
