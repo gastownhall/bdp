@@ -46,6 +46,8 @@ jobs:
           python -B run.py --controls
           python -B exercise.py > "$RUNNER_TEMP/recovery.json"
           python -B run.py --grade "$RUNNER_TEMP/recovery.json"
+      - name: Trace and retry across disposable peer processes
+        run: python -B conformance/v3/metadata/retention.py
       - name: Client harness
         run: python conformance/v3/ci.py client
       - name: Service harness

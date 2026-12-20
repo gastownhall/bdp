@@ -30,6 +30,7 @@ python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v
 python -m pip check
 python -B conformance/v3/set1_gate.py
 (cd conformance/v3/recovery && python -B run.py --controls && python -B exercise.py > "$tmp/recovery.json" && python -B run.py --grade "$tmp/recovery.json")
+python -B conformance/v3/metadata/retention.py
 python conformance/v3/ci.py client
 python conformance/v3/ci.py service
 python conformance/v3/ci.py issue

@@ -191,3 +191,58 @@ The replay supplement covers successful sequences. No cross-format
 failure after partial output, seven-day durability, restart, replica,
 overlap, authenticated identity, browser CORS, header-size boundary or
 live provider qualification is implied.
+
+## Reference tracing and retention exercise
+
+Run the following from this directory with Python 3.11 and the service
+test dependencies. The CI step uses only loopback peers in fresh child
+processes and disposable SQLite databases. It has no external URL input.
+
+```sh
+python3 -m pip install -r ../service/requirements.txt
+python3 -B retention.py
+```
+
+The exercise checks [Protocol §§5.8 and 5.9](../../../specs/src/protocol.lumen.md#s5-8)
+against the current public Set 1 manifest. It verifies the Protocol and
+wire source hashes and schema bytes, then validates the capabilities,
+events, refusals and replies used by the scenarios. The advisory replay
+case digest is checked separately. This leaves the frozen profiles and
+their case counts unchanged.
+
+- **#979** reads capabilities with tracing omitted, disabled and enabled.
+  An observer captures the complete finite JSONL feed after each request
+  and separately counts dispatches and committed revisions through a
+  read-only database connection. An unchanged save, malformed input, a
+  safe read, an update, a disconnect and a fault after commit yield
+  exactly three updates. Tracing adds four pairs of correlated frames.
+  The caller closes its TCP connection after the first JSONL item.
+  The peer waits for EOF before committing. The next feed read must see
+  that commit and its settlement when tracing is enabled. Recovering the
+  result with the same key must leave the feed untouched.
+- **#980** persists a client request and time before sending. It uses
+  a second process against the same journal to replay after losing the
+  stream tail. The replacement rejects fresh calls under the old signature.
+  Revocation blocks the saved response. Changed arguments, operation or
+  caller metadata conflict. An authorized retry recovers the same sequence,
+  call, cause, transaction and metadata. Removing the result while keeping
+  commit evidence requires a bare 503 `committed-result-unavailable`.
+  Two simultaneous peers also exercise a pending invocation. A barrier
+  holds the first after durable acceptance. Its retry returns a bare 503
+  `temporarily-unavailable`. One run then completes the original request.
+  Another kills that process before its first effect and retries against
+  the surviving peer. The observer must see one dispatch in each run,
+  with one and zero effects respectively.
+- **Timing** uses injected seconds, with acceptance seven seconds after
+  the client's first attempt. The test checks a 60-second client margin,
+  clock uncertainty, a copy still in flight one second before the server
+  deadline, and reconciliation after the binding is forgotten.
+- **Cross-format recovery** reuses all 12 advisory cases and the independent
+  grader above. Each retry runs on a replacement process. The exercise also
+  checks the 156 synthetic negative controls.
+
+This fixed test fixture uses one simulated principal, one shared local
+journal and a controlled replacement signature. It demonstrates the
+protocol behavior under those conditions. It does not qualify a product
+provider, real credentials, seven elapsed days, multi-host storage or
+recovery after loss of the journal itself.
