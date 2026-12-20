@@ -21,6 +21,12 @@ HASHES = {
     "stdlib": "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
 }
 CONTROLS = {
+    "invalid-edit-title": "scalar-edit-unicode-title",
+    "invalid-edit-owner": "scalar-edit-owner-limit",
+    "invalid-edit-assignee": "scalar-edit-assignee-limit",
+    "invalid-edit-estimate": "scalar-edit-zero",
+    "invalid-edit-priority": "scalar-edit-priority",
+    "invalid-edit-status": "scalar-edit-status",
     "core-absent-plain": "core-absent-fresh",
     "core-absent-guard": "core-absent-fresh",
     "special-timer": "type-gate",

@@ -21,8 +21,20 @@ The inventory checks seven source digests (Protocol, Issue, its operations,
 Annotation, Core, wire and Stdlib), named arguments and required
 parameters against the pinned signatures. It doesn't perform full Lumen type
 checking. A changed specification requires review before changing the lock.
-The 289 scenarios have 2,280 requests including Core setup, GET readbacks
+The 324 scenarios have 2,381 requests including Core setup, GET readbacks
 and both sides of each race. These counts describe authored coverage.
+
+## Single-field controls
+
+The native lifecycle tests write many scalar fields together. The
+[portable cases](harvest.py) isolate 19 edits and add ten create controls
+to the existing creation coverage. In particular, priority 0, pinned
+false and pinned true each have their own IDs and readbacks. The title,
+owner and assignee boundaries include multi-byte Unicode. Six invalid
+edits also attempt to change a valid sibling. A refusal must preserve
+the entire pre-edit GET. A valid sibling control must pass before the
+negative test can earn credit. Native-only fields and history assertions
+remain outside the portable claim.
 
 ## Concurrent edits and transfer of ownership
 
@@ -73,7 +85,7 @@ python3 conformance/v3/issue/run.py --grade pg-capture.json
 ```
 
 The first case needs an empty inventory. Later cases use disjoint IDs in
-the same store. The profile includes all 79 harvest cases and the same 57 dependency
+the same store. The profile includes all 114 harvest cases and the same 57 dependency
 scenarios used in Beads CI. The remaining 153 scenarios are explicitly
 outside this profile. To check only those 57 HTTP results against the
 original locked IDs, run the following command with the tested binary digest.
@@ -92,7 +104,7 @@ only. Captures retain the installed update descriptor for diagnosing drift.
 ### Extend the PostgreSQL run
 
 Use the same environment as the PG profile above, with `createdb` also
-on PATH. The extended profile runs the original 136 cases first. It then
+on PATH. The extended profile runs the 171 base cases first. It then
 uses a separate database for point reads and writes with disjoint fixture
 IDs. Each additional list, readiness, global aggregate or sweep scenario
 gets its own database, service and verified loopback listener. All 44
@@ -104,7 +116,7 @@ python3 conformance/v3/issue/run.py --pg-extended "$BDP_BINARY" \
 python3 conformance/v3/issue/run.py --grade pg-extended.json
 ```
 
-All 284 executed cases use the same fixture identity mapping. For example,
+All 319 executed cases use the same fixture identity mapping. For example,
 actor `alice` maps to `urn:demo:alice`. Arbitrary assigned strings in
 filter fixtures remain literal data. The test for a pinned read uses the observed version
 as the Protocol `revision` query parameter. Three clock cases and two
@@ -225,8 +237,8 @@ python3 conformance/v3/issue/run.py --compare-backend "$BEADS_ROOT"
 At Beads OSS `d021f43ba033056bf87a02768f85747f418f96b8` the sorted names
 of 761 top-level Run functions in backend/conformance/*_contract.go form
 a [second inventory](backend.tsv). The command checks that name digest
-and the source filename for each row, emits route totals and 77 leads
-and lists 684 unmapped names. It cannot detect changes inside a function.
+and the source filename for each row, emits route totals and 81 leads
+and lists 680 unmapped names. It cannot detect changes inside a function.
 Each lead points to a related portable scenario. These are research links,
 never parity credit. For example, the disjoint-column concurrency test
 inspired race-disjoint. Its oracle is the Core write-atomic rule.
@@ -240,7 +252,7 @@ Every row has one primary review route. Read the Go function before
 translating a lead. Extract public effects and refusals using the pinned BDP
 contract. Leave any additional Go-only expectations in native CI. A route
 is a first-pass classification by test intent, not a verdict or a count of
-independent requirements. The 77 links overlap these groups.
+independent requirements. The 81 links overlap these groups.
 
 | Route | Functions | What to review |
 | --- | ---: | --- |

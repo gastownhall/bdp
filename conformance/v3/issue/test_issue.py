@@ -29,8 +29,8 @@ class Controls(unittest.TestCase):
 
     def test_pinned_inventory(self):
         self.assertEqual(len(inventory(self.rows)), 25)
-        self.assertGreaterEqual(len(self.rows), 289)
-        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2280)
+        self.assertGreaterEqual(len(self.rows), 324)
+        self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2381)
         spec = (SPEC / "issue.lumen.md").read_text()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
@@ -96,6 +96,56 @@ class Controls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(actual, want)
         check([1, 3, 2], {"$layers": [[1], [2, 3]]})
+
+    def test_isolated_scalars_have_independent_effects(self):
+        from harvest import SCALARS
+        from run import CONTROLS
+
+        for label, delta in SCALARS.items():
+            self.assertEqual(len(delta), 1)
+            case = self.by_id["scalar-edit-" + label]
+            self.assertEqual(case["steps"][1]["arguments"]["body"]["value"], delta)
+            self.assertLessEqual(
+                delta.items(), case["steps"][2]["expect"]["value"]["body"].items()
+            )
+        for name, control in CONTROLS.items():
+            if name.startswith("invalid-edit-"):
+                self.assertIn(control, self.by_id)
+                self.assertEqual(self.by_id[name]["steps"][-1]["same"], "original")
+
+    def test_invalid_edit_must_leave_whole_state_intact(self):
+        case = self.by_id["invalid-edit-owner"]
+        resource = {
+            "id": {"id": "demo-invalid-edit-owner-a", "rev": "1"},
+            "body": {
+                "title": "work a",
+                "priority": 2,
+                "status": "open",
+                "dependencies": [],
+            },
+        }
+        answers = [
+            success(resource),
+            http(resource),
+            http(
+                {"status": 400, "code": "invalid-parameter"},
+                400,
+                "application/problem+json",
+            ),
+            http(deepcopy(resource)),
+        ]
+        self.assertEqual(evaluate(case, answers), [])
+        report_data = {
+            **pin([case]),
+            "observations": {case["id"]: answers},
+            "skipped": {},
+        }
+        self.assertEqual(
+            report([case], report_data)["inconclusive"],
+            {"invalid-edit-owner": "scalar-edit-owner-limit"},
+        )
+        answers[-1]["body"]["body"]["title"] = "must roll back"
+        self.assertTrue(evaluate(case, answers))
 
     def test_default_edge(self):
         a, b = ({"id": "demo-default-kind-" + n} for n in "ab")
@@ -429,7 +479,7 @@ class HarvestControls(unittest.TestCase):
         result = execute(request, rows)
         original = deepcopy(result["observations"])
         expand_profile(lambda: nullcontext(request), rows, result)
-        self.assertEqual(len(result["observations"]), 284)
+        self.assertEqual(len(result["observations"]), 319)
         self.assertEqual(
             result["skipped"],
             {
@@ -543,7 +593,7 @@ class HarvestControls(unittest.TestCase):
         rows = list(corpus())
         result = execute(request, rows)
         names = [case.name for case in expansion()]
-        self.assertEqual(len(names), 79)
+        self.assertEqual(len(names), 114)
         from checkpoint import plan
 
         names[1:1] = plan(rows)["http"]
@@ -580,7 +630,7 @@ class HarvestControls(unittest.TestCase):
         from crosswalk import backend_links
 
         rows = list(corpus())
-        self.assertEqual(len(backend_links(rows)), 77)
+        self.assertEqual(len(backend_links(rows)), 81)
         with self.assertRaises(ValueError):
             backend_links([c for c in rows if c["id"] != "lease-end-close"])
 
