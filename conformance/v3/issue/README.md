@@ -280,8 +280,12 @@ python3.11 -B conformance/v3/issue/entry_pins.py bd.json --model unversioned
 require each source to identify the observed owner. For each successful
 edge list or blocking annotation expected by the fixture, check the entries
 against the fixture first. Then compare the source revision with the same
-caller's preceding current GET or immediate Core update result. A write
-between the GET and the read invalidates the earlier observation. Unversioned
+caller's preceding current GET or immediate Core update result. Read-only
+ready, ready-count and blocked calls preserve a GET observation. A write
+between the GET and the read invalidates it. A missing owner observation
+excludes the read from success counts. The checker still verifies revision
+presence or omission for every entry and compares all available owner
+revisions, regardless of response order. Unversioned
 entries must omit the revision entirely. A response validator cannot
 substitute for a stored revision.
 
