@@ -6,6 +6,23 @@ Keep the original result when a new pin arrives. Close a discrepancy only
 after independent replay. See the [register](DISCREPANCIES.md) and
 [Issue instructions](../issue/README.md).
 
+## Partial current installation
+
+PostgreSQL engineering binary SHA-256
+`162ec9d8f1bef1362b31445f96f2e359257c8a1602225ee0bfeae9ce454714c3`
+matched 61/73 domain definitions under the reviewed index. Missing were
+all nine Annotation members plus Issue addComment, advanceMolecule and
+sweepIssues. The remaining 18 standard descriptors had identity differences.
+Point GET matched every advertised row (29 types and 50 operations).
+No live Package maps are available to validate alias installation.
+
+At `9ca4cf00` the 342-case Issue corpus on this binary with
+`--pg-extended` produced 302 passes, 30 failures, 8 skips and 2
+inconclusive cases. Regrade reproduced report SHA-256
+`75bce6cde5455b0d6404ded6078616c99b0c1dbca8499db30e19b5f00e0e94c5`.
+The five new close cases and ten Unicode cases passed. The three new
+unversioned cases do not exercise this versioned store.
+
 ## Engineering comparisons on the 324-case corpus
 
 | Provider and mode | Harness | Passed | Failed | Skipped | Inconclusive |
@@ -48,9 +65,8 @@ Issue, Memory and Annotation mounts taken alongside the inventories.
 The check validates each complete map independently, including an alias
 of an already matched definition. It reports missing packages, key or
 target errors and unbound descriptors. Without these GETs, bindings are
-untested and reported as null. The full snapshot also checks the fixture maps. The public identity
-index intentionally omits installation addresses. Either mode accepts
-the optional Package GETs. This does not prove the server can install arbitrary aliases.
+untested and reported as null. Bundle mode also checks the fixture maps. The public identity
+index contains no local addresses. This does not prove the server can install arbitrary aliases.
 
 For #991 and #997 retain separate evidence for installation changes.
 On a disposable fixture capture both inventories, each Package map, one
