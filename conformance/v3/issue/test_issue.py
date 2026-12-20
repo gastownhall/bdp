@@ -15,6 +15,16 @@ def http(body, status=200, media="application/json"):
     return {"status": status, "media": media, "body": body}
 
 
+def wire_problem(status, code):
+    return {
+        "status": status,
+        "code": code,
+        "type": "tag:bdp.dev,2026:problem/" + code,
+        "title": "Refused",
+        "retry": "never",
+    }
+
+
 def success(value):
     return http(
         {"callId": "a", "cause": "b", "outcome": {"kind": "success", "value": value}}
@@ -206,9 +216,72 @@ class Controls(unittest.TestCase):
         answers[-1]["body"]["body"]["closedAt"] = "2026-01-02T00:00:00Z"
         self.assertTrue(evaluate(c, answers))
 
+    def test_problem_codes_match_wire(self):
+        from grade import PROBLEM_CODES
+
+        wire = (SPEC.parents[1] / "core" / "wire.lumen.md").read_text()
+        declaration = re.search(r"^type ProblemCode is (.+)$", wire, re.MULTILINE)
+        self.assertEqual(PROBLEM_CODES, set(re.findall(r'"([^"]+)"', declaration[1])))
+
+    def test_required_problem_fields(self):
+        for path in ("bare", "missing", "refuse", "fault"):
+            missing = path == "missing"
+            code = "resource-not-found" if missing else "invalid-parameter"
+            status = 404 if missing else 400
+            step = (
+                {"get": "absent", "expect": {"missing": status}}
+                if missing
+                else {
+                    "op": "core/update",
+                    "expect": {"bare" if path == "bare" else "refuse": code},
+                }
+            )
+
+            def response(problem, *, nested=path == "fault", http_status=status):
+                if not nested:
+                    return http(problem, http_status, "application/problem+json")
+                fault = {"kind": "fault", "problem": problem}
+                return http(
+                    {"callId": "id", "cause": "root", "outcome": fault}, http_status
+                )
+
+            problem = wire_problem(status, code)
+            extended = dict(
+                problem,
+                detail="detail",
+                instance="urn:test:example",
+                extension={"ok": True},
+                status=float(status),
+            )
+            for retry in ("never", "after-state-change", "after-delay"):
+                grade(step, response(dict(extended, retry=retry)), {})
+            for field, wrong in (
+                ("status", status + 1),
+                ("type", "tag:bdp.dev,2026:problem/forbidden"),
+                ("title", None),
+                ("retry", "sometimes"),
+                ("code", "other"),
+            ):
+                for bad in (
+                    {k: v for k, v in problem.items() if k != field},
+                    problem | {field: wrong},
+                ):
+                    with (
+                        self.subTest(path=path, field=field, missing=field not in bad),
+                        self.assertRaises(ValueError),
+                    ):
+                        grade(step, response(bad), {})
+        # An unconstrained refusal still requires a registered Problem code.
+        with self.assertRaises(ValueError):
+            grade(
+                {"op": "core/update", "expect": {"refuse": None}},
+                http(wire_problem(400, "other"), 400, "application/problem+json"),
+                {},
+            )
+
     def test_unsupported_revision_must_be_bare(self):
         step = self.by_id["unsupported-revision-update"]["steps"][2]
-        body = {"code": "capability-not-supported", "status": 501}
+        body = wire_problem(501, "capability-not-supported")
         grade(step, http(body, 501, "application/problem+json"), {})
         for bad in (
             dict(body, status=400),
@@ -367,7 +440,7 @@ class Controls(unittest.TestCase):
             success(resource),
             http(resource),
             http(
-                {"status": 400, "code": "invalid-parameter"},
+                wire_problem(400, "invalid-parameter"),
                 400,
                 "application/problem+json",
             ),
@@ -428,7 +501,7 @@ class Controls(unittest.TestCase):
                 "cause": "c",
                 "outcome": {
                     "kind": "fault",
-                    "problem": {"status": 412, "code": "revision-mismatch"},
+                    "problem": wire_problem(412, "revision-mismatch"),
                 },
             },
             412,
@@ -442,6 +515,10 @@ class Controls(unittest.TestCase):
             replies = [loss, loss]
             replies[winner] = success(stored)
             single_winner(step, replies, http(stored), saved)
+            malformed = deepcopy(replies)
+            del malformed[1 - winner]["body"]["outcome"]["problem"]["retry"]
+            with self.assertRaises(ValueError):
+                single_winner(step, malformed, http(stored), saved)
             for bad in (
                 dict(stored, id=dict(target, rev="r3")),
                 dict(stored, body={"priority": 0, "title": "first"}),
@@ -549,7 +626,7 @@ class Controls(unittest.TestCase):
                 grade(
                     step,
                     http(
-                        {"code": "invalid-parameter", "status": status},
+                        wire_problem(status, "invalid-parameter"),
                         status,
                         "application/problem+json",
                     ),
@@ -575,12 +652,12 @@ class Controls(unittest.TestCase):
     def test_failed_positive_control(self):
         row = self.by_id["invalid-estimate"]
         denied = http(
-            {"status": 400, "code": "invalid-parameter"},
+            wire_problem(400, "invalid-parameter"),
             400,
             "application/problem+json",
         )
         missing = http(
-            {"status": 404, "code": "resource-not-found"},
+            wire_problem(404, "resource-not-found"),
             404,
             "application/problem+json",
         )
@@ -871,7 +948,7 @@ class HarvestControls(unittest.TestCase):
 
     def test_reject_wrapped_conflict(self):
         step = {"op": "core/update", "expect": {"bare": "invalid-parameter"}}
-        problem = {"status": 400, "code": "invalid-parameter"}
+        problem = wire_problem(400, "invalid-parameter")
         grade(step, http(problem, 400, "application/problem+json"), {})
         for extra in ({"callId": "oops"}, {"outcome": {}}, {"status": 412}):
             with self.assertRaises(ValueError):
@@ -1031,7 +1108,7 @@ class HarvestControls(unittest.TestCase):
         def request(path, args=None, **kwargs):
             calls.append(path)
             return http(
-                {"code": "resource-not-found", "status": 404},
+                wire_problem(404, "resource-not-found"),
                 404,
                 "application/problem+json",
             )
@@ -1121,7 +1198,7 @@ class HarvestControls(unittest.TestCase):
             success(value),
             http(value),
             http(
-                {"code": "invalid-parameter", "status": 400},
+                wire_problem(400, "invalid-parameter"),
                 400,
                 "application/problem+json",
             ),
@@ -1563,7 +1640,9 @@ class ImportReads(unittest.TestCase):
         errors = self.check()
         self.assertTrue(errors)
         self.assertTrue(
-            incomplete(dict(errors=[], missingPackages=[], unbound=[], importErrors=errors))
+            incomplete(
+                dict(errors=[], missingPackages=[], unbound=[], importErrors=errors)
+            )
         )
 
     def test_wrong_import_target(self):
@@ -1601,7 +1680,7 @@ class TypeLookupControls(unittest.TestCase):
         from type_lookup import cases
 
         invalid = http(
-            {"status": 400, "code": "invalid-parameter"},
+            wire_problem(400, "invalid-parameter"),
             400,
             "application/problem+json",
         )
@@ -1611,7 +1690,7 @@ class TypeLookupControls(unittest.TestCase):
                 "cause": "c",
                 "outcome": {
                     "kind": "fault",
-                    "problem": {"status": 412, "code": "precondition-failed"},
+                    "problem": wire_problem(412, "precondition-failed"),
                 },
             },
             412,
@@ -1697,7 +1776,7 @@ class QueueViewControls(unittest.TestCase):
                 grade(
                     s,
                     http(
-                        {"status": 400, "code": "invalid-parameter"},
+                        wire_problem(400, "invalid-parameter"),
                         400,
                         "application/problem+json",
                     ),
@@ -1849,7 +1928,7 @@ class CoreEditControls(unittest.TestCase):
                         "cause": "y",
                         "outcome": {
                             "kind": "fault",
-                            "problem": {"code": reason, "status": 412},
+                            "problem": wire_problem(412, reason),
                         },
                     },
                     412,
@@ -1932,7 +2011,7 @@ class DependencyInputControls(unittest.TestCase):
 
     def test_refusal_is_before_dispatch(self):
         step = next(s for c in self.rows for s in c["steps"] if "bare" in s["expect"])
-        problem = {"status": 400, "code": "invalid-parameter"}
+        problem = wire_problem(400, "invalid-parameter")
         grade(step, http(problem, 400, "application/problem+json"), {})
         wrapped = {
             "callId": "a",
@@ -1955,7 +2034,7 @@ class DependencyInputControls(unittest.TestCase):
                 bad = len(answers)
                 answers.append(
                     http(
-                        {"status": 400, "code": "invalid-parameter"},
+                        wire_problem(400, "invalid-parameter"),
                         400,
                         "application/problem+json",
                     )
@@ -2042,7 +2121,7 @@ class BindingControls(unittest.TestCase):
         from bindings import binding_cases
 
         problem = http(
-            {"status": 400, "code": "invalid-parameter"},
+            wire_problem(400, "invalid-parameter"),
             400,
             "application/problem+json",
         )
@@ -2092,7 +2171,7 @@ class BindingControls(unittest.TestCase):
                     wrapped,
                     success(None),
                     http(
-                        {"code": "malformed-request", "status": 400},
+                        wire_problem(400, "malformed-request"),
                         400,
                         "application/problem+json",
                     ),

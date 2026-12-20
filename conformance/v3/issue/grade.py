@@ -92,6 +92,52 @@ def resolve(value, saved):
     return value
 
 
+# Core wire ProblemCode, checked against the pinned declaration in test_issue.
+PROBLEM_CODES = {
+    "malformed-request",
+    "invalid-parameter",
+    "unauthenticated",
+    "forbidden",
+    "resource-not-found",
+    "resource-erased",
+    "revision-mismatch",
+    "precondition-failed",
+    "identity-taken",
+    "referential-integrity",
+    "validation-failed",
+    "cursor-expired",
+    "request-too-large",
+    "unsupported-media-type",
+    "limit-exceeded",
+    "rate-limited",
+    "capability-not-supported",
+    "temporarily-unavailable",
+    "not-acceptable",
+    "committed-result-unavailable",
+    "upstream-failure",
+}
+
+
+def check_problem(problem, status):
+    # Protocol §3.6 and Core wire Problem. Extensions are open.
+    need(isinstance(problem, dict), "expected Problem object")
+    code = problem.get("code")
+    need(isinstance(code, str) and code in PROBLEM_CODES, "invalid Problem code")
+    need(
+        problem.get("type") == "tag:bdp.dev,2026:problem/" + code,
+        "invalid Problem type",
+    )
+    need(isinstance(problem.get("title"), str), "invalid Problem title")
+    need(
+        problem.get("status") == status,
+        "Problem status differs from HTTP status",
+    )
+    need(
+        problem.get("retry") in ("never", "after-state-change", "after-delay"),
+        "invalid Problem retry",
+    )
+
+
 def grade(step, response, saved):
     status, doc = response["status"], response["body"]
     media = response["media"]
@@ -107,22 +153,21 @@ def grade(step, response, saved):
         need(
             status == want.get("status", 400)
             and media == "application/problem+json"
-            and doc.get("status") == status
             and doc.get("code") == want["bare"]
             and "outcome" not in doc
             and "callId" not in doc,
             "expected pre-dispatch refusal",
         )
+        check_problem(doc, status)
         return
     if "missing" in want:
         need(
             status == want["missing"]
             and media == "application/problem+json"
-            and doc.get("status") == status
-            and isinstance(doc.get("code"), str)
             and "outcome" not in doc,
             "expected missing GET",
         )
+        check_problem(doc, status)
         return
     if "refuse" in want:
         need(
@@ -137,10 +182,7 @@ def grade(step, response, saved):
             problem = doc["outcome"]["problem"]
         else:
             need(media == "application/problem+json", "expected bare Problem")
-        need(
-            problem["status"] == status and isinstance(problem["code"], str),
-            "invalid Problem",
-        )
+        check_problem(problem, status)
         if want["refuse"] == "invalid-parameter":
             need(status == 400, "expected HTTP 400")
             if "outcome" not in doc:
@@ -230,7 +272,9 @@ def grade(step, response, saved):
             pointer = edge["pointer"]
             need(pointer in paths, f"unreviewed Issue graph pointer {pointer}")
             check(edge, {"type": paths[pointer]}, f"/value/edges/{i}")
-        if not {"select", "rootSelect", "neighborSelect"}.intersection(step["arguments"]):
+        if not {"select", "rootSelect", "neighborSelect"}.intersection(
+            step["arguments"]
+        ):
             for i, node in enumerate(value["nodes"]):
                 check(node, {"representation": {"$absent": True}}, f"/value/nodes/{i}")
     if step.get("compareClosedAt"):
