@@ -88,6 +88,61 @@ class Mounted(unittest.TestCase):
                 self.client.bootstrap()
             self.assertEqual([e[1] for e in self.events], ["/store/"])
 
+    def test_candidate_sequence(self):
+        self.responses["/store/"] = (200, {
+            "version": "0.2.3-rc.7.0",
+            "links": {"serviceMeta": self.url + "/-/capabilities"},
+        })
+        self.responses["/store/-/capabilities"] = (200, {"scope": {}, "basis": {"call": {}}})
+        marker = {"$bdp": "urn:bdp:stream:error"}
+        nested = {"data": marker}
+        values = [False, None, nested, {"$bdp": "ordinary"}]
+        reply = {"callId": "c7", "cause": "a1", "metadata": {"trace": "x"}}
+        for mode, media in (("jsonl", "application/jsonl"), ("sse", "text/event-stream")):
+            def record(value, failure=False):
+                data = json.dumps(value).encode()
+                if mode == "jsonl":
+                    return data + b"\n"
+                prefix = b"event: failure\n" if failure else b""
+                return prefix + b"data: " + data + b"\n\n"
+
+            def read(raw):
+                self.responses["/store/demo/-/call"] = (200, raw, ("Content-Type", media))
+                return self.client.call("demo", {}, mode=mode)
+
+            data = b"".join(map(record, values))
+            self.assertEqual(read(b""), [])
+            self.assertEqual(read(data), values)
+            self.assertEqual(self.client.last_transfer, data)
+            self.assertIsNone(self.client.last_reply)
+            for outcome in (
+                {"kind": "failure", "error": False},
+                {"kind": "fault", "problem": {
+                    "type": "urn:problem", "title": "Unavailable", "status": 503,
+                    "code": "unavailable", "retry": "after-delay",
+                }},
+                {"kind": "canceled", "reason": "stop"},
+            ):
+                error = marker | reply | {"outcome": outcome}
+                with self.assertRaises(Settlement) as caught:
+                    read(data + record(error, True))
+                self.assertEqual(caught.exception.body, outcome)
+                self.assertEqual(self.client.last_reply, reply | {"outcome": outcome})
+                self.assertEqual(self.client.last_metadata, reply["metadata"])
+            malformed = [
+                data[:-1], record(marker, True), record(error, True) + data,
+                record(error | {"outcome": {"kind": "success", "value": None}}, True),
+                record(error | {"metadata": None}, True),
+                record(error | {"callId": ""}, True),
+            ]
+            if mode == "sse":
+                malformed.extend([record(error), record(1, True)])
+            for raw in malformed:
+                with self.subTest(mode=mode, raw=raw), self.assertRaises(ProtocolError):
+                    read(raw)
+            self.assertEqual(read(data), values)
+            self.assertIsNone(self.client.last_reply)
+
     def test_empty_collections(self):
         self.assertEqual(self.client.catalog(), [])
         self.assertEqual(self.client.types(), [])
