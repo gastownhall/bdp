@@ -119,19 +119,38 @@ def grade(name, fixture, obs):
         replica(name, fixture, obs)
 
 
+def source_pin():
+    """Retain the original archive and verify current sources against the public lock."""
+    root = Path(__file__).resolve().parents[3]
+    hashes = {
+        path: hashlib.sha256((root / "specs/src" / path).read_bytes()).hexdigest()
+        for path in SOURCES
+    }
+    if hashes == SOURCES:
+        return PIN
+    digest = (root / "conformance/v3/set1.sha256").read_text().strip()
+    manifest = (root / "specs/generated/set1/manifest.json").read_bytes()
+    check(hashlib.sha256(manifest).hexdigest(), digest, "Set 1 manifest")
+    sources = json.loads(manifest, object_pairs_hook=unique)["sources"]
+    for path, value in hashes.items():
+        check(value, sources["specs/src/" + path], path)
+    return "sha256:" + digest
+
+
+def inventory(rows):
+    check(len(rows), 15, "unique case inventory")
+    digest = hashlib.sha256(encode(rows).encode()).hexdigest()
+    return {"pin": source_pin(), "corpus": digest, "total": len(rows)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--controls", action="store_true")
     mode.add_argument("--grade", type=Path)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[3] / "specs/src"
-    for path, digest in SOURCES.items():
-        check(hashlib.sha256((root / path).read_bytes()).hexdigest(), digest, path)
     rows = dict(cases())
-    check(len(rows), 15, "unique case inventory")
-    digest = hashlib.sha256(encode(rows).encode()).hexdigest()
-    report = {"pin": PIN, "corpus": digest, "total": len(rows)}
+    report = inventory(rows)
     if args.controls:
         from controls import controls
 

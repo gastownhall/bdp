@@ -1,0 +1,425 @@
+"""Compare trusted RC7 engineering inputs and two complete discovery GET bodies."""
+
+import argparse
+import json
+import re
+from hashlib import sha256
+from pathlib import Path
+
+from grade import loads, need
+
+ROOT = Path(__file__).resolve().parents[3]
+PACKAGES = ("issue", "memory", "annotation")
+DOCUMENTS = (
+    "protocol.lumen.md",
+    "packages/model/model.lumen.md",
+    "packages/model/distribution.lumen.md",
+    "packages/model/expressions.lumen.md",
+    "packages/model/values.lumen.md",
+    "packages/core/core.lumen.md",
+    "packages/core/wire.lumen.md",
+    "packages/stdlib/stdlib.lumen.md",
+    "packages/issue/rc7/issue.lumen.md",
+    "packages/issue/rc7/operations.lumen.md",
+    "packages/memory/rc7/memory.lumen.md",
+    "packages/memory/rc7/operations.lumen.md",
+    "packages/annotation/rc7/annotation.lumen.md",
+)
+
+
+def verified(path, expected):
+    data = path.read_bytes()
+    need(sha256(data).hexdigest() == expected, "wrong digest for " + path.name)
+    return data
+
+
+def source_gaps(sources, root=ROOT):
+    # Only read fixed local paths. Extra manifest inputs stay unverified.
+    actual = {
+        "specs/src/" + name: sha256(
+            (root / "specs/src" / name).read_bytes()
+        ).hexdigest()
+        for name in DOCUMENTS
+    }
+    return {
+        "changed": sorted(
+            k for k in sources.keys() & actual.keys() if sources[k] != actual[k]
+        ),
+        "missing": sorted(actual.keys() - sources.keys()),
+        "unverified": sorted(sources.keys() - actual.keys()),
+    }
+
+
+def bindings(authorities, expected, packages, types, operations):
+    """Check each selected installation independently of definition deduplication."""
+    need(isinstance(packages, list), "expected complete Package array")
+    wanted = {authorities[p]: {} for p in PACKAGES}
+    for kind, authority, name in expected:
+        need(name not in wanted[authority], "cross-kind collision")
+        wanted[authority][name] = kind
+    rows = {}
+    for kind, entries in (
+        ("Operation", operations),
+        ("BeadType", types),
+        ("Package", packages),
+    ):
+        for entry in entries:
+            address = entry["id"]["id"]
+            need(
+                isinstance(address, str) and address and address not in rows,
+                "repeated or invalid address",
+            )
+            rows[address] = (kind, entry)
+    seen = set()
+    referenced = set()
+    errors = []
+    for package in packages:
+        address = package["id"]["id"]
+        body = package["body"]
+        authority = body["packageAuthority"]
+        need(
+            isinstance(authority, str) and authority in wanted,
+            "unexpected Package authority",
+        )
+        seen.add(authority)
+        if (
+            package["type"] != "Package"
+            or package.get("authority") != authorities["model"]
+        ):
+            errors.append([address, "envelope"])
+        members = body["members"]
+        need(isinstance(members, dict), "expected member map")
+        for name in sorted(wanted[authority].keys() | members.keys()):
+            if name not in members:
+                errors.append([address, "missing", name])
+                continue
+            if name not in wanted[authority]:
+                errors.append([address, "unknown", name])
+                continue
+            ref = members[name]
+            target = ref.get("id") if isinstance(ref, dict) else None
+            if not isinstance(target, str) or set(ref) != {"id"} or target not in rows:
+                errors.append([address, "unresolved", name])
+                continue
+            kind, row = rows[target]
+            if (
+                kind != wanted[authority][name]
+                or row.get("type") != kind
+                or row.get("authority") != authorities["model"]
+                or row["body"].get("packageAuthority") != authority
+                or row["body"].get("memberName") != name
+            ):
+                errors.append([address, "wrong-target", name])
+                continue
+            referenced.add(target)
+    return {
+        "installations": len(packages),
+        "missingPackages": sorted(wanted.keys() - seen),
+        "errors": errors,
+        "unbound": sorted(
+            key
+            for key, (kind, row) in rows.items()
+            if kind != "Package"
+            and row["body"].get("packageAuthority") in tuple(wanted)
+            and key not in referenced
+        ),
+    }
+
+
+# Reviewed direct imports in the combined RC7 snapshot. An import alias is
+# a declaration key, never a convention for constructing an installed ID.
+IMPORT_MANIFEST = "ffd5072a8279d30cd1633c50ce87f369b6891227b2715b9b16a0f3ab068153ab"
+VERSIONS = {
+    "model": "0.2.3",
+    "core": "0.2.3",
+    "issue": "0.1.0-draft.1",
+    "memory": "0.1.0-draft.1",
+    "annotation": "0.1.0",
+}
+
+
+def import_errors(authorities, packages, reads):
+    """Check direct imports per installed domain Package against captured GETs."""
+    owners = {authorities[name]: name for name in PACKAGES}
+    mounted = {p["id"]["id"]: p for p in packages}
+    need(isinstance(reads, dict) and reads.keys() == mounted.keys(), "import mounts")
+    errors = []
+    # A floating read and its resolved pin must agree. An older revision
+    # of that same address may legitimately describe different members.
+    observed = {}
+
+    def record(scope, address, pin, row):
+        revision = row["id"].get("rev")
+        value = (revision, row["body"])
+        for rev in (pin, revision):
+            key = (scope, address, rev)
+            if observed.setdefault(key, value) != value:
+                return False
+        return True
+
+    for address, package in mounted.items():
+        record(None, address, None, package)
+    for address, package in mounted.items():
+        body = package["body"]
+        name = owners[body["packageAuthority"]]
+        if body.get("version") != VERSIONS[name]:
+            errors.append([address, None, "version"])
+        targets = reads[address]
+        imports = body.get("imports")
+        aliases = {"core", "model"}
+        if name == "issue":
+            aliases.add("annotation")
+        if not all(
+            isinstance(x, dict) and x.keys() == aliases for x in (imports, targets)
+        ):
+            errors.append([address, None, "aliases"])
+            continue
+        for alias in sorted(aliases):
+            ref, target = imports[alias], targets[alias]
+            need(isinstance(target, dict), "expected Package GET")
+            # In a foreign response an unqualified ID is local to the
+            # responding service. Never infer that service from the import.
+            observed_scope = None
+            if set(target) == {"observedScope", "response"}:
+                observed_scope = target["observedScope"]
+                need(
+                    isinstance(observed_scope, str)
+                    and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9+.\-]*:\S+", observed_scope),
+                    "expected absolute scope URI",
+                )
+                target = target["response"]
+                need(isinstance(target, dict), "expected Package GET")
+            # The alias can be visible even when its target map is not.
+            # A failed GET cannot verify an import or disprove installation.
+            status = target.get("status")
+            if type(status) is int and 400 <= status <= 599:
+                errors.append([address, alias, f"unverified-{status}"])
+                continue
+            actual = target.get("id")
+            data = target.get("body")
+            need(
+                isinstance(actual, dict) and isinstance(data, dict),
+                "invalid Package GET",
+            )
+            if (
+                not isinstance(ref, dict)
+                or not isinstance(ref.get("id"), str)
+                or not ref["id"]
+                or not isinstance(ref.get("scope"), (str, type(None)))
+                or ("rev" in actual and not isinstance(actual["rev"], str))
+                or ref["id"] != actual.get("id")
+                or (
+                    observed_scope is not None
+                    and actual.get("scope") not in (None, observed_scope)
+                )
+                or ref.get("scope") != (observed_scope or actual.get("scope"))
+            ):
+                errors.append([address, alias, "target"])
+            elif "rev" in ref and (
+                not isinstance(ref["rev"], str) or ref["rev"] != actual.get("rev")
+            ):
+                errors.append([address, alias, "revision"])
+            elif (
+                target.get("type") != "Package"
+                or target.get("authority") != authorities["model"]
+                or data.get("packageAuthority") != authorities[alias]
+                or data.get("version") != VERSIONS[alias]
+            ):
+                errors.append([address, alias, "identity"])
+            elif not record(ref.get("scope"), ref["id"], ref.get("rev"), target):
+                errors.append([address, alias, "inconsistent"])
+    return errors
+
+
+def incomplete(result):
+    return bool(
+        result["errors"]
+        or result["missingPackages"]
+        or result["unbound"]
+        or result.get("importErrors")
+    )
+
+
+def reviewed_index(path, digest):
+    """Load only the reviewed identity subset, without claiming bundle verification."""
+    index = loads(verified(path, digest))
+    need(index["format"] == "bdp-domain-identities-1", "unexpected identity format")
+    need(re.fullmatch("[0-9a-f]{64}", index["manifest"]), "invalid manifest digest")
+    need(set(index["members"]) == set(PACKAGES), "missing domain")
+    expected = {}
+    for package, groups in index["members"].items():
+        need(set(groups) == {"Operation", "BeadType"}, "missing member kind")
+        for kind, names in groups.items():
+            need(isinstance(names, list) and names, "missing names")
+            for name in names:
+                key = (kind, index["authorities"][package], name)
+                need(
+                    isinstance(name, str) and name and key not in expected,
+                    "invalid or repeated definition",
+                )
+                expected[key] = package + "/" + name
+    return index, expected
+
+
+def expected_members(directory, digest):
+    manifest = loads(verified(directory / "manifest.json", digest))
+    authorities = manifest["authorities"]
+    need(
+        all(
+            isinstance(authorities[p], str)
+            and re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$", authorities[p])
+            for p in (*PACKAGES, "model")
+        ),
+        "expected authority URIs",
+    )
+    expected = {}
+    all_rows = []
+    for package in PACKAGES:
+        name = package + ".members.json"
+        rows = loads(verified(directory / name, manifest["sha256"][name]))
+        need(
+            any(row["type"] == "BeadType" for row in rows),
+            "missing types for " + package,
+        )
+        all_rows.extend(rows)
+        for row in rows:
+            kind = row["type"]
+            if kind == "Package":
+                continue
+            body = row["body"]
+            need(
+                kind in ("BeadType", "Operation")
+                and row["authority"] == authorities["model"]
+                and body["packageAuthority"] == authorities[package],
+                "inconsistent member authority",
+            )
+            path = body["memberName"]
+            key = (kind, authorities[package], path)
+            need(
+                isinstance(path, str) and path and key not in expected,
+                "invalid or repeated definition",
+            )
+            expected[key] = package + "/" + path
+    check = bindings(
+        authorities,
+        expected,
+        *(
+            [r for r in all_rows if r["type"] == k]
+            for k in ("Package", "BeadType", "Operation")
+        ),
+    )
+    need(
+        check["installations"] == len(PACKAGES) and not incomplete(check),
+        "incomplete snapshot member maps",
+    )
+    return manifest, expected
+
+
+def compare(authorities, expected, types, operations):
+    seen = set()
+    matched = set()
+    invalid = []
+    for kind, rows in [("BeadType", types), ("Operation", operations)]:
+        need(isinstance(rows, list), "expected complete GET arrays")
+        for row in rows:
+            id_ = row["id"]["id"]
+            need(
+                isinstance(id_, str) and id_ and id_ not in seen,
+                "invalid or duplicate installed ID",
+            )
+            seen.add(id_)
+            body = row["body"]
+            issues = []
+            if row.get("type") != kind:
+                issues.append("/type")
+            if row.get("authority") != authorities["model"]:
+                issues.append("/authority")
+            authority = body.get("packageAuthority")
+            member = body.get("memberName")
+            if not isinstance(authority, str) or authority not in authorities.values():
+                issues.append("/body/packageAuthority")
+            if not isinstance(member, str) or not member:
+                issues.append("/body/memberName")
+            if not issues and authority in {authorities[p] for p in PACKAGES}:
+                key = (kind, authority, member)
+                if key in expected:
+                    matched.add(key)
+                else:
+                    issues.append("/body/memberName")
+            if issues:
+                invalid.append({"id": id_, "pointers": issues})
+    return {
+        "expected": len(expected),
+        "matched": len(matched),
+        "unmatched": sorted(expected[k] for k in expected.keys() - matched),
+        "invalid": invalid,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "snapshot", type=Path, help="bundle directory or reviewed identity index"
+    )
+    parser.add_argument("digest")
+    parser.add_argument("types", type=Path)
+    parser.add_argument("operations", type=Path)
+    parser.add_argument(
+        "--packages", type=Path, help="array of installed domain Package GETs"
+    )
+    parser.add_argument(
+        "--import-reads", type=Path, help="direct Package GETs by mount and import alias"
+    )
+    args = parser.parse_args()
+    if args.import_reads and not args.packages:
+        parser.error("--import-reads requires --packages")
+    if args.snapshot.is_file():
+        manifest, expected = reviewed_index(args.snapshot, args.digest)
+        pins = {"index": args.digest, "manifest": manifest["manifest"]}
+    else:
+        manifest, expected = expected_members(args.snapshot, args.digest)
+        pins = {"manifest": args.digest}
+    sources = source_gaps(manifest["sources"])
+    types = loads(args.types.read_bytes())
+    operations = loads(args.operations.read_bytes())
+    result = compare(
+        manifest["authorities"],
+        expected,
+        types,
+        operations,
+    )
+    maps = None
+    if args.packages:
+        packages = loads(args.packages.read_bytes())
+        maps = bindings(
+            manifest["authorities"],
+            expected,
+            packages,
+            types,
+            operations,
+        )
+        if args.import_reads:
+            need(pins["manifest"] == IMPORT_MANIFEST, "review import profile")
+            maps["importErrors"] = import_errors(
+                manifest["authorities"], packages, loads(args.import_reads.read_bytes())
+            )
+    print(
+        json.dumps(
+            {
+                **pins,
+                "sources": sources,
+                "members": result,
+                "bindings": maps,
+            },
+            indent=2,
+        )
+    )
+    return int(
+        (maps is not None and incomplete(maps))
+        or any(sources.values())
+        or bool(result["invalid"] or result["unmatched"])
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

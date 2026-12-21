@@ -1,0 +1,47 @@
+{
+  "request": {
+    "arguments": {
+      "fields": {
+        "blocked": true,
+        "title": "[bdp-sync] double edit"
+      },
+      "target": {
+        "id": "42"
+      }
+    },
+    "idempotencyKey": "ABW2YLWSWXS3E7BEI4R5B4SSVH"
+  },
+  "reply": {
+    "callId": "call-18f2e0e133d69ec0-1b",
+    "cause": "call-18f2e0e133d69ec0-1b",
+    "outcome": {
+      "kind": "success",
+      "value": {
+        "dependencies": [
+          {
+            "direction": "incoming",
+            "kind": "ParentChild",
+            "peer": {
+              "id": "41"
+            }
+          }
+        ],
+        "fields": {
+          "blocked": true,
+          "description": null,
+          "labels": [
+            "preserved"
+          ],
+          "status": "open",
+          "title": "[bdp-sync] double edit"
+        },
+        "identifier": "4042",
+        "ref": {
+          "id": "42"
+        },
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "url": "https://example.invalid/org/original/issues/42"
+      }
+    }
+  }
+}

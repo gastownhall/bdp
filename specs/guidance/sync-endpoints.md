@@ -9,8 +9,9 @@ contacts both services.
 
 Start with only a successful resource URL on a nested public mount.
 Check that the response has one distinct `rel="service"` target after
-resolving HTTP links. Follow it anonymously to discovery and compare
-`base` if present. Test both current and pinned reads where supported,
+resolving HTTP links. Request JSON explicitly from the trusted public discovery URL. Use its
+effective mount as the base. Ignore any legacy `base` for routing and check
+the stable scope identity separately. Test current and pinned reads where supported,
 a selected read where available, and the capabilities resource. Verify
 that a current read stays unpinned even if its result includes a revision.
 Reject a missing link, two conflicting service targets, a mount prefix

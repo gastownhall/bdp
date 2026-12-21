@@ -202,12 +202,16 @@ type Problem {
 }
 ```
 
+For an upstream fault the optional `upstream` extension carries sanitized
+diagnostics. The [Call mapping](../../protocol.lumen.md#upstream-outcome)
+governs its use. Clients can interpret the Problem without the extension.
+
 ### ProblemCode
 
 This code lets clients recognize a fault without parsing its human-readable detail.
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable" | "upstream-failure"
 ```
 
 ## Discovery · `GET /`
@@ -223,9 +227,63 @@ type ServiceDescriptor {
   revision?: Rev,
   supportedVersions?: [ SupportedVersion ],
   scope?: BdpScope,
+  authentication?: Authentication,
   metadata?: Metadata,
   links:  ServiceLinks
 }
+```
+
+### Authentication
+
+The public login options are listed in service preference order.
+See [login discovery](../../protocol.lumen.md#login-discovery).
+
+```lumen!
+type Authentication {
+  ---jsonschema: { minItems: 1, uniqueItems: true }
+  methods: [ManualBearer | DeviceBearer]
+}
+```
+
+### ManualBearer
+
+The optional instructions link describes how a human obtains a token.
+Omission means to ask the service administrator.
+
+```lumen!
+type ManualBearer {
+  scheme: "Bearer",
+  flow: "manual",
+  instructions?: LoginUrl
+}
+```
+
+### DeviceBearer
+
+The issuer identifies the authorization server. The public client ID
+identifies a registered client. The optional OAuth scope is a string of
+space-separated [tokens](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) and is independent of the BDP scope.
+
+```lumen!
+type DeviceBearer {
+  scheme: "Bearer",
+  flow: "oauth-device",
+  issuer: LoginUrl,
+  ---jsonschema: { pattern: "[^ ]" }
+  clientId: string,
+  ---jsonschema: { pattern: "^[^ ]+( [^ ]+)*$" }
+  scope?: string
+}
+```
+
+### LoginUrl
+
+An absolute HTTPS URL without user information, query or fragment.
+Validate the parsed URL including its host and port before use.
+
+```lumen!
+---jsonschema: { format: "uri", pattern: "^https://[^/?#@ ]+(/[^?# ]*)?$" }
+type LoginUrl is string
 ```
 
 ### SupportedVersion
@@ -632,12 +690,21 @@ type ImportConflict {
 ### ImportReport
 
 The report summarizes imported and skipped records and describes conflicts.
+The [current-state tallies](../../protocol.lumen.md#import-current-counts)
+are required together for current state and absent for history. The
+opening record of the input file determines which report applies.
 
 ```lumen!
 type ImportReport {
   imported:  integer,
   skipped:   integer,
   conflicts: [ ImportConflict ],
+  ---jsonschema: { minimum: 0 }
+  created?: integer,
+  ---jsonschema: { minimum: 0 }
+  updated?: integer,
+  ---jsonschema: { minimum: 0 }
+  unchanged?: integer,
   acceptedThrough?: Ordinal
 }
 ```
@@ -719,6 +786,15 @@ and empty strings. Reject duplicate keys, including after JSON escape
 decoding, repeated flags and conflicts between producers even when the
 values agree. Check supplied values and missing required inputs without
 defaults before sending. Never fill in an omitted default on the client.
+
+##### [service-actor-hint] Treat actor as a service flag
+
+Expose `--actor` as a service flag only when the selected service
+advertises that spelling on a request metadata declaration and the
+usual precedence rules permit it. For example, a declaration named
+`attribution` with flag `actor` sends the value under `attribution`.
+This creates no universal flag. The value MUST NOT override the
+authenticated principal or grant authority.
 
 ##### [service-output-mode] Use one standard format preference
 

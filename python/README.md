@@ -16,11 +16,31 @@ bdp-python count
 ```
 
 Replace the URL with the scope root, including its mount. Core and Stdlib
-commands appear directly at the CLI root. For example, the descriptor for
-`show` stays at `sys/packages/core/show`, and `show ID` reads `GET /ID`.
+commands appear directly at the CLI root. The wheel recognizes the exact
+Core and Stdlib authority URIs in the [Set 1 manifest](../specs/generated/set1/manifest.json)
+at build time. Legacy recognition uses complete scope, ID and revision
+triples for RC6, RC5.1 Core and the v1 test peer. A matching name or
+address alone cannot grant root command status.
+
+`show ID` and `show --target ID` read `GET /ID` regardless of the
+installed descriptor address. Use `ID@REV` to read a particular revision.
 `count` sends a Call to the installed Stdlib count ID. Use
 `bdp-python reflected --help` for other packages, advertised aliases
 and legacy scopes.
+
+On scopes using GET discovery, terminal output prefers service Markdown
+and accepts JSON in the same request. Pipes, redirects, trailing `--json`
+and legacy reflection default to JSON. An explicit `--output-mode` takes
+precedence and requests just that format. The CLI keeps internal discovery
+in JSON and never reissues a command to change the format. SDK methods
+continue to default to JSON.
+
+On scopes using GET discovery, each positional argument to an array
+supplies one element. For example, `red,blue` stays one name. When the
+operation declares an array flag, `--labels red,blue --labels green`
+supplies three names in order. Use `--labels '"red,blue"'` for one name
+containing a comma. Check the reflected command's help before reusing
+arguments from a native CLI.
 
 Commands can mutate data. Check command help first. Only use a service you
 trust to define options, defaults and file or piped input sources.

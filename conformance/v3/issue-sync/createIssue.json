@@ -1,0 +1,36 @@
+{
+  "request": {
+    "arguments": {
+      "fields": {
+        "description": "Text",
+        "title": "[bdp-sync] double create"
+      }
+    },
+    "idempotencyKey": "5CPTGO322K564UPGLP5G5RMWHY"
+  },
+  "reply": {
+    "callId": "call-18f2e0e17674ba50-4e",
+    "cause": "call-18f2e0e17674ba50-4e",
+    "outcome": {
+      "kind": "success",
+      "value": {
+        "dependencies": [],
+        "fields": {
+          "blocked": false,
+          "description": "Text",
+          "labels": [
+            "preserved"
+          ],
+          "status": "open",
+          "title": "[bdp-sync] double create"
+        },
+        "identifier": "4045",
+        "ref": {
+          "id": "45"
+        },
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "url": "https://example.invalid/org/original/issues/45"
+      }
+    }
+  }
+}

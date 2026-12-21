@@ -1,4 +1,9 @@
-# Check a BDP provider from its public URL
+# Check a BDP provider against frozen RC6 from its public URL
+
+`bdp-check` always tests the frozen RC6 profile. It does not select a
+profile from the response. A failure against RC6 alone cannot determine
+validity under another profile. Check which contract the provider targets
+before treating a failure as a provider defect.
 
 Use Python 3.11 or newer. This preview installs from a pinned public
 archive and includes the frozen RC6 JSON Schema and operation index. It needs no local
@@ -43,7 +48,12 @@ The [pinned Protocol](fixtures/rc6/protocol.lumen.md) and [schema](fixtures/rc6/
 come from BDP `5ffb4b39`. The checker verifies both artifact digests before
 contacting the service. A different advertised revision alone does not fail.
 
-- `GET /` checks the descriptor, version 0.2.3, optional base and service metadata link.
+- `GET /` requires exactly `0.2.3` and a `links.serviceMeta` URL under the
+  supplied mount. A prerelease such as `0.2.3-rc.7` fails the version check.
+  The closed RC6 descriptor allows an optional `base` matching the root
+  but rejects `authentication` and `metadata`. A minimal descriptor with
+  only the version and link can match multiple profiles. Passing this
+  check does not identify the provider's profile.
 - `GET /sys/capabilities` checks the live envelope and capabilities, required
   show/list basis, selected scope and limit rules and the service backlink.
 - `GET /-/list` samples the first window with a limit of two or a smaller

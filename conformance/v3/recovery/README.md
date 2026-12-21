@@ -1,9 +1,49 @@
-# Offline recovery cases
+# Recovery cases
 
-This standalone draft covers [#981](https://github.com/gastownhall/bdp/issues/981)
+These tests cover [#981](https://github.com/gastownhall/bdp/issues/981)
 and [#982](https://github.com/gastownhall/bdp/issues/982) against
-[Protocol §§4.5 and 6](https://github.com/gastownhall/bdp/blob/9bf3bc49c159561e89c7ea5a03fc8453a441cdaf/specs/src/protocol.lumen.md#s6).
-Use Python 3.11 or newer from this directory in the full source archive.
+[Protocol §§4.5 and 6](../../../specs/src/protocol.lumen.md#s6).
+Run from this directory with Python 3.11 or newer and SQLite 3.35 or newer.
+
+## Reproduce the SQLite reference exercise
+
+```sh
+python3 -m pip install -r ../service/requirements.txt
+python3 -B run.py --controls
+python3 -B exercise.py > observations.json
+python3 -B run.py --grade observations.json
+```
+
+The exercise uses two fresh stores per case and never accepts a service URL.
+It evaluates the procedures on a small reference implementation. No product
+provider, deployment, authentication, or cross-host durability is certified.
+The fixed profile permits one writer and one visibility context. The test
+peer only handles the exercised requests.
+
+- History uses separate loopback HTTP mounts. The driver retains a source
+  pin before the holder is written. It transfers a complete JSONL export,
+  checks every resource against the public schema, inspects committed rows
+  directly, and compares independent GETs with the original content. The
+  source assigns opaque fixture tokens literally and a stored metadata stamp.
+  One destination refuses history. Other destinations accept compatible
+  append-only history in chronological order. Only the conflicting test
+  changes the request bytes. The driver closes both stores after each case.
+- Replication uses a direct SQLite source log and a disposable receiver.
+  The driver records the cut and snapshots the two resources together. One
+  later transaction updates both and writes their full change records. The
+  receiver reads one event per page and writes resources and checkpoint in
+  a single transaction. Restart replaces the receiver and discards volatile
+  state. It refetches from the published checkpoint. Faults in delivery,
+  capability declarations and visibility are injected by the schedule.
+  A quiet step performs no delivery. This is a synchronous simulation of
+  interruption, without a process crash or a real SSE connection.
+- A separate read-only connection uses SQLite `PRAGMA data_version` under
+  WAL. The driver checks it before every SQL statement on the single writer
+  and at every observation barrier, recording a snapshot after every change.
+  A negative control publishes a partial state and undoes it in another
+  commit between samples. The observer must report both commits.
+
+## Offline grading
 
 ```sh
 python3 -B run.py > cases.json
@@ -11,12 +51,14 @@ python3 -B run.py --controls
 python3 -B run.py --grade observations.json
 ```
 
-There is no network or provider adapter. The first command exports the pinned
-fixtures with rule references. The second checks the grader with synthetic
-evidence, including both restart strategies and 190 damaging mutations.
-The third compares an offline observation bundle against every case.
-Exit 1 indicates a mismatch and exit 2 an invalid bundle or source pin.
-No command qualifies a live implementation. Keep the existing RC6 scores separate.
+The grader uses the standard library. It exports case definitions, exercises
+synthetic observations and 190 damaging mutations, or checks a complete
+capture. Exit 1 means a mismatch and exit 2 an invalid bundle or source pin.
+Current sources must match the public Set 1 manifest and its checked-in
+digest. The report binds observations to that manifest. The original
+[9bf3bc49](https://github.com/gastownhall/bdp/tree/9bf3bc49c159561e89c7ea5a03fc8453a441cdaf)
+sources retain their original pin for historical offline replay.
+Keep the existing RC6 scores separate.
 
 ## Evidence format
 
