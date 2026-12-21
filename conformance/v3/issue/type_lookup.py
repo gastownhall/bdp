@@ -20,8 +20,9 @@ def lookup_index():
     return index
 
 
-def cases():
-    index = lookup_index()
+def cases(*, index=None):
+    if index is None:
+        index = lookup_index()
     authority = index["authorities"]["memory"]
     types = index["members"]["memory"]["BeadType"]
     need(
@@ -155,8 +156,8 @@ def capture(binary, rows, beads, *, reclaim=False):
     return result
 
 
-def lookup_report(rows, data):
-    result = report(rows, data)
+def lookup_report(rows, data, *, spec_hashes=None):
+    result = report(rows, data, spec_hashes=spec_hashes)
     observed = {}
     for case in rows:
         key = case["id"]

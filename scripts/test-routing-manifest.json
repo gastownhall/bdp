@@ -310,6 +310,12 @@
       "reason": "Offline RC7 candidate Issue exports and product routing controls."
     },
     {
+      "path": "conformance/v3/issue/test_candidate_pg.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline candidate PostgreSQL read-key policy and replay checks."
+    },
+    {
       "path": "conformance/v3/issue/test_issue.py",
       "runner": "python",
       "lane": "artifact",
