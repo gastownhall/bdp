@@ -27,8 +27,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-# proposed is the Stage 2 design: the four packages' operations as bd's commands should call
-# them. It declares only types no package has, so it owns no name another bundle uses.
+# Keep the superseded proposed catalog in this compatibility generator so
+# historical consumers can still reproduce their inputs.
 # The historical batch proposal is illustrative. operation has its own manifest check.
 EXCLUDE = {"asbuilt", "batch"}
 # Draft manifests and all their listed sources stay outside the single-file
