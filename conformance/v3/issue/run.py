@@ -183,7 +183,7 @@ def inputs(rows):
     return result
 
 
-def report(rows, capture):
+def report(rows, capture, *, evaluator=evaluate):
     need(isinstance(capture, dict), "expected capture object")
     for k, v in pin(rows).items():
         need(capture[k] == v, "wrong " + k)
@@ -218,7 +218,7 @@ def report(rows, capture):
         name = c["id"]
         if name in seen:
             need(isinstance(seen[name], list), "invalid trace")
-            failed = evaluate(c, seen[name])
+            failed = evaluator(c, seen[name])
             if failed:
                 errors[name] = failed
     passed = set(seen) - errors.keys()

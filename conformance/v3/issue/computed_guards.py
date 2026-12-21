@@ -89,8 +89,8 @@ def cases():
             yield c.export()
 
 
-def preflight(rows, inventory, point):
-    bindings = resolve(inventory, point, MEMBERS)
+def preflight(rows, inventory, point, members=MEMBERS):
+    bindings = resolve(inventory, point, members)
     descriptors = {r["id"]["id"]: r["body"] for r in inventory["body"]}
     disabled = set()
     for op, address in bindings.items():
@@ -168,7 +168,7 @@ def guard_report(rows, data):
     return report(rows, data)
 
 
-def capture(binary, rows, beads):
+def capture(binary, rows, beads, execute=execute):
     if not beads:
         from postgres import disposable
 
@@ -184,8 +184,8 @@ def capture(binary, rows, beads):
         )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def run_profile(description, cases, execute, grade):
+    parser = argparse.ArgumentParser(description=description)
     group = parser.add_mutually_exclusive_group(required=True)
     for key in ("bd", "pg", "grade"):
         group.add_argument("--" + key, type=Path)
@@ -204,14 +204,18 @@ def main():
             data = {
                 **pin(rows),
                 "providerSha256": digest(binary.read_bytes()),
-                **capture(binary, rows, args.bd is not None),
+                **capture(binary, rows, args.bd is not None, execute),
             }
             json.dump(data, out, allow_nan=False)
     else:
         data = loads(args.grade.read_bytes())
-    result = guard_report(rows, data)
+    result = grade(rows, data)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result["failed"] else 2 if result["skipped"] else 0
+
+
+def main():
+    return run_profile(__doc__, cases, execute, guard_report)
 
 
 if __name__ == "__main__":

@@ -3105,6 +3105,151 @@ class LabelLifecycleControls(unittest.TestCase):
                 replay(data)
 
 
+class ReleaseGuardControls(unittest.TestCase):
+    def setUp(self):
+        import release_guard as handoff
+        from label_lifecycle import authorities
+
+        self.profile = handoff
+        self.rows = list(handoff.cases())
+        (self.case,) = self.rows
+        self.ops = {}
+        owners = authorities()
+        for op, member in handoff.MEMBERS.items():
+            names = sorted(
+                {
+                    k
+                    for step in self.case["steps"]
+                    if step.get("op") == op
+                    for k in step["arguments"]
+                }
+            )
+            path = "installed/" + op
+            self.ops[path] = dict(
+                id={"id": path},
+                type="Operation",
+                authority=owners["model"],
+                body=dict(
+                    packageAuthority=owners[op.split("/")[0]],
+                    memberName=member,
+                    signature=dict(
+                        parameters=[dict(name=k) for k in names], success={}
+                    ),
+                ),
+            )
+        self.calls = []
+        self.answers = []
+        for i, owner in enumerate([None, "alice", None, "bob", "bob", "bob", None]):
+            body = dict(title="work a", status="open", priority=2, dependencies=[])
+            if owner:
+                body.update(
+                    assignee="urn:demo:" + owner, leaseExpiresAt="2099-01-01T00:00:00Z"
+                )
+            whole = dict(
+                id={"id": "demo-release-guard-a", "rev": str([1, 2, 3, 4, 4, 4, 5][i])},
+                body=body,
+            )
+            reply = success(deepcopy(whole))
+            if i in (4, 5):
+                reply["status"] = 409 if i == 4 else 412
+                reply["body"]["outcome"] = (
+                    dict(kind="failure", error=dict(kind="not-owner"))
+                    if i == 4
+                    else dict(
+                        kind="fault", problem=wire_problem(412, "precondition-failed")
+                    )
+                )
+            self.answers.extend([reply, http(whole)])
+
+    def request(self, path, args=None, **context):
+        if path == "-/operations":
+            return http(list(self.ops.values()))
+        if path in self.ops and args is None:
+            return http(deepcopy(self.ops[path]))
+        if args is not None:
+            self.calls.append(
+                (path, args, context["provenance"]["principals"][0]["id"])
+            )
+        else:
+            self.assertEqual(path, "demo-release-guard-a")
+        return self.answers.pop(0)
+
+    def capture(self):
+        return {**pin(self.rows), **self.profile.execute(self.request, self.rows)}
+
+    def test_handoff(self):
+        data = self.capture()
+        replay = self.profile.guard_report
+        self.assertEqual(replay(self.rows, data)["passed"], 1)
+        for call, (actor, guard) in zip(
+            self.calls[-3:],
+            [("alice", "bob"), ("bob", "alice"), ("bob", "bob")],
+            strict=True,
+        ):
+            self.assertEqual(
+                call,
+                (
+                    "installed/issue/unclaim",
+                    {
+                        "issue": {"id": "demo-release-guard-a"},
+                        "ifAssignee": "urn:demo:" + guard,
+                    },
+                    "urn:demo:" + actor,
+                ),
+            )
+        for mutate in (
+            lambda r: r.__setitem__(8, r[10]),
+            lambda r: r.__setitem__(10, r[8]),
+            lambda r: r.__setitem__(
+                10,
+                http(
+                    wire_problem(412, "precondition-failed"),
+                    412,
+                    "application/problem+json",
+                ),
+            ),
+            lambda r: r[9]["body"]["body"].update(assignee="urn:demo:alice"),
+            lambda r: r[11]["body"]["id"].update(rev="other"),
+            lambda r: r[7]["body"]["body"].update(assignee="urn:demo:alice"),
+            lambda r: r[12]["body"]["outcome"]["value"].update(
+                metadata={"changed": True}
+            ),
+            lambda r: r[13]["body"]["body"].update(leaseGrantedNode="leftover"),
+        ):
+            bad = deepcopy(data)
+            mutate(bad["observations"][self.case["id"]])
+            self.assertEqual(replay(self.rows, bad)["failed"], 1)
+        for mutate in (
+            lambda d: d["calls"][-1]["provenance"]["principals"][0].update(
+                id="urn:demo:alice"
+            ),
+            lambda d: d["calls"][-2]["arguments"].update(ifAssignee="urn:demo:bob"),
+            lambda d: d["observations"][self.case["id"]].pop(),
+            lambda d: d["points"].clear(),
+        ):
+            bad = deepcopy(data)
+            mutate(bad)
+            with self.assertRaises(ValueError):
+                replay(self.rows, bad)
+
+    def test_handoff_preflight(self):
+        path = "installed/issue/unclaim"
+        missing = self.ops.pop(path)
+        result = self.profile.guard_report(self.rows, self.capture())
+        self.assertEqual(result["skipped"], {"release-guard": ["issue/unclaim"]})
+        self.ops[path] = missing
+        missing["body"]["signature"]["parameters"] = [{"name": "issue"}]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            self.capture()
+        self.assertEqual(self.calls, [])
+
+    def test_handoff_stop_on_change(self):
+        self.answers[9]["body"]["body"]["status"] = "closed"
+        data = self.capture()
+        self.assertEqual(len(self.calls), 5)
+        self.assertEqual(self.profile.guard_report(self.rows, data)["failed"], 1)
+
+
 class ComputedGuardControls(unittest.TestCase):
     def setUp(self):
         from computed_guards import MEMBERS, authorities, cases
