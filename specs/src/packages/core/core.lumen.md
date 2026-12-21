@@ -24,25 +24,20 @@ using model
 
 ## Sequence transfer
 
-A Call can take one `seq<T>` or `stream<T>` parameter and return one sequence, either
-directly or in a result record. The directions are independent. Other
-arguments and result fields are ordinary values. See the
+A Call can take one `seq<T>` or `stream<T>` parameter and return a
+sequence as its entire success. The directions are independent. See the
 [signature rules](../model/model.lumen.md#signature),
 [import example](wire.lumen.md#request) and
 [Call framing](../../protocol.lumen.md#s5-5).
 
-For example, a query can return a snapshot identifier before delivering
-any matching rows. The identifier is usable immediately, even if the
-caller never collects the entire result.
-
 ```lumen
 readonly operation matches(prefix: string)
-    -> { snapshot: string, hits: seq<integer> }
+    -> seq<integer>
 ```
 
 A finite `seq<T>` supports a complete JSON or Markdown result. A
-`stream<T>` may stay open. Even if it ends immediately, use JSONL or
-SSE for its result. For example, the following Call has JSONL input
+`stream<T>` may stay open. Use JSONL or SSE for continuous output. Both forms also
+support [pages](../../protocol.lumen.md#pages). For example, the following Call has JSONL input
 and JSONL or SSE output. Its arguments and results need no annotations.
 
 ```lumen
@@ -287,7 +282,7 @@ Order all matches by the supplied keys, primary first, using ascending
 order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
-matches. Return a finite sequence without a continuation. JSON materializes it as an array. With no matches return `[]` in JSON or zero items and the successful terminal Reply in JSONL or SSE.
+matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
 
 #### [core-list-field-cost] Advertise cheap fields per operation
 
@@ -341,7 +336,7 @@ readonly operation export(history?: bool) -> seq<ExportRecord>
 
 Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
 Pass an explicit history choice as the `history` query parameter. Use
-JSONL only. If using continuation, keep the same snapshot and present
+JSONL for file transfer or [pages](../../protocol.lumen.md#pages) for bounded delivery. If using continuation, keep the same snapshot and present
 one logical file. Verify its closing record and clean end before reporting
 success. Do not add a Call opening or terminal Reply.
 

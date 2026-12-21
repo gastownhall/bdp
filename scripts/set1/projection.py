@@ -6,7 +6,7 @@ from member_paths import declarations, pointer, relative
 SCALARS = {"string": {"type": "string"}, "number": {"type": "number"},
            "bool": {"type": "boolean"}, "null": {"type": "null"}, "any": {}}
 GENERICS = {"model.LocalNode", "model.Traversal", "core.ref", "core.pinned",
-            "core.unpinned", "core.rep", "core.rel", "core.Outcome", "core.Result", "core.Edit"}
+            "core.unpinned", "core.rep", "core.rel", "core.Outcome", "core.Result", "core.Edit", "core.Page"}
 FACETS = ("default", "minimum", "multipleOf", "format", "pattern", "minItems", "uniqueItems")
 
 
@@ -248,6 +248,8 @@ class Projection:
                     slots = [(None, root), *root.get("properties", {}).items()]
                     for field, schema in slots:
                         if schema.get("type") in ("sequence", "stream"):
+                            if role == "success" and field is not None:
+                                raise ValueError("sequence must be the entire success")
                             offers = [] if schema["type"] == "stream" else ["json"]
                             if role == "arguments":
                                 entry["requestFormat"] = offers + ["jsonl"]

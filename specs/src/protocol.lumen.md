@@ -20,14 +20,17 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /`](#s4-1) | — | Service overview or ServiceDescriptor | Markdown, JSON |
 | [`GET /sys/capabilities`](#s7-1) | — | Features and limits or rep&lt;Capabilities&gt; | Markdown, JSON |
 | [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
-| [`GET /-/list`](#s4-3) | `after`, `limit` | Array of current representations | JSON, JSONL |
+| [`GET /-/pages/{token}`](#pages) | Supplied next link | Page | JSON, Markdown |
+| [`GET /-/list`](#s4-3) | `after`, `limit`, predicates, `pageSize` | Array of current representations | JSON, JSONL |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
-| [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation or opening outcome, items and settlement | JSON, Markdown, JSONL or SSE |
+| [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation, page or item stream | JSON, Markdown, JSONL or SSE |
 | [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
+
+See [pages](#pages) for the pageSize override to the table.
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
 Call invokes a callable resource at its resource ID when the service
@@ -265,8 +268,7 @@ an explicit null. A JSON collection is an array, empty as `[]`.
 
 Each JSONL item occupies a single line and ends in LF. A reader can
 deliver an item as soon as the LF arrives. A blank line is invalid.
-An empty collection has zero lines. The only unterminated record is
-the terminal invocation Reply in [§5.5](#s5-5). Use explicit HTTP
+An empty collection has zero lines. The [terminal error](#s5-5) also ends in LF. Use explicit HTTP
 completion framing such as a content length, complete chunked transfer
 or an end-of-stream signal. A connection close alone cannot establish
 successful completion.
@@ -277,7 +279,7 @@ Send UTF-8 event fields, ending each event with a blank line. Parse the
 combined data fields of one event as one JSON value. Comment lines can
 keep a connection alive without contributing a value. An incomplete
 event is never an item. Change events have resumable IDs. Invocation
-events use the opening name `start` and terminal name `reply` and have no implicit reconnect.
+events use ordinary messages and a terminal error event named `failure` and have no implicit reconnect.
 
 ### 3.5  Request and response headers <a id="s3-5"></a>
 
@@ -674,7 +676,7 @@ The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42
 
 Return whole current representations of visible resources in ascending
 order of full ID, once per ID. Include system resources. Omit retired IDs.
-There is one flat list. Filtering, projection, alternate sort orders and
+There is one flat list. Beyond [simple predicates](#pages), filtering, projection, alternate sort orders and
 graph navigation require a separate operation.
 
 Compare the UTF-8 bytes of the stored ID in unsigned lexicographic order.
@@ -831,7 +833,7 @@ the source never commits again.
 
 ### 4.6  Installed types · `GET /-/types` <a id="s4-6"></a>
 
-Read the visible installed type descriptions. This read has no parameters. The index links to each descriptor at its existing ID.
+Read the visible installed type descriptions. The only parameter is [pageSize](#pages). The index links to each descriptor at its existing ID.
 
 ##### Requirements
 
@@ -872,7 +874,7 @@ Explicit JSON returns `[]`. Explicit JSONL returns zero lines.
 
 ### 4.7  Installed operations · `GET /-/operations` <a id="s4-7"></a>
 
-Read the visible installed operations. No query parameters are defined. Reading a visible description grants no right to invoke it.
+Read the visible installed operations. The only parameter is [pageSize](#pages). Reading a visible description grants no right to invoke it.
 
 ##### Requirements
 
@@ -894,6 +896,97 @@ index under `https://example.org/stores/a/` could read
 
 An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). Read the whole descriptor with `GET /demo/matches` and `Accept: application/json`. Omitting `Accept` returns its Markdown projection.
 
+### 4.8  Pages · `GET /-/pages/{token}` <a id="pages"></a>
+
+Start in a browser with `GET /blog/-/list?type=Post&body.published=true&pageSize=8`.
+Follow **Next page**. No prior discovery, cursor construction or request body is needed.
+
+##### Requirements
+
+###### [page-transfer] Select a bounded transfer
+
+A single positive decimal `pageSize` requests pages on List, Types,
+Operations, Revisions, Changes, Export and Calls returning a sequence or
+stream. For a Call append it to the POST URL, outside the arguments.
+Reject invalid sizes, duplicates and use on other result types with
+400 `invalid-parameter` before execution. Without this control use the ordinary route framing. Page rules override the ordinary response framing,
+window and offer tables only for this transfer. Keep input media checks
+first. Offer JSON and Markdown, vary on Accept and reject incompatible
+offers with 406 before dispatch. A page is finite even for an open stream.
+
+> **Open** — For browser trials prefer Markdown on paged GETs when
+> Accept is absent or only a wildcard matches. Prefer JSON on paged
+> Calls. Honor explicit preferences. Test actual browser navigation
+> and downloads before settling the default.
+
+A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to `pageSize` whole ordered
+elements and an optional nonempty URI reference `next`. Omit the link
+on completion. Never use null. A short or empty page can have a successor.
+A service can bound work independently of output size. Advance the scan
+on finite walks, including pages without matches. A quiet stream may
+remain open. Only a successful page without a successor ends the walk.
+
+```json
+{"items":[],"next":"/blog/-/pages/abc123"}
+```
+
+In Markdown put the same URI reference in a quoted YAML front matter
+field and render a final navigable link. Escape for each context. Omit
+both on completion. Preserve existing discovery titles, descriptions
+and member links. Render visible List entries as links to their Show
+targets. Distinguish an empty intermediate page from an empty result.
+
+```markdown
+---
+next: "/blog/-/pages/abc123"
+---
+
+# Resources
+
+No matches on this page.
+
+[Next page](/blog/-/pages/abc123)
+```
+
+###### [page-resume] Read the next portion of the same result
+
+Resolve a relative or absolute `next` against the response URL. Require
+the same public origin and scope mount with the Protocol path
+`/-/pages/{token}`, where the token is one opaque path segment. Follow
+the supplied URL by GET. Do not append filters, replay a POST, derive
+the next token or forward credentials across scopes. Authorize each
+read and bind continuation to the caller and original result including
+selection, projection, order, bounds and visibility. Never dispatch a
+second invocation. Expiry gives 410 `cursor-expired`. Do not restart
+silently. A failed read never proves completion.
+
+Apply filters before logical limits. Page size bounds each delivery
+independently of a requested total or operation ceiling. Preserve List
+ID order and live semantics, Revisions and Export cuts, and Changes
+ordinals and transaction markers. Carry entire export records as items
+and reconstruct the original file in order. Do not combine outer page
+links with route-specific next links. Never split an array-valued item.
+A Call failure before a page is sent retains its ordinary unsuccessful
+Reply. An interrupted page is incomplete.
+
+> **Open** — Validate finite snapshot and retry guarantees, stream
+> abandonment, transfer of transaction receipts, and interactions with
+> existing intrinsic window parameters before adoption.
+
+###### [list-predicates] Narrow a bootstrap read
+
+On `/-/list`, accept equality on `type` and direct scalar `body.FIELD`
+properties. Apply type lookup and compare visible values before paging.
+Require every predicate to match the same resource. For example,
+`?type=Post&body.published=true` excludes both unpublished posts and
+published resources of other types. Missing values do not match.
+Reject malformed, duplicate and unsupported predicates with 400
+`invalid-parameter`. Never silently broaden the request.
+
+> **Open** — Exercise scalar quoting, exact versus inherited type
+> selection and envelope field names separately. List retains full-ID
+> ordering. Use a query operation for a date sort.
+
 ## 5  Invocation <a id="s5"></a>
 
 ### 5.1  The invocation model <a id="s5-1"></a>
@@ -912,7 +1005,7 @@ neither commitment nor successful completion.
 
 ### 5.2  Call · `POST /{opPath}/-/call` <a id="s5-2"></a>
 
-The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply, a Markdown success or a stream ending in a Reply. No query parameters are defined.
+The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply, a Markdown success or an item stream. See [pageSize](#pages) for paged results.
 
 ##### Requirements
 
@@ -961,7 +1054,7 @@ The service MUST NOT relay the caller’s credential to another service.
 
 ###### [call-dispatch-rule] Distinguish refusal from execution
 
-Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, except for a settled Markdown success.
+Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, except for Markdown, pages and item streams as specified in [§4.8](#pages) and [§5.5](#s5-5).
 
 #### Example
 
@@ -1050,7 +1143,8 @@ outcome with correlation and optional transaction and metadata fields.
 | JSON Reply with failure | HTTP 409 with the declared error E |
 | JSON Reply with fault | The enclosed Problem supplies the HTTP status |
 | Stream starts with HTTP 200 | Items can be consumed provisionally |
-| Terminal Reply | The final outcome is success, failure, fault or cancellation |
+| Clean stream completion without error | Successful read |
+| Terminal error | Failure, fault or cancellation |
 | Missing or invalid settlement after dispatch | Outcome unknown |
 
 For machine replies, read the envelope before interpreting the status. For example, an
@@ -1059,7 +1153,7 @@ claim because another caller already holds it has run. If the operation
 declares that refusal, the client reads the error from `outcome.error`
 on the `failure` arm. A service failure during execution instead carries
 a Problem in `outcome.problem` on the `fault` arm. Once a stream starts,
-only the terminal Reply can distinguish those outcomes.
+check for a terminal error and verify transport completion.
 
 Protocol determines HTTP status. Operations cannot override it. A settled
 JSON cancellation MUST use HTTP 200 with a canceled Reply, including
@@ -1069,7 +1163,7 @@ required reply metadata. Missing settlement is never cancellation.
 
 ###### [reply-outcome-from-signature] Validate the declared outcome
 
-For JSON success validate `value` against the declared success type. For streamed success validate the opening value, items and final null marker under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
+For JSON success validate `value` against the declared success type. For streamed success validate the items and completion under [§5.5](#s5-5). Validate a declared failure against its own error schema in all formats.
 
 ###### [upstream-outcome] Map an upstream error by meaning <a id="upstream-outcome"></a>
 
@@ -1118,39 +1212,22 @@ Readers MUST tolerate an unfamiliar non-domain outcome arm without treating it a
 
 ### 5.5  Streaming results <a id="s5-5"></a>
 
-Use the [declared sequence slot](packages/model/model.lumen.md#signature)
-to split a success into its ordinary fields and its items. Only the
-transfer changes. For example, the JSON success value for
-[Core’s matches example](packages/core/core.lumen.md#sequence-transfer)
-is `{"snapshot":"cut-a","hits":[17,23]}`.
-
-| Format | Content-Type | Successful delivery |
-|---|---|---|
-| `json` | `application/json` | One Reply with the finite sequence as an array at its declared position |
-| `markdown` | `text/markdown` | Document or list after successful completion of a finite result |
-| `jsonl` | `application/jsonl` | Opening line, item lines and a final unterminated Reply |
-| `sse` | `text/event-stream` | A `start` event, ordinary message events and a final `reply` event |
+For a direct sequence success, JSON materializes a finite array in the
+Reply. Markdown projects the finite result. JSONL and SSE deliver items
+directly. [Pages](#pages) offer bounded JSON or Markdown for either
+sequence form.
 
 ##### Requirements
 
-###### [call-sequence-signature] Deliver the non-sequence fields first
+###### [call-sequence-signature] Deliver the first item directly
 
-Before starting a stream, send any refusal or unsuccessful outcome
-as ordinary JSON under [§5.4](#s5-4). On a streamed HTTP 200 the first
-record MUST be a [StreamStart](packages/core/wire.lumen.md#streamstart)
-with `outcome.kind` equal to `success`. This grants access to the stream.
-It does not commit a write or guarantee completion.
-
-For a record result, `outcome.value` contains all supplied sibling
-properties and omits the sequence property. Validate the siblings
-against the success schema with just that property removed. Send `{}`
-for a record with no other values. For a direct sequence send `null`.
-Siblings must be known at stream start. An operation needing final totals
-must compute them first or use a different result contract.
-
-Deliver zero or more items, each unchanged and validated against T.
-Never infer framing from an item's shape. Even a Reply can be an item.
-A `stream<T>` may keep delivering without reaching settlement.
+Before streaming, return any known refusal or unsuccessful outcome as
+ordinary JSON under [§5.4](#s5-4). On streamed success emit only values
+of T in order. No opening record or success trailer is sent. Reserve
+the exact top-level pair `"$bdp":"urn:bdp:stream:error"` in streamed
+items, including for T = any. A producer MUST NOT emit a colliding item
+as data. Fail delivery instead. Other values and nested occurrences
+are data. Never scan a nested object for the marker.
 
 ###### [call-format-selection] Negotiate both directions before dispatch
 
@@ -1161,8 +1238,7 @@ the first response offer. A stream therefore defaults to JSONL.
 
 For Markdown, settle the invocation before sending HTTP 200. Render
 only the successful value using [Model projection](packages/model/model.lumen.md#markdown-projection).
-A result record containing a finite sequence uses its ordinary record
-projection with that property materialized as an array. A direct finite
+A direct finite
 sequence renders as bullets. Send `Content-Type: text/markdown` and
 vary on `Accept`. This presentation omits the Reply envelope, including
 transaction identity. A client requiring these fields must negotiate a
@@ -1180,54 +1256,46 @@ label without revealing why. This permission changes only presentation.
 It MUST NOT change the machine value, settlement or status, expose hidden
 fields or trigger another client request.
 
-###### [call-stream-settlement] Only the final Reply settles a streamed invocation
+###### [call-stream-settlement] Distinguish terminal errors from complete reads
 
-In JSONL, terminate the opening and each item with LF. Only the
-unterminated tail at a clean HTTP end is the Reply. Require explicit
-completion framing. In SSE, dispatch one `start` event first and
-stop on `reply`. No data may follow settlement.
+For a late failure, fault or cancellation send exactly one unsuccessful
+Reply with the additional top-level marker `"$bdp":"urn:bdp:stream:error"`.
+Keep the original call ID, cause and applicable metadata. HTTP remains
+200. In JSONL encode every record including this one as a single JSON
+value followed by LF. In SSE send ordinary items as messages and the
+same marked JSON as a `failure` event. Stop immediately after the error.
 
-Require matching call ID and cause in both control records. The final
-Reply carries the transaction and reply metadata. On success send
-`value: null` even for an empty sequence. A late failure, fault or
-cancellation supersedes the provisional opening. A missing, malformed
-or mismatched settlement leaves the outcome unknown. Never infer
-successful completion from a prefix or retry automatically on disconnect.
+Validate the Reply after removing the marker. Reject a malformed marker
+record, marked success, mismatched SSE event or any subsequent data.
+A clean HTTP end after complete records without an error means a
+successful read, including zero items. A reset, incomplete HTTP framing,
+partial record or invalid stream never establishes success. Do not
+automatically reconnect or retry an invocation.
+
+> **Open** — Effectful streaming requires a decision on commit evidence,
+> correlation and successful reply metadata. The playtest covers reads.
 
 #### Example
 
-```http
-POST /demo/matches/-/call HTTP/1.1
-Host: example.org
-Content-Type: application/json
-Accept: application/jsonl
-Content-Length: 57
-
-{"arguments":{"prefix":"ab"},"idempotencyKey":"search-7"}
-```
-
-The JSONL response ends at the last closing brace. The newline before
-the closing Markdown fence is outside the body.
+For `matches` returning `seq<integer>`, successful JSONL contains two
+LF-terminated lines. A late cancellation would append the third line
+shown here. Omit it entirely for success.
 
 ```jsonl
-{"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
 17
 23
-{"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
+{"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Canceled by caller"}}
 ```
 
-The same delivery in SSE ends with a blank line after the reply event.
+The corresponding SSE response ends each event with a blank line.
 
 ```text
-event: start
-data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":{"snapshot":"cut-a"}}}
-
 data: 17
 
 data: 23
 
-event: reply
-data: {"callId":"c7","cause":"a1","outcome":{"kind":"success","value":null}}
+event: failure
+data: {"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Canceled by caller"}}
 
 ```
 
@@ -1298,7 +1366,7 @@ dispatch. If this cannot be guaranteed, refuse the key before dispatch.
 Return the original logical result, call ID, cause, transaction and reply
 metadata. When switching supported formats, encode that result under
 [§5.5](#s5-5). Preserve every item in order, reconstruct the sequence
-in JSON and use the terminal null success marker in a stream. Never
+in JSON and preserve clean completion in a successful stream. Never
 redispatch to recreate missing items. Project a renegotiated Markdown
 success from the saved result under the original contract. Never present a prefix as complete.
 
@@ -1706,5 +1774,5 @@ dispatch. Exercise an empty object, a missing required name, an unknown
 name, a wrong type, an omitted optional value, a permitted null and an
 array parameter. For [settlement](#s5-4), distinguish a declared refusal
 from a fault even when their HTTP statuses coincide. Interrupt a stream
-after all expected items but before the Reply. The client must report
+after all expected items but before transport completion. The client must report
 the outcome as unknown.

@@ -578,11 +578,10 @@ independently of local Lumen expression evaluation.
 After resolving aliases and applying type arguments, accept independently
 
 - At most one direct `seq<T>` or `stream<T>` parameter, anywhere in the parameter list.
-- Either form as the entire success or as one direct property of
-  the success record. For `Result<S,E>` apply this rule to S alone.
+- Either form as the entire success. For `Result<S,E>` apply this rule to S alone.
 
 A sequence slot is required and has no default. Use an empty sequence
-for zero items. Other parameters and sibling properties retain their
+for zero items. Other parameters retain their
 normal schemas and presence rules. Reject multiple slots per direction,
 nested sequences, sequences inside item schemas, union alternatives or
 errors, and any other use at installation. The stream name is determined
@@ -591,7 +590,7 @@ by the signature, never inferred from the values.
 #### [signature-transfer] Negotiate each direction independently
 
 Derive the ordered Call offers from the resolved slot in each direction.
-A record containing a slot uses its slot's row. Determine the offers
+For [paged delivery](../../protocol.lumen.md#pages) either sequence form offers JSON and Markdown. The following table covers unpaged delivery. Determine the offers
 before execution, even for an empty or already completed stream.
 
 | Slot | Request | Successful response |

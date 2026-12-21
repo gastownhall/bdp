@@ -345,7 +345,7 @@ class Model(unittest.TestCase):
             files = build(root)
             ops = json.loads(files["operations.json"])
             self.assertIsNone(ops["stdlib/query"]["responseItemField"])
-            self.assertEqual(ops["core/matches"]["responseItemField"], "hits")
+            self.assertIsNone(ops["core/matches"]["responseItemField"])
             self.assertEqual(ops["core/importRecords"]["requestItemField"], "records")
             self.assertEqual(ops["core/importRecords"]["requestFormat"], ["json", "jsonl"])
             self.assertEqual(ops["core/follow"]["requestFormat"], ["jsonl"])
@@ -357,9 +357,11 @@ class Model(unittest.TestCase):
             self.assertIn("core.ExportRecord", ops["core/importRecords"]["requestItemClosure"])
             for before, after in [
                 ("dryRun?: bool,", "more: seq<bool>,"),
-                ("hits: seq<integer>", "hits: seq<integer>, other: seq<string>"),
-                ("hits: seq<integer>", "hits: [seq<integer>]"),
-                ("hits: seq<integer>", "hits: seq<integer>, events: stream<string>"),
+                ("-> seq<integer>", "-> {hits: seq<integer>}"),
+                ("-> seq<integer>", "-> {snapshot: string, hits: seq<integer>}"),
+                ("-> seq<integer>", "-> {hits: seq<integer>, other: seq<string>}"),
+                ("-> seq<integer>", "-> [seq<integer>]"),
+                ("-> seq<integer>", "-> {hits: seq<integer>, events: stream<string>}"),
                 ("records: seq<", "records?: seq<"),
                 ("operation importRecords", "---extern.bdp.requestFormat: [sse]\noperation importRecords"),
             ]:
