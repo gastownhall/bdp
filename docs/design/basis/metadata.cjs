@@ -216,6 +216,30 @@ module.exports = (wire, schema) => {
     "text/markdown",
   ]);
 
+  // [cli-product-compatibility] Compare facts after mapping the command's wire shape.
+  const outgoing = ["blocks", "parent-child"];
+  const incoming = ["blocks", "parent-child", "related"];
+  const blocks = (kind) => kind === "blocks";
+  const detail = { outgoing, incoming, labels: ["blue", "red"], comments: 2 };
+  const page = {
+    ...detail,
+    outgoing: outgoing.filter(blocks),
+    incoming: incoming.filter(blocks),
+  };
+  const counts = (value) => [value.outgoing.length, value.incoming.length, value.comments];
+  for (const [value, expected] of [
+    [detail, [2, 3, 2]],
+    [page, [1, 1, 2]],
+  ]) {
+    const start = sent.length;
+    const rich = { ...value, extra: true };
+    const reply = run(finite, ["--output-mode=json"], () => rich);
+    assert.deepEqual(counts(reply), expected);
+    assert.deepEqual(reply.labels, ["blue", "red"]);
+    assert.equal(reply.extra, true);
+    assert.deepEqual(sent.slice(start), ["application/json"]);
+  }
+
   // [service-ref-title] Only an authorized title may supplement the ID.
   function label(value, visibleTitles) {
     const title = visibleTitles.get(value.target);
