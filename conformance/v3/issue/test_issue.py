@@ -3796,5 +3796,120 @@ class WriteAdmissionControls(unittest.TestCase):
             self.assertIn("create-missing", run(copy)["failures"])
 
 
+class CandidateAdmissionControls(unittest.TestCase):
+    def setUp(self):
+        import candidate_admission as c
+
+        self.c = c
+        self.root = "http://127.0.0.1:47139/stores/a/"
+        self.data = dict(c.lock(list(c.cases())), providerSha256="a" * 64, root=self.root)
+        self.descriptor = dict(version=c.VERSION, links={"serviceMeta": self.root + "-/capabilities"})
+        self.caps = dict(
+            scope=dict(idModel="reusable", revisionModel="unversioned", storageClasses=["durable"]),
+            basis=dict(show={}, types={}, operations={}, list={}, call={}),
+        )
+        self.fixture = WriteAdmissionControls()
+        self.fixture.setUp()
+        owners, _ = c.profile()
+        for row in self.fixture.ops.values():
+            row["authority"] = owners["model"]
+            row["body"]["packageAuthority"] = owners["core"]
+        self.sent = []
+
+        def request(path, args=None, **kw):
+            return deepcopy(self.respond(path, args, **kw))
+
+        request.root = self.root
+        self.request = request
+
+    def respond(self, path, args=None, **kw):
+        self.sent.append(path)
+        if path is Intrinsic.ROOT:
+            return http(self.descriptor)
+        if path is Intrinsic.CAPABILITIES:
+            return http(self.caps)
+        if kw.get("call_query") and kw["media_headers"]["Content-Type"] == "application/json":
+            return http(wire_problem(400, "invalid-parameter"), 400, "application/problem+json")
+        return self.fixture.request(path, args, **kw)
+
+    def test_candidate_controls_and_replay(self):
+        result = self.c.run(self.data, self.request)
+        self.assertEqual(result["passed"], 18)
+        self.assertEqual(result, self.c.run(loads(json.dumps(self.data))))
+        self.assertEqual(len(self.fixture.posts), 18)  # seeds, plain controls and text/plain
+        for case, trace in self.data["traces"].items():
+            if case == "discovery" or case.endswith("-plain"):
+                continue
+            self.assertEqual(len(trace), 3 if case.startswith("create-") else 4)
+            for mutate in (
+                lambda t: t[-2][0][2].pop("call_query"),
+                lambda t: t[-2][1].update(status=200),
+                lambda t: t[-2][1]["body"].update(callId="unexpected"),
+                lambda t: t[-1][1]["body"].update(metadata={"wrong": True}),
+            ):
+                changed = deepcopy(self.data)
+                mutate(changed["traces"][case])
+                self.assertEqual(list(self.c.run(changed)["failures"]), [case])
+
+    def test_replay_cannot_switch_profiles_or_mount(self):
+        from write_admission import run
+
+        self.c.run(self.data, self.request)
+        with self.assertRaises(ValueError):
+            run(self.data)
+        with self.assertRaises(ValueError):
+            self.c.run(self.fixture.data)
+        for key, value in [("indexSha256", "0" * 64), ("root", "http://127.0.0.1:47139/")]:
+            with self.assertRaises(ValueError):
+                self.c.run({**self.data, key: value})
+
+    def test_stop_before_protected_discovery(self):
+        for version in ["0.2.3", "0.2.3-rc.7.01", "0.2.3-rc.7.1"]:
+            self.descriptor.update(version=version, unknown=True)
+            self.sent.clear()
+            with self.assertRaisesRegex(ValueError, "unsupported Protocol version"):
+                self.c.run(self.data, self.request)
+            self.assertEqual(self.sent, [Intrinsic.ROOT])
+        self.descriptor = dict(version=self.c.VERSION)
+        for link in ["http://127.0.0.1:47139/-/capabilities", "https://example.org/-/capabilities"]:
+            self.descriptor["links"] = {"serviceMeta": link}
+            self.sent.clear()
+            with self.assertRaisesRegex(ValueError, "wrong mounted"):
+                self.c.run(self.data, self.request)
+            self.assertEqual(self.sent, [Intrinsic.ROOT])
+
+    def test_stop_before_writes(self):
+        original = self.caps
+        for value in [{"body": original}, dict(original, id={"id": "sys/capabilities"}),
+                      dict(original, basis={"show": {}, "list": {}, "operations": {}, "types": {}})]:
+            self.caps = value
+            with self.assertRaises(ValueError):
+                self.c.run(self.data, self.request)
+        self.caps = original
+        self.fixture.ops["installed/update"]["body"]["packageAuthority"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "missing Core writes"):
+            self.c.run(self.data, self.request)
+        self.assertFalse(self.fixture.posts)
+
+    def test_query_bytes_on_mounted_calls(self):
+        from unittest.mock import patch
+        from beads import connect_http
+
+        with patch("beads.http.client.HTTPConnection") as client:
+            conn = client.return_value
+            conn.getresponse.return_value.read.return_value = b"{}"
+            request = connect_http(47139, mount="/stores/a/")
+            self.assertEqual(request.root, self.root)
+            request(Intrinsic.ROOT)
+            request(Intrinsic.CAPABILITIES)
+            request("-/capabilities")
+            request("ops/delete", {}, call_query=[["pageSize", "1"], ["pageSize", "2"]])
+            self.assertEqual([c.args[1] for c in conn.request.call_args_list], [
+                "/stores/a/", "/stores/a/-/capabilities", "/stores/a/%2D/capabilities",
+                "/stores/a/ops/delete/-/call?pageSize=1&pageSize=2",
+            ])
+            self.assertEqual(loads(conn.request.call_args.args[2]), {"arguments": {}})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 from pathlib import Path
 from threading import Barrier
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from grade import loads, need
 
@@ -26,11 +26,13 @@ def handle_termination():
 class Intrinsic(StrEnum):
     """Only explicit intrinsic reads use a raw fence. Keep trace strings stable."""
 
+    ROOT = ""
+    CAPABILITIES = "-/capabilities"
     OPERATIONS = "-/operations"
 
 
-def connect_http(port):
-    def request(path, args=None, *, revision=None, media_headers=None, **context):
+def connect_http(port, *, mount="/"):
+    def request(path, args=None, *, revision=None, media_headers=None, call_query=None, **context):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
             if isinstance(path, Intrinsic):
@@ -48,9 +50,14 @@ def connect_http(port):
                     "invalid revision GET",
                 )
                 route += "?revision=" + quote(revision, safe="")
+            if args is not None:
+                route += "/-/call"
+            if call_query is not None:
+                need(args is not None, "expected Call for query controls")
+                route += "?" + urlencode([tuple(pair) for pair in call_query])
             conn.request(
                 "GET" if args is None else "POST",
-                route + ("" if args is None else "/-/call"),
+                mount + route[1:],
                 None
                 if args is None
                 else json.dumps({"arguments": args, **context}).encode(),
@@ -67,6 +74,7 @@ def connect_http(port):
         finally:
             conn.close()
 
+    request.root = f"http://127.0.0.1:{port}{mount}"
     return request
 
 

@@ -98,6 +98,39 @@ a fresh ID. Expect four applications, two live and `retained: null`.
 There is no pin or revision evidence in this profile. The grader rejects
 swapping the two capture formats.
 
+## Check candidate 0 POST query controls
+
+This opt-in suite **creates, updates and deletes Tasks**. Use a fresh
+disposable store launched by the runner. Supply a local executable only.
+Install the [service requirements](../service/requirements.txt) first.
+For Beads use a candidate 0 built-in bundle or set both Issue snapshot
+variables below to the reviewed combined directory and its manifest digest.
+Each capture requires a new file.
+
+```sh
+python3.11 -B conformance/v3/issue/candidate_admission.py --export
+python3.11 -B conformance/v3/issue/candidate_admission.py --pg "$BDP" --save pg-c0.json
+python3.11 -B conformance/v3/issue/candidate_admission.py --bd "$BD" --save bd-c0.json
+python3.11 -B conformance/v3/issue/candidate_admission.py --grade pg-c0.json
+python3.11 -B conformance/v3/issue/candidate_admission.py --grade bd-c0.json
+```
+
+Discovery requires the exact Protocol version `0.2.3-rc.7.0`, an absolute
+`links.serviceMeta` at this mount and a direct JSON Capabilities record.
+The runner reads fixed paths on its own loopback server. A version mismatch
+stops before capabilities discovery. The preflight checks the three atomic
+Core writes against the [reviewed authorities](../COMBINED.md), inventory
+and point GETs. It assumes an installed Issue Task fixture. Replay verifies
+the same discovery and inputs without contacting a service.
+
+Each write gets one plain success control and five refusal cases. Protocol
+`browser-format` and `page-transfer` require bare 400 for POST `format=json`
+and for `pageSize` on these scalar writes, including zero and repeated
+sizes. A text/plain body with pageSize must get bare 415 first. Check the
+whole target after each attempt and the prior live pin where available.
+A refusal never triggers a second write. These cases give no credit for
+positive page delivery, full installation or the separate historical suite.
+
 ## Check Core write admission
 
 This opt-in check **creates, edits and deletes Tasks** on disposable stores

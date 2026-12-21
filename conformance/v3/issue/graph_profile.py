@@ -32,7 +32,11 @@ def resolve(inventory, point, members=MEMBERS):
         ROOT / "conformance/v3/qualification/identities.json", INDEX
     )
     need(not any(replay_gaps(index["sources"]).values()), "review changed sources")
-    owners = index["authorities"]
+    return resolve_members(inventory, point, members, index["authorities"])
+
+
+def resolve_members(inventory, point, members, owners):
+    """Require a unique installed binding under the caller's reviewed authority set."""
     entries = read(inventory, "-/operations")
     need(isinstance(entries, list), "expected operation inventory")
     addresses = {}
