@@ -51,10 +51,15 @@ def source_gaps(sources, root=ROOT):
 
 
 # The Issue replay stays pinned to the original combined profile. These
-# reviewed changes clarify computed reads and add history-only report fields.
+# reviewed changes clarify computed reads and add history-only report
+# fields and a separate groupCount operation.
 # They do not change any of its requests or expected results. Never apply
 # this mapping to installation checks or to the source identity report.
 REPLAY_INPUTS = {
+    "specs/src/packages/stdlib/stdlib.lumen.md": (
+        "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
+        "c58e22dc72ea96011ec57e229bdab735451b80cfe4589638cae8702be6201fc6",
+    ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
         "29683eebce39320c3f6e2558a365f8b58ca11f5a6a8fa5b09b28e51a539ae6af",

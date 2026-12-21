@@ -135,7 +135,7 @@ class Model(unittest.TestCase):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
         ops = json.loads(files["operations.json"])
-        self.assertEqual(len(ops), 11)
+        self.assertEqual(len(ops), 12)
         backup, restore = ops["core/export"], ops["core/import"]
         self.assertEqual(backup["transport"], "GET")
         self.assertNotIn("requestFormat", backup)
@@ -152,6 +152,30 @@ class Model(unittest.TestCase):
         self.assertIn("pointer", defs["stdlib.GraphEdge"]["required"])
         for op in json.loads(files["operations.json"]).values():
             self.assertTrue(op["packageAuthority"].startswith("urn:bdp:rc7:"))
+
+    def test_group_count_binding(self):
+        files = build(ROOT)
+        operations = json.loads(files["operations.json"])
+        stdlib = yaml.safe_load(files["stdlib.yaml"])["operations"]
+        grouped = operations["stdlib/groupCount"]
+        scalar = operations["stdlib/count"]
+        self.assertEqual(grouped["transport"], "Call")
+        self.assertEqual(grouped["memberPointer"], "/body/members/groupCount")
+        self.assertEqual(grouped["memberName"], "groupCount")
+        self.assertEqual(grouped["declaration"], "stdlib.yaml#/operations/groupCount")
+        self.assertTrue(stdlib["groupCount"]["safe"])
+        self.assertTrue(stdlib["groupCount"]["idempotent"])
+        self.assertEqual(stdlib["groupCount"]["limits"], {"type": "CountLimits"})
+        self.assertNotEqual(grouped["limits"], scalar["limits"])
+        self.assertEqual(stdlib["count"]["success"], {"type": "model.integer"})
+        self.assertEqual(set(stdlib["count"]["parameters"]), {"where"})
+        self.assertEqual(stdlib["groupCount"]["success"],
+                         {"type": "array", "items": {"type": "CountGroup"}})
+        installed = {"count": "reads/total"}
+        self.assertNotIn(grouped["memberName"], installed)
+        installed["groupCount"] = "reports/tally"
+        self.assertEqual(installed[grouped["memberName"]], "reports/tally")
+        self.assertEqual(installed[scalar["memberName"]], "reads/total")
 
     def test_installed_field_sets(self):
         # core-list-field-cost, stdlib-field-cost

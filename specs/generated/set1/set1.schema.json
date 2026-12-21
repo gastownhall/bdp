@@ -3303,6 +3303,36 @@
         "edges"
       ]
     },
+    "stdlib.CountGroup": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "count"
+      ]
+    },
     "core.show.arguments": {
       "type": "object",
       "properties": {
@@ -3782,6 +3812,31 @@
       "$ref": "#/$defs/model.integer"
     },
     "stdlib.count.limits": {
+      "$ref": "#/$defs/stdlib.CountLimits"
+    },
+    "stdlib.groupCount.arguments": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/core.FieldPath",
+          "minItems": 1
+        },
+        "where": {
+          "$ref": "#/$defs/stdlib.QueryExpr"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "by"
+      ]
+    },
+    "stdlib.groupCount.success": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/stdlib.CountGroup"
+      }
+    },
+    "stdlib.groupCount.limits": {
       "$ref": "#/$defs/stdlib.CountLimits"
     }
   }

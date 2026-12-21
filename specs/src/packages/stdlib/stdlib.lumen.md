@@ -7,7 +7,7 @@ extern.cli.mount: /
 
 # Stdlib
 
-[query](#query) · [search](#search) · [graph](#graph) · [count](#count)
+[query](#query) · [search](#search) · [graph](#graph) · [count](#count) · [groupCount](#groupcount)
 
 Stdlib adds predicate queries, ranked search, graph traversal and counting to the [Core](../core/core.lumen.md) data operations.
 
@@ -28,7 +28,7 @@ display name or skip a missing binding by guessing a default route.
 
 #### [stdlib-addressed-scope] Use the addressed store
 
-For all four reads, the request URL selects the store.
+For all reads, the request URL selects the store.
 Under [Protocol Call](../../protocol.lumen.md#s5-2), reject any top-level
 `arguments.scope`, including `null`, before dispatch with a bare
 `400 invalid-parameter` Problem. A scope inside a reference remains
@@ -49,7 +49,7 @@ Resolve restrictions on each installed Operation independently under
 [Model limits](../model/model.lumen.md#operation-limits). No read inherits
 another operation's limits. Inspect every predicate branch, including
 nested `via`, even when an earlier branch determines the answer.
-The four reads declare no domain error. Malformed Call envelopes follow Protocol.
+These reads declare no domain error. Malformed Call envelopes follow Protocol.
 
 After access checks, refuse malformed predicate values and violations of
 advertised argument limits before dispatch with a bare 400 `invalid-parameter`
@@ -68,7 +68,7 @@ faults after dispatch still use the Reply envelope.
 #### [stdlib-field-cost] Apply field costs to the receiving operation
 
 Apply [Core field costs](../core/core.lumen.md#core-list-field-cost-advertise-cheap-fields-per-operation)
-independently to query, count and search. Inspect every `where` leaf,
+independently to query, count, groupCount and search. Inspect every `where` leaf,
 including nested conditions and related resources under `via`. Compare
 each field path relative to its own envelope. Traversal paths, search text
 and relevance ranking are outside these sets. Only query accepts sort keys.
@@ -532,3 +532,74 @@ readonly operation count(
 `QueryExpr`. An implementation advertising `flatOnly: true` MUST accept only
 an `all` of `cond` expressions and fault `query-capability-unsupported`
 on richer predicates.
+
+<!-- begin groupCount -->
+## groupCount
+
+Count matches by one [field path](../core/core.lumen.md#fieldpath).
+Use [count](#count) for a scalar total. Resolve the complete member name
+`groupCount` independently. An installation offering only `count` has no
+grouping support.
+
+For example, group Issues by `["body", "assignee"]`. A missing assignee
+and an explicit null contribute to one bucket with `key: null`. An empty
+string remains a string. A Beads CLI can combine those two buckets for
+its “(unassigned)” display. Grouping by label is different because one
+Issue can carry multiple labels.
+
+```lumen!
+---: Count visible matches for each distinct field value.
+---extern.bdp.limits: CountLimits
+---bdp.path: stdlib/groupCount
+readonly operation groupCount(
+    ---: The field to group by, starting at the envelope.
+    ---jsonschema: { minItems: 1 }
+    by: FieldPath,
+
+    ---: Restrict matches before grouping.
+    where?: QueryExpr
+  )
+  ---: One bucket per distinct key.
+  -> [ CountGroup ]
+```
+
+### CountGroup
+
+A bucket counts matches for one scalar value or the shared null key.
+
+```lumen!
+type CountGroup {
+  ---: The visible scalar, or null for both missing and null.
+  key: string | number | bool | null,
+
+  ---: The number of matching resources in this bucket.
+  ---jsonschema: { minimum: 1 }
+  count: integer
+}
+```
+
+### Requirements
+
+#### [group-count-membership] Filter before grouping
+
+Use this member's own [CountLimits](#countlimits) and the predicate rules
+of [count](#count). An omitted predicate matches all current visible
+resources in the addressed store. Evaluate both predicate and nonempty
+`by` path against the same visible point-read view, including computed
+fields. Reject an empty path with `invalid-parameter` before dispatch.
+Use a single scalar grouping path. Arrays and objects are unsupported
+as keys. Never stringify them or fan out a collection into buckets.
+Count each matching resource exactly once, regardless of how many related
+resources satisfy a traversal.
+
+#### [group-count-result] Return complete counts
+
+Return each distinct scalar value as `key` with its positive count.
+Group missing paths and explicit nulls together under the required
+`key: null`. Preserve false, zero and empty strings as distinct keys.
+Compare numbers numerically and strings by exact code points. Distinct
+JSON kinds never compare equal. Return each bucket once in unspecified
+order. No matches yield `[]`. The sum of bucket counts equals the scalar count for the same predicate and visible
+snapshot. Return the whole array or fault. Never truncate, page or
+substitute scalar count.
+<!-- end groupCount -->

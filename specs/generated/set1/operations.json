@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -73,7 +73,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -206,7 +206,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -330,7 +330,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -481,7 +481,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -549,7 +549,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -651,7 +651,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -729,7 +729,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:stdlib",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -864,7 +864,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:stdlib",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -962,7 +962,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:stdlib",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -1078,7 +1078,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:stdlib",
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1134,6 +1134,67 @@
       "stdlib.CountLimits",
       "stdlib.MatchMode",
       "stdlib.count.limits"
+    ]
+  },
+  "stdlib/groupCount": {
+    "packageAuthority": "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib",
+    "memberName": "groupCount",
+    "transport": "Call",
+    "memberPointer": "/body/members/groupCount",
+    "declaration": "stdlib.yaml#/operations/groupCount",
+    "responseFormat": [
+      "json",
+      "markdown"
+    ],
+    "requestFormat": [
+      "json"
+    ],
+    "arguments": "#/$defs/stdlib.groupCount.arguments",
+    "argumentsClosure": [
+      "core.FieldPath",
+      "core.listCondition",
+      "model.AbsoluteUri",
+      "model.Authority",
+      "model.PathString",
+      "model.TypeRef",
+      "stdlib.QueryExpr",
+      "stdlib.groupCount.arguments"
+    ],
+    "success": "#/$defs/stdlib.groupCount.success",
+    "successClosure": [
+      "model.integer",
+      "stdlib.CountGroup",
+      "stdlib.groupCount.success"
+    ],
+    "limits": "#/$defs/stdlib.groupCount.limits",
+    "limitsClosure": [
+      "core.ConditionKind",
+      "core.FieldPath",
+      "stdlib.CountLimits",
+      "stdlib.MatchMode",
+      "stdlib.groupCount.limits"
+    ],
+    "argumentsSchemaClosure": [
+      "core.FieldPath",
+      "core.listCondition",
+      "model.AbsoluteUri",
+      "model.Authority",
+      "model.PathString",
+      "model.TypeRef",
+      "stdlib.QueryExpr",
+      "stdlib.groupCount.arguments"
+    ],
+    "successSchemaClosure": [
+      "model.integer",
+      "stdlib.CountGroup",
+      "stdlib.groupCount.success"
+    ],
+    "limitsSchemaClosure": [
+      "core.ConditionKind",
+      "core.FieldPath",
+      "stdlib.CountLimits",
+      "stdlib.MatchMode",
+      "stdlib.groupCount.limits"
     ]
   }
 }

@@ -415,6 +415,9 @@
     "stdlib.GraphEdge",
     "stdlib.GraphNode"
   ],
+  "stdlib.CountGroup": [
+    "model.integer"
+  ],
   "core.show.arguments": [
     "core.ref__any",
     "core.selector"
@@ -545,6 +548,16 @@
     "model.integer"
   ],
   "stdlib.count.limits": [
+    "stdlib.CountLimits"
+  ],
+  "stdlib.groupCount.arguments": [
+    "core.FieldPath",
+    "stdlib.QueryExpr"
+  ],
+  "stdlib.groupCount.success": [
+    "stdlib.CountGroup"
+  ],
+  "stdlib.groupCount.limits": [
     "stdlib.CountLimits"
   ]
 }
