@@ -518,6 +518,12 @@ class Mounted(unittest.TestCase):
             json.loads(self.invoke("show", "item")), {"id": {"id": "item"}}
         )
         self.assertEqual(self.events[-1], ("GET", "/store/item", None))
+        for target in ("bdp/notes", "bdp/openapi"):
+            path = "/store/" + target
+            item = {"id": {"id": target}}
+            self.responses[path] = (200, item)
+            self.assertEqual(json.loads(self.invoke("show", target)), item)
+            self.assertEqual(self.events[-1], ("GET", path, None))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
     def test_show_is_intrinsic(self):

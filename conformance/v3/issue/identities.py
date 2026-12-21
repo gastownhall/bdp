@@ -52,7 +52,7 @@ def source_gaps(sources, root=ROOT):
 
 # The Issue replay stays pinned to the original combined profile. These
 # reviewed changes clarify computed reads and add history-only report
-# fields and a separate groupCount operation.
+# fields, add groupCount and release the bdp/ prefix for ordinary IDs.
 # They do not change any of its requests or expected results. Never apply
 # this mapping to installation checks or to the source identity report.
 REPLAY_INPUTS = {
@@ -62,7 +62,7 @@ REPLAY_INPUTS = {
     ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
-        "29683eebce39320c3f6e2558a365f8b58ca11f5a6a8fa5b09b28e51a539ae6af",
+        "23c8ccf8ecffc2e3429497473298be228189011a1f55bbe6abca04249f1033b2",
     ),
     "specs/src/packages/core/core.lumen.md": (
         "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
