@@ -695,7 +695,7 @@ intact. A concurrent invocation MUST use one consistent state.
 For the same scope, caller and installed revision, a JSON GET without
 `select`, JSON or JSONL operations discovery when offered, and reflection MUST return
 the same whole representation. Preserve omission versus null. No separate
-operation limits catalog is required in `sys/capabilities`.
+operation limits catalog is required in `-/capabilities`.
 
 A client can rely on the assertion only from a successful, current,
 unprojected whole read from the addressed service. Rendered prose alone

@@ -90,7 +90,7 @@ class Client:
                 mode=mode,
                 read=payload is None,
                 bootstrap=path.partition("?")[0]
-                in ("", "sys/capabilities", "-/types", "-/operations"),
+                in ("", "-/capabilities", "sys/capabilities", "-/types", "-/operations"),
             )
             if payload is not None and metadata:
                 payload["metadata"] = metadata
@@ -238,11 +238,28 @@ class Client:
             route(operation) + "/-/call", request, metadata=metadata, mode=mode
         )
 
+    def _capabilities(self, *, metadata=None, mode="json"):
+        return self._exchange(self._caps_path, metadata=metadata, mode=mode)
+
     def bootstrap(self):
         self.policy = None
-        if self.discover().get("version") != "0.2.3":
-            raise ProtocolError("expected BDP 0.2.3")
-        caps = self.show("sys/capabilities")["body"]
+        root = self.discover()
+        version = root.get("version") if isinstance(root, dict) else None
+        if version == "0.2.3-rc.7.0":
+            self._caps_path = "-/capabilities"
+            expected = self.base.geturl().rstrip("/") + "/" + self._caps_path
+            links = root.get("links")
+            if not isinstance(links, dict) or links.get("serviceMeta") != expected:
+                raise ProtocolError("expected mounted capabilities link")
+            caps = self._capabilities()
+            if (not isinstance(caps, dict) or "body" in caps or
+                    not all(isinstance(caps.get(k), dict) for k in ("scope", "basis"))):
+                raise ProtocolError("expected direct Capabilities document")
+        elif version == "0.2.3":
+            self._caps_path = "sys/capabilities"
+            caps = self._capabilities()["body"]
+        else:
+            raise ProtocolError("unsupported BDP version")
         self.legacy = "basis" not in caps
         self.policy = Metadata(caps)
         return caps

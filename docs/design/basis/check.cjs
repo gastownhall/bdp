@@ -157,6 +157,7 @@ try {
   const retired = new Set([
     "relationship-identity",
     "relationship-lifetime",
+    "capabilities-served-as-rep",
     "relationship-constraints",
   ]);
   for (const id of ids(read(basis))) assert.equal(retained.has(id), !retired.has(id), id);
@@ -165,6 +166,7 @@ try {
     "markdown-projection",
     "show-media",
     "login-discovery",
+    "discovery-version", "capabilities-document",
     "login-client-methods",
     "login-device-binding",
   ])
@@ -258,8 +260,8 @@ try {
     assert.ok(!validate("BasisCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3",
-    links: { serviceMeta: "https://example.org/stores/a/sys/capabilities" },
+    version: "0.2.3-rc.7.0",
+    links: { serviceMeta: "https://example.org/stores/a/-/capabilities" },
   };
   assert.ok(
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),

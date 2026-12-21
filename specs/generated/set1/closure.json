@@ -315,27 +315,26 @@
     "core.Ordinal",
     "model.integer"
   ],
+  "core.Capabilities": [
+    "core.BasisCapabilities",
+    "core.ScopeCapabilities",
+    "model.ParameterDeclaration"
+  ],
   "core.ScopeCapabilities": [
     "core.AliasCaps",
     "core.IdModel",
     "core.RevisionModel",
     "core.StorageClass"
   ],
-  "core.ReadLimits": [
-    "model.integer"
-  ],
   "core.BasisCapabilities": [
     "core.ReadLimits"
+  ],
+  "core.ReadLimits": [
+    "model.integer"
   ],
   "core.Alias": [
     "core.ref__any",
     "model.Bead"
-  ],
-  "core.Capabilities": [
-    "core.BasisCapabilities",
-    "core.ScopeCapabilities",
-    "model.Bead",
-    "model.ParameterDeclaration"
   ],
   "stdlib.QueryLimits": [
     "core.ConditionKind",

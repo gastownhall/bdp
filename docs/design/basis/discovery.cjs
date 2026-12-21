@@ -7,7 +7,7 @@ const lines = "application/jsonl";
 const md = "text/markdown";
 const routes = {
   "/": [json, md],
-  "/sys/capabilities": [json, md],
+  "/-/capabilities": [json, md],
   "/-/types": [json, lines, md],
   "/-/operations": [json, lines, md],
   "/-/list": [json, lines],
@@ -158,7 +158,7 @@ module.exports = (protocol) => {
     const names = {
       [md]: "Markdown",
       [lines]: "Lines",
-      [json]: offers.includes(lines) ? "Array" : path === "/" ? "Descriptor" : "Envelope",
+      [json]: offers.includes(lines) ? "Array" : path === "/" ? "Descriptor" : "Capabilities",
       406: "406",
     };
     assert.deepEqual(

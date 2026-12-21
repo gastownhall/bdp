@@ -346,6 +346,8 @@ class PublicCheck(unittest.TestCase):
             ({"base": self.root}, None),
             ({"authentication": auth}, "additionalProperties"),
             ({"metadata": {}}, "additionalProperties"),
+            ({"version": "0.2.3-rc.7.0", "authentication": auth,
+              "links": {"serviceMeta": self.root + "-/capabilities"}}, "unsupported wire version"),
             ({"version": "0.2.3-rc.7"}, "/version must be 0.2.3"),
         ]:
             with self.subTest(fields=fields):
@@ -354,11 +356,13 @@ class PublicCheck(unittest.TestCase):
                 self.peer.seen.clear()
                 code = int(failure is not None)
                 rows = self.check(code)
-                self.assertEqual(self.peer.seen, requests)
-                self.assertEqual(rows[1:], baseline[1:])
+                unsupported = "version" in fields
+                expected = requests[:1] if unsupported else requests
+                self.assertEqual(self.peer.seen, expected)
+                self.assertEqual(rows[1:], baseline[-1:] if unsupported else baseline[1:])
                 self.peer.seen.clear()
                 output = self.check(code, text=True)
-                self.assertEqual(self.peer.seen, requests)
+                self.assertEqual(self.peer.seen, expected)
                 notice = "cannot determine validity under another profile"
                 if failure:
                     self.assertEqual(rows[0]["case"], "GET / json")

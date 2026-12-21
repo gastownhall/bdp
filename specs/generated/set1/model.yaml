@@ -1,6 +1,6 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:175b147ac3ed845aa5f2346594ab3508838a1170d89ae66ad4ad2a6a43d64b9e:model
+authority: urn:bdp:rc7:8b483b4378fedd54e8c058347c5d392c54f95c45e6d31ecd760cb5b94f16e712:model
 beadSchemas:
   LocalName:
     $metadata:

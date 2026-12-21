@@ -216,7 +216,7 @@ alone does not establish that the full obligation survived.
 | `service-descriptor-floor-routes` | §4.1 | Check minimum links, about and optional discovery. | tested · core.discovery |
 | `service-links-relations` | §4.1 | Check minimum links, about and optional discovery. | partial · core.discovery, core.descriptors, stdlib.query-jsonl · JSON OpenAPI and sampled declarations only |
 | `capabilities-presence-means-support` | §7 | Split intrinsic support from installed package promises. | tested · core.unoffered |
-| `capabilities-served-as-rep` | §7 | Split intrinsic support from installed package promises. | tested · core.discovery, the_capabilities_read_conforms_to_the_resource_schema |
+| `capabilities-served-as-rep` | superseded by `capabilities-document` §7 | RC7 returns the mounted discovery document directly. | historical · RC6 envelope only |
 | `core-capabilities-govern-behaviour` | §7 | Split intrinsic support from installed package promises. | partial · core.discovery.writes · checked for some capabilities, not all |
 | `scope-capabilities-versioned-requires-permanent` | §7.2 | Check declared models and reject reusable versioned scopes. | tested · core.discovery.permanent |
 | `revision-model-versioned-or-unversioned` | §7.2 | Check declared models and reject reusable versioned scopes. | partial · core.discovery.versioned, core.versions.pinned · versioned scopes only |

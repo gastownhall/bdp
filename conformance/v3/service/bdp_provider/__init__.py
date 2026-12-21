@@ -176,9 +176,6 @@ class Check:
     def discovery(self, doc):
         self.validate("core.ServiceDescriptor", doc)
         require(
-            doc["version"] == "0.2.3", "/version must be 0.2.3 for this RC6 profile"
-        )
-        require(
             doc["links"]["serviceMeta"] == self.root + "sys/capabilities",
             "/links/serviceMeta must point to sys/capabilities under this mount",
         )
@@ -305,6 +302,9 @@ class Check:
             else:
                 rows = decode(raw)
             if kind == "root":
+                if isinstance(rows, dict) and isinstance(rows.get("version"), str) and rows["version"] != "0.2.3":
+                    self.record("fail", case, "/version must be 0.2.3 for this RC6 profile, unsupported wire version")
+                    return False
                 detail = self.discovery(rows)
             elif kind == "caps":
                 detail = self.capabilities(rows, headers)
