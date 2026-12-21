@@ -127,6 +127,40 @@ target stops that case before a second write. The 30 cases run separately
 from the default corpus. Inspect the report and exit status. Captures include
 provider data and should stay private.
 
+## Race two guarded deletes after preview
+
+This opt-in case **creates, deletes and tries to recreate a Task**. Use
+only the disposable executable setup below. Run from the repository root
+with a new output file for each capture. Keep provider data private.
+
+```sh
+python3.11 -B conformance/v3/issue/cascade.py --export
+python3.11 -B conformance/v3/issue/cascade.py --pg "$BDP" --save pg-cascade.json
+python3.11 -B conformance/v3/issue/cascade.py --bd "$BD" --save bd-cascade.json
+python3.11 -B conformance/v3/issue/cascade.py --grade pg-cascade.json
+python3.11 -B conformance/v3/issue/cascade.py --grade bd-cascade.json
+```
+
+The case verifies installed operations and guard support before writing.
+A missing operation or disabled guard skips this case (exit 2). Conflicting
+discovery or a failed check exits nonzero. Replay repeats discovery checks
+against the recorded inventory and point reads.
+
+[Annotation retirement](../../../specs/src/packages/annotation/rc7/annotation.lumen.md#annotation-retirement)
+defines the cascade. Preview the Task and one Label, refuse execution
+without consent and verify both whole reads after each attempt. Add a
+second Label. Two clients start deletes with explicit consent from the
+same observed state. Require one winner, all three IDs once in any order
+and no surviving applications. This checks observable effects. It cannot
+prove transaction overlap and grants no Issue containment coverage.
+
+* Permanent versioned IDs use the initial Task revision and distinct request
+  keys. Verify each tombstone by its returned pin and refuse exact re-creation.
+* Reusable unversioned IDs use a title precondition. Verify absence and
+  re-create the Task with no old Labels. This provides no revision evidence.
+
+The case runs separately from the default corpus and the reusable-ID suite.
+
 ## Check an Issue release after a handoff
 
 This opt-in sequence **creates a Task and changes its claim**. Use the
