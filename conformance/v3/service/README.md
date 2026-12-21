@@ -67,10 +67,18 @@ links by installed ID, and a one-item List window. A successful point GET
 must link to one distinct service root. The optional sample adds current,
 selected and Markdown reads, plus whole and selected pinned JSON if requested.
 
+For each Markdown index, match the rendered title to the visible
+`memberName` from the installed member GET, preserving case. Use the
+installed ID if the name is missing or blank. Each entry needs a short
+description. Paraphrases and neutral fallback text are fine. A list item
+can span paragraphs. A standalone paragraph can put its description on
+either side of the title. If the checker cannot tell which description
+belongs to which member, it reports incomplete evidence.
+
 Exit 0 means the requested checks passed, 1 reports the first contradiction
 and 2 indicates incomplete evidence. An unsuccessful pin request cannot
 establish a backlink verdict. Check its status separately. This command
-does not grade full schemas, Markdown prose, authorization or history.
+does not grade full schemas, prose accuracy, authorization or history.
 Run the schema check above separately. The installed RC6 CLI is unchanged.
 
 ## Reproduce

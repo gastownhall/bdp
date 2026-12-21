@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from .discovery_media import (
-    CAPS, JSON, LINES, MARKDOWN, Failure, Incomplete, check, path_for,
+    CAPS, JSON, LINES, MARKDOWN, Failure, Incomplete, check, markdown, member_titles, path_for,
 )
 
 
@@ -202,6 +202,55 @@ class Media(unittest.TestCase):
             self.routes[key] = s, m, b.replace(b"this%3F", target), h
             with self.assertRaisesRegex(Failure, "index links"):
                 self.run_check()
+
+    def test_rendered_member_content_both_mounts_and_offers(self):
+        for mount in ("/", "/stores/a%20b/"):
+            for accept in (None, MARKDOWN):
+                self.seed(mount)
+                key = mount + "-/types", accept
+                status, media, text, headers = self.routes[key]
+                for altered, error in (
+                    (text.replace(b"[same]", b"[Same]", 1), "wrong title"),
+                    (text.replace(" — Installed member".encode(), b"", 1), "missing description"),
+                ):
+                    with self.subTest(mount=mount, accept=accept, error=error):
+                        self.routes[key] = status, media, altered, headers
+                        with self.assertRaisesRegex(Failure, error):
+                            self.run_check()
+                        self.assertTrue(all(auth is None for _, auth in self.peer.requests))
+
+    def test_rendered_title_by_target_with_fallback(self):
+        rows = {
+            "one": {"body": {"memberName": "A[B]"}},
+            "two": {"body": {"memberName": "C & D"}},
+            "third/id": {"body": {"memberName": "  "}},
+            "four": {"body": {}},
+        }
+        titles = member_titles(self.root, rows)
+        text = (
+            "# Types\n\n"
+            "A paraphrase [C &amp; D](../two)\n\n"
+            r"[A\[B\]](../one) **Installed type**" "\n\n"
+            "1. [third/id](../third/id) — Installed type\n"
+            "2. [four](../four)\n\n   Another description.\n"
+        )
+        def verify(doc):
+            markdown(self.root, "-/types", doc, list(titles), titles)
+
+        verify(text)
+        swapped = text.replace("../one", "../tmp").replace("../two", "../one")
+        with self.assertRaisesRegex(Failure, "wrong title"):
+            verify(swapped.replace("../tmp", "../two"))
+        with self.assertRaisesRegex(Failure, "wrong title"):
+            verify(text.replace("[third/id]", "[id]"))
+
+    def test_unclear_description_association_is_incomplete(self):
+        titles = {self.root + key: key for key in ("a", "b")}
+        text = "# Operations\n\n[a](../a) [b](../b)"
+        with self.assertRaisesRegex(Incomplete, "associate"):
+            markdown(self.root, "-/operations", text + " Some prose", list(titles), titles)
+        with self.assertRaisesRegex(Failure, "missing description"):
+            markdown(self.root, "-/operations", text, list(titles), titles)
 
     def test_unauthorized_is_incomplete(self):
         self.routes[self.mount + CAPS, JSON] = 401, JSON, b"", []
