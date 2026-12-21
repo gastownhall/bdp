@@ -96,8 +96,10 @@ def committed(row, response, after, versioned, seed=False):
 def trial(row, versioned, paths, exchange):
     rid = row["rid"]
 
-    def post(op, args, headers):
-        return exchange(paths[op], args, media_headers=headers, **asserted_actor({"actor": "alice"}))
+    def post(op, args, headers, **query):
+        return exchange(
+            paths[op], args, media_headers=headers, **query, **asserted_actor({"actor": "alice"})
+        )
 
     rev = None
     if row["op"] != "core/create":
@@ -114,13 +116,17 @@ def trial(row, versioned, paths, exchange):
             need(same(exchange(rid, revision=rev), before), "prior pin changed")
 
     check_pin()
-    resp = post(row["op"], row["arguments"], row["headers"])
+    query = {"call_query": row["query"]} if row.get("query") else {}
+    resp = post(row["op"], row["arguments"], row["headers"], **query)
     after = exchange(rid)
     check_pin()
     expected = row["expected"]
     if expected != 200:
         # Stop on any changed state. Never repeat a possibly committed write.
         need(same(before, after), f"state changed on expected {expected}, HTTP {resp['status']}")
+        if query:
+            problem(resp, expected, {400: "invalid-parameter", 415: "unsupported-media-type"}[expected])
+            return
         need(resp["status"] in (406, 415), "unexpected admission result")
         control = post(row["op"], row["arguments"], VALID)
         final = exchange(rid)
@@ -136,12 +142,21 @@ def trial(row, versioned, paths, exchange):
 
 def run(data, request=None):
     rows = list(cases())
+
+    def bootstrap(get):
+        scope = read(get("sys/capabilities"), "capabilities")["body"]["scope"]
+        return scope, resolve
+
+    return execute(data, request, rows, pin(rows), bootstrap)
+
+
+def execute(data, request, rows, lock, bootstrap):
     need(re.fullmatch("[a-f0-9]{64}", data["providerSha256"]), "invalid provider digest")
     if request is None:
         need(set(data["traces"]) == {"discovery", *(row["id"] for row in rows)}, "case drift")
     else:
         data["traces"] = {}
-    for k, value in pin(rows).items():
+    for k, value in lock.items():
         need(data[k] == value, f"changed {k}")
 
     def trace(name, fn):
@@ -165,11 +180,11 @@ def run(data, request=None):
             need(pos == len(records), f"extra trace at {name}/{pos}")
 
     def discovery(get):
-        scope = read(get("sys/capabilities"), "capabilities")["body"]["scope"]
+        scope, resolver = bootstrap(get)
         profile = (scope["idModel"], scope["revisionModel"])
         need(profile in (("permanent", "versioned"), ("reusable", "unversioned")), "unsupported scope")
         inventory = get(Intrinsic.OPERATIONS)
-        paths = resolve(inventory, get, OPS)
+        paths = resolver(inventory, get, OPS)
         need(paths.keys() == OPS.keys(), "missing Core writes")
         descriptors = {r["id"]["id"]: r["body"] for r in inventory["body"]}
         for op, address in paths.items():
@@ -190,7 +205,7 @@ def run(data, request=None):
         except (ValueError, KeyError, TypeError, IndexError) as exc:
             failures[row["id"]] = str(exc)
     return dict(
-        **pin(rows), providerSha256=data["providerSha256"], versioned=versioned,
+        **lock, providerSha256=data["providerSha256"], versioned=versioned,
         cases=len(rows), passed=len(rows) - len(failures), failures=failures,
     )
 
