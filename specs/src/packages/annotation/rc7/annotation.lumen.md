@@ -15,7 +15,7 @@ imports:
 Install this candidate with [Issue](../../issue/rc7/issue.lumen.md).
 The manifest version is a local binding placeholder.
 Exclude the legacy compatibility types and overlapping Proposed commands.
-Issue owns [comment](../../issue/rc7/operations.lumen.md#addcomment)
+Annotation owns [comment](#addcomment)
 including the `comments add` spelling. Resolve installed operations by member ID.
 
 ```lumen!
@@ -143,6 +143,40 @@ establish this order.
 A reply MUST share its parent's target. Validate that constraint on writes.
 Retiring a parent comment alone leaves its replies and their ordinary
 `inReplyTo` references intact.
+
+## addComment
+
+Append to the [Annotation timeline](#comment).
+The optional author is the requested attribution.
+
+```lumen!
+---: Append a comment to a bead.
+---extern.cli.name: "comment"
+---extern.cli.aliases: [ "/comments/add" ]
+---bdp.path: annotation/comment
+operation addComment(
+    ---: The bead to comment on.
+    ---extern.cli.positional: 0
+    target: ref<Bead>,
+
+    ---: The comment text (or read it from `-f FILE`).
+    ---extern.cli.positional: 1
+    body: string,
+
+    ---: Author to attribute when authorized.
+    author?: string
+  )
+  ---: The new comment.
+  -> rep<Comment>
+```
+
+### Requirements
+
+#### [annotation-comment-author] Apply Annotation attribution
+
+The service MUST enforce the comment attribution rule above
+and live target checks in the append transaction. Bind `--author` to
+`author`. Send `--actor` only through advertised request metadata.
 
 ## listComments
 
