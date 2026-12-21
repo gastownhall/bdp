@@ -150,7 +150,7 @@ def live(binary, rows):
         return {"updateDescriptor": descriptor, **execute(request, rows)}
 
 
-def scenario(request, case):
+def scenario(request, case, *, key_context=None):
     keys, saved, answers = {}, {}, []
     for step in case["steps"]:
         if "parallel" in step:
@@ -158,7 +158,7 @@ def scenario(request, case):
                 request,
                 resolve(step["parallel"], saved),
                 lambda attempt: {
-                    "idempotencyKey": str(uuid4()),
+                    **(key_context(attempt) if key_context else {"idempotencyKey": str(uuid4())}),
                     "provenance": {
                         "principals": [
                             {"id": "urn:demo:" + attempt.get("actor", "alice")}
@@ -180,13 +180,17 @@ def scenario(request, case):
                     return [*answers, response]
                 saved[step["save"]] = response["body"]
         else:
-            key = str(uuid4())
-            if "key" in step:
-                key = keys.setdefault(step["key"], key)
+            if key_context:
+                context = key_context(step)
+            else:
+                key = str(uuid4())
+                if "key" in step:
+                    key = keys.setdefault(step["key"], key)
+                context = {"idempotencyKey": key}
             response = request(
                 "sys/packages/" + step["op"],
                 resolve(step["arguments"], saved),
-                idempotencyKey=key,
+                **context,
                 provenance={"principals": [{"id": "urn:demo:" + step["actor"]}]},
             )
         answers.append(response)

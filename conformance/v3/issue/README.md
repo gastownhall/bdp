@@ -37,6 +37,36 @@ for routing only. Ten cover metadata comparison, two cover advancement
 and one covers sweep preview. They require a separate product installation
 and have no execution verdict here.
 
+## Run one candidate 0 suite on disposable PostgreSQL
+
+Use Python 3.11 with the V3 dependencies, PostgreSQL 17 tools on PATH and a
+trusted local RC7 executable in `BDP_BINARY`. Run from the repository root.
+The opt-in runner creates a temporary cluster and writes only to fresh
+databases. It accepts no remote URL. Choose a new capture filename.
+
+```sh
+python3.11 conformance/v3/issue/candidate_pg.py --suite views --pg "$BDP_BINARY" --save views.json
+python3.11 conformance/v3/issue/candidate_pg.py --suite views --grade views.json
+```
+
+Select `default`, `binding`, `dep`, `edit` and `views` separately to cover
+the 417-case inventory. The four `lookup` controls are additional.
+Check the reported skips, including clock, service-default and unversioned
+fixtures, before interpreting any passing count. The CLI exits nonzero
+for failed or inconclusive cases, contract gaps or invalid evidence.
+
+Under Protocol [call-stream-retry](../../../specs/src/protocol.lumen.md#s5-8),
+an unsupported caller key can produce a legitimate 501 before dispatch.
+The `candidate-0-safe-reads-v1` profile checks discovery and exact member
+GETs on each store before writes. It omits automatic keys only for reviewed
+reads with explicit `safe: true` and absent or false `idempotency`.
+Explicit scenario keys and writes stay keyed, including parallel attempts.
+It never retries a refusal without a key. The capture records the provider
+digest, discovery, suite, source hashes and per-case key plan in Call order
+(including each parallel branch). Replay checks those decisions against
+the saved descriptors without contacting a service. Keep results separate
+from the historical keyed profile and the 13 product routes.
+
 ## Run from the BDP root with Python 3.11
 
 ```sh

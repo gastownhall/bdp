@@ -201,9 +201,12 @@ def inputs(rows):
     return result
 
 
-def report(rows, capture, *, evaluator=evaluate):
+def report(rows, capture, *, evaluator=evaluate, spec_hashes=None):
     need(isinstance(capture, dict), "expected capture object")
-    for k, v in pin(rows).items():
+    reviewed = pin(rows)
+    if spec_hashes is not None:
+        reviewed["specHashes"] = spec_hashes
+    for k, v in reviewed.items():
         need(capture[k] == v, "wrong " + k)
     if "graphProfile" in capture:
         from graph_profile import verify
@@ -269,7 +272,7 @@ def report(rows, capture, *, evaluator=evaluate):
                     "packageAuthority": body.get("packageAuthority"),
                 }
     return {
-        **pin(rows),
+        **reviewed,
         "contractGaps": gaps,
         "snapshotSha256": capture.get("snapshotSha256"),
         "providerSha256": capture.get("providerSha256"),
