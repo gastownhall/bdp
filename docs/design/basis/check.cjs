@@ -166,7 +166,8 @@ try {
     "markdown-projection",
     "show-media",
     "login-discovery",
-    "discovery-version", "capabilities-document",
+    "discovery-version",
+    "capabilities-document",
     "login-client-methods",
     "login-device-binding",
   ])
