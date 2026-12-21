@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from threading import Barrier
 
-from beads import handle_termination
+from beads import Intrinsic, handle_termination
 from computed_guards import run_profile
 from grade import check, grade, need
 from graph_profile import read, resolve
@@ -314,7 +314,7 @@ def trial(case, versioned, paths, records, request=None):
 def execute(request, rows):
     (case,) = rows
     caps = request("sys/capabilities")
-    inventory = request("-/operations")
+    inventory = request(Intrinsic.OPERATIONS)
     points = {}
 
     def point(path):

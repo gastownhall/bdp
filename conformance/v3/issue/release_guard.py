@@ -2,7 +2,7 @@
 
 import json
 
-from beads import asserted_actor, handle_termination
+from beads import Intrinsic, asserted_actor, handle_termination
 from cases import ABSENT, Case, failure, refuse
 from computed_guards import preflight, run_profile
 from grade import evaluate, need
@@ -69,7 +69,7 @@ def evaluate_handoff(case, answers):
 
 def execute(request, rows):
     (case,) = rows
-    inventory = request("-/operations")
+    inventory = request(Intrinsic.OPERATIONS)
     points = {}
 
     def point(path):

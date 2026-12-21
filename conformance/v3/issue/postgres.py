@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from beads import concurrent_calls, connect_http
+from beads import Intrinsic, concurrent_calls, connect_http
 from checkpoint import plan
 from grade import need, resolve
 from harvest import expansion
@@ -245,7 +245,7 @@ def extended(binary, rows):
 def supplement(binary, rows):
     """Run point controls with disjoint IDs and record unavailable operations."""
     with disposable(binary) as request:
-        ops = request("-/operations")
+        ops = request(Intrinsic.OPERATIONS)
         need(ops["status"] == 200, "operation discovery failed")
         installed = {op["id"]["id"] for op in ops["body"]}
         result = {"operations": sorted(installed), "observations": {}, "skipped": {}}

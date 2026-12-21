@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from beads import connect_http, handle_termination
+from beads import Intrinsic, connect_http, handle_termination
 from cases import Case, refuse, unordered
 from grade import evaluate, loads, need
 from graph_profile import resolve
@@ -126,7 +126,7 @@ def preflight(rows, inventory, point, members=MEMBERS):
 
 
 def execute(request, rows):
-    inventory = request("-/operations")
+    inventory = request(Intrinsic.OPERATIONS)
     points = {}
 
     def point(path):

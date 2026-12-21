@@ -7,7 +7,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from beads import handle_termination
+from beads import Intrinsic, handle_termination
 from grade import loads, need
 from identities import ROOT, reviewed_index, replay_gaps
 from run import digest
@@ -44,7 +44,7 @@ def exercise(request, owners, *, unversioned=False):
         expected = 404 if unversioned else 410
         need(request(key)["status"] == expected, "expected retired application")
 
-    inventory = read("-/operations")
+    inventory = read(Intrinsic.OPERATIONS)
 
     def operation(package, member):
         matches = [
