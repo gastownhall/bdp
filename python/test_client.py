@@ -283,6 +283,50 @@ class Mounted(unittest.TestCase):
         self.responses["/store/-/operations"][1].append(row)
         return row
 
+    def test_candidate_multi_show(self):
+        self.responses["/store/"] = (200, {
+            "version": "0.2.3-rc.7.0",
+            "links": {"serviceMeta": self.url + "/-/capabilities"},
+        })
+        self.responses["/store/-/capabilities"] = (200, {"scope": {}, "basis": {"operations": {}}})
+        body = self.install("core", "show", "opaque/show")["body"]
+        body["signature"]["parameters"] = [
+            {"name": "target", "type": {"kind": "ref"}, "required": True},
+            {"name": "select", "type": {"kind": "json-type"}},
+        ]
+        current, old = {"title": "Current"}, {"title": "Old"}
+        missing = {"status": 404, "code": "resource-not-found"}
+        retired = {"status": 410, "code": "resource-retired"}
+        paths = ["item", "absent", "item?revision=r7", "gone", "item"]
+        expected = [current, missing, old, retired, current]
+        for path, value in zip(paths, expected):
+            self.responses["/store/" + path] = (value.get("status", 200), value)
+        for prefix in ([], ["reflected", "core"]):
+            self.events.clear()
+            out = self.invoke(*prefix, "show", "item", "absent", "item@r7", "gone", "item", status=4)
+            self.assertEqual(json.loads(out), expected)
+            self.assertEqual(self.events[3:], [("GET", "/store/" + path, None) for path in paths])
+        self.events.clear()
+        suffix = "select=%7B%22include%22%3A%5B%22%2Ftitle%22%5D%7D"
+        selected = ["/store/item?" + suffix, "/store/item?revision=r7&" + suffix]
+        for path, value in zip(selected, (current, old)):
+            self.responses[path] = (200, value)
+        out = self.invoke("show", "item", "--select", '{"include":["/title"]}', "item@r7")
+        self.assertEqual(json.loads(out), [current, old])
+        self.assertEqual(self.events[3:], [("GET", path, None) for path in selected])
+        self.events.clear()
+        self.invoke("show", "item", "../invalid", status=1)
+        self.assertEqual(len(self.events), 3)
+        self.events.clear()
+        out = self.invoke("show", "item", "item@r7", "item", "--json")
+        self.assertEqual(json.loads(out), [current, old, current])
+        self.assertEqual(len(self.events), 6)
+        self.responses["/store/item"] = (200, b"# Current\n", ("Content-Type", "text/markdown"))
+        out = self.invoke("show", "item", "absent", "item", tty=True, status=4)
+        self.assertEqual(out.count("# Current"), 2)
+        self.assertLess(out.index("# Current"), out.index("resource-not-found"))
+        self.assertLess(out.index("resource-not-found"), out.rindex("# Current"))
+
     def test_candidate_missing_revision_is_usage_before_dispatch(self):
         self.responses["/store/"] = (200, {
             "version": "0.2.3-rc.7.0",
