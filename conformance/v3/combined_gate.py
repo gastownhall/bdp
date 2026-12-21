@@ -1,0 +1,75 @@
+"""Verify the reviewed RC7 candidate 0 draft without a compiler or provider."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE / "issue"), str(HERE / "service")]
+from grade import loads, need
+from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
+from relationship_refs import audit
+
+INDEX = "1fee30d2c1d2db85ffddb2e7255607b4577469e7557aa3da31e0cbc079696134"
+STANDARD = ("model", "core", "stdlib")
+OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
+
+
+def check(directory):
+    index, expected = reviewed_index(HERE / "combined-identities.json", INDEX)
+    manifest, actual = expected_members(directory, index["manifest"])
+    need(expected == actual, "changed domain inventory")
+    sources = manifest["sources"]
+    need(index["sources"] == sources and not any(source_gaps(sources).values()), "source drift")
+    owners = index["authorities"]
+    need(owners == manifest["authorities"], "authority drift")
+    files = {*OUTPUTS, "relationships.json"}
+    files.update(name + ".yaml" for name in (*STANDARD, *PACKAGES))
+    files.update(name + ".members.json" for name in PACKAGES)
+    need(set(manifest["sha256"]) == files, "payload list")
+    need({p.name for p in directory.iterdir()} == files | {"manifest.json"}, "bundle contents")
+    payload = {name: verified(directory / name, manifest["sha256"][name]) for name in files}
+    standard = ROOT / "specs/generated/set1"
+    base = loads((standard / "manifest.json").read_bytes())["sources"]
+    for name, uri in owners.items():
+        dependencies = {"issue": ("annotation", "issue"), "memory": ("memory",),
+                        "annotation": ("annotation",)}.get(name, ())
+        closure = base | {key: value for dep in dependencies for key, value in sources.items()
+                          if f"/{dep}/rc7/" in key}
+        digest = hashlib.sha256((json.dumps(closure, indent=2) + "\n").encode()).hexdigest()
+        need(uri == f"urn:bdp:rc7:{digest}:{name}", name + " identity")
+        file = name + ".yaml"
+        doc = yaml.safe_load(payload[file])
+        need(doc["authority"] == uri and doc["package"] == name, file)
+        for dep, target in doc.get("imports", {}).items():
+            need(target["authority"] == owners[dep], file + " imports")
+        if name in STANDARD:
+            need(payload[file] == (standard / file).read_bytes(), file + " Set 1 mismatch")
+    for file in OUTPUTS:
+        subset = loads((standard / file).read_bytes())
+        combined = loads(payload[file])
+        if file == "set1.schema.json":
+            Draft202012Validator.check_schema(combined)
+            subset, combined = subset["$defs"], combined["$defs"]
+            # Only the standalone projection adds these non-asserting transfer hints.
+            for operation in ("core.list", "core.export", "stdlib.query"):
+                need(subset[operation + ".success"].pop("x-bdp-sequence") is True, operation)
+            records = subset["core.import.arguments"]["properties"]["records"]
+            need(records.pop("x-bdp-sequence") is True, "import")
+        need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
+    operations = loads(payload["operations.json"])
+    need(len(operations) == 62, "catalog size")
+    for name, row in operations.items():
+        need(row["packageAuthority"] == owners[name.split("/")[0]], name)
+    members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
+    result = audit(owners, loads(payload["relationships.json"]), members)
+    need(result == {"links": {"issue": 243, "memory": 24, "annotation": 4}, "failures": []},
+         "relationship resolution")
+    print("Verified combined draft", index["manifest"])
+
+
+if __name__ == "__main__":
+    check(ROOT / "specs/generated/combined")

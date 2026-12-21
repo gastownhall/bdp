@@ -1,0 +1,429 @@
+{
+  "memory": {
+    "Supersession": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Memory"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Memory"
+            }
+          },
+          "required": true
+        }
+      ],
+      "metadata": {
+        "extern.bdp.acyclic": true
+      }
+    },
+    "Containment": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Constraint"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Constraint"
+            }
+          },
+          "required": true
+        }
+      ],
+      "metadata": {
+        "extern.bdp.acyclic": true
+      }
+    },
+    "Governance": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Memory"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Constraint"
+            }
+          },
+          "required": true
+        }
+      ],
+      "metadata": {}
+    },
+    "Requires": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Constraint"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+              "type": "Constraint"
+            }
+          },
+          "required": true
+        }
+      ],
+      "metadata": {}
+    }
+  },
+  "annotation": {
+    "AnnotationTarget": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+              "type": "Annotation"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+              "type": "Bead"
+            }
+          },
+          "required": true
+        }
+      ],
+      "metadata": {
+        "description": "A managed link from an annotation to the annotated bead."
+      }
+    }
+  },
+  "issue": {
+    "Dependency": {
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Relationship"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+              "type": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+              "type": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
+      "metadata": {
+        "extern.bdp.unique": true
+      },
+      "abstract": true
+    },
+    "SchedulingDependency": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {
+        "extern.bdp.acyclic": true
+      },
+      "abstract": true
+    },
+    "Blocks": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "SchedulingDependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "blocks"
+    },
+    "ConditionalBlocks": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "SchedulingDependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "conditional-blocks"
+    },
+    "ParentChild": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "SchedulingDependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "parent-child"
+    },
+    "WaitsFor": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "waits-for"
+    },
+    "Related": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "related"
+    },
+    "DiscoveredFrom": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "discovered-from"
+    },
+    "RepliesTo": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "replies-to"
+    },
+    "RelatesTo": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "relates-to"
+    },
+    "Duplicates": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "duplicates"
+    },
+    "Supersedes": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "supersedes"
+    },
+    "AuthoredBy": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "authored-by"
+    },
+    "AssignedTo": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "assigned-to"
+    },
+    "ApprovedBy": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "approved-by"
+    },
+    "Attests": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "attests"
+    },
+    "Tracks": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "tracks"
+    },
+    "Until": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "until"
+    },
+    "CausedBy": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "caused-by"
+    },
+    "Validates": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "validates"
+    },
+    "DelegatedFrom": {
+      "refines": {
+        "authority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+        "type": "Dependency"
+      },
+      "properties": [],
+      "metadata": {},
+      "wireTag": "delegated-from"
+    }
+  }
+}

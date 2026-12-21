@@ -7,6 +7,7 @@
 **Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
 
 - [Public Set 1](../../scripts/set1/PUBLIC.md) checks the current schema and operation catalog offline.
+- [Combined RC7 draft](COMBINED.md) adds Annotation, Issue and Memory with a compiler-free verification gate.
 - [Recovery](recovery/README.md) exercises faithful restore and atomic replay against local SQLite fixtures.
 - [Issue sync](issue-sync/README.md) exercises the experimental four-member contract against offline stores.
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
