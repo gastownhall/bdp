@@ -28,6 +28,13 @@ installed descriptor address. Use `ID@REV` to read a particular revision.
 `bdp-python reflected --help` for other packages, advertised aliases
 and legacy scopes.
 
+On scopes using GET discovery, `bdp-python show a b@r7 a` sends one GET per
+operand in order. This preview returns a JSON array for multiple operands,
+keeping a 404 or 410 Problem in its original position and exiting 4 after
+the remaining reads. Markdown results appear in order with blank lines
+between them. A single operand keeps its original output shape. Use
+`--target` only for a single operand. These reads do not share a snapshot.
+
 On scopes using GET discovery, terminal output prefers service Markdown
 and accepts JSON in the same request. Pipes, redirects, trailing `--json`
 and legacy reflection default to JSON. An explicit `--output-mode` takes

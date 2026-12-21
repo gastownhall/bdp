@@ -8,7 +8,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import Client, ProtocolError, Settlement, _PREFER_MARKDOWN
+from . import Client, ProtocolError, Settlement, _PREFER_MARKDOWN, route
 from .metadata import BUILTINS, Options, encode, is_bool
 
 # Mirror the reviewed Set 1 manifest in the standalone wheel. Never resolve
@@ -215,6 +215,7 @@ def bind(params, tokens, policy, *, root_show=False, legacy=False):
         else:
             values[name] = value
 
+    targets = []
     pos = 0
     it = iter(tokens)
     for token in it:
@@ -240,6 +241,9 @@ def bind(params, tokens, policy, *, root_show=False, legacy=False):
                 raise ValueError("unexpected positional argument")
             p = positions[pos]
             text = token
+            if root_show and p["name"] == "target" and pos + 1 not in positions:
+                targets.append(convert({"kind": "ref"}, text))
+                continue
             if p["type"]["kind"] != "array" or pos + 1 in positions:
                 pos += 1
         if file and p["type"]["kind"] == "array":
@@ -258,6 +262,8 @@ def bind(params, tokens, policy, *, root_show=False, legacy=False):
         else:
             value = convert(p["type"], text)
         add(p, value)
+    if targets:
+        add(positions[pos], targets[0] if len(targets) == 1 else targets)
     for p in params:
         name = p["name"]
         h = parameter_hints(p)
@@ -324,6 +330,40 @@ def output_mode(client, explicit, machine):
     if machine or client.legacy or not sys.stdout.isatty():
         return "json"
     return _PREFER_MARKDOWN
+
+
+def show_many(client, targets, select, metadata, mode):
+    # Validate the entire invocation before the first application GET.
+    for ref in targets:
+        if ref.get("scope") is not None or "id" not in ref:
+            raise ValueError("expected local target")
+        route(ref["id"])
+        if "rev" in ref and (not isinstance(ref["rev"], str) or not ref["rev"]):
+            raise ValueError("invalid revision")
+
+    results = []
+    missed = False
+    for ref in targets:
+        try:
+            value = client.show(
+                ref["id"], revision=ref.get("rev"), select=select,
+                metadata=metadata, mode=mode,
+            )
+        except Settlement as exc:
+            if exc.status not in (404, 410):
+                raise
+            value = exc.body
+            missed = True
+        results.append((client.last_media, value))
+
+    if any(media == "text/markdown" for media, _ in results):
+        for i, (media, value) in enumerate(results):
+            if i:
+                sys.stdout.write("\n\n")
+            sys.stdout.write(value if media == "text/markdown" else encode(value))
+    else:
+        print(encode([value for _, value in results]))
+    return 4 if missed else 0
 
 
 def project(client, tokens, *, reflected=False, machine=False):
@@ -413,7 +453,7 @@ def project(client, tokens, *, reflected=False, machine=False):
     show = standard_package(body) == "core" and body["memberName"] == "show"
     args, metadata, mode = bind(
         body["signature"].get("parameters", []), args, client.policy,
-        root_show=show and not reflected,
+        root_show=show and not client.legacy,
         legacy=client.legacy,
     )
     mode = output_mode(client, mode, machine)
@@ -421,6 +461,8 @@ def project(client, tokens, *, reflected=False, machine=False):
         if mode == "jsonl":
             raise ValueError("requested format unavailable")
         ref = args["target"]
+        if isinstance(ref, list):
+            return show_many(client, ref, args.get("select"), metadata, mode)
         if ref.get("scope") is not None:
             raise ValueError("expected local target")
         value = client.show(
@@ -464,8 +506,7 @@ def main():
         if machine:
             argv.pop()
         client = Client(url)
-        project(client, argv, reflected=reflected, machine=machine)
-        return 0
+        return project(client, argv, reflected=reflected, machine=machine) or 0
     except Settlement as exc:
         if client.last_transfer is not None:
             sys.stdout.buffer.write(client.last_transfer)
