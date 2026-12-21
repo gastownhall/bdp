@@ -29,6 +29,7 @@ class Intrinsic(StrEnum):
     ROOT = ""
     CAPABILITIES = "-/capabilities"
     OPERATIONS = "-/operations"
+    TYPES = "-/types"
 
 
 def connect_http(port, *, mount="/"):
