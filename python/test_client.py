@@ -149,8 +149,31 @@ class Mounted(unittest.TestCase):
             ],
         )
 
+    def test_literal_hyphens_do_not_invoke_actions(self):
+        for identifier, path in (
+            ("-/list", "%2D/list"),
+            ("-/operations", "%2D/operations"),
+            ("a/-/call", "a/%2D/call"),
+            ("-/-/-", "%2D/%2D/%2D"),
+            ("a-b/--/%2D", "a-b/--/%252D"),
+        ):
+            with self.subTest(identifier=identifier):
+                url = "/store/" + path
+                item = {"id": {"id": identifier}}
+                self.responses[url] = (200, item)
+                self.assertEqual(self.client.show(identifier), item)
+                self.assertEqual(self.events[-1], ("GET", url, None))
+        target = "/store/a/%2D/call/-/call"
+        self.responses[target] = (200, {
+            "cause": "c", "callId": "k", "outcome": {"kind": "success", "value": 7}
+        })
+        self.assertEqual(self.client.call("a/-/call", {}), 7)
+        self.assertEqual(self.events[-1], ("POST", target, {"arguments": {}}))
+        self.assertEqual(self.client.operations(), [])
+        self.assertEqual(self.events[-1], ("GET", "/store/-/operations", None))
+
     def test_local_only(self):
-        for path in ("../a", "/elsewhere", "a/-/call", "a//b", "foo/./bar"):
+        for path in ("../a", "/elsewhere", "a/../call", "a//b", "foo/./bar"):
             with self.assertRaises(ValueError):
                 self.client.call(path, {})
         self.assertFalse(self.events)
