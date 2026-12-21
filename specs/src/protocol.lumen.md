@@ -18,7 +18,7 @@ Paths are relative to the scope base. The first format is the default when
 | Method and path | Selection | Success value | Format |
 |---|---|---|---|
 | [`GET /`](#s4-1) | — | Service overview or ServiceDescriptor | Markdown, JSON |
-| [`GET /sys/capabilities`](#s7-1) | — | Features and limits or rep&lt;Capabilities&gt; | Markdown, JSON |
+| [`GET /-/capabilities`](#s7-1) | — | Features and limits or Capabilities | Markdown, JSON |
 | [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/pages/{token}`](#pages) | Supplied next link | Page | JSON, Markdown |
 | [`GET /-/list`](#s4-3) | `after`, `limit`, predicates, `pageSize` | Array of current representations | JSON, JSONL |
@@ -183,7 +183,7 @@ inherit the ID. An unknown ID or unavailable revision returns 404.
 
 Unversioned scopes mint no stored revisions and offer no historical
 reads. They can advertise reusable IDs. A service-computed resource such
-as the capabilities resource can expose a validator without creating a
+as an installed operation descriptor can expose a validator without creating a
 pinnable revision. Durable state participates in backup. Ephemeral state
 has a bounded lifetime. Intrinsic resources describe service-computed state
 and do not enter stored history or the durable change log.
@@ -338,7 +338,7 @@ each value as one ASCII JSON scalar, escaping non-ASCII characters in
 strings with JSON Unicode escapes. Never join values with commas.
 
 Apply the same request defaults and checks on GET as on Call, with one
-exception for bootstrap. On `GET /`, `GET /sys/capabilities`,
+exception for bootstrap. On `GET /`, `GET /-/capabilities`,
 `GET /-/types` and `GET /-/operations`, apply defaults and validate
 supplied values, but waive missing required request metadata. The
 exception applies whether the client is discovering flags or the user
@@ -463,7 +463,7 @@ All reads use the shared [HTTP rules](#s3). An array on a streaming route descri
 
 Start at the public scope URL. Follow the capabilities link to learn
 which reads the service supports. A client requesting JSON follows
-`links.serviceMeta` using ordinary Show.
+`links.serviceMeta` with an explicit JSON request.
 The root is public. Resources, inventories and capabilities may require
 authentication. The optional `about` field describes the scope's purpose.
 There are no route-specific query parameters.
@@ -478,7 +478,7 @@ The last column gives the result for an explicit wildcard alone.
 | GET | No `Accept` | `application/json` | `application/jsonl` | `*/*` |
 |---|---|---|---|---|
 | `/` | Markdown | Descriptor | 406 | Descriptor |
-| `/sys/capabilities` | Markdown | Envelope | 406 | Envelope |
+| `/-/capabilities` | Markdown | Capabilities | 406 | Capabilities |
 | `/-/types` | Markdown | Array | Lines | Array |
 | `/-/operations` | Markdown | Array | Lines | Array |
 | `/-/list` | Array | Array | Lines | Array |
@@ -518,10 +518,23 @@ or missing identity requires explicit rebinding. Equal scope IDs alone
 do not establish trust, an unchanged caller view or a shared change log.
 Keep local references local. Invocation still uses the addressed URL.
 
+###### [discovery-version] Identify the wire contract before use
+
+For RC7 candidate 0 the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.7.0`. Each incompatible candidate MUST use a distinct SemVer
+prerelease. This value identifies the Protocol contract independently
+of declaration versions, operation limits and implementation builds.
+Read this string before applying a version-specific closed schema.
+Clients and checkers MUST select a supported contract by exact version
+or report an unsupported version before following protected links or
+sending Calls. Never infer compatibility from the numeric prefix.
+Legacy `0.2.3` cannot establish candidate support. Validate legacy
+responses against an explicitly supported legacy profile.
+
 ###### [service-descriptor-root] Start from the scope URL
 
 Every scope MUST serve `GET /` anonymously. The `links.serviceMeta`
-target MUST be the capabilities resource in this scope. A public
+target MUST be the absolute URL for `GET /-/capabilities` at this mount. A public
 target returns 200. A protected target challenges missing credentials with 401 and `WWW-Authenticate`.
 Recheck authorization for the selected account. Keep protected and
 personalized discovery responses private with `Cache-Control: private, no-store`.
@@ -601,11 +614,11 @@ Vary: Origin, Accept
 ```markdown
 ---
 {
-  "version": "1.0.0-example",
+  "version": "0.2.3-rc.7.0",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
   "links": {
-    "serviceMeta": "https://example.org/stores/a/sys/capabilities",
+    "serviceMeta": "https://example.org/stores/a/-/capabilities",
     "changes": "https://example.org/stores/a/-/changes"
   }
 }
@@ -613,11 +626,11 @@ Vary: Origin, Accept
 
 # Service overview
 
-BDP 1.0.0-example
+BDP 0.2.3-rc.7.0
 
 Issue tracking and project coordination for the Gas Town repository.
 
-- [Capabilities](https://example.org/stores/a/sys/capabilities)
+- [Capabilities](https://example.org/stores/a/-/capabilities)
 - [Types](https://example.org/stores/a/-/types)
 - [Operations](https://example.org/stores/a/-/operations)
 ```
@@ -626,11 +639,11 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "1.0.0-example",
+  "version": "0.2.3-rc.7.0",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
   "links": {
-    "serviceMeta": "https://example.org/stores/a/sys/capabilities",
+    "serviceMeta": "https://example.org/stores/a/-/capabilities",
     "changes": "https://example.org/stores/a/-/changes"
   }
 }
@@ -662,8 +675,7 @@ MUST NOT restore excluded properties. Send `Vary: Accept` and keep
 validators specific to the selected representation ([§3.7](#s3-7)).
 
 This rule includes individual installed descriptors covered by that projection.
-For `sys/capabilities`, use the [features and limits view](#s7-1)
-in place of the ordinary Markdown projection. Other resources retain
+Other resources retain
 their existing offers. [Discovery](#s4-1), Calls and Problem responses
 have their own media rules.
 
@@ -684,7 +696,7 @@ requests illustrate the selection.
 Every 200 response to `GET /{id}` MUST include an HTTP `Link` with
 [relation `service`](https://www.iana.org/assignments/link-relations/).
 This includes pinned reads, selected representations, installed descriptors
-and `GET /sys/capabilities`. The link MUST resolve against the effective
+and the separate discovery response to `GET /-/capabilities`. The link MUST resolve against the effective
 request URL to the public discovery URL for this resource, with its full
 mount prefix and trailing slash. There MUST be exactly one distinct
 service target. Other link relations may coexist.
@@ -703,7 +715,7 @@ credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 
-Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection carries no envelope. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
+Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection preserves the selected resource envelope in front matter under [Model projection](packages/model/model.lumen.md#markdown-projection). Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
 
 #### Example
 
@@ -734,13 +746,13 @@ Return at most the supplied positive limit, clamped to the advertised maximum. I
 #### Example
 
 For a scope whose visible IDs are `a`, `a/b/c`, `a/d` and
-`sys/capabilities`, a reader can proceed as follows.
+`sys/aliases/z`, a reader can proceed as follows.
 
 | Request | IDs in the returned representations |
 |---|---|
 | `GET /-/list?limit=2` | `a`, `a/b/c` |
-| `GET /-/list?limit=2&after=a%2Fb%2Fc` | `a/d`, `sys/capabilities` |
-| `GET /-/list?limit=2&after=sys%2Fcapabilities` | Empty |
+| `GET /-/list?limit=2&after=a%2Fb%2Fc` | `a/d`, `sys/aliases/z` |
+| `GET /-/list?limit=2&after=sys%2Faliases%2Fz` | Empty |
 
 When `limit` is absent the service chooses a positive window size. Return
 at least one item whenever a visible ID remains beyond the bound.
@@ -1742,7 +1754,7 @@ list position, local clock or largest observed modification time.
 
 ### 7.1  Mandatory behavior <a id="s7-1"></a>
 
-The `body` of `GET /sys/capabilities` separates scope-wide traits from
+The document returned by `GET /-/capabilities` separates scope-wide traits from
 the intrinsics supported here. The presence of an optional intrinsic means the service offers
 it. Absence means unsupported. A supported intrinsic may still deny access.
 
@@ -1753,19 +1765,23 @@ empty index for Markdown. Either inventory can be empty independently. A read-on
 
 ##### Requirements
 
-###### [capabilities-served-as-rep] Expose the live capabilities document
+###### [capabilities-document] Expose the live capabilities document
 
-Every scope MUST serve `GET /sys/capabilities`. The discovery link
-MUST resolve to this resource. Request JSON without selection for the
-whole `rep<Capabilities>`.
+Every scope MUST serve `GET /-/capabilities`. The discovery link
+MUST resolve to this mounted endpoint. JSON returns the Core
+`Capabilities` record directly, with no resource envelope. This is a
+discovery document. It has no resource ID, revision, Show selection or
+entry in resource lists, type inventories or exports. Services MUST NOT
+install a `sys/capabilities` resource for this purpose. HTTP validators
+remain available. Preserve the complete authorized record in Markdown
+front matter under the rules of [§3.2](#s3-2).
 
 ###### [capabilities-markdown] Show supported features and limits
 
 Render a readable Markdown summary of the visible scope traits, offered
 intrinsics and their declared limits. Preserve explicit values, including
 false. An absent maximum supplies no bound to print. Do not infer limits
-for individual Calls. Apply any supported selection before rendering.
-For example, the [body below](#s7-3) advertises a List maximum of 500
+for individual Calls. For example, the [document below](#s7-3) advertises a List maximum of 500
 and a revisions maximum of 100.
 
 ```markdown
@@ -1804,7 +1820,7 @@ Always include `show`, `list`, `types` and `operations`. Offer each optional int
 
 #### Example
 
-This body describes a versioned service with calls and live
+This document describes a versioned service with calls and live
 changes. It offers no backup transfer capability.
 
 ```json

@@ -67,6 +67,27 @@ class Mounted(unittest.TestCase):
         self.url = f"http://127.0.0.1:{server.server_port}/store"
         self.client = Client(self.url)
 
+    def test_candidate_bootstrap(self):
+        link = self.url + "/-/capabilities"
+        root = {"version": "0.2.3-rc.7.0", "links": {"serviceMeta": link}}
+        self.responses["/store/"] = (200, root)
+        document = {"scope": {"revisionModel": "unversioned", "idModel": "reusable",
+                              "storageClasses": ["durable"]},
+                    "basis": {"list": {}, "show": {}, "operations": {}, "types": {}}}
+        self.responses["/store/-/capabilities"] = (200, document)
+        self.assertEqual(self.client.bootstrap(), document)
+        self.assertEqual(self.events[-1][1], "/store/-/capabilities")
+        self.responses["/store/-/capabilities"] = (200, {"body": document})
+        with self.assertRaises(ProtocolError):
+            self.client.bootstrap()
+        for bad in ({"version": "0.2.3-rc.7.1"},
+                    {"links": {"serviceMeta": self.url + "/sys/capabilities"}}):
+            self.responses["/store/"] = (200, root | bad)
+            self.events.clear()
+            with self.assertRaises(ProtocolError):
+                self.client.bootstrap()
+            self.assertEqual([e[1] for e in self.events], ["/store/"])
+
     def test_empty_collections(self):
         self.assertEqual(self.client.catalog(), [])
         self.assertEqual(self.client.types(), [])

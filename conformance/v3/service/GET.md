@@ -5,6 +5,10 @@ profile from the response. A failure against RC6 alone cannot determine
 validity under another profile. Check which contract the provider targets
 before treating a failure as a provider defect.
 
+The current source stops at the root for an unsupported wire version,
+including RC7 candidate 0 (`0.2.3-rc.7.0`). The pinned preview below
+predates that diagnostic.
+
 Use Python 3.11 or newer. This preview installs from a pinned public
 archive and includes the frozen RC6 JSON Schema and operation index. It needs no local
 BDP checkout, compiler, database, provider binary or account.

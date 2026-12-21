@@ -2763,6 +2763,34 @@
         "conflicts"
       ]
     },
+    "core.Capabilities": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/core.ScopeCapabilities"
+        },
+        "basis": {
+          "$ref": "#/$defs/core.BasisCapabilities"
+        },
+        "requestMetadata": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model.ParameterDeclaration"
+          }
+        },
+        "replyMetadata": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model.ParameterDeclaration"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "basis"
+      ]
+    },
     "core.ScopeCapabilities": {
       "type": "object",
       "properties": {
@@ -2788,15 +2816,6 @@
         "revisionModel",
         "idModel"
       ]
-    },
-    "core.ReadLimits": {
-      "type": "object",
-      "properties": {
-        "maxLimit": {
-          "$ref": "#/$defs/model.integer"
-        }
-      },
-      "additionalProperties": false
     },
     "core.BasisCapabilities": {
       "type": "object",
@@ -2881,6 +2900,15 @@
         "operations"
       ]
     },
+    "core.ReadLimits": {
+      "type": "object",
+      "properties": {
+        "maxLimit": {
+          "$ref": "#/$defs/model.integer"
+        }
+      },
+      "additionalProperties": false
+    },
     "core.Alias": {
       "type": "object",
       "properties": {
@@ -2891,34 +2919,6 @@
       "additionalProperties": false,
       "required": [
         "target"
-      ]
-    },
-    "core.Capabilities": {
-      "type": "object",
-      "properties": {
-        "scope": {
-          "$ref": "#/$defs/core.ScopeCapabilities"
-        },
-        "basis": {
-          "$ref": "#/$defs/core.BasisCapabilities"
-        },
-        "requestMetadata": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/model.ParameterDeclaration"
-          }
-        },
-        "replyMetadata": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/model.ParameterDeclaration"
-          }
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "scope",
-        "basis"
       ]
     },
     "stdlib.QueryLimits": {

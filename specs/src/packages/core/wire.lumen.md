@@ -716,10 +716,10 @@ type ImportReport {
 
 ### Capabilities
 
-The capabilities resource combines scope properties with the supported Protocol intrinsics.
+The capabilities document combines scope properties with the supported Protocol intrinsics.
 
 ```lumen!
-type Capabilities is Bead {
+type Capabilities {
   scope:            ScopeCapabilities,
   basis:            BasisCapabilities,
   requestMetadata?: [ParameterDeclaration],
@@ -731,7 +731,7 @@ type Capabilities is Bead {
 
 ##### [wire-capabilities] Report the offered intrinsics
 
-Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live capabilities resource.
+Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live capabilities document.
 
 ##### [service-metadata] Describe the keys understood by this service
 
@@ -812,8 +812,8 @@ supported streaming encoding.
 
 #### Example
 
-A client reads `GET /sys/capabilities` with `Accept: application/json`.
-The following is the resource’s `body`.
+A client reads `GET /-/capabilities` with `Accept: application/json`.
+The following is the entire response document.
 
 ```json
 {

@@ -91,8 +91,8 @@ import and export use the backup endpoints. The flat Protocol walk at
 
 ### Installed operations
 
-For `bdp scope`, read `GET /` and the advertised capabilities resource
-(`GET /sys/capabilities`) as specified in [§7](#7-introspection).
+For `bdp scope`, read `GET /` and the advertised capabilities document
+(`GET /-/capabilities`) as specified in [§7](#7-introspection).
 The following table gives the [Set 1 catalog](../generated/set1/operations.json)
 keys and bindings. A key identifies a package and member, never a URL.
 Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
@@ -131,7 +131,7 @@ table with the generated OpenAPI catalog. Use the
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | capabilities leg only. See §7 for both reads |
+| `scope` | discovery | `GET /-/capabilities` | capabilities leg only. See §7 for both reads |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
 | `list` | enumerate | `GET /-/enumerate` | a page of resources, resume at this URL with `after` |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
@@ -630,10 +630,10 @@ module issue {
 #### [cli-scope-discovery] Inspect the addressed scope
 
 For `bdp scope`, render both discovery results. Read the public service root and follow
-`links.serviceMeta` to the capabilities resource in that scope. Request
+`links.serviceMeta` to the capabilities document in that scope. Request
 JSON explicitly for machine discovery. The root is a ServiceDescriptor.
-The capabilities response is a resource whose `body` carries the
-advertisement. Preserve the mount path. A challenge on the second read
+The capabilities response is the direct Core Capabilities record.
+Check the [wire version](protocol.lumen.md#s4-1) before following the link. Preserve the mount path. A challenge on the second read
 does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories
@@ -678,7 +678,7 @@ not change legacy v0 routing or the recovery rules after a failed attempt.
 ## 8. Aliases — `alias`
 
 A human-friendly name bound to a resource, kept in a well-known registry at
-`/sys/aliases/<name>` (a system resource, like `/sys/packages` / `/sys/capabilities`). An alias
+`/sys/aliases/<name>` (a system resource, like `/sys/packages`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
 target's canonical id. See [core.lumen#Alias](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md).
