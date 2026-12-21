@@ -52,25 +52,35 @@ def source_gaps(sources, root=ROOT):
 
 # The Issue replay stays pinned to the original combined profile. These
 # reviewed changes clarify computed reads and add history-only report
-# fields and a separate groupCount operation.
+# fields and a separate groupCount operation. The paging draft changes
+# sequence delivery. These historical cases use unpaged JSON, with
+# negative media checks for scalar writes. They cannot qualify paging.
 # They do not change any of its requests or expected results. Never apply
 # this mapping to installation checks or to the source identity report.
 REPLAY_INPUTS = {
+    "specs/src/packages/model/distribution.lumen.md": (
+        "ccfadd41c008631e19f6afc41abcbc6deb4308a0907645ed177f21cfb1ffff6a",
+        "06e7e69c39af3c4d45f6859a70e4b724242bf00aa798b69abc13177684f7f880",
+    ),
+    "specs/src/packages/model/model.lumen.md": (
+        "c7a0f8e326998131c09afe36c65f9115d4f8e120d764eba31ce3348fa8815781",
+        "2f49f65de0a1a7808d1bbeb549d615447ac6b94ae03dac4ae23d4ff98551b2f3",
+    ),
     "specs/src/packages/stdlib/stdlib.lumen.md": (
         "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
         "c58e22dc72ea96011ec57e229bdab735451b80cfe4589638cae8702be6201fc6",
     ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
-        "29683eebce39320c3f6e2558a365f8b58ca11f5a6a8fa5b09b28e51a539ae6af",
+        "7cd4ba0ac79605aac0c5e04a559fc210d8ba60615b0e901264db121fd27419e5",
     ),
     "specs/src/packages/core/core.lumen.md": (
         "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
-        "e7b384535ac65a7fdbe03dc836fe530d3c6f782434fdd91f2a56107691acd82c",
+        "6bd126634eea1a5655f337d2c27e3fc11f56342ad2e2415d0690b6b0700ca51d",
     ),
     "specs/src/packages/core/wire.lumen.md": (
         "38a0d784bde6c4700dd573c4e3377d04d99acaa9043510152bea4ff455473e1f",
-        "8ea0014b6a98758e903e86e1b0faff6ca18aa8ce1cb2b5a2d03dc3a905447947",
+        "d02253637c32688dd15304b8a5b41abeed0918a82681ebda83049e11e29bcda5",
     ),
 }
 

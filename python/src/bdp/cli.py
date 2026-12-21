@@ -16,8 +16,11 @@ from .metadata import BUILTINS, Options, encode, is_bool
 SET1 = "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9"
 CURRENT_SET1 = "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7"
 GROUPED_SET1 = "urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991"
+PAGED_SET1 = "urn:bdp:rc7:ea7f499643558c3d7ef9937a7cb7c3a8891560ac0f46efd8b33b4d93a8f9372a"
 STANDARD = {
-    f"{pin}:{name}": name for pin in (SET1, CURRENT_SET1, GROUPED_SET1) for name in ("core", "stdlib")
+    f"{pin}:{name}": name
+    for pin in (SET1, CURRENT_SET1, GROUPED_SET1, PAGED_SET1)
+    for name in ("core", "stdlib")
 }
 LEGACY = {
     ("uri", f"https://pkg.gastownhall.dev/{name}", revision): name
