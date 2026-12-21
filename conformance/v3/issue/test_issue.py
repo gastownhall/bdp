@@ -5,6 +5,7 @@ import re
 import unittest
 from copy import deepcopy
 
+from beads import Intrinsic
 from cases import KINDS, corpus
 from crosswalk import mapping
 from grade import check, evaluate, grade, loads
@@ -91,7 +92,7 @@ class Controls(unittest.TestCase):
         }
 
         def request(path, args=None, **context):
-            if path == "-/operations":
+            if path is Intrinsic.OPERATIONS:
                 return http([{"id": {"id": p}} for p in installed])
             if args is None:
                 self.assertFalse(context)
@@ -1137,6 +1138,36 @@ class HarvestControls(unittest.TestCase):
             [calls[-1] for calls in used[1:]],
             ["sys/packages/core/list", "sys/packages/issue/claim-next"],
         )
+
+    def test_fence_encodes_literal_segments_once(self):
+        from unittest.mock import patch
+
+        from beads import connect_http
+
+        with patch("beads.http.client.HTTPConnection") as client:
+            conn = client.return_value
+            conn.getresponse.return_value.read.return_value = b"{}"
+            request = connect_http(9999)
+            request(Intrinsic.OPERATIONS)
+            request("-/operations")
+            request("bdp/notes")
+            request("bdp/-/list", revision="r/+")
+            request("demo-1/%2D/-/-/call", {})
+            with self.assertRaises(ValueError):
+                request(Intrinsic.OPERATIONS, {})
+            with self.assertRaises(ValueError):
+                request(Intrinsic.OPERATIONS, revision="r")
+            self.assertEqual(
+                [call.args[:2] for call in conn.request.call_args_list],
+                [
+                    ("GET", "/-/operations"),
+                    ("GET", "/%2D/operations"),
+                    ("GET", "/bdp/notes"),
+                    ("GET", "/bdp/%2D/list?revision=r%2F%2B"),
+                    ("POST", "/demo-1/%252D/%2D/%2D/call/-/call"),
+                ],
+            )
+            self.assertEqual(json.dumps(Intrinsic.OPERATIONS), '"-/operations"')
 
     def test_pinned_read_uses_saved_revision(self):
         from unittest.mock import patch
@@ -2438,9 +2469,41 @@ class GraphProfileControls(unittest.TestCase):
         if args is not None:
             self.writes.append(path)
             return http({}, 501)
-        if path == "-/operations":
+        if path is Intrinsic.OPERATIONS:
             return http(self.inventory)
         return self.points.get(path, http({}, 404))
+
+    def test_inventory_and_identically_named_graph_member(self):
+        from unittest.mock import patch
+
+        from beads import connect_http
+        from graph_profile import verify
+
+        self.inventory[0]["id"]["id"] = "-/operations"
+        with patch("beads.http.client.HTTPConnection") as client:
+            conn = client.return_value
+            response = conn.getresponse.return_value
+            response.status = 200
+            response.headers.get_content_type.return_value = "application/json"
+
+            def answer():
+                method, route = conn.request.call_args.args[:2]
+                if method == "POST" or route.startswith("/demo-"):
+                    return b"{}"
+                if route == "/-/operations":
+                    return json.dumps(self.inventory).encode()
+                if route == "/%2D/operations":
+                    return json.dumps(self.inventory[0]).encode()
+                return json.dumps(self.points[route[1:]]["body"]).encode()
+
+            response.read.side_effect = answer
+            capture = self.execute(connect_http(9999), self.rows)
+            routes = [call.args[:2] for call in conn.request.call_args_list]
+            self.assertEqual(routes.count(("GET", "/-/operations")), 1)
+            self.assertEqual(routes.count(("GET", "/%2D/operations")), 1)
+            self.assertEqual(routes.count(("POST", "/%2D/operations/-/call")), 3)
+            self.assertNotIn(("POST", "/-/operations/-/call"), routes)
+            verify(self.rows, json.loads(json.dumps(capture)))
 
     def test_absent_graph_runs_no_setup(self):
         self.inventory.pop(0)
@@ -2489,7 +2552,9 @@ class GraphProfileControls(unittest.TestCase):
                 def request(path, args=None, *, inventory=inventory, points=points):
                     self.assertIsNone(args)
                     return (
-                        http(inventory) if path == "-/operations" else points.get(path)
+                        http(inventory)
+                        if path is Intrinsic.OPERATIONS
+                        else points.get(path)
                     )
 
                 with self.assertRaises(ValueError):
@@ -3156,7 +3221,7 @@ class CascadeControls(unittest.TestCase):
             self.fail("unexpected write")
         if path == "sys/capabilities":
             return http(dict(body=dict(scope=self.scope)))
-        if path == "-/operations":
+        if path is Intrinsic.OPERATIONS:
             return http(deepcopy(list(self.paths.values())))
         return http(deepcopy(self.paths[path]))
 
@@ -3367,7 +3432,7 @@ class ReleaseGuardControls(unittest.TestCase):
             self.answers.extend([reply, http(whole)])
 
     def request(self, path, args=None, **context):
-        if path == "-/operations":
+        if path is Intrinsic.OPERATIONS:
             return http(list(self.ops.values()))
         if path in self.ops and args is None:
             return http(deepcopy(self.ops[path]))
@@ -3489,7 +3554,7 @@ class ComputedGuardControls(unittest.TestCase):
 
     def request(self, path, args=None):
         self.assertIsNone(args, "unexpected write")
-        if path == "-/operations":
+        if path is Intrinsic.OPERATIONS:
             return http(list(self.ops.values()))
         return http(deepcopy(self.ops[path.removeprefix("sys/packages/")]))
 
@@ -3649,7 +3714,7 @@ class WriteAdmissionControls(unittest.TestCase):
 
         if path == "sys/capabilities":
             return http({"body": {"scope": {"idModel": "reusable", "revisionModel": "unversioned"}}})
-        if path == "-/operations":
+        if path is Intrinsic.OPERATIONS:
             return http(list(self.ops.values()))
         if args is None:
             if path in self.ops:

@@ -5,6 +5,7 @@ import json
 import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from enum import StrEnum
 from pathlib import Path
 from threading import Barrier
 from urllib.parse import quote
@@ -22,11 +23,25 @@ def handle_termination():
     signal.signal(signal.SIGTERM, stop)
 
 
+class Intrinsic(StrEnum):
+    """Only explicit intrinsic reads use a raw fence. Keep trace strings stable."""
+
+    OPERATIONS = "-/operations"
+
+
 def connect_http(port):
     def request(path, args=None, *, revision=None, media_headers=None, **context):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
-            route = "/" + quote(path, safe="/")
+            if isinstance(path, Intrinsic):
+                need(args is None and revision is None, "expected an inventory GET")
+                route = "/" + path.value
+            else:
+                # quote() always leaves hyphens alone, even with safe="".
+                route = "/" + "/".join(
+                    "%2D" if segment == "-" else quote(segment, safe="")
+                    for segment in path.split("/")
+                )
             if revision is not None:
                 need(
                     args is None and isinstance(revision, str) and revision,
@@ -71,7 +86,7 @@ def concurrent_calls(request, attempts, context=None):
 
 def execute(port, rows, *, context=None):
     request = connect_http(port)
-    ops = request("-/operations")
+    ops = request(Intrinsic.OPERATIONS)
     need(ops["status"] == 200, "operation discovery failed")
     installed = {op["id"]["id"] for op in ops["body"]}
     report = {"operations": sorted(installed), "observations": {}, "skipped": {}}

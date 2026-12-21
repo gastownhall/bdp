@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from beads import connect_http
+from beads import Intrinsic, connect_http
 from grade import need
 from identities import ROOT, reviewed_index, replay_gaps
 from whole_reads import INDEX
@@ -100,7 +100,7 @@ def selection(rows, bindings):
 
 
 def execute(request, rows):
-    inventory = request("-/operations")
+    inventory = request(Intrinsic.OPERATIONS)
     points = {}
 
     def point(path):
