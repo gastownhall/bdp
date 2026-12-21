@@ -6,7 +6,7 @@ import uuid
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from .metadata import MEDIA, Metadata, decode, encode, validate
-from .sequence import sequence
+from .sequence import candidate_sequence, sequence
 
 
 # Private CLI preference. An explicit SDK mode always selects a single offer.
@@ -52,6 +52,7 @@ class Client:
                 "expected an HTTP(S) scope root without credentials or query"
             )
         self.legacy = False
+        self._candidate = False
         self._base = u
         self.policy = None
         self.last_reply = None
@@ -133,11 +134,11 @@ class Client:
             stream = status == 200 and not fallback and mode in ("sse", "jsonl")
             if (
                 stream
-                and mode == "jsonl"
+                and (mode == "jsonl" or self._candidate)
                 and not response.chunked
                 and response.length is None
             ):
-                raise ProtocolError("JSONL requires explicit HTTP completion")
+                raise ProtocolError(f"{mode.upper()} requires explicit HTTP completion")
             size = response.length
             raw = response.read(16 * 1024 * 1024 + 1)
             if len(raw) > 16 * 1024 * 1024 or (size is not None and size != len(raw)):
@@ -159,7 +160,12 @@ class Client:
                     return [decode(line) for line in text.split("\n")[:-1]]
                 if mode != "json":
                     raise ProtocolError("unsupported GET representation")
-            if stream:
+            if stream and self._candidate:
+                items, data = candidate_sequence(text, mode)
+                if data is None:
+                    self.last_transfer = raw
+                    return items
+            elif stream:
                 items, data = sequence(text, mode)
             else:
                 data = decode(text)
@@ -260,6 +266,7 @@ class Client:
             caps = self._capabilities()["body"]
         else:
             raise ProtocolError("unsupported BDP version")
+        self._candidate = version == "0.2.3-rc.7.0"
         self.legacy = "basis" not in caps
         self.policy = Metadata(caps)
         return caps
