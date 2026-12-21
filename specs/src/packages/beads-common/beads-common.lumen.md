@@ -11,11 +11,12 @@ imports:
   stdlib: "0.2.3"
 files:
   - analysis.lumen.md
+  - journal.lumen.md
 ---
 
 # Beads Common
 
-These [analysis operations](analysis.lumen.md) belong to Beads 1.5.
+The [analysis operations](analysis.lumen.md) and [journal](journal.lumen.md) belong to Beads 1.5.
 They ship separately from the BDP 0.2.3 standard library. The draft
 version identifies this source only. The addressed service supplies
 the scope. Resolve operations by their installed member IDs.
@@ -23,5 +24,5 @@ the scope. Resolve operations by their installed member IDs.
 ## Build status
 
 Lumen `93fb35f` rejects hyphens in manifest package names. The declaration
-check binds the analysis file with explicit Model, Core and Stdlib imports.
+check binds both files with explicit Model, Core and Stdlib imports.
 Require direct manifest loading before publishing this package.
