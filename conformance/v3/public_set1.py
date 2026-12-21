@@ -70,6 +70,7 @@ def check(schema, operations, authorities):
         "stdlib/graph": ({"roots": [ref], "direction": "both", "rootSelect": {}},
                          {"nodes": [{"resource": ref, "depth": 0, "representation": row}], "edges": []}),
         "stdlib/count": ({}, 0),
+        "stdlib/groupCount": ({"by": ["body", "assignee"]}, [{"key": None, "count": 2}]),
     }
     require(cases.keys() == operations.keys(), "review operation coverage")
     validator = Draft202012Validator(schema, format_checker=FormatChecker())

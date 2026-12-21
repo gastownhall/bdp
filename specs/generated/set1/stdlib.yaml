@@ -1,12 +1,12 @@
 package: stdlib
 version: 0.2.3
-authority: urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:stdlib
+authority: urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:stdlib
 imports:
   model:
-    authority: urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:model
+    authority: urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7:core
+    authority: urn:bdp:rc7:d6b527c82d62dda35bc72d571d635c638a73fb8ea170b998292db83ea4c4d991:core
     version: 0.2.3
 $metadata:
   extern.cli:
@@ -321,6 +321,23 @@ beadSchemas:
         type: array
         items:
           type: GraphEdge
+  CountGroup:
+    properties:
+      key:
+        anyOf:
+        - type: string
+        - type: number
+        - type: bool
+        - type: 'null'
+        $metadata:
+          description: The visible scalar, or null for both missing and null.
+      count:
+        type: model.integer
+        $metadata:
+          description: The number of matching resources in this bucket.
+          jsonschema:
+            minimum: 1
+        minimum: 1
 operations:
   query:
     parameters:
@@ -509,3 +526,29 @@ operations:
     returns:
       $metadata:
         description: The count.
+  groupCount:
+    parameters:
+      by:
+        type: core.FieldPath
+        $metadata:
+          description: The field to group by, starting at the envelope.
+          jsonschema:
+            minItems: 1
+        minItems: 1
+      where:
+        type: QueryExpr
+        optional: true
+        $metadata:
+          description: Restrict matches before grouping.
+    success:
+      type: array
+      items:
+        type: CountGroup
+    safe: true
+    idempotent: true
+    limits:
+      type: CountLimits
+    about: Count visible matches for each distinct field value.
+    returns:
+      $metadata:
+        description: One bucket per distinct key.

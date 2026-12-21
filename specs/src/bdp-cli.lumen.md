@@ -109,6 +109,7 @@ Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
 | `stdlib/query` | Call |
 | `stdlib/search` | Call |
 | `stdlib/count` | Call |
+| `stdlib/groupCount` | Call |
 | `stdlib/graph` | Call |
 
 The current `core/import` binding posts JSONL to
