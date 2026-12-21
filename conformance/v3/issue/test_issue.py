@@ -3111,6 +3111,205 @@ class LabelLifecycleControls(unittest.TestCase):
                 replay(data)
 
 
+class CascadeControls(unittest.TestCase):
+    def setUp(self):
+        import cascade
+        from label_lifecycle import authorities
+
+        self.c = cascade
+        self.rows = list(cascade.cases())
+        self.key = self.rows[0]["id"]
+        self.paths = {}
+        owners = self.owners = authorities()
+        params = {
+            "core/create": ["requestedId", "type", "body"],
+            "annotation/label/add": ["refs", "labels"],
+            "core/delete": [
+                "target",
+                "ifRevision",
+                "precondition",
+                "cascade",
+                "dryRun",
+            ],
+        }
+        for op, member in cascade.MEMBERS.items():
+            path = "installed/" + op
+            self.paths[path] = dict(
+                id=dict(id=path),
+                authority=owners["model"],
+                type="Operation",
+                body=dict(
+                    memberName=member,
+                    packageAuthority=owners[op.split("/")[0]],
+                    limitsFor="0.2.3",
+                    signature=dict(
+                        parameters=[dict(name=k) for k in params[op]], success={}
+                    ),
+                ),
+            )
+        self.scope = dict(idModel="permanent", revisionModel="versioned")
+        self.writes = 0
+
+    def discovery(self, path, args=None, **kw):
+        if args is not None:
+            self.writes += 1
+            self.fail("unexpected write")
+        if path == "sys/capabilities":
+            return http(dict(body=dict(scope=self.scope)))
+        if path == "-/operations":
+            return http(deepcopy(list(self.paths.values())))
+        return http(deepcopy(self.paths[path]))
+
+    def test_preflight(self):
+        def run():
+            return self.c.execute(self.discovery, self.rows)
+
+        self.scope["revisionModel"] = "unversioned"
+        with self.assertRaisesRegex(ValueError, "unsupported ID"):
+            run()
+        self.scope["idModel"] = "reusable"
+        body = self.paths["installed/core/delete"]["body"]
+        body["limits"] = {"precondition": False}
+        data = run()
+        self.assertIn(
+            self.key,
+            self.c.cascade_report(self.rows, {**pin(self.rows), **data})["skipped"],
+        )
+        body["limits"] = {}
+        body["signature"]["parameters"].pop()
+        with self.assertRaisesRegex(ValueError, "signature"):
+            run()
+        del self.paths["installed/core/delete"]
+        self.assertEqual(run()["skipped"][self.key], ["core/delete"])
+        self.assertEqual(self.writes, 0)
+
+    def fixture(self, versioned):
+        from unittest.mock import patch
+
+        target = self.c.TASK
+        if not versioned:
+            self.scope = dict(idModel="reusable", revisionModel="unversioned")
+        status, code = (
+            (410, "resource-erased") if versioned else (404, "resource-not-found")
+        )
+
+        def fault(n, reason):
+            return http(
+                dict(
+                    callId="c",
+                    cause="c",
+                    outcome=dict(kind="fault", problem=wire_problem(n, reason)),
+                ),
+                n,
+            )
+
+        def ref(key, rev="live"):
+            return dict(id=key, rev=rev) if versioned else dict(id=key)
+
+        def owner(*labels):
+            return dict(
+                type="Task",
+                authority=self.owners["issue"],
+                id=ref(target),
+                body=dict(
+                    self.c.CREATE["body"],
+                    comments=[],
+                    labels=[dict(id=k) for k in labels],
+                ),
+            )
+
+        def label(k):
+            return dict(
+                type="Label",
+                authority=self.owners["annotation"],
+                id=ref(k),
+                body=dict(name=k, target=dict(id=target)),
+            )
+
+        def deleted(keys, dry):
+            affected = [dict(id=k) if dry else ref(k, "gone") for k in keys]
+            return success(dict(dryRun=dry, cascadeRequired=True, affected=affected))
+
+        keys = [target, "seed", "late"]
+        absent = http(wire_problem(status, code), status, "application/problem+json")
+        pair = [http(owner("seed")), http(label("seed"))]
+        answers = [
+            success(owner()),
+            http(owner()),
+            success([label("seed")]),
+            http(label("seed")),
+            http(owner("seed")),
+            deleted(keys[:2], True),
+            *deepcopy(pair),
+            fault(409, "referential-integrity"),
+            *deepcopy(pair),
+            success([label("late")]),
+            http(label("late")),
+            http(owner("seed", "late")),
+            absent,
+            absent,
+            absent,
+        ]
+        if versioned:
+            for k in keys:
+                old = owner() if k == target else label(k)
+                answers.append(
+                    http(dict(old, id=ref(k, "gone"), retired=True, body=None))
+                )
+            answers.extend([fault(409, "identity-taken"), absent, absent, absent])
+        else:
+            answers.extend([success(owner()), http(owner()), absent, absent])
+
+        def request(path, args=None, **kw):
+            if (path in self.paths and args is None) or path in (
+                "sys/capabilities",
+                "-/operations",
+            ):
+                return self.discovery(path)
+            return deepcopy(answers.pop(0))
+
+        race = [fault(status, code), deleted(keys[::-1], False)]
+        with patch.object(self.c, "compete", return_value=race):
+            data = self.c.execute(request, self.rows)
+        self.assertEqual(answers, [])
+        return {**pin(self.rows), **data}
+
+    def test_replay(self):
+        for versioned in (True, False):
+            data = self.fixture(versioned)
+            grade = self.c.cascade_report
+            self.assertEqual(grade(self.rows, data)["passed"], 1)
+            for mutate in (
+                lambda r: r[5][0][1].update(cascade=True),
+                lambda r: r[6][1]["body"]["body"].update(priority=0),
+                lambda r: r[10][1]["body"]["body"].update(name="changed"),
+                lambda r: r[14][0]["parallel"][1][1].update(cascade=False),
+                lambda r: r[14][1].__setitem__(0, r[14][1][1]),
+                lambda r: r[14][1][1]["body"]["outcome"]["value"]["affected"].pop(),
+                lambda r: r[14][1][1]["body"]["outcome"]["value"]["affected"][0].update(
+                    id="seed"
+                ),
+                lambda r: r[16].__setitem__(1, r[3][1]),
+                lambda r: (
+                    r[18][1]["body"].update(retired=False)
+                    if versioned
+                    else r[19][1]["body"]["body"].update(labels=[dict(id="seed")])
+                ),
+                lambda r: (
+                    r[18][1]["body"].update(authority="other")
+                    if versioned
+                    else r[0][1]["body"]["outcome"]["value"].update(authority="other")
+                ),
+                lambda r: r.pop(),
+            ):
+                damaged = deepcopy(data)
+                mutate(damaged["observations"][self.key])
+                self.assertEqual(grade(self.rows, damaged)["failed"], 1)
+            data["points"]["installed/core/delete"]["body"]["memberName"] = "other"
+            with self.assertRaisesRegex(ValueError, "descriptor mismatch"):
+                grade(self.rows, data)
+
+
 class ReleaseGuardControls(unittest.TestCase):
     def setUp(self):
         import release_guard as handoff
