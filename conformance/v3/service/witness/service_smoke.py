@@ -1,4 +1,8 @@
-"""Read public HTTP from disposable bd/Dolt or bdp in-memory instances only."""
+"""Launch disposable loopback services and run historical HTTP smoke probes.
+
+Keep the sequence oracle imports inside the historical probes. The launcher
+also runs in source archives without the pinned Git objects.
+"""
 from contextlib import contextmanager, ExitStack
 import hashlib
 import http.client
@@ -11,9 +15,6 @@ import subprocess
 import sys
 import tempfile
 import time
-
-from .test_sequences import NAMED, PIN, valid
-from .sequence_peer import Reader
 
 HOST = "127.0.0.1"
 
@@ -78,6 +79,8 @@ def launch(cmd, cwd, env, *, verify=False):
 
 
 def populated(port):
+    from .test_sequences import valid
+
     def request(path, value=None):
         conn = http.client.HTTPConnection(HOST, port, timeout=4)
         try:
@@ -119,6 +122,8 @@ def populated(port):
 
 @contextmanager
 def provider(kind, path):
+    from .test_sequences import NAMED
+
     if not NAMED or kind not in ("bd", "bdp"):
         raise ValueError("expected named profile and bd or bdp")
     binary = str(Path(path).resolve(strict=True))
@@ -151,6 +156,9 @@ def provider(kind, path):
 
 
 def run(kind, path):
+    from .test_sequences import PIN
+    from .sequence_peer import Reader
+
     with provider(kind, path) as (port, digest):
         conn = http.client.HTTPConnection(HOST, port, timeout=4)
         try:

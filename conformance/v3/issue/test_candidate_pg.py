@@ -1,7 +1,10 @@
 """Offline discovery, key selection and evidence controls."""
 
+import subprocess
+import sys
 import unittest
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
 import candidate_pg as pg
@@ -45,6 +48,38 @@ def discovery(**fields):
 class CandidateKeys(unittest.TestCase):
     owners = {"core": "core", "model": "model"}
     rows = [dict(id="sample", requires=[], steps=[call()])]
+
+    def test_launcher_is_independent_of_historical_smoke_oracle(self):
+        # A cold interpreter catches module imports hidden by other test suites.
+        service = Path(__file__).resolve().parents[1] / "service"
+        subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                "-c",
+                """
+import sys
+import unittest
+
+sys.path.insert(0, sys.argv[1])
+sys.modules["witness.test_sequences"] = None
+sys.modules["witness.sequence_peer"] = None
+from witness.service_smoke import launch, populated, provider, run, verify_listener
+
+check = unittest.TestCase()
+check.assertTrue(callable(launch) and callable(verify_listener))
+with check.assertRaises(ModuleNotFoundError):
+    populated(0)
+with check.assertRaises(ModuleNotFoundError):
+    with provider("bdp", ""):
+        check.fail("historical provider started without the oracle")
+with check.assertRaises(ModuleNotFoundError):
+    run("bdp", "")
+""",
+                str(service),
+            ],
+            check=True,
+        )
 
     def test_only_explicit_safety_without_key_support(self):
         for safe in (None, False, True):
