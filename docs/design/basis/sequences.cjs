@@ -49,7 +49,10 @@ module.exports = function sequences(protocol, schema) {
     events.map((e) => e.match(/^event: (\w+)/)?.[1] ?? "message"),
     ["message", "message", "failure"],
   );
-  assert.deepEqual(events.map((e) => e.split("data: ")[1]), lines);
+  assert.deepEqual(
+    events.map((e) => e.split("data: ")[1]),
+    lines,
+  );
   assert.deepEqual(read(""), { items: [], settled: "success" });
   assert.deepEqual(read("17\n23\n"), { items: [17, 23], settled: "success" });
   assert.deepEqual(read(`${response}\n`), { items: [17, 23], settled: "canceled" });

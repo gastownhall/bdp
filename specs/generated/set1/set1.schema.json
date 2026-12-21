@@ -2601,26 +2601,6 @@
       "properties": {},
       "additionalProperties": {}
     },
-    "core.StreamStart": {
-      "type": "object",
-      "properties": {
-        "outcome": {
-          "$ref": "#/$defs/core.Outcome__any__any"
-        },
-        "cause": {
-          "$ref": "#/$defs/core.Cause"
-        },
-        "callId": {
-          "$ref": "#/$defs/core.CallId"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "outcome",
-        "cause",
-        "callId"
-      ]
-    },
     "core.Reply": {
       "type": "object",
       "properties": {
