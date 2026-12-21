@@ -142,15 +142,15 @@ class BeadsCommon(unittest.TestCase):
 
     def test_journal_examples(self):
         # Independent replay oracle for journal-tail-position and journal-tail-loss.
-        def replay(rows, since=0, limit=0):
-            if since < 0 or limit < 0 or rows is None:
+        def replay(rows, since=0, limit=0, head=0):
+            if since < 0 or rows is None or (not rows and since < head):
                 raise ValueError
             result = []
             for row in rows:
                 if row["seq"] <= since:
                     continue
                 expected = result[-1]["seq"] if result else since
-                if expected and row["seq"] != expected + 1:
+                if row["seq"] != expected + 1:
                     raise ValueError
                 result.append(row)
                 if len(result) == limit:
@@ -159,10 +159,13 @@ class BeadsCommon(unittest.TestCase):
 
         rows = [dict(seq=7, ts="t", issue_id="i", issue=None, op="delete", actor="a"),
                 dict(seq=8, ts="t", issue_id="i", issue=None, op="dep_remove", dep={"x": 2})]
-        self.assertEqual(replay(rows, limit=1) + replay(rows, since=7), rows)
+        self.assertEqual(replay(rows, since=6, limit=1) + replay(rows, since=7), rows)
         self.assertEqual(replay(rows, since=9), [])
-        for args in [(None,), (rows, -1), (rows, 0, -1), (rows, 5),
-                     ([rows[0], dict(rows[1], seq=9)],)]:
+        self.assertEqual(replay(rows, since=6, limit=-1), rows)
+        self.assertEqual(replay([], since=8, head=8), [])
+        self.assertEqual(replay([dict(rows[0], seq=1)])[0]["seq"], 1)
+        for args in [(None,), (rows, -1), (rows,), (rows, 5), ([], 0, 0, 8),
+                     ([rows[0], dict(rows[1], seq=9)], 6)]:
             with self.assertRaises(ValueError):
                 replay(*args)
 

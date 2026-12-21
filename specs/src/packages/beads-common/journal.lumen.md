@@ -16,7 +16,7 @@ readonly operation tailEvents(
     since?: model.integer = 0,
     ---: Continue waiting for new records after catching up.
     follow?: bool = false,
-    ---: Stop after this many records, or use zero for no cap.
+    ---: Bound one read. Zero imposes no cap.
     limit?: model.integer = 0
 )
     ---: Legacy events in journal order.
@@ -64,18 +64,33 @@ commit grouping and cannot satisfy Protocol change-feed obligations.
 
 #### [journal-tail-position] Resume in order
 
-The service MUST reject negative positions and limits. Zero starts at the
-first retained record. For a positive checkpoint, emit only records strictly
-after it, in ascending contiguous sequence order, once each per invocation.
-A non-following stream MUST end when caught up, including when the checkpoint
-is ahead. Follow MUST continue from that position without replaying records.
-A positive limit ends either mode after that many records.
+Reject a negative checkpoint. Start strictly after `since` in ascending
+contiguous sequence order. Zero, including the default, requests sequence
+one even if the journal has been pruned. Emit each record once per invocation.
+
+Without `follow`, finish when caught up or after a positive `limit` records,
+whichever comes first. A checkpoint at or ahead of the head yields no
+records. With `follow`, wait for later records and apply a positive limit
+per read. Reaching that limit MUST NOT end the stream. Zero means unlimited.
+For compatibility the CLI treats a negative limit as unlimited.
+A local interrupt or requested stdin EOF stops the follower cleanly.
 
 #### [journal-tail-loss] Report unavailable history
 
-The service MUST refuse a disabled journal and report a pruned positive
-checkpoint range or an interior gap before emitting anything beyond the
-gap. It MUST NOT report successful completion on data loss. Apply the
-[Core Call](../core/core.lumen.md) streaming and failure rules, including
-when delivery has already begun. Refuse unauthorized access rather than
+Refuse a disabled journal on a remote read. A native local reader can still
+export retained records with a warning that recording is disabled.
+
+If the next expected sequence is missing at or below the head, report
+truncation, including when no records remain. Report the requested
+checkpoint, first retained sequence (head plus one if empty) and head.
+Do not skip a gap or silently resume at the retained floor. A caller can
+explicitly restart from one less than that floor. A checkpoint of zero
+with retained sequences 7 and 8 therefore fails. A checkpoint of 6
+returns both records.
+
+Apply the [Core Call](../core/core.lumen.md) streaming and failure rules,
+including when delivery has already begun. Never emit records beyond a gap
+or report successful completion on data loss. The CLI reports
+`events_journal_truncated` and exits 1, emitting the error as the last
+line of a following JSON stream. Refuse unauthorized access rather than
 silently skipping protected records.
