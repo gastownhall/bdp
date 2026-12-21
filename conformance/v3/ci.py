@@ -8,7 +8,7 @@ from pathlib import Path
 
 # Ratchet these floors when expanding the baseline. New cases run automatically.
 SUITES = {
-    "issue": ("issue", "test_issue.py", 25),
+    "issue": ("issue", "test_*.py", 135),
     "client": ("client", "witness/test*.py", 20),
     "service": ("service", "witness/test*.py", 104),
     "provider": ("service", "test_provider.py", 20),

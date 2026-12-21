@@ -13,6 +13,30 @@ matching checkout for older live providers and captures. Do not submit
 old requests against the new members or transfer their grades. The
 opt-in candidate admission check uses the current combined identity index.
 
+## Export the RC7 candidate 0 selection
+
+From the BDP root, use Python 3.11 with the [V3 dependencies](../README.md).
+
+```sh
+python3 conformance/v3/issue/candidate_cases.py > candidate-cases.json
+python3 conformance/v3/issue/candidate_cases.py --inputs > candidate-inputs.json
+```
+
+Both exports verify the reviewed sources, installed member definitions and
+case digests offline. The first includes expectations. The second strips
+them for independent execution. Neither command contacts a provider.
+
+The five arrays under `suites` contain 417 distinct scenarios across
+default (351), binding (12), dependency inputs (35), Core edits (12) and
+queue views (7). Of those, 407 retain the original requests. Nine use
+`issue/listBlockingDependencies` and one calls `annotation/comment` with
+`target`. Case IDs stay stable. The historical runner below remains unchanged.
+
+`separateProduct` maps the other 13 historical IDs to Beads Common paths
+for routing only. Ten cover metadata comparison, two cover advancement
+and one covers sweep preview. They require a separate product installation
+and have no execution verdict here.
+
 ## Run from the BDP root with Python 3.11
 
 ```sh
