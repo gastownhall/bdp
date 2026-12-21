@@ -369,6 +369,46 @@ class Model(unittest.TestCase):
                     core.write_text(text.replace(before, after))
                     build(root)
 
+    def test_markdown_body_property(self):
+        """Reconstruct the published examples without consulting the type schema."""
+        import re
+
+        def read(document):
+            self.assertTrue(document.startswith("---\n"))
+            front, body = document[4:].split("\n---\n", 1)
+            value = yaml.safe_load(front)
+            if not isinstance(value, dict) or "bdp.body-property" not in value:
+                return value
+            pointer = value.pop("bdp.body-property")
+            if not isinstance(pointer, str) or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+                raise ValueError("invalid pointer")
+            path = [part.replace("~1", "/").replace("~0", "~") for part in pointer[1:].split("/")]
+            parent = value
+            for part in path[:-1]:
+                parent = parent.get(part) if isinstance(parent, dict) else None
+            if not isinstance(parent, dict) or path[-1] in parent:
+                raise ValueError("invalid target")
+            parent[path[-1]] = body
+            return value
+
+        model = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        examples = model.split("## Markdown Projection")[1].split("```markdown\n")
+        hit, task = [read(example.split("\n```")[0]) for example in examples[1:3]]
+        self.assertEqual(hit["description"], "Keep the original.")
+        self.assertEqual(hit["score"], 0.9)
+        self.assertEqual(task["id"], {"id": "issues/42", "rev": "r7"})
+        self.assertEqual(task["body"]["author"], {"id": "people/7"})
+        self.assertIs(task["body"]["blocked"], False)
+        self.assertEqual(task["body"]["description"], "The login dialog fails when using a **passkey**.")
+        header = "---\nbdp.body-property: /body/a~1b~0c\nbody: {}\n---\n"
+        for raw in ("", "  x", "x\n", "\r\n---\n\n", "# Title\n\nRésumé\n\n"):
+            self.assertEqual(read(header + raw), {"body": {"a/b~c": raw}})
+        for pointer in ("bad", "/ghost/body", "/body", "/body/~2"):
+            with self.assertRaises(ValueError):
+                read(header.replace("/body/a~1b~0c", pointer))
+        self.assertEqual(read("---\ndescription: null\n---\n# Summary"), {"description": None})
+        self.assertEqual(read("---\nitems: []\n---\nEnd of results."), {"items": []})
+
     def test_record_example(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

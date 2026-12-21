@@ -64,11 +64,11 @@ REPLAY_INPUTS = {
     ),
     "specs/src/packages/model/model.lumen.md": (
         "c7a0f8e326998131c09afe36c65f9115d4f8e120d764eba31ce3348fa8815781",
-        "2f49f65de0a1a7808d1bbeb549d615447ac6b94ae03dac4ae23d4ff98551b2f3",
+        "c402a2010c7fbb6c24daf1746bc052b3c781ac2061632a6762696988746e2a14",
     ),
     "specs/src/packages/stdlib/stdlib.lumen.md": (
         "ad40a8d5d4d0ca9b051af1eefad7443e05c0a2633b1c31490e73cca4057b3e73",
-        "c58e22dc72ea96011ec57e229bdab735451b80cfe4589638cae8702be6201fc6",
+        "c27ac6661f611ae45cb3c532ca147e04b15a02395c6aae8620acb3128eb2f356",
     ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
