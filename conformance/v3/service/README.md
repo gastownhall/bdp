@@ -44,6 +44,35 @@ A front door without a stable identity omits `scope`. Clients reading older
 descriptors should ignore `base` for routing. Update clients that require
 it before serving the current closed descriptor without it.
 
+### Check discovery formats and service links
+
+Run this opt-in [Protocol §§4.1–4.7](../../../specs/src/protocol.lumen.md#s4-1)
+check from the same directory after installing `requirements.txt`. Use a stable
+anonymous view. Supply the complete visible IDs from an independent fixture or
+deployment manifest. Keep both arrays even when one or both are empty.
+
+```sh
+python -m witness.discovery_media https://example.org/front/tenant/ "$inventory"
+python -m witness.discovery_media https://example.org/front/tenant/ "$inventory" \
+  --sample cards/42 --revision r7
+python -m unittest witness.test_discovery_media
+```
+
+Use a visible resource for `--sample` and a known retained pin for
+`--revision`. Omit the revision on unversioned stores. Run once per public
+mount. Only anonymous GETs are sent. The checker never follows links or
+redirects. It compares absent, explicit and wildcard Accept negotiation,
+Vary, JSON and JSONL inventory membership against point reads, Markdown
+links by installed ID, and a one-item List window. A successful point GET
+must link to one distinct service root. The optional sample adds current,
+selected and Markdown reads, plus whole and selected pinned JSON if requested.
+
+Exit 0 means the requested checks passed, 1 reports the first contradiction
+and 2 indicates incomplete evidence. An unsuccessful pin request cannot
+establish a backlink verdict. Check its status separately. This command
+does not grade full schemas, Markdown prose, authorization or history.
+Run the schema check above separately. The installed RC6 CLI is unchanged.
+
 ## Reproduce
 
 From the root of a full public BDP clone, fetch the exact public RC6
