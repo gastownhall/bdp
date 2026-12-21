@@ -192,6 +192,41 @@ whole target after each attempt and the prior live pin where available.
 A refusal never triggers a second write. These cases give no credit for
 positive page delivery, full installation or the separate historical suite.
 
+## Check candidate 0 typed upserts
+
+This opt-in suite **creates, updates and retires synthetic Tasks and Memories**
+on fresh disposable stores. Supply a local executable only. Install the
+[service dependencies](../service/requirements.txt). Use PostgreSQL 17 tools
+or Dolt on PATH as appropriate. From the repository root run the command for
+your provider and use a new capture file.
+
+```sh
+check=conformance/v3/issue/candidate_upsert.py
+python3.11 -B "$check" --export
+python3.11 -B "$check" --pg "$BDP" --save pg-upsert.json
+V3_ISSUE_SNAPSHOT="$PWD/specs/generated/combined" \
+V3_ISSUE_SHA256="$(shasum -a 256 specs/generated/combined/manifest.json | cut -d' ' -f1)" \
+python3.11 -B "$check" --bd "$BD" --save bd-upsert.json
+python3.11 -B "$check" --grade pg-upsert.json
+python3.11 -B "$check" --grade bd-upsert.json
+```
+
+Beads requires directory snapshot support. Both adapters require the
+candidate 0 bootstrap, types and operations inventories, the two fixture
+types at their standard installed addresses, and verified Core write
+descriptors and limits. Discovery failure stops before the first fixture
+write. Replay requires the same evidence and checks every recorded request.
+The PostgreSQL adapter supplies a fresh key per write. Both adapters assert
+a fixture principal. This does not test authentication.
+
+The 52 [Core upsert](../../../specs/src/packages/core/core.lumen.md#write-upsert)
+cases cover live, missing and retired IDs. They compare successful receipts
+with independent GETs, check refusals for state changes and send explicit
+`dryRun: false` for fixture retirement. Reusable unversioned IDs require 404
+after retirement. Permanent versioned IDs require 410, the original live
+pin and a revival linked to its tombstone. Scores stay separate from the
+default suites. This lane does not test concurrent writers or CLI defaults.
+
 ## Check Core write admission
 
 This opt-in check **creates, edits and deletes Tasks** on disposable stores

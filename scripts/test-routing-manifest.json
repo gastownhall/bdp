@@ -316,6 +316,12 @@
       "reason": "Offline candidate PostgreSQL read-key policy and replay checks."
     },
     {
+      "path": "conformance/v3/issue/test_candidate_upsert.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline candidate typed Core upsert discovery, effects and replay controls."
+    },
+    {
       "path": "conformance/v3/issue/test_issue.py",
       "runner": "python",
       "lane": "artifact",
