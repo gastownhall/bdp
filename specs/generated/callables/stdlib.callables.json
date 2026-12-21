@@ -29,7 +29,14 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Projects each resource."
+          "about": "Projects each resource.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
         },
         {
           "name": "limit",

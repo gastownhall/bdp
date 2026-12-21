@@ -57,12 +57,35 @@ class Projection:
         self.docs = docs
         self.types, self.defs, self.edges, self.direct = {}, {}, {}, {}
         self.active = set()
+        self._access = None
         for package, doc in docs.items():
             for parts, group, item in declarations(doc):
                 if group != "operations":
                     if len(parts) != 1:
                         raise ValueError(f"nested type outside build profile: {relative(parts)}")
                     self.types[package + "." + parts[0]] = item
+
+    def access_schema(self, name, mode):
+        """Standalone body schema. A merge supplies complete values for selected keys."""
+        if mode not in ("read", "create", "replace", "merge"):
+            raise ValueError(f"unknown body access mode {mode}")
+        package, _, member = name.partition(".")
+        if member not in self.docs.get(package, {}).get("beadTypes", {}):
+            raise ValueError(f"expected a qualified BeadType name: {name}")
+        # Never share cached definitions across access modes or with compile().
+        view = type(self)(self.docs)
+        view._access = mode
+        view.identity = {}
+        view.define(name, [])
+        check_cycles(view.direct)
+        root = dict(view.parent(name))
+        if mode == "merge":
+            # Omission is local to the outer delta, even on a recursive body.
+            root.pop("required", None)
+        wire = {key: set(schema_refs(value)) for key, value in view.defs.items()}
+        reachable = closure(wire, schema_refs(root))
+        return {"$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$defs": {key: view.defs[key] for key in reachable}, **root}
 
     def instance(self, package, node, env, owner, guarded):
         name = node["type"]
@@ -140,21 +163,32 @@ class Projection:
             return self.schema(package, value, env, owner, consumed)
 
         if "properties" in node:
-            props, required = {}, []
+            props, required, excluded = {}, [], []
             if "refines" in node:
                 base = {"type": node["refines"], "arguments": node.get("arguments", [])}
                 parent = self.parent(self.instance(package, base, env, owner, False))
                 props.update(parent["properties"])
                 required.extend(parent.get("required", []))
+                excluded.extend(parent.get("propertyNames", {}).get("not", {}).get("enum", []))
             for name, field in node["properties"].items():
-                if name in props and not (owner.startswith(("core.pinned__", "core.unpinned__"))
-                                          and name == "rev"):
+                if (name in props or name in excluded) and not (
+                        owner.startswith(("core.pinned__", "core.unpinned__")) and name == "rev"):
                     raise ValueError(f"unsupported refinement {owner}.{name}")
+                managed = self._access is not None and "access" in field
+                if managed:
+                    if field["access"] not in ("computed", "readonly"):
+                        raise ValueError(f"unknown access for {owner}.{name}")
+                    if self._access != "read":
+                        excluded.append(name)
+                        continue
                 props[name] = lower(field, True)
-                if not field.get("optional") and name not in required:
+                if not managed and not field.get("optional") and name not in required:
                     required.append(name)
             extra = lower(node["additionalProperties"], True) if "additionalProperties" in node else False
             result = {"type": "object", "properties": props, "additionalProperties": extra}
+            if excluded:
+                # Preserve denied keys across refinement, including an open child.
+                result["propertyNames"] = {"not": {"enum": excluded}}
             if required:
                 result["required"] = required
         elif "arms" in node:

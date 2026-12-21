@@ -333,6 +333,44 @@ class PublicCheck(unittest.TestCase):
             self.peer.seen, [("GET", self.peer.mount + p, m, None) for p, m in expected]
         )
 
+    def test_frozen_root_profile(self):
+        minimum = {
+            "version": "0.2.3",
+            "links": {"serviceMeta": self.root + "sys/capabilities"},
+        }
+        auth = {"methods": [{"scheme": "Bearer", "flow": "manual"}]}
+        baseline = self.check()
+        requests = self.peer.seen.copy()
+        for fields, failure in [
+            ({}, None),
+            ({"base": self.root}, None),
+            ({"authentication": auth}, "additionalProperties"),
+            ({"metadata": {}}, "additionalProperties"),
+            ({"version": "0.2.3-rc.7"}, "/version must be 0.2.3"),
+        ]:
+            with self.subTest(fields=fields):
+                body = json.dumps(minimum | fields).encode()
+                self.overrides["", JSON] = (200, JSON, body, {})
+                self.peer.seen.clear()
+                code = int(failure is not None)
+                rows = self.check(code)
+                self.assertEqual(self.peer.seen, requests)
+                self.assertEqual(rows[1:], baseline[1:])
+                self.peer.seen.clear()
+                output = self.check(code, text=True)
+                self.assertEqual(self.peer.seen, requests)
+                notice = "cannot determine validity under another profile"
+                if failure:
+                    self.assertEqual(rows[0]["case"], "GET / json")
+                    self.assertEqual(rows[0]["status"], "fail")
+                    self.assertIn(failure, rows[0]["detail"])
+                    self.assertNotIn(notice, rows[0]["detail"])
+                    self.assertIn(rows[0]["detail"], output)
+                    self.assertEqual(output.count(notice), 1)
+                else:
+                    self.assertEqual(rows, baseline)
+                    self.assertNotIn(notice, output)
+
     def test_root(self):
         self.peer.mount = "/"
         self.rows["types"] = [

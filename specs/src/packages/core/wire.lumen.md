@@ -202,12 +202,16 @@ type Problem {
 }
 ```
 
+For an upstream fault the optional `upstream` extension carries sanitized
+diagnostics. The [Call mapping](../../protocol.lumen.md#upstream-outcome)
+governs its use. Clients can interpret the Problem without the extension.
+
 ### ProblemCode
 
 This code lets clients recognize a fault without parsing its human-readable detail.
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable" | "upstream-failure"
 ```
 
 ## Discovery · `GET /`
@@ -686,12 +690,27 @@ type ImportConflict {
 ### ImportReport
 
 The report summarizes imported and skipped records and describes conflicts.
+The [current-state tallies](../../protocol.lumen.md#import-current-counts)
+are required together for current state and absent for history. The
+[history tallies](../../protocol.lumen.md#import-history-counts) are
+required together for history and absent for current state. The opening
+record of the input file determines which report applies.
 
 ```lumen!
 type ImportReport {
   imported:  integer,
   skipped:   integer,
   conflicts: [ ImportConflict ],
+  ---jsonschema: { minimum: 0 }
+  created?: integer,
+  ---jsonschema: { minimum: 0 }
+  updated?: integer,
+  ---jsonschema: { minimum: 0 }
+  unchanged?: integer,
+  ---jsonschema: { minimum: 0 }
+  identities?: integer,
+  ---jsonschema: { minimum: 0 }
+  revisions?: integer,
   acceptedThrough?: Ordinal
 }
 ```

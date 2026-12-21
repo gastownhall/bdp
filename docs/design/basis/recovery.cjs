@@ -2,7 +2,7 @@
 // These fixtures validate framing and staging, without assuming a provider.
 const assert = require("node:assert/strict");
 
-module.exports = (schema) => {
+module.exports = (schema, protocol) => {
   const valid = (type, value) =>
     assert.ok(schema(type)(value), JSON.stringify(schema(type).errors));
   const at = "2026-12-19T00:00:00Z";
@@ -95,5 +95,88 @@ module.exports = (schema) => {
   assert.equal(lookup(lookup({ id: "B" }).body.pointer), a);
   assert.throws(() => restore([...complete.slice(0, -1), { ...end, count: 2 }]));
   assert.throws(() => restore([begin, { ...a, current: true }, b, newer, end]));
-  valid("ImportReport", { imported: 2, skipped: 0, conflicts: [], acceptedThrough: 2 });
+  // [import-current-counts] The file header supplies the context missing from the wire shape.
+  const section = protocol.split("###### [import-current-counts]")[1].split("### 6.4")[0];
+  const [preview, historical] = [...section.matchAll(/^```json\n([\s\S]*?)\n```/gm)].map(
+    ([, body]) => JSON.parse(body),
+  );
+  const keys = ["created", "updated", "unchanged"];
+  function accepts(header, report, dryRun = false) {
+    return (
+      schema("ImportReport")(report) &&
+      keys.every((key) => Object.hasOwn(report, key) === !header.history) &&
+      ["identities", "revisions"].every((key) => Object.hasOwn(report, key) === !!header.history) &&
+      (!header.history ||
+        (report.identities <= report.revisions &&
+          (report.identities === 0) === (report.revisions === 0))) &&
+      !(dryRun && Object.hasOwn(report, "acceptedThrough"))
+    );
+  }
+  const current = { ...begin, history: false };
+  assert.ok(accepts(current, preview, true));
+  assert.ok(accepts({}, preview, true));
+  assert.deepEqual(historical, {
+    imported: 2,
+    skipped: 0,
+    conflicts: [],
+    identities: 1,
+    revisions: 2,
+    acceptedThrough: 2,
+  });
+  const empty = { imported: 0, skipped: 0, conflicts: [], identities: 0, revisions: 0 };
+  assert.ok(accepts(begin, empty, true));
+  assert.ok(!accepts(begin, historical, true));
+  assert.ok(!accepts(begin, { ...historical, identities: 3 }));
+  assert.ok(!accepts(begin, { ...historical, identities: 0 }));
+  for (const key of ["identities", "revisions"]) {
+    const incomplete = { ...historical };
+    delete incomplete[key];
+    assert.ok(!accepts(begin, incomplete));
+    assert.ok(!accepts(current, { ...preview, [key]: 0 }));
+    for (const bad of [-1, 1.5, null, "1"])
+      assert.ok(!accepts(begin, { ...historical, [key]: bad }));
+  }
+  assert.ok(accepts(begin, historical));
+  assert.ok(!accepts(begin, preview));
+  assert.ok(!accepts(current, historical));
+  assert.ok(!accepts(current, { ...preview, acceptedThrough: 0 }, true));
+  for (const key of keys) {
+    const incomplete = { ...preview };
+    delete incomplete[key];
+    assert.ok(!accepts(current, incomplete));
+    for (const bad of [-1, 1.5, null, "1"])
+      assert.ok(!accepts(current, { ...preview, [key]: bad }));
+  }
+
+  // Compare editable state only. A skipped conflict has no successful outcome.
+  const destination = new Map([
+    ["a", "old"],
+    ["b", "same"],
+  ]);
+  const records = [
+    ["a", "new"],
+    ["b", "same"],
+    ["c", "first"],
+    ["d", "conflict"],
+  ];
+  function tally(dryRun, prefix) {
+    const state = dryRun ? new Map(destination) : destination;
+    const counts = { created: 0, updated: 0, unchanged: 0 };
+    for (const [id, value] of records.slice(0, prefix)) {
+      if (id === "d") continue;
+      if (!state.has(id)) counts.created++;
+      else if (state.get(id) === value) counts.unchanged++;
+      else counts.updated++;
+      state.set(id, value);
+    }
+    return counts;
+  }
+  assert.deepEqual(tally(true, 1), { created: 0, updated: 1, unchanged: 0 });
+  const predicted = tally(true);
+  assert.deepEqual(predicted, { created: 1, updated: 1, unchanged: 1 });
+  assert.equal(destination.get("a"), "old");
+  assert.ok(!destination.has("c"));
+  assert.deepEqual(tally(false), predicted);
+  assert.deepEqual(tally(false), { created: 0, updated: 0, unchanged: 3 });
+  assert.ok(!destination.has("d"));
 };

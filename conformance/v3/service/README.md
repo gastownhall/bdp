@@ -7,6 +7,80 @@ against fixtures and a Python loopback server. They need Git, Python 3.11
 and a checkout with history. No product server, compiler, database or
 credentials are needed for these checks.
 
+For protected keyed writes, [grade current Call refusals](CALL.md) using a disposable provider adapter.
+
+## Current Set 1 discovery
+
+Use [the current public schema](../../../specs/generated/set1/) and an
+independent list of installed IDs visible to the anonymous caller. Obtain
+these IDs from the fixture owner before checking a stable service. Deriving
+the expected IDs from the two indexes would miss a server that always
+returns empty arrays. From this directory with the dependencies below installed,
+run the following example against a scope with two visible types and no
+visible operations. Replace the IDs and final public URL with your own.
+
+```sh
+inventory=$(mktemp)
+printf '%s\n' '{"types":["sys/a/Card","sys/b/Card"],"operations":[]}' > "$inventory"
+python -m witness.discovery https://example.org/front/tenant/ "$inventory"
+```
+
+The checker sends six GETs plus one per expected member. It checks the
+descriptor, capabilities, service backlinks and both required indexes
+in JSON and JSONL. It compares complete representations by installed ID
+regardless of order. It never sends a Call, follows a redirect or contacts
+a URL supplied by a response. Exit 0 means this inventory matched, 1 means
+a contradiction and 2 means incomplete evidence, including denied anonymous
+access to protected reads. This check does not grade Markdown or grant
+authenticated coverage. The installed RC6 checker retains its original rules.
+
+Use the effective public mount, including any proxy prefix and the trailing
+slash. A reverse proxy must preserve that URL in the descriptor links and
+resource backlinks. A redirecting front door can direct clients to an
+independently trusted tenant root. Run the check on that root. For aliases
+or multiple public origins, check each address separately even when they
+share a stable scope identity. Do not use that identity as a routing URL.
+A front door without a stable identity omits `scope`. Clients reading older
+descriptors should ignore `base` for routing. Update clients that require
+it before serving the current closed descriptor without it.
+
+### Check discovery formats and service links
+
+Run this opt-in [Protocol §§4.1–4.7](../../../specs/src/protocol.lumen.md#s4-1)
+check from the same directory after installing `requirements.txt`. Use a stable
+anonymous view. Supply the complete visible IDs from an independent fixture or
+deployment manifest. Keep both arrays even when one or both are empty.
+
+```sh
+python -m witness.discovery_media https://example.org/front/tenant/ "$inventory"
+python -m witness.discovery_media https://example.org/front/tenant/ "$inventory" \
+  --sample cards/42 --revision r7
+python -m unittest witness.test_discovery_media
+```
+
+Use a visible resource for `--sample` and a known retained pin for
+`--revision`. Omit the revision on unversioned stores. Run once per public
+mount. Only anonymous GETs are sent. The checker never follows links or
+redirects. It compares absent, explicit and wildcard Accept negotiation,
+Vary, JSON and JSONL inventory membership against point reads, Markdown
+links by installed ID, and a one-item List window. A successful point GET
+must link to one distinct service root. The optional sample adds current,
+selected and Markdown reads, plus whole and selected pinned JSON if requested.
+
+For each Markdown index, match the rendered title to the visible
+`memberName` from the installed member GET, preserving case. Use the
+installed ID if the name is missing or blank. Each entry needs a short
+description. Paraphrases and neutral fallback text are fine. A list item
+can span paragraphs. A standalone paragraph can put its description on
+either side of the title. If the checker cannot tell which description
+belongs to which member, it reports incomplete evidence.
+
+Exit 0 means the requested checks passed, 1 reports the first contradiction
+and 2 indicates incomplete evidence. An unsuccessful pin request cannot
+establish a backlink verdict. Check its status separately. This command
+does not grade full schemas, prose accuracy, authorization or history.
+Run the schema check above separately. The installed RC6 CLI is unchanged.
+
 ## Reproduce
 
 From the root of a full public BDP clone, fetch the exact public RC6
@@ -26,7 +100,7 @@ python -m unittest discover -s witness -t .
 python -m witness.rc6_reads fixtures/rc6
 ```
 
-Expect 80 unit tests and an offline report with 137 definitions, five
+Expect 91 unit tests and an offline report with 137 definitions, five
 Core operations and four Stdlib reads. The report checks schema bindings
 and the omitted, null and foreign scope argument variants. It does not
 contact a provider. Missing Git objects are errors. For a standalone copy

@@ -40,6 +40,7 @@ readonly operation query(
     sort?: [ SortKey ],
 
     /// description: Projects each resource.
+    /// extern.cli.flag: select
     select?: selector,
 
     /// description: Maximum number of matches to deliver.

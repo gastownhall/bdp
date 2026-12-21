@@ -1,0 +1,13 @@
+case	rule	bd-83fec9ee	bd-c23b4938	pg-d9629977
+meta-merge	write-edit	pass	pass	pass
+meta-replace	write-edit	pass	pass	pass
+meta-jsonpatch	write-edit	pass	pass	pass
+rollback-body	write-atomic	pass	pass	pass
+rollback-metadata	write-atomic	pass	pass	pass
+condition-noop	write-atomic	pass	pass	pass
+missing-before-update	write-atomic	pass	pass	pass
+missing-before-preview	write-atomic	pass	pass	pass
+missing-before-delete	write-atomic	pass	pass	pass
+revision-noop	write-atomic	skipped	skipped	pass
+revision-both	write-atomic	skipped	skipped	pass
+revision-current	write-atomic	skipped	skipped	pass

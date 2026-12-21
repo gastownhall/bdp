@@ -148,6 +148,32 @@ test("every operation, parameter and field hint in the packages is emitted, and 
   }
 });
 
+test("the CLI names each published Set 1 member with its actual binding", () => {
+  const spec = readFileSync(path.join(root, "specs/src/bdp-cli.lumen.md"), "utf8");
+  const operations = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/set1/operations.json"), "utf8"),
+  );
+  const table = spec.split("### Installed operations\n")[1].split("### Frozen route ledger")[0];
+  const rows = [...table.matchAll(/^\| `([^`]+)` \| (\w+) \|$/gm)];
+  assert.deepEqual(rows.map(([, key]) => key).sort(), Object.keys(operations).sort());
+  for (const [, key, binding] of rows) {
+    assert.equal(binding, operations[key].transport, key);
+  }
+});
+
+test("compatibility package mounts distinguish two commands named purge", () => {
+  const commands = ["issue", "ops"].map((pkg) => {
+    const catalog = JSON.parse(
+      readFileSync(path.join(root, `specs/generated/callables/${pkg}.callables.json`), "utf8"),
+    );
+    const purges = catalog.callables.filter((op) => op.metadata?.extern?.cli?.name === "purge");
+    assert.equal(purges.length, 1, pkg);
+    const { mount, name } = purges[0].metadata.extern.cli;
+    return [...mount.split("/").filter(Boolean), name].join(" ");
+  });
+  assert.deepEqual(commands, ["purge", "ops purge"]);
+});
+
 test("mount comes from the front matter, on every operation", () => {
   const expected = { issue: "/", memory: "/memory", ops: "/ops", stdlib: "/" };
   for (const pkg of PACKAGES) {

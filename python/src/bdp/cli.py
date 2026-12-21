@@ -8,16 +8,87 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import Client, ProtocolError, Settlement
+from . import Client, ProtocolError, Settlement, _PREFER_MARKDOWN
 from .metadata import BUILTINS, Options, encode, is_bool
 
-CORE = "https://pkg.gastownhall.dev/core"
-STDLIB = "https://pkg.gastownhall.dev/stdlib"
+# Mirror the reviewed Set 1 manifest in the standalone wheel. Never resolve
+# a discovery URI over the network or infer its package from a suffix.
+SET1 = "urn:bdp:rc7:252b7e2251de2712cfe189cb801e6b092603dea1d71975ed746530e86be70aa9"
+CURRENT_SET1 = "urn:bdp:rc7:1b0ff979b5102833020371772b0ec66c8d6ca1c8b0a0375b1158c01ac335dff7"
+STANDARD = {
+    f"{pin}:{name}": name for pin in (SET1, CURRENT_SET1) for name in ("core", "stdlib")
+}
+LEGACY = {
+    ("uri", f"https://pkg.gastownhall.dev/{name}", revision): name
+    for name in ("core", "stdlib")
+    for revision in (
+        "3cba332cfb16603cc965bd49fcd5eb4846c8948c",  # RC6
+        "v1",  # mounted compatibility peer
+    )
+}
+LEGACY[
+    (
+        "uri",
+        "https://pkg.gastownhall.dev/core",
+        "71e0cc743517af5233f83bbafad309e82c92ad11",
+    )
+] = "core"  # RC5.1
 USAGE = "usage: bdp-python [--scope URL] [reflected] COMMAND [--json]"
 
 
-def hints(obj):
-    return obj.get("metadata", {}).get("extern", {}).get("cli", {})
+def standard_package(body):
+    value = body.get("packageAuthority")
+    if isinstance(value, str):
+        return STANDARD.get(value)
+    if isinstance(value, dict) and value.keys() == {"scope", "id", "rev"}:
+        key = (value["scope"], value["id"], value["rev"])
+        if all(isinstance(part, str) for part in key):
+            return LEGACY.get(key)
+    return None
+
+
+def cli_hints(kind, *sources):
+    # Current descriptors use a literal key. Legacy peers nest it under extern.
+    found = None
+    for source in sources:
+        metadata = source.get("metadata", {})
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("extern", {}), dict):
+            raise ValueError(f"invalid {kind} hints")
+        for obj, key in ((metadata, "extern.cli"), (metadata.get("extern", {}), "cli")):
+            if key not in obj:
+                continue
+            value = obj[key]
+            if not isinstance(value, dict):
+                raise ValueError(f"invalid {kind} hints")
+            # Distinguish JSON booleans from integers, ignoring object key order.
+            if found is not None and (
+                json.dumps(found, sort_keys=True) != json.dumps(value, sort_keys=True)
+            ):
+                raise ValueError(f"conflicting {kind} hints")
+            found = value
+    return found or {}
+
+
+def operation_hints(row, body):
+    value = cli_hints("operation", row, body)
+    aliases = value.get("aliases", [])
+    if (
+        not isinstance(value.get("name", ""), str)
+        or not isinstance(value.get("hidden", False), bool)
+        or not isinstance(aliases, list)
+        or not all(isinstance(alias, str) for alias in aliases)
+    ):
+        raise ValueError("invalid operation hints")
+    return value
+
+
+def parameter_hints(param):
+    value = cli_hints("parameter", param)
+    if "positional" in value and (
+        type(value["positional"]) is not int or value["positional"] < 0
+    ):
+        raise ValueError("invalid positional parameter hints")
+    return value
 
 
 def kebab(name):
@@ -88,7 +159,7 @@ def parameter_flags(params):
         flags[flag] = (p, file)
 
     for p in params:
-        h = hints(p)
+        h = parameter_hints(p)
         if connection(p):
             continue
         if "positional" in h:
@@ -107,8 +178,25 @@ def parameter_flags(params):
     return flags, positions
 
 
-def bind(params, tokens, policy):
+# csv.reader(strict=True) still accepts a quote inside an unquoted field.
+_CSV_FIELD = r'(?:[^",\r\n]*|"(?:[^"]|"")*")'
+_CSV_RECORD = re.compile(rf"{_CSV_FIELD}(?:,{_CSV_FIELD})*(?:\r?\n)?")
+
+
+def array_flag(text):
+    if not text.rstrip("\r\n") or not _CSV_RECORD.fullmatch(text):
+        raise ValueError("expected one CSV record per flag")
+    return next(csv.reader([text], strict=True))
+
+
+def bind(params, tokens, policy, *, root_show=False, legacy=False):
     flags, positions = parameter_flags(params)
+    if root_show and not positions:
+        # The standard root spelling is "show ID" even when discovery
+        # only supplies a named target. Keep --target as an alias.
+        for p in params:
+            if p["name"] == "target":
+                positions[0] = p
     service = policy.flags(flags)
     options = Options()
     values = {}
@@ -153,14 +241,21 @@ def bind(params, tokens, policy):
             value = json.loads(text)
             if not isinstance(value, list):
                 raise ValueError("expected JSON array")
-        elif p.get("metadata", {}).get("lumen", {}).get("type") == "ResourceRef":
+        elif p["type"]["kind"] == "array" and not legacy:
+            # Only flags use CSV. A positional is always one whole element.
+            words = array_flag(text) if token.startswith("-") else [text]
+            value = [convert(p["type"]["element"], word) for word in words]
+        elif (
+            (root_show and p["name"] == "target")
+            or p.get("metadata", {}).get("lumen", {}).get("type") == "ResourceRef"
+        ):
             value = convert({"kind": "ref"}, text)
         else:
             value = convert(p["type"], text)
         add(p, value)
     for p in params:
         name = p["name"]
-        h = hints(p)
+        h = parameter_hints(p)
         if name in values:
             continue
         if connection(p):
@@ -182,7 +277,7 @@ def bind(params, tokens, policy):
             values[name] = h["default"]
         elif p.get("required"):
             raise ValueError(f"missing {name}")
-    return values, options.values, options.mode if options.mode is not None else "json"
+    return values, options.values, options.mode
 
 
 def service_help(policy, occupied):
@@ -209,16 +304,24 @@ def command_offset(tokens, policy):
     return i
 
 
-def emit(client, value, mode):
+def emit(client, value):
     if client.last_transfer is not None:
         sys.stdout.buffer.write(client.last_transfer)
-    elif mode == "markdown":
+    elif client.last_media == "text/markdown":
         sys.stdout.write(value)
     else:
         print(encode(value))
 
 
-def project(client, tokens, *, reflected=False):
+def output_mode(client, explicit, machine):
+    if explicit is not None:
+        return explicit
+    if machine or client.legacy or not sys.stdout.isatty():
+        return "json"
+    return _PREFER_MARKDOWN
+
+
+def project(client, tokens, *, reflected=False, machine=False):
     caps = client.bootstrap()
     offset = command_offset(tokens, client.policy)
     prefix, tokens = tokens[:offset], tokens[offset:]
@@ -233,18 +336,23 @@ def project(client, tokens, *, reflected=False):
             service_help(client.policy, ())
             return
         _, metadata, mode = bind([], prefix + tokens[1:], client.policy)
+        mode = output_mode(client, mode, machine)
+        if mode == "jsonl" and tokens[0] in ("discover", "capabilities"):
+            raise ValueError("requested format unavailable")
         value = direct[tokens[0]](metadata=metadata, mode=mode)
-        emit(client, value, mode)
+        emit(client, value)
         return
     commands = {}
+    listed = set()
     modes = {}
     for row in client._catalog(caps, reflected):
         body = row["body"]
-        h = hints(row) or hints(body)
         member = body["memberName"]
-        if not reflected:
+        if reflected:
+            h = operation_hints(row, body)
+        else:
             # Root words are package-relative. Keep the installed ID for dispatch.
-            if body.get("packageAuthority", {}).get("id") not in (CORE, STDLIB):
+            if standard_package(body) is None:
                 continue
             h = {}
         if "modeOf" in h:
@@ -261,12 +369,14 @@ def project(client, tokens, *, reflected=False):
             words = tuple(name.strip("/").replace("/", " ").split())
             if not words:
                 raise ValueError("empty command name")
+            if not h.get("hidden"):
+                listed.add(words)
             rows = commands.setdefault(words, [])
             if not rows or rows[-1] is not row:
                 rows.append(row)
     matches = [words for words in commands if tuple(tokens[: len(words)]) == words]
     if not tokens or tokens == ["--help"]:
-        print("\n".join(sorted(" ".join(k) for k in commands)))
+        print("\n".join(sorted(" ".join(k) for k in listed)))
         return
     if not matches:
         raise ValueError("unknown operation")
@@ -283,7 +393,7 @@ def project(client, tokens, *, reflected=False):
         flags, _ = parameter_flags(params)
         service_help(client.policy, flags)
         for p in params:
-            print("--" + kebab(hints(p).get("flag", p["name"])), p["name"])
+            print("--" + kebab(parameter_hints(p).get("flag", p["name"])), p["name"])
         return
     selected = [
         modes[arg.split("=", 1)[0]] for arg in args if arg.split("=", 1)[0] in modes
@@ -294,14 +404,17 @@ def project(client, tokens, *, reflected=False):
         row = selected[0]
     if row["id"].get("scope") is not None:
         raise ValueError("expected local operation")
-    args, metadata, mode = bind(
-        row["body"]["signature"].get("parameters", []), args, client.policy
-    )
     body = row["body"]
-    if (
-        body.get("packageAuthority", {}).get("id") == CORE
-        and body["memberName"] == "show"
-    ):
+    show = standard_package(body) == "core" and body["memberName"] == "show"
+    args, metadata, mode = bind(
+        body["signature"].get("parameters", []), args, client.policy,
+        root_show=show and not reflected,
+        legacy=client.legacy,
+    )
+    mode = output_mode(client, mode, machine)
+    if show:
+        if mode == "jsonl":
+            raise ValueError("requested format unavailable")
         ref = args["target"]
         if ref.get("scope") is not None:
             raise ValueError("expected local target")
@@ -320,7 +433,7 @@ def project(client, tokens, *, reflected=False):
         value = client.call(
             row["id"]["id"], args, key=key, metadata=metadata, mode=mode
         )
-    emit(client, value, mode)
+    emit(client, value)
 
 
 def main():
@@ -342,11 +455,11 @@ def main():
         reflected = argv[:1] == ["reflected"]
         if reflected:
             argv = argv[1:]
-        # Preserve flag values verbatim. JSON is already the default.
-        if argv[-1:] == ["--json"]:
+        machine = argv[-1:] == ["--json"]
+        if machine:
             argv.pop()
         client = Client(url)
-        project(client, argv, reflected=reflected)
+        project(client, argv, reflected=reflected, machine=machine)
         return 0
     except Settlement as exc:
         if client.last_transfer is not None:

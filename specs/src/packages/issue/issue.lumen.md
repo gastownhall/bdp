@@ -208,7 +208,9 @@ type Issue is Bead {
 
 A closed issue therefore needs its close bundle: an issue whose `status` is `closed` must have `closedAt` set ([[#issue-closed-requires-closed-at]]). A write that would leave `closed` with no `closedAt` is refused, and `closeIssue` is the operation to use. A patch that writes `status` and `closedAt` together is accepted and closes the issue without `closeIssue`'s checks; that residual is accepted for 0.2.3, and closing it waits on making the bundle `readonly` (#744).
 
-> **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
+> **Compatibility note.** Current generic writes use `core/create` and
+> `core/update`. See [Core dispatch](../core/core.lumen.md#type-resolution-and-dispatch)
+> for how the service selects the implementation.
 
 **CLI hints.** These describe the issue's create and update flags. The edge and label flags are not CLI metadata: they follow from the model (a `Blocks` relationship has Issue endpoints; a `Label` targets an issue), so a client derives them (`docs/design/extern-cli-review.md`).
 

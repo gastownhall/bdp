@@ -23,6 +23,38 @@ using model
 using core
 ```
 
+## Managed links
+
+Keep the existing reference values in storage and on the wire. Each
+annotated field binds one [compact relationship](../../model/model.lumen.md#relationship).
+Succession links an older Memory to its replacement. Containment links
+a narrower Constraint to its parent. Governance records direct obligations.
+Requires connects peer constraints and permits mutual obligations.
+
+```lumen!
+---extern.bdp.acyclic: true
+type Supersession is Relationship {
+  computed source: ref<Memory>,
+  target: ref<Memory>
+}
+
+---extern.bdp.acyclic: true
+type Containment is Relationship {
+  computed source: ref<Constraint>,
+  target: ref<Constraint>
+}
+
+type Governance is Relationship {
+  computed source: ref<Memory>,
+  target: ref<Constraint>
+}
+
+type Requires is Relationship {
+  computed source: ref<Constraint>,
+  target: ref<Constraint>
+}
+```
+
 ## Memory
 
 ```lumen!
@@ -39,7 +71,7 @@ type Memory is Bead {
   ---jsonschema: { minLength: 1 }
   status?: string,
 
-  ---extern.bdp.acyclic: true
+  ---extern.bdp.relationship: Supersession
   supersededBy?: ref<Memory>,
   computed supersedes { inverse(Memory.supersededBy) },
   computed isSuperseded { value.supersededBy != null },
@@ -47,6 +79,7 @@ type Memory is Bead {
 
   references?: set<ResourceRef>,
   externalSources?: set<ResourceRef>,
+  ---extern.bdp.relationship: Governance
   subjectTo?: set<ref<Constraint>>
 }
 ```
@@ -78,13 +111,19 @@ The successor-chain command returns B then C for A, excluding A.
 A cycle, unavailable hop or exhausted budget must fail the terminal read.
 Never report a partial chain's last visible node as current.
 
+Read the owner and compute its links from the same snapshot. For
+example, if A gains a successor during a read, return A and its
+`current` from one side of that change. A concurrent edit cannot
+justify omitting `current` or silently dropping A from a filtered list.
+
 ## Constraint
 
 ```lumen!
 ---: An obligation. Only concrete refinements can be instantiated.
 abstract type Constraint is Memory {
+  ---extern.bdp.relationship: Requires
   requirements?: set<ref<Constraint>>,
-  ---extern.bdp.acyclic: true
+  ---extern.bdp.relationship: Containment
   subrequirementOf?: ref<Constraint>,
   computed requiredBy { inverse(Constraint.requirements) },
   computed subrequirements { inverse(Constraint.subrequirementOf) }
@@ -134,6 +173,12 @@ write both. Return the changed Memory. Reject a self-reference.
 Forward and reverse reads combine both representations while preserving
 the original source-to-referent direction.
 
+Apply the same checks to Core edits. For A and B both of type Memory,
+only A may store A → B, in `A.references`. Reject an edit placing A in
+`B.externalSources` even when A has no stored reference to B yet.
+Validate each new endpoint before committing. A foreign ID cannot
+resolve to a local resource with the same name.
+
 #### [memory-governance-owner] Require subject support
 
 `createSubjectTo` adds a constraint to the subject's `subjectTo` and
@@ -141,19 +186,20 @@ returns the changed subject. Other bead types must explicitly support
 that field and its writer or refuse with `ownership-unsupported`. Reject
 self-subjection. Declaring governance neither runs an obligation nor
 changes readiness. `listSubjects` reads the direct inverse.
-`listConstraints` first reads the subject's direct obligations, then
-expands the requirements family separately for that subject.
+`listConstraints` starts exclusively from the subject's `subjectTo`
+set. From each obligation follow `requirements` and `subrequirements`
+recursively. Do not follow another `subjectTo` during expansion.
+
+For example, B is a subrequirement of A. If A has no direct obligation,
+`listConstraints(A)` is empty. If A is subject only to C and C has no
+requirements or children, the result contains only C. If a separate
+subject S is subject to A, its result includes both A and B.
 
 #### [memory-acyclic-fields] Check each declared reference graph
 
-The property annotation `extern.bdp.acyclic: true` declares an acyclic
-graph for one stored reference field. Carry it in the property's
-`$metadata` in the package and its inline `metadata` in the installed
-BeadType. In this profile the only legal value is boolean true. Omit the
-annotation when this rule does not apply.
-
-Each graph is identified by the defining authority, declaring type and
-field name. Include inherited occurrences in the same graph. Each present
+The `extern.bdp.acyclic` constraint belongs to Supersession and
+Containment separately. Resolve each by defining authority and nominal
+type. Include inherited occurrences in the same graph. Each present
 field adds an arc from its owner to its target. An absent field adds none.
 Reject self-links and cycles of any length. For example, a Policy and
 a Scenario cannot supersede each other. A supersession from A to B and
@@ -174,15 +220,22 @@ a pin or map a foreign ID to a local namesake. A pin on the owner
 argument guards its current revision. A successful change advances
 only the storing owner's revision. No-op writes, refusals and recomputed
 inverses leave every revision unchanged. Reject retirement that would
-break a surviving stored link. Preserve access checks on every hop.
+break a surviving managed link. Context citations in `references` and
+`externalSources` are ordinary references. Validate their endpoints on
+insertion, but allow later retirement without a cascade or a rewrite.
+A dangling citation does not identify a live result. Preserve access
+checks on every hop.
 
 #### [memory-traversal-depth] Bound and deduplicate expansion
 
 Use one visible snapshot. Traverse breadth first, excluding the root and
 emitting each identity once at its minimum depth. Reject negative depths. A depth of zero yields
-no rows. The default maximum is 1000 hops for depth-taking operations.
-Single-hop inverse reads stop at one. Return a refusal if a service limit
-would silently truncate a requested answer. Successor chains follow
+no rows. The default maximum is 1000 hops for operations with a
+`depth` parameter. Single-hop inverse reads stop at one.
+`listConstraints` has no depth parameter and returns the full reachable
+set. A service budget that leaves a reachable identity unseen requires
+a refusal. Reaching an already visited identity at the boundary does
+not by itself make the answer incomplete. Successor chains follow
 chain order. Collection order otherwise carries no extra meaning.
 
 ## Read views

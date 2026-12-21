@@ -253,9 +253,13 @@ operation reclaimIssues(
 
 ## addComment
 
+Append to the [Annotation timeline](../../annotation/rc7/annotation.lumen.md#comment).
+The optional author is the requested attribution.
+
 ```lumen!
 ---: Append a comment to an issue.
 ---extern.cli.name: "comment"
+---extern.cli.aliases: [ "/comments/add" ]
 ---bdp.path: issue/comment
 operation addComment(
     ---: The issue to comment on.
@@ -264,11 +268,22 @@ operation addComment(
 
     ---: The comment text (or read it from `-f FILE`).
     ---extern.cli.positional: 1
-    body:  text
+    body:  text,
+
+    ---: Author to attribute when authorized.
+    author?: string
   )
   ---: The new comment.
   -> rep<Comment>
 ```
+
+### Requirements
+
+#### [issue-comment-author] Apply Annotation attribution
+
+The service MUST enforce [comment-attribution](../../annotation/rc7/annotation.lumen.md#comment-attribution-separate-authorship-from-authentication)
+and live target checks in the append transaction. Bind `--author` to
+`author`. Send `--actor` only through advertised request metadata.
 
 ## compareAndSetMetadata
 
@@ -326,10 +341,10 @@ operation addDependency(
     ---extern.cli.positional: 1
     target: ref<Issue>,
 
-    ---: The dependency kind. Defaults to blocks.
+    ---: Concrete dependency type. Defaults to blocks.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind,
+    type?: DependencyTypeName,
 
     ---: The conversation grouping.
     ---extern.cli.hidden: true
@@ -370,10 +385,10 @@ readonly operation listDependencies(
     ---extern.cli.positional: 0
     source?: ref<Issue>,
 
-    ---: Only edges of this type.
+    ---: Only edges of this exact concrete type.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind
+    type?: DependencyTypeName
   )
   -> [DependencyEntry]
 ```
@@ -388,8 +403,8 @@ readonly operation countDependencyEdges(
     ---: Only edges from this issue.
     source?: ref<Issue>,
 
-    ---: Only edges of this type.
-    type?: DependencyKind
+    ---: Only edges of this exact concrete type.
+    type?: DependencyTypeName
   )
   ---: The count.
   -> integer
@@ -406,10 +421,10 @@ readonly operation listRelatedIssues(
     ---extern.cli.positional: 0
     source: ref<Issue>,
 
-    ---: Only follow edges of this type.
+    ---: Only follow edges of this exact concrete type.
     ---extern.cli.short: t
     ---extern.cli.flag: type
-    type?: DependencyKind
+    type?: DependencyTypeName
   )
   ---: The related issues.
   -> [ rep<Issue> ]

@@ -98,13 +98,22 @@ against the same visible whole resource as a point read, including its
 computed values, before selection or limiting. For a guard compute that
 view inside the transaction that checks and applies the write.
 
+For a pinned read, take stored properties from the requested revision.
+Compute the visible properties of that revision at read time under the
+caller's current permissions. For example, adding a visible comment can
+change the comments returned for a pinned Issue without changing its
+stored title or revision. Report the stored change on the Comment alone.
+A pin does not select a historical snapshot of the surrounding store.
+
 ## show
 
 Read a resource at its current or pinned revision. Supply a [selector](#selector) to retrieve a projection.
 
 ```lumen!
 ---bdp.path: core/show
-readonly operation show(target: ref<any>, select?: selector) -> ProjectedResource
+readonly operation show(target: ref<any>,
+                        ---extern.cli.flag: select
+                        select?: selector) -> ProjectedResource
 ```
 
 ### selector
@@ -186,7 +195,9 @@ Call the installed Core list operation to filter or order resources. Use the sam
 ---extern.bdp.limits: ListLimits
 ---bdp.path: core/list
 readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer, select?: selector) -> seq<ProjectedResource>
+                      limit?: integer,
+                        ---extern.cli.flag: select
+                        select?: selector) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -522,7 +533,9 @@ one transformation of its own value. Omitted edits preserve existing values.
 ---bdp.path: core/update
 operation update(target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
-                 metadata?: Edit<Metadata>, ifRevision?: Rev,
+                 metadata?: Edit<Metadata>,
+                 ---extern.cli.flag: if-revision
+                 ifRevision?: Rev,
                  precondition?: Filter, upsert?: bool, ifAbsent?: bool)
   -> rep<any>
 ```
@@ -562,7 +575,7 @@ the destination definition. Authorize the transition from the old state
 as well as the resulting state. Local policy can restrict transitions.
 A type change produces one successor revision on a versioned store.
 
-The type parameter of `ref<T>` expresses intent. It creates no automatic
+Outside [relationship endpoints](../model/model.lumen.md#relationship), the type parameter of `ref<T>` expresses intent. It creates no automatic
 constraint on the referent. Do not infer an enforced schema constraint
 (`Ref.to`) from that notation alone. An explicit schema target can require enforcement.
 Reject an edit that violates an enforced constraint.
@@ -632,7 +645,9 @@ Retire one target and handle declared dependents. Use a dry run to inspect the a
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
 ---bdp.path: core/delete
-operation delete(target: unpinned<any>, ifRevision?: Rev,
+operation delete(target: unpinned<any>,
+                 ---extern.cli.flag: if-revision
+                 ifRevision?: Rev,
                  precondition?: Filter, cascade?: bool, dryRun?: bool)
   -> DeleteResult
 ```
@@ -669,6 +684,9 @@ when a package explicitly defines a deletion policy. Without one the
 target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.
 Neither ID prefixes nor ordinary references imply dependency.
+Check [managed links](../model/model.lumen.md#relationship) against
+the final affected set for both preview and commit. A restriction is
+a refusal, never a request for cascade consent.
 
 Include each resource to be retired once in `affected`,
 including the root. Preview references are

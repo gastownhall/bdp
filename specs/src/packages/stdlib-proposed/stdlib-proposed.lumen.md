@@ -6,7 +6,7 @@ package: stdlib-proposed
 version: 0.2.3-draft.1
 extern.cli.mount: /
 imports:
-  model: {package: package, version: "0.2.3"}
+  model: "0.2.3"
   core: "0.2.3"
   stdlib: "0.2.3"
 files:
@@ -23,8 +23,7 @@ The existing Stdlib `graph` remains available on its own terms.
 
 Both modules use the addressed scope. Resolve each relative member name
 through the installed package's binding map before Call. A CLI spelling
-does not identify a service route. The Model import uses the current
-source package name until the source rename lands.
+does not identify a service route.
 
 ## Before inclusion
 

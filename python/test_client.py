@@ -78,6 +78,51 @@ class Mounted(unittest.TestCase):
             self.client.discover()
         self.assertEqual(len(self.events), 1)
 
+    def test_discovery_uses_effective_public_mount(self):
+        # Two public origins and an alias reach the same logical dataset.
+        # Even on a legacy response, base cannot redirect follow-up requests.
+        public = self.url.removesuffix("/store")
+        mounts = [
+            (public, "/proxy/export%20one/"),
+            (public.replace("127.0.0.1", "localhost"), "/proxy/alias/"),
+            (public, "/front/tenant/"),
+        ]
+        for origin, path in mounts:
+            with self.subTest(origin=origin, path=path):
+                self.events.clear()
+                root = origin + path
+                self.responses[path] = (200, {
+                    "version": "0.2.3",
+                    "scope": "urn:test:dataset",
+                    "base": public + "/wrong/",
+                    "links": {"serviceMeta": root + "sys/capabilities"},
+                })
+                self.responses[path + "sys/capabilities"] = self.responses["/store/sys/capabilities"]
+                self.responses[path + "-/operations"] = (200, [])
+                client = Client(root)
+                self.assertEqual(client.catalog(allow_legacy=False), [])
+                self.assertEqual(self.events, [
+                    ("GET", path + suffix, None)
+                    for suffix in ("", "sys/capabilities", "-/operations")
+                ])
+                self.assertEqual([h["Host"] for h in self.headers[-3:]],
+                                 [client.base.netloc] * 3)
+
+    def test_redirect_requires_explicit_target_selection(self):
+        # A front door redirects to the authorized tenant. The caller must
+        # independently trust the final URL before reconnecting there.
+        self.responses["/front/"] = (
+            307, {}, ("Location", self.url + "/"), ("Content-Type", "application/json")
+        )
+        with self.assertRaises(ProtocolError):
+            Client(self.url.removesuffix("store") + "front/").discover()
+        self.assertEqual(self.events, [("GET", "/front/", None)])
+        self.assertEqual(Client(self.url + "/").catalog(allow_legacy=False), [])
+        self.assertEqual(self.events[1:], [
+            ("GET", "/store/" + suffix, None)
+            for suffix in ("", "sys/capabilities", "-/operations")
+        ])
+
     def test_problem(self):
         with self.assertRaises(Settlement) as result:
             self.client.show("missing")
@@ -110,11 +155,12 @@ class Mounted(unittest.TestCase):
                 self.client.call(path, {})
         self.assertFalse(self.events)
 
-    def invoke(self, *words, status=0):
+    def invoke(self, *words, status=0, tty=False):
         out = io.StringIO()
         with (
             patch.object(sys, "argv", ["bdp-python", *words]),
             patch.dict(os.environ, BDP_SCOPE=self.url),
+            patch.object(out, "isatty", return_value=tty),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
         ):
@@ -137,6 +183,80 @@ class Mounted(unittest.TestCase):
         }
         self.responses["/store/-/operations"][1].append(row)
         return row
+
+    def test_terminal_call(self):
+        body = self.install("core", "list")["body"]
+        path = "/store/sys/packages/core/list/-/call"
+        for kind in ("array", "sequence"):
+            body["signature"]["success"] = {"kind": kind}
+            self.responses[path] = (200, b"# Result", ("Content-Type", "text/markdown"))
+            self.assertEqual(self.invoke("list", tty=True), "# Result")
+            self.assertEqual(
+                [h["Accept"] for h in self.headers[-4:]],
+                ["application/json"] * 3 + ["text/markdown, application/json;q=0.5"],
+            )
+            self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+            self.responses[path] = (
+                200,
+                {
+                    "cause": "c",
+                    "callId": "id",
+                    "outcome": {"kind": "success", "value": []},
+                },
+            )
+            for tty, args in [
+                (True, []),
+                (False, []),
+                (True, ["--json"]),
+                (True, ["--output-mode=json"]),
+            ]:
+                self.assertEqual(self.invoke("list", *args, tty=tty), "[]\n")
+                if args or not tty:
+                    self.assertEqual(self.headers[-1]["Accept"], "application/json")
+            self.invoke("list", "--output-mode=markdown", status=5)
+        self.responses[path] = (406, {"code": "not-acceptable", "status": 406})
+        self.events.clear()
+        self.invoke("list", tty=True, status=4)
+        self.assertEqual([e[0] for e in self.events], ["GET"] * 3 + ["POST"])
+
+    def test_terminal_discovery(self):
+        self.responses["/store/-/types"] = (
+            200,
+            b"# Types",
+            ("Content-Type", "text/markdown"),
+        )
+        self.assertEqual(self.invoke("types", tty=True), "# Types")
+        self.assertEqual(self.invoke("types", "--output-mode", "markdown"), "# Types")
+        self.assertEqual(
+            [h["Accept"] for h in self.headers],
+            [
+                "application/json",
+                "application/json",
+                "text/markdown, application/json;q=0.5",
+                "application/json",
+                "application/json",
+                "text/markdown",
+            ],
+        )
+        self.events.clear()
+        self.invoke("discover", "--output-mode=jsonl", status=2)
+        self.assertEqual(len(self.events), 2)
+
+    def test_terminal_show(self):
+        self.install("core", "show")["body"]["signature"]["parameters"] = [
+            {"name": "target", "type": {"kind": "ref"}, "required": True}
+        ]
+        path = "/store/a?revision=r7"
+        self.responses[path] = (200, b"# Item", ("Content-Type", "text/markdown"))
+        self.assertEqual(self.invoke("show", "a@r7", tty=True), "# Item")
+        self.assertEqual(
+            self.headers[-1]["Accept"], "text/markdown, application/json;q=0.5"
+        )
+        self.responses[path] = (200, "literal")
+        self.assertEqual(self.invoke("show", "a@r7", tty=True), '"literal"\n')
+        self.invoke("show", "a@r7", "--output-mode=markdown", status=5)
+        self.assertEqual(self.headers[-1]["Accept"], "text/markdown")
+        self.assertEqual(self.events.count(("GET", path, None)), 3)
 
     def test_root_help(self):
         names = [
@@ -183,10 +303,204 @@ class Mounted(unittest.TestCase):
                 )
                 self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
 
+    def test_operation_hints_on_mounted_peer(self):
+        row = self.install("issue", "countReadyWork", "actions/42")
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": 0}})
+        hints = {"name": "ready-count", "aliases": ["/pending/count"]}
+        for metadata in (
+            {"extern.cli": hints},
+            {"extern": {"cli": hints}},
+            {"extern.cli": hints, "extern": {"cli": dict(reversed(hints.items()))}},
+        ):
+            row["metadata"] = metadata
+            for words in (("ready-count",), ("pending", "count")):
+                self.assertEqual(self.invoke("reflected", *words).strip(), "0")
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+        row["body"]["metadata"] = row.pop("metadata")
+        self.assertIn("ready-count", self.invoke("reflected", "--help").splitlines())
+        self.assertNotIn("ready-count", self.invoke("--help").splitlines())
+
+    def test_hidden_operation_is_callable_but_unlisted(self):
+        row = self.install("issue", "addComment", "installed/append")
+        row["metadata"] = {"extern.cli": {
+            "name": "comment", "aliases": ["/comments/add"], "hidden": True,
+        }}
+        path = "/store/installed/append/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": {}}})
+        self.assertEqual(self.invoke("reflected", "--help").strip(), "")
+        self.invoke("reflected", "comments", "add")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_literal_operation_and_parameter_names(self):
+        for member, command in (("deferIssue", "defer"), ("releaseIssue", "unclaim")):
+            row = self.install("issue", member, "installed/" + member)
+            row["metadata"] = {"extern.cli": {"name": command, "mount": "/"}}
+            row["body"]["signature"]["parameters"] = [
+                {"name": "issue", "required": True, "type": {"kind": "ref"},
+                 "metadata": {"extern.cli": {"positional": 0}}}
+            ]
+            path = "/store/installed/" + member + "/-/call"
+            self.responses[path] = (200, {"outcome": {"kind": "success", "value": {}}})
+            self.invoke("reflected", command, "item@r5")
+            self.assertEqual(self.events[-1], ("POST", path, {
+                "arguments": {"issue": {"id": "item", "rev": "r5"}}
+            }))
+
+    def test_conflicting_operation_hints_refused_before_dispatch(self):
+        row = self.install("issue", "countDependencyEdges")
+        old = {"name": "dep count"}
+        for other in ({"name": "other"}, {}, [], None):
+            row["metadata"] = {"extern.cli": other, "extern": {"cli": old}}
+            self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+        for invalid in ({"name": 1}, {"aliases": "foo"}, {"aliases": [None]}, {"hidden": 1}):
+            row["metadata"] = {"extern.cli": invalid}
+            self.assertIn("operation hints", self.invoke("reflected", "--help", status=2))
+        row["metadata"] = {"extern.cli": old}
+        row["body"]["metadata"] = {"extern": {"cli": {"name": "other"}}}
+        self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+        self.assertFalse(any(event[0] == "POST" for event in self.events))
+
+    def test_root_ignores_reflected_operation_names(self):
+        row = self.install("core", "list", "mounted/custom")
+        row["metadata"] = {"extern.cli": {"name": "browse items"}}
+        path = "/store/mounted/custom/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": []}})
+        for words in (("list",), ("reflected", "browse", "items")):
+            self.invoke(*words)
+            self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
+
+    def test_literal_parameter_hints(self):
+        row = self.install("memory", "remember", "actions/42")
+        title = {"positional": 0}
+        row["body"]["signature"]["parameters"] = [
+            {"name": "title", "required": True, "type": {"kind": "scalar", "of": "string"},
+             "metadata": {"extern.cli": title}},
+            {"name": "key", "type": {"kind": "ref"},
+             "metadata": {"extern.cli": {"flag": "identifier"}}},
+        ]
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": True}})
+        words = ("reflected", "memory", "remember")
+        self.assertIn("--identifier key", self.invoke(*words, "--help"))
+        for metadata in ({"extern.cli": title}, {"extern": {"cli": title}},
+                         {"extern.cli": title, "extern": {"cli": title}}):
+            row["body"]["signature"]["parameters"][0]["metadata"] = metadata
+            self.invoke(*words, "Note", "--identifier", "item")
+            self.assertEqual(self.events[-1], ("POST", path, {
+                "arguments": {"title": "Note", "key": {"id": "item"}}
+            }))
+
+    def test_projected_array_flags_and_positionals(self):
+        row = self.install("label", "add", "actions/42")
+        row["body"]["signature"]["parameters"] = [
+            {"name": "refs", "type": {"kind": "array", "element": {"kind": "ref"}},
+             "metadata": {"extern.cli": {"positional": 0, "flag": "refs"}}},
+            {"name": "labels", "type": {"kind": "array", "element": {"kind": "scalar", "of": "string"}},
+             "metadata": {"extern.cli": {"positional": 1, "flag": "labels"}}},
+        ]
+        path = "/store/actions/42/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": []}})
+        words = ("reflected", "label", "add")
+        self.invoke(*words, "A", "B", "red,blue", '"green","gold"', '["test"]')
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {
+            "refs": [{"id": "A"}], "labels": ["B", "red,blue", '"green","gold"', '["test"]']
+        }}))
+        self.invoke(*words, "--refs", "A,B@r1", "--labels", "red,blue",
+                    '--labels="hot,pink",green', "--refs=C")
+        self.assertEqual(self.events[-1], ("POST", path, {"arguments": {
+            "refs": [{"id": "A"}, {"id": "B", "rev": "r1"}, {"id": "C"}],
+            "labels": ["red", "blue", "hot,pink", "green"]
+        }}))
+        self.invoke(*words, "A", "--labels", '"x,y","he said ""hi"""', "--labels", "end")
+        self.assertEqual(
+            self.events[-1][2]["arguments"]["labels"], ["x,y", 'he said "hi"', "end"]
+        )
+        for malformed in ('red,"unfinished', 'bare"quote', "a,b\nc,d", "\nno", ""):
+            with self.subTest(malformed=malformed):
+                start = len(self.events)
+                self.invoke(*words, "A", "--labels", "end", "--labels", malformed, status=2)
+                self.assertFalse(any(method == "POST" for method, *_ in self.events[start:]))
+
+    def test_inconsistent_parameter_hints_refused_before_call(self):
+        row = self.install("memory", "recall")
+        for literal in ({"positional": 1}, {"positional": False}, [], None):
+            row["body"]["signature"]["parameters"] = [
+                {"name": "key", "required": True, "type": {"kind": "ref"},
+                 "metadata": {"extern.cli": literal, "extern": {"cli": {"positional": 0}}}}
+            ]
+            self.assertIn("parameter hints", self.invoke(
+                "reflected", "memory", "recall", "item", status=2
+            ))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
     def test_root_ambiguity(self):
         self.install("core", "list")
         self.install("core", "list", "other/list")
         self.assertIn("ambiguous", self.invoke("list", status=2))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_current_standard_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "specs/generated/set1/manifest.json").read_text())[
+            "authorities"
+        ]
+        show = self.install("core", "show", "opaque/12")["body"]
+        show["packageAuthority"] = pins["core"]
+        show["signature"]["parameters"] = [
+            {"name": "target", "type": {"kind": "ref"}, "required": True}
+        ]
+        count = self.install("stdlib", "count", "opaque/37")["body"]
+        count["packageAuthority"] = pins["stdlib"]
+        self.responses["/store/a?revision=r7"] = (200, {"id": {"id": "a", "rev": "r7"}})
+        self.responses["/store/opaque/37/-/call"] = (
+            200, {"outcome": {"kind": "success", "value": 3}}
+        )
+        self.assertEqual(self.invoke("--help").splitlines(), ["count", "show"])
+        self.invoke("show", "a@r7")
+        self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
+        self.assertIn("duplicate", self.invoke("show", "a", "--target", "b", status=2))
+        for prefix in ([], ["reflected", "core"]):
+            self.invoke(*prefix, "show", "--target", "a@r7")
+            self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
+        self.assertEqual(self.invoke("count").strip(), "3")
+        self.assertEqual(
+            self.events[-1], ("POST", "/store/opaque/37/-/call", {"arguments": {}})
+        )
+
+    def test_standard_show_target_without_parameter_hints(self):
+        row = self.install("core", "show", "actions/42")
+        row["body"]["signature"]["parameters"] = [{
+            "name": "target", "required": True,
+            "type": {"kind": "json-type", "jsonSchema": {
+                "kind": "inline", "text": '{"type":"object"}',
+            }},
+        }]
+        self.responses["/store/a?revision=r7"] = (200, {"id": {"id": "a", "rev": "r7"}})
+        for args in (("a@r7",), ("--target", "a@r7"), ('{"id":"a","rev":"r7"}',)):
+            self.invoke("show", *args)
+            self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
+
+    def test_rc6_standard_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        path = root / "conformance/v3/service/fixtures/rc6/manifest.json"
+        pins = json.loads(path.read_text())["authorities"]
+        for package, name in (("core", "show"), ("stdlib", "count")):
+            body = self.install(package, name)["body"]
+            body["packageAuthority"] = pins[package]
+        self.assertEqual(self.invoke("--help").splitlines(), ["count", "show"])
+
+    def test_standard_package_requires_exact_authority(self):
+        row = self.install("core", "show")["body"]
+        legacy = row["packageAuthority"]
+        for value in (
+            legacy["id"], "urn:example:other:core", None,
+            {**legacy, "scope": "https://other.example/"},
+            {**legacy, "rev": "different"}, {"id": legacy["id"]},
+        ):
+            with self.subTest(authority=value):
+                row["packageAuthority"] = value
+                self.assertIn("unknown operation", self.invoke("show", status=2))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
     def test_root_show(self):

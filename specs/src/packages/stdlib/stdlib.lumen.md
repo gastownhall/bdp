@@ -198,6 +198,7 @@ readonly operation query(
     sort?: [ SortKey ],
 
     ---: Projects each resource.
+    ---extern.cli.flag: select
     select?: selector,
 
     ---: Maximum number of matches to deliver.

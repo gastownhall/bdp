@@ -304,6 +304,12 @@
       "reason": "Offline projected CLI fixture and evidence controls."
     },
     {
+      "path": "conformance/v3/issue/test_issue.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline Issue and Core corpus, grading and pilot membership controls."
+    },
+    {
       "path": "scripts/bd-baseline.node-test.mjs",
       "runner": "node",
       "lane": "artifact",
@@ -352,6 +358,12 @@
       "reason": "Generated CLI hints (bdp#699): every operation and parameter extern.cli.* hint in the packages is emitted at metadata.extern.cli on its callable, with the front-matter mount, and nothing else is; the generator refuses unknown keys, mistyped defaults, gapped positional slots, dashed flags and long shorts."
     },
     {
+      "path": "scripts/domains/test_annotation.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check Annotation bindings, live label keys, bulk edits and comment insertion order."
+    },
+    {
       "path": "scripts/generic-instances.node-test.mjs",
       "runner": "node",
       "lane": "current",
@@ -382,6 +394,12 @@
       "reason": "Offline BDP package build, authority and dependency closure checks."
     },
     {
+      "path": "scripts/set1/test_cli_hints.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check universal CLI flag reservations and array input fixtures independently of live package audits."
+    },
+    {
       "path": "scripts/set1/test_memory_graph.py",
       "runner": "python",
       "lane": "artifact",
@@ -406,10 +424,28 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_call_refusals.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current keyed Call refusal and authentication controls with OpenAPI bindings."
+    },
+    {
       "path": "conformance/v3/service/witness/test_corpus.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_discovery.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current discovery inventories and effective public mounts on read-only loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_discovery_media.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Discovery media negotiation, Markdown indexes and service links on mounted loopback fixtures."
     },
     {
       "path": "conformance/v3/service/witness/test_heading_population.py",
@@ -494,6 +530,12 @@
       "runner": "python",
       "lane": "artifact",
       "reason": "Python SDK and projected CLI against a disposable mounted HTTP peer."
+    },
+    {
+      "path": "python/test_metadata_session.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "V3 metadata sessions using the Python CLI projector and disposable scopes."
     }
   ]
 }
