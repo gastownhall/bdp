@@ -715,7 +715,7 @@ credentials or reuse synchronization state. See [discovery](#s4-1).
 
 ###### [show-resolution] Resolve the requested state
 
-Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection carries no envelope. Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
+Use the path as the ID and `revision` as the optional pin. A versioned live resource MUST include its resolved revision in the JSON envelope. The Markdown projection preserves the selected resource envelope in front matter under [Model projection](packages/model/model.lumen.md#markdown-projection). Return 404 for an unknown ID or unavailable revision, 410 for an unpinned retired permanent ID, and 400 for a revision request on an unversioned store.
 
 #### Example
 
