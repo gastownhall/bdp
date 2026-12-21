@@ -1,6 +1,6 @@
 package: issue
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue
+authority: urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue
 imports:
   model:
     authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model
@@ -9,7 +9,7 @@ imports:
     authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:core
     version: 0.2.3
   annotation:
-    authority: urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation
+    authority: urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation
     version: 0.1.0
 $metadata:
   extern.cli:
@@ -242,30 +242,6 @@ beadSchemas:
         properties: {}
         $metadata:
           description: The issue is not closed.
-  AdvanceError:
-    $metadata:
-      description: Domain refusals of `advanceMolecule`.
-    arms:
-      not-a-molecule:
-        properties: {}
-        $metadata:
-          description: The issue is not a molecule.
-      no-next-step:
-        properties: {}
-        $metadata:
-          description: There is no next step.
-      gate-unmet:
-        properties: {}
-        $metadata:
-          description: The step's gate is unmet.
-  CasError:
-    $metadata:
-      description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-    arms:
-      expectation-mismatch:
-        properties: {}
-        $metadata:
-          description: The expected value did not match the current one.
   DepAddError:
     $metadata:
       description: Domain refusals of `addDependency`.
@@ -704,8 +680,8 @@ beadTypes:
           description: The native sender string, not a ref.
   Molecule:
     $metadata:
-      description: "Molecule \u2014 a swarm/patrol/work coordination unit. Use `advanceMolecule`\
-        \ to step it."
+      description: "Molecule \u2014 a swarm/patrol/work coordination unit. Beads Common\
+        \ provides `advanceMolecule`."
       bdp.cutCandidate: true
     refines: Issue
     properties:
@@ -1107,29 +1083,6 @@ operations:
         description: The reopened issue.
     failure:
       type: ReopenError
-  advanceMolecule:
-    parameters:
-      issue:
-        type: core.ref
-        arguments:
-        - type: Issue
-        $metadata:
-          description: The molecule to advance.
-          extern.cli:
-            positional: 0
-    success:
-      type: core.rep
-      arguments:
-      - type: Issue
-    about: Advance a molecule to its next eligible step.
-    $metadata:
-      extern.cli:
-        name: advance
-    returns:
-      $metadata:
-        description: The molecule, one step on.
-    failure:
-      type: AdvanceError
   deferIssue:
     parameters:
       issue:
@@ -1178,98 +1131,6 @@ operations:
     returns:
       $metadata:
         description: The reclaimed issues.
-  addComment:
-    parameters:
-      issue:
-        type: core.ref
-        arguments:
-        - type: Issue
-        $metadata:
-          description: The issue to comment on.
-          extern.cli:
-            positional: 0
-      body:
-        type: text
-        $metadata:
-          description: The comment text (or read it from `-f FILE`).
-          extern.cli:
-            positional: 1
-      author:
-        type: string
-        optional: true
-        $metadata:
-          description: Author to attribute when authorized.
-    success:
-      type: core.rep
-      arguments:
-      - type: annotation.Comment
-    about: Append a comment to an issue.
-    $metadata:
-      extern.cli:
-        aliases:
-        - /comments/add
-        name: comment
-    returns:
-      $metadata:
-        description: The new comment.
-  compareAndSetMetadata:
-    parameters:
-      issue:
-        type: core.ref
-        arguments:
-        - type: Issue
-        $metadata:
-          description: The issue whose metadata to set.
-      key:
-        type: string
-        $metadata:
-          description: The metadata key.
-      expected:
-        type: any
-        optional: true
-        $metadata:
-          description: The value the caller expects the key to hold now. Absent means
-            the key is unset.
-      value:
-        type: any
-        $metadata:
-          description: The new value.
-    success:
-      type: core.rep
-      arguments:
-      - type: Issue
-    about: Update one metadata key if its current value matches.
-    $metadata:
-      extern.cli:
-        name: metadata compare-and-set
-    returns:
-      $metadata:
-        description: The updated issue.
-    failure:
-      type: CasError
-  sweepIssues:
-    parameters:
-      tier:
-        type: string
-        optional: true
-        $metadata:
-          description: Which tier to sweep.
-      dryRun:
-        type: bool
-        optional: true
-        $metadata:
-          description: Report what would be swept without sweeping it.
-    success:
-      type: core.ImportReport
-    about: Preview or perform a sweep of the selected tier.
-    $metadata:
-      extern.cli:
-        aliases:
-        - /prune
-        name: purge
-    returns:
-      $metadata:
-        description: An `ImportReport` of what was swept.
   addDependency:
     parameters:
       source:
@@ -1482,7 +1343,7 @@ operations:
     $metadata:
       extern.cli:
         name: dep cycles
-  listBlockingAnnotations:
+  listBlockingDependencies:
     parameters:
       issue:
         type: core.ref

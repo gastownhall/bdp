@@ -11,32 +11,32 @@
     "specs/src/packages/stdlib/stdlib.lumen.md": "c27ac6661f611ae45cb3c532ca147e04b15a02395c6aae8620acb3128eb2f356",
     "specs/src/packages/memory/rc7/memory.lumen.md": "74589686a91db5f36ecbaae4dea2e01974b78580ab863a27a900cd39e1daba98",
     "specs/src/packages/memory/rc7/operations.lumen.md": "5f43a9a9f9a1db04564a4b4d6801550559b0795ed0456f39b5a28750d1f2807a",
-    "specs/src/packages/annotation/rc7/annotation.lumen.md": "f54e0909615fabac5a73a058d79217187091ac1feec5cfc5b3b7dd0cf0b0c433",
-    "specs/src/packages/issue/rc7/issue.lumen.md": "2423f63da8c494a1d578acbbd50fd21e6a7c4d3695d5084ec4bc343edacbb77b",
-    "specs/src/packages/issue/rc7/operations.lumen.md": "5008f3fb1947d7b8458069f59c3032883feb9d949323d0998644ab2a5792dbdb"
+    "specs/src/packages/annotation/rc7/annotation.lumen.md": "a17b46991b02bc80aa0d005b5544192d02c990decbf2b842df5b20f031a2cb4b",
+    "specs/src/packages/issue/rc7/issue.lumen.md": "c1e58c1e7fe8eaa077ccd56345ab80b855f0842e1c58665b33f679d4df3f0cc8",
+    "specs/src/packages/issue/rc7/operations.lumen.md": "bc77d10cd172eefbacd0bb55a31f215b31b5ac0859b6d8b04f0327d0b866168e"
   },
   "authorities": {
     "model": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
     "core": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:core",
     "stdlib": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:stdlib",
     "memory": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
-    "annotation": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
-    "issue": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue"
+    "annotation": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
+    "issue": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue"
   },
   "sha256": {
     "model.yaml": "df70d22737d67749715d13908533adeb7667bc06becec7b932094c6c7b6115d6",
     "core.yaml": "0376c20083d1ff1ac35fd616b1dd7761e0c10d2ba68c09826b17f2b9a3e6e0e6",
     "stdlib.yaml": "ac267625bb1232e76ec74a18dc238a6b4f08601116ed7ff70b1fbe691cb7e2a0",
     "memory.yaml": "c27083bcb6ec522c7869fc275afc6232d71c0486f51010ea021a52a01416589d",
-    "annotation.yaml": "c129136ccff59c0bf1d632338dccb0b550710d3629f5199a2647f20dc696d1ad",
-    "issue.yaml": "3110290ee63cc66c6b37e170a9ac64cedb0d7ae02fb30bff115b1b224302913c",
+    "annotation.yaml": "71b1cdc8f345c1356f206f54b4b86073771cce9401c6268010baf2b9633bb321",
+    "issue.yaml": "43c94fe2a0583bb356879e277985b6e6e1addb8fa0f09ecb30c5defdef8cb485",
     "memory.members.json": "f037d5eb7cdf4426deafaf21761161422db72a264b78e1ce72bdfb5ac39feab3",
-    "annotation.members.json": "e3c0d08a1c1fd5e06a4f985ddf905de0ce1bac2949c501bb370acdbe9d525c37",
-    "issue.members.json": "407f9025bc9d10d77ff96581140b1d08258be37a537a43979ef540f39e4e4a10",
-    "relationships.json": "cf4e9daa3b7048ab1c348d8eb7246531b090bf47454ad027b8ccd1227317e6af",
-    "set1.schema.json": "e9a79b32ac542f3cb5c5a5445f1bac04ec02f0317ba87fd57f2dbb858cd1d1f6",
-    "operations.json": "63fe445fcd15c5223480f9b86bd4d000ed4a8d3d86d296f56085d77a639042ff",
-    "closure.json": "d4d574e3e490ada5833d84c8bd6b55d267622c6e76d744ed84d3a2d96919f5ac",
-    "schema-refs.json": "c89ae78ef97028884c1b46d1b9d8a71bc192a7dde350ddd06e57569ef65dd2cb"
+    "annotation.members.json": "6b776f6177b1a47fe6af6f13f7406af012ba4df5371974c12116820d079222bd",
+    "issue.members.json": "392a93baa8a245b70a53daea449bc89aea3fbdf57e5069ede1cad67f46627dd7",
+    "relationships.json": "ff94ab16bb724f5d834e04cb792356d46246d20b7627dfc09246e3a991c67cf9",
+    "set1.schema.json": "b88dafd96107dc383be9fd174790381f56b0c61a9cb40935740b87a772f789d3",
+    "operations.json": "1bef0417c55484dd5fd149e6cdc97882c63aadc4ea911f8c504697d7a8311564",
+    "closure.json": "2e1fcbfbf2018b4443353bfdb308b7a741046eea2889647467a30d27a0cba1db",
+    "schema-refs.json": "0e9b5b06f7d7903ab53190785c07bfb5fed65138b1ae611688b83930ab866a91"
   }
 }

@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from build import ROOT, VERSION, bind, packages, read_package
+from build import ROOT, VERSION, bind, load_package, packages, read_package
 
 
 def declarations(text):
@@ -34,7 +34,33 @@ class BeadsCommon(unittest.TestCase):
                     if isinstance(spec, str):
                         spec = {"version": spec}
                     actual[alias] = (spec.get("package", alias), spec["version"])
-                self.assertEqual(actual, targets)
+                expected = targets.copy()
+                if name == "beads-common":
+                    expected["issue"] = ("issue", "0.1.0-draft.1")
+                    self.assertIn("issue-workflows.lumen.md", manifest["files"])
+                self.assertEqual(actual, expected)
+
+    def test_issue_workflows(self):
+        base = ROOT / "specs/src/packages"
+
+        def resolve(_, key, requirement):
+            folder = base / key
+            if key == "annotation":
+                folder /= "rc7"
+            return folder / (key + ".lumen.md")
+
+        issue = load_package(base / "issue/rc7/issue.lumen.md", resolve=resolve,
+                             ambient=("any", "bool", "null", "number", "string", "Result",
+                                      "Outcome", "seq", "stream", "set", "inverse", "value"))
+        self.assertFalse(issue.diagnostics, issue.diagnostics)
+        imports = dict(packages(ROOT), issue=issue)
+        source = base / "beads-common/issue-workflows.lumen.md"
+        common = bind({source.name: read_package(source.read_text())},
+                      package="beads-common", imports=imports)
+        self.assertFalse(common.diagnostics, common.diagnostics)
+        names = {"advanceMolecule", "sweepIssues", "compareAndSetMetadata", "AdvanceError", "CasError"}
+        self.assertEqual(set(common.root.exports), names)
+        self.assertTrue(names.isdisjoint(issue.root.exports))
 
     def test_report_examples(self):
         # duplicate-report-facts: exercise the bound report shapes against the published example.
@@ -101,9 +127,9 @@ class BeadsCommon(unittest.TestCase):
         folder = ROOT / "specs/src/packages/beads-common"
         manifest = yaml.safe_load((folder / "beads-common.lumen.md").read_text().split("---\n")[1])
         self.assertEqual(manifest["package"], "beads-common")
-        self.assertEqual(manifest["files"], ["analysis.lumen.md", "journal.lumen.md"])
+        self.assertEqual(manifest["files"], ["analysis.lumen.md", "journal.lumen.md", "issue-workflows.lumen.md"])
         imports = packages(ROOT)
-        self.assertEqual(set(manifest["imports"]), set(imports))
+        self.assertEqual(set(manifest["imports"]), set(imports) | {"issue"})
         source = (folder / "analysis.lumen.md").read_text()
         # Pinned Lumen rejects hyphenated manifest names. Check the bound module only.
         common = bind({"analysis.lumen.md": read_package(source)}, package="beads-common", imports=imports)

@@ -1,6 +1,6 @@
 package: annotation
 version: 0.1.0
-authority: urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation
+authority: urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation
 imports:
   model:
     authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model
@@ -100,6 +100,40 @@ beadTypes:
         $metadata:
           description: Optional ordinary reference to a comment on the same target.
 operations:
+  addComment:
+    parameters:
+      target:
+        type: core.ref
+        arguments:
+        - type: model.Bead
+        $metadata:
+          description: The bead to comment on.
+          extern.cli:
+            positional: 0
+      body:
+        type: string
+        $metadata:
+          description: The comment text (or read it from `-f FILE`).
+          extern.cli:
+            positional: 1
+      author:
+        type: string
+        optional: true
+        $metadata:
+          description: Author to attribute when authorized.
+    success:
+      type: core.rep
+      arguments:
+      - type: Comment
+    about: Append a comment to a bead.
+    $metadata:
+      extern.cli:
+        aliases:
+        - /comments/add
+        name: comment
+    returns:
+      $metadata:
+        description: The new comment.
   listComments:
     parameters:
       ref:

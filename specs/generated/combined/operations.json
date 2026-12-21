@@ -2535,8 +2535,93 @@
     ],
     "installedId": "sys/packages/memory/memories"
   },
+  "annotation/addComment": {
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
+    "memberName": "addComment",
+    "transport": "Call",
+    "memberPointer": "/body/members/addComment",
+    "declaration": "annotation.yaml#/operations/addComment",
+    "responseFormat": [
+      "json",
+      "markdown"
+    ],
+    "requestFormat": [
+      "json"
+    ],
+    "arguments": "#/$defs/annotation.addComment.arguments",
+    "argumentsClosure": [
+      "annotation.addComment.arguments",
+      "core.ref__model.Bead",
+      "model.AbsoluteUri",
+      "model.BdpScope",
+      "model.Bead",
+      "model.ResourceId",
+      "model.ResourceRef",
+      "model.Rev",
+      "model.Scope"
+    ],
+    "success": "#/$defs/annotation.addComment.success",
+    "successClosure": [
+      "annotation.Annotation",
+      "annotation.Comment",
+      "annotation.Comment__read",
+      "annotation.addComment.success",
+      "core.IdentityBasis",
+      "core.Principal",
+      "core.Provenance",
+      "core.StorageClass",
+      "core.Timestamp",
+      "core.Transaction",
+      "core.ref__annotation.Comment",
+      "core.ref__model.Bead",
+      "core.rep__annotation.Comment__read",
+      "model.AbsoluteUri",
+      "model.Authority",
+      "model.BdpScope",
+      "model.Bead",
+      "model.Metadata",
+      "model.PathString",
+      "model.ResourceId",
+      "model.ResourceRef",
+      "model.Rev",
+      "model.Scope"
+    ],
+    "argumentsSchemaClosure": [
+      "annotation.addComment.arguments",
+      "core.ref__model.Bead",
+      "model.AbsoluteUri",
+      "model.BdpScope",
+      "model.ResourceId",
+      "model.ResourceRef",
+      "model.Rev",
+      "model.Scope"
+    ],
+    "successSchemaClosure": [
+      "annotation.Comment__read",
+      "annotation.addComment.success",
+      "core.IdentityBasis",
+      "core.Principal",
+      "core.Provenance",
+      "core.StorageClass",
+      "core.Timestamp",
+      "core.Transaction",
+      "core.ref__annotation.Comment",
+      "core.ref__model.Bead",
+      "core.rep__annotation.Comment__read",
+      "model.AbsoluteUri",
+      "model.Authority",
+      "model.BdpScope",
+      "model.Metadata",
+      "model.PathString",
+      "model.ResourceId",
+      "model.ResourceRef",
+      "model.Rev",
+      "model.Scope"
+    ],
+    "installedId": "sys/packages/annotation/comment"
+  },
   "annotation/listComments": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "listComments",
     "transport": "Call",
     "memberPointer": "/body/members/listComments",
@@ -2621,7 +2706,7 @@
     "installedId": "sys/packages/annotation/comments"
   },
   "annotation/addLabels": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "addLabels",
     "transport": "Call",
     "memberPointer": "/body/members/addLabels",
@@ -2704,7 +2789,7 @@
     "installedId": "sys/packages/annotation/label/add"
   },
   "annotation/removeLabels": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "removeLabels",
     "transport": "Call",
     "memberPointer": "/body/members/removeLabels",
@@ -2766,7 +2851,7 @@
     "installedId": "sys/packages/annotation/label/remove"
   },
   "annotation/renameLabel": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "renameLabel",
     "transport": "Call",
     "memberPointer": "/body/members/renameLabel",
@@ -2816,7 +2901,7 @@
     "installedId": "sys/packages/annotation/label/rename"
   },
   "annotation/propagateLabel": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "propagateLabel",
     "transport": "Call",
     "memberPointer": "/body/members/propagateLabel",
@@ -2899,7 +2984,7 @@
     "installedId": "sys/packages/annotation/label/propagate"
   },
   "annotation/removeLabelsByPrefix": {
-    "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+    "packageAuthority": "urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation",
     "memberName": "removeLabelsByPrefix",
     "transport": "Call",
     "memberPointer": "/body/members/removeLabelsByPrefix",
@@ -2961,7 +3046,7 @@
     "installedId": "sys/packages/annotation/label/removeByPrefix"
   },
   "issue/listReadyWork": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "listReadyWork",
     "transport": "Call",
     "memberPointer": "/body/members/listReadyWork",
@@ -3059,7 +3144,7 @@
     "installedId": "sys/packages/issue/ready"
   },
   "issue/countReadyWork": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "countReadyWork",
     "transport": "Call",
     "memberPointer": "/body/members/countReadyWork",
@@ -3092,7 +3177,7 @@
     "installedId": "sys/packages/issue/ready-count"
   },
   "issue/listBlockedIssues": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "listBlockedIssues",
     "transport": "Call",
     "memberPointer": "/body/members/listBlockedIssues",
@@ -3190,7 +3275,7 @@
     "installedId": "sys/packages/issue/blocked"
   },
   "issue/getContext": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "getContext",
     "transport": "Call",
     "memberPointer": "/body/members/getContext",
@@ -3249,7 +3334,7 @@
     "installedId": "sys/packages/issue/context"
   },
   "issue/getStats": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "getStats",
     "transport": "Call",
     "memberPointer": "/body/members/getStats",
@@ -3308,7 +3393,7 @@
     "installedId": "sys/packages/issue/stats"
   },
   "issue/claimIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "claimIssue",
     "transport": "Call",
     "memberPointer": "/body/members/claimIssue",
@@ -3433,7 +3518,7 @@
     "installedId": "sys/packages/issue/claim"
   },
   "issue/claimNextIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "claimNextIssue",
     "transport": "Call",
     "memberPointer": "/body/members/claimNextIssue",
@@ -3536,7 +3621,7 @@
     "installedId": "sys/packages/issue/claim-next"
   },
   "issue/releaseIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "releaseIssue",
     "transport": "Call",
     "memberPointer": "/body/members/releaseIssue",
@@ -3661,7 +3746,7 @@
     "installedId": "sys/packages/issue/unclaim"
   },
   "issue/heartbeatIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "heartbeatIssue",
     "transport": "Call",
     "memberPointer": "/body/members/heartbeatIssue",
@@ -3786,7 +3871,7 @@
     "installedId": "sys/packages/issue/heartbeat"
   },
   "issue/closeIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "closeIssue",
     "transport": "Call",
     "memberPointer": "/body/members/closeIssue",
@@ -3937,7 +4022,7 @@
     "installedId": "sys/packages/issue/close"
   },
   "issue/reopenIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "reopenIssue",
     "transport": "Call",
     "memberPointer": "/body/members/reopenIssue",
@@ -4062,133 +4147,8 @@
     ],
     "installedId": "sys/packages/issue/reopen"
   },
-  "issue/advanceMolecule": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
-    "memberName": "advanceMolecule",
-    "transport": "Call",
-    "memberPointer": "/body/members/advanceMolecule",
-    "declaration": "issue.yaml#/operations/advanceMolecule",
-    "responseFormat": [
-      "json",
-      "markdown"
-    ],
-    "requestFormat": [
-      "json"
-    ],
-    "arguments": "#/$defs/issue.advanceMolecule.arguments",
-    "argumentsClosure": [
-      "core.Timestamp",
-      "core.ref__issue.Issue",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue",
-      "issue.advanceMolecule.arguments",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Markdown",
-      "model.Metadata",
-      "model.Relationship",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "success": "#/$defs/issue.advanceMolecule.success",
-    "successClosure": [
-      "annotation.Annotation",
-      "annotation.Comment",
-      "annotation.Label",
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__annotation.Label",
-      "core.ref__issue.Issue",
-      "core.ref__model.Bead",
-      "core.rep__issue.Issue__read",
-      "issue.BondRef",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue",
-      "issue.Issue__read",
-      "issue.MolType",
-      "issue.WorkType",
-      "issue.advanceMolecule.success",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Duration",
-      "model.Markdown",
-      "model.Metadata",
-      "model.PathString",
-      "model.Relationship",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "argumentsSchemaClosure": [
-      "core.ref__issue.Issue",
-      "issue.advanceMolecule.arguments",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope"
-    ],
-    "successSchemaClosure": [
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__annotation.Label",
-      "core.ref__issue.Issue",
-      "core.rep__issue.Issue__read",
-      "issue.BondRef",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue__read",
-      "issue.MolType",
-      "issue.WorkType",
-      "issue.advanceMolecule.success",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Duration",
-      "model.Markdown",
-      "model.Metadata",
-      "model.PathString",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "failure": "#/$defs/issue.AdvanceError",
-    "failureClosure": [
-      "issue.AdvanceError"
-    ],
-    "failureSchemaClosure": [
-      "issue.AdvanceError"
-    ],
-    "installedId": "sys/packages/issue/advance"
-  },
   "issue/deferIssue": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "deferIssue",
     "transport": "Call",
     "memberPointer": "/body/members/deferIssue",
@@ -4307,7 +4267,7 @@
     "installedId": "sys/packages/issue/defer"
   },
   "issue/reclaimIssues": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "reclaimIssues",
     "transport": "Call",
     "memberPointer": "/body/members/reclaimIssues",
@@ -4414,279 +4374,8 @@
     ],
     "installedId": "sys/packages/issue/reclaim"
   },
-  "issue/addComment": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
-    "memberName": "addComment",
-    "transport": "Call",
-    "memberPointer": "/body/members/addComment",
-    "declaration": "issue.yaml#/operations/addComment",
-    "responseFormat": [
-      "json",
-      "markdown"
-    ],
-    "requestFormat": [
-      "json"
-    ],
-    "arguments": "#/$defs/issue.addComment.arguments",
-    "argumentsClosure": [
-      "core.Timestamp",
-      "core.ref__issue.Issue",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue",
-      "issue.addComment.arguments",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Markdown",
-      "model.Metadata",
-      "model.Relationship",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "success": "#/$defs/issue.addComment.success",
-    "successClosure": [
-      "annotation.Annotation",
-      "annotation.Comment",
-      "annotation.Comment__read",
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__model.Bead",
-      "core.rep__annotation.Comment__read",
-      "issue.addComment.success",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Metadata",
-      "model.PathString",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope"
-    ],
-    "argumentsSchemaClosure": [
-      "core.ref__issue.Issue",
-      "issue.addComment.arguments",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope"
-    ],
-    "successSchemaClosure": [
-      "annotation.Comment__read",
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__model.Bead",
-      "core.rep__annotation.Comment__read",
-      "issue.addComment.success",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Metadata",
-      "model.PathString",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope"
-    ],
-    "installedId": "sys/packages/issue/comment"
-  },
-  "issue/compareAndSetMetadata": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
-    "memberName": "compareAndSetMetadata",
-    "transport": "Call",
-    "memberPointer": "/body/members/compareAndSetMetadata",
-    "declaration": "issue.yaml#/operations/compareAndSetMetadata",
-    "responseFormat": [
-      "json",
-      "markdown"
-    ],
-    "requestFormat": [
-      "json"
-    ],
-    "arguments": "#/$defs/issue.compareAndSetMetadata.arguments",
-    "argumentsClosure": [
-      "core.Timestamp",
-      "core.ref__issue.Issue",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue",
-      "issue.compareAndSetMetadata.arguments",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Markdown",
-      "model.Metadata",
-      "model.Relationship",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "success": "#/$defs/issue.compareAndSetMetadata.success",
-    "successClosure": [
-      "annotation.Annotation",
-      "annotation.Comment",
-      "annotation.Label",
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__annotation.Label",
-      "core.ref__issue.Issue",
-      "core.ref__model.Bead",
-      "core.rep__issue.Issue__read",
-      "issue.BondRef",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue",
-      "issue.Issue__read",
-      "issue.MolType",
-      "issue.WorkType",
-      "issue.compareAndSetMetadata.success",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Bead",
-      "model.Duration",
-      "model.Markdown",
-      "model.Metadata",
-      "model.PathString",
-      "model.Relationship",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "argumentsSchemaClosure": [
-      "core.ref__issue.Issue",
-      "issue.compareAndSetMetadata.arguments",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope"
-    ],
-    "successSchemaClosure": [
-      "core.IdentityBasis",
-      "core.Principal",
-      "core.Provenance",
-      "core.StorageClass",
-      "core.Timestamp",
-      "core.Transaction",
-      "core.ref__annotation.Comment",
-      "core.ref__annotation.Label",
-      "core.ref__issue.Issue",
-      "core.rep__issue.Issue__read",
-      "issue.BondRef",
-      "issue.Dependency",
-      "issue.DependencyTypeName",
-      "issue.Issue__read",
-      "issue.MolType",
-      "issue.WorkType",
-      "issue.compareAndSetMetadata.success",
-      "issue.text",
-      "model.AbsoluteUri",
-      "model.Authority",
-      "model.BdpScope",
-      "model.Duration",
-      "model.Markdown",
-      "model.Metadata",
-      "model.PathString",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "failure": "#/$defs/issue.CasError",
-    "failureClosure": [
-      "issue.CasError"
-    ],
-    "failureSchemaClosure": [
-      "issue.CasError"
-    ],
-    "installedId": "sys/packages/issue/metadata/compare-and-set"
-  },
-  "issue/sweepIssues": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
-    "memberName": "sweepIssues",
-    "transport": "Call",
-    "memberPointer": "/body/members/sweepIssues",
-    "declaration": "issue.yaml#/operations/sweepIssues",
-    "responseFormat": [
-      "json",
-      "markdown"
-    ],
-    "requestFormat": [
-      "json"
-    ],
-    "arguments": "#/$defs/issue.sweepIssues.arguments",
-    "argumentsClosure": [
-      "issue.sweepIssues.arguments"
-    ],
-    "success": "#/$defs/issue.sweepIssues.success",
-    "successClosure": [
-      "core.ImportConflict",
-      "core.ImportReport",
-      "core.Ordinal",
-      "core.ref__any",
-      "issue.sweepIssues.success",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "argumentsSchemaClosure": [
-      "issue.sweepIssues.arguments"
-    ],
-    "successSchemaClosure": [
-      "core.ImportConflict",
-      "core.ImportReport",
-      "core.Ordinal",
-      "core.ref__any",
-      "issue.sweepIssues.success",
-      "model.AbsoluteUri",
-      "model.BdpScope",
-      "model.ResourceId",
-      "model.ResourceRef",
-      "model.Rev",
-      "model.Scope",
-      "model.integer"
-    ],
-    "installedId": "sys/packages/issue/sweepIssues"
-  },
   "issue/addDependency": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "addDependency",
     "transport": "Call",
     "memberPointer": "/body/members/addDependency",
@@ -4840,7 +4529,7 @@
     "installedId": "sys/packages/issue/dep/add"
   },
   "issue/removeDependency": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "removeDependency",
     "transport": "Call",
     "memberPointer": "/body/members/removeDependency",
@@ -4958,7 +4647,7 @@
     "installedId": "sys/packages/issue/dep/remove"
   },
   "issue/listDependencies": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "listDependencies",
     "transport": "Call",
     "memberPointer": "/body/members/listDependencies",
@@ -5043,7 +4732,7 @@
     "installedId": "sys/packages/issue/dep/edges"
   },
   "issue/countDependencyEdges": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "countDependencyEdges",
     "transport": "Call",
     "memberPointer": "/body/members/countDependencyEdges",
@@ -5099,7 +4788,7 @@
     "installedId": "sys/packages/issue/dep/count"
   },
   "issue/listRelatedIssues": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "listRelatedIssues",
     "transport": "Call",
     "memberPointer": "/body/members/listRelatedIssues",
@@ -5218,7 +4907,7 @@
     "installedId": "sys/packages/issue/dep/list"
   },
   "issue/getDependencyTree": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "getDependencyTree",
     "transport": "Call",
     "memberPointer": "/body/members/getDependencyTree",
@@ -5337,7 +5026,7 @@
     "installedId": "sys/packages/issue/dep/tree"
   },
   "issue/listDependencyCycles": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
     "memberName": "listDependencyCycles",
     "transport": "Call",
     "memberPointer": "/body/members/listDependencyCycles",
@@ -5430,12 +5119,12 @@
     ],
     "installedId": "sys/packages/issue/dep/cycles"
   },
-  "issue/listBlockingAnnotations": {
-    "packageAuthority": "urn:bdp:rc7:618ceb00e0ad523243a4f7fa25369e3d452bd810823cf827e0e034b0d46cc34d:issue",
-    "memberName": "listBlockingAnnotations",
+  "issue/listBlockingDependencies": {
+    "packageAuthority": "urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue",
+    "memberName": "listBlockingDependencies",
     "transport": "Call",
-    "memberPointer": "/body/members/listBlockingAnnotations",
-    "declaration": "issue.yaml#/operations/listBlockingAnnotations",
+    "memberPointer": "/body/members/listBlockingDependencies",
+    "declaration": "issue.yaml#/operations/listBlockingDependencies",
     "responseFormat": [
       "json",
       "markdown"
@@ -5443,14 +5132,14 @@
     "requestFormat": [
       "json"
     ],
-    "arguments": "#/$defs/issue.listBlockingAnnotations.arguments",
+    "arguments": "#/$defs/issue.listBlockingDependencies.arguments",
     "argumentsClosure": [
       "core.Timestamp",
       "core.ref__issue.Issue",
       "issue.Dependency",
       "issue.DependencyTypeName",
       "issue.Issue",
-      "issue.listBlockingAnnotations.arguments",
+      "issue.listBlockingDependencies.arguments",
       "issue.text",
       "model.AbsoluteUri",
       "model.BdpScope",
@@ -5464,7 +5153,7 @@
       "model.Scope",
       "model.integer"
     ],
-    "success": "#/$defs/issue.listBlockingAnnotations.success",
+    "success": "#/$defs/issue.listBlockingDependencies.success",
     "successClosure": [
       "core.Timestamp",
       "core.ref__issue.Issue",
@@ -5472,7 +5161,7 @@
       "issue.DependencyEntry",
       "issue.DependencyTypeName",
       "issue.Issue",
-      "issue.listBlockingAnnotations.success",
+      "issue.listBlockingDependencies.success",
       "issue.text",
       "model.AbsoluteUri",
       "model.BdpScope",
@@ -5488,7 +5177,7 @@
     ],
     "argumentsSchemaClosure": [
       "core.ref__issue.Issue",
-      "issue.listBlockingAnnotations.arguments",
+      "issue.listBlockingDependencies.arguments",
       "model.AbsoluteUri",
       "model.BdpScope",
       "model.ResourceId",
@@ -5502,7 +5191,7 @@
       "issue.Dependency",
       "issue.DependencyEntry",
       "issue.DependencyTypeName",
-      "issue.listBlockingAnnotations.success",
+      "issue.listBlockingDependencies.success",
       "issue.text",
       "model.AbsoluteUri",
       "model.BdpScope",
@@ -5512,6 +5201,6 @@
       "model.Rev",
       "model.Scope"
     ],
-    "installedId": "sys/packages/issue/blocking-annotations"
+    "installedId": "sys/packages/issue/listBlockingDependencies"
   }
 }

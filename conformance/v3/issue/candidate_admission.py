@@ -18,7 +18,7 @@ from run import digest
 from write_admission import JSON, OPS, cases as media_cases, execute
 
 VERSION = "0.2.3-rc.7.0"
-INDEX = "1fee30d2c1d2db85ffddb2e7255607b4577469e7557aa3da31e0cbc079696134"
+INDEX = "5cd4c960111c9f6034f4136cf50b09dfa0522aeddc7774dbd555b724da79c1cc"
 SET1 = "16f261f1073b8680af13c5f50acac92c12dfd14ba00acc2a6140790f9bd669b5"
 
 
