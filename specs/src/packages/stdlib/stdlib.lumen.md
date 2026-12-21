@@ -541,10 +541,11 @@ Use [count](#count) for a scalar total. Resolve the complete member name
 `groupCount` independently. An installation offering only `count` has no
 grouping support.
 
-> **Open** — Hold this draft pending a ruling on missing fields and null.
-> Their treatment, wire encoding and effect on totals are undecided.
-> The requirements below cover matches with present non-null scalar keys.
-> Result size and release placement also remain open.
+For example, group Issues by `["body", "assignee"]`. A missing assignee
+and an explicit null contribute to one bucket with `key: null`. An empty
+string remains a string. A Beads CLI can combine those two buckets for
+its “(unassigned)” display. Grouping by label is different because one
+Issue can carry multiple labels.
 
 ```lumen!
 ---: Count visible matches for each distinct field value.
@@ -564,13 +565,12 @@ readonly operation groupCount(
 
 ### CountGroup
 
-A bucket counts matches for a scalar value. The draft schema leaves
-key presence and nullability open pending the ruling above.
+A bucket counts matches for one scalar value or the shared null key.
 
 ```lumen!
 type CountGroup {
-  ---: The visible field value when present.
-  key?: string | number | bool | null,
+  ---: The visible scalar, or null for both missing and null.
+  key: string | number | bool | null,
 
   ---: The number of matching resources in this bucket.
   ---jsonschema: { minimum: 1 }
@@ -595,10 +595,11 @@ resources satisfy a traversal.
 #### [group-count-result] Return complete counts
 
 Return each distinct scalar value as `key` with its positive count.
+Group missing paths and explicit nulls together under the required
+`key: null`. Preserve false, zero and empty strings as distinct keys.
 Compare numbers numerically and strings by exact code points. Distinct
 JSON kinds never compare equal. Return each bucket once in unspecified
-order. No matches yield `[]`. For matches with present non-null scalar
-keys, the sum equals the scalar count for the same predicate and visible
+order. No matches yield `[]`. The sum of bucket counts equals the scalar count for the same predicate and visible
 snapshot. Return the whole array or fault. Never truncate, page or
 substitute scalar count.
 <!-- end groupCount -->

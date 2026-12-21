@@ -25,6 +25,7 @@ assert.ok(groups([]));
 for (const bad of [
   1,
   [{}],
+  [{ count: 1 }],
   [{ key: "x", count: 0 }],
   [{ key: "x", count: 1.5 }],
   [{ key: "open" }],
@@ -38,7 +39,7 @@ function reference(rows) {
   const buckets = [];
   for (const row of rows) {
     if (!row.visible || !row.hits) continue;
-    const key = row.body.status;
+    const key = row.body.status ?? null;
     const found = buckets.find((item) => item.key === key);
     if (found) found.count++;
     else buckets.push({ key, count: 1 });
@@ -54,6 +55,9 @@ const rows = [false, 0, "0", "open", "open", 1.5, true, 1].map((status) => ({
   hits: 2,
   body: { status },
 }));
+rows.push({ visible: true, hits: 1, body: {} });
+rows.push({ visible: true, hits: 1, body: { status: null } });
+rows.push({ visible: true, hits: 1, body: { status: "" } });
 rows.push({ visible: false, hits: 1, body: { status: "hidden" } });
 rows.push({ visible: true, hits: 0, body: { status: "excluded" } });
 const result = reference(rows);
@@ -66,6 +70,8 @@ assert.deepEqual(result, [
   { key: 1.5, count: 1 },
   { key: true, count: 1 },
   { key: 1, count: 1 },
+  { key: null, count: 2 },
+  { key: "", count: 1 },
 ]);
 assert.equal(
   result.reduce((sum, item) => sum + item.count, 0),
