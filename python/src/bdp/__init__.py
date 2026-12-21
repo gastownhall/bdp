@@ -28,10 +28,13 @@ class Settlement(Exception):
 
 def route(identifier):
     if not isinstance(identifier, str) or any(
-        part in ("", ".", "..", "-") or "\\" in part for part in identifier.split("/")
+        part in ("", ".", "..") or "\\" in part for part in identifier.split("/")
     ):
         raise ValueError("expected a local resource ID")
-    return quote(identifier, safe="/")
+    # quote leaves hyphens unescaped. Only a whole raw "-" segment is an action fence.
+    return "/".join(
+        "%2D" if part == "-" else quote(part, safe="") for part in identifier.split("/")
+    )
 
 
 class Client:
