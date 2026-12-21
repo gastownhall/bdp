@@ -2681,6 +2681,83 @@ class EntryPinControls(unittest.TestCase):
             success([self.entry]),
         ]
 
+    def test_candidate_blocking_read_and_witness_scope(self):
+        import entry_pins as pins
+
+        op = "issue/listBlockingDependencies"
+        self.steps[-1]["op"] = op
+        self.steps.insert(1, {"actor": "alice", "op": op, "arguments": {}})
+        self.answers.insert(1, success([]))
+        self.assertNotIn(op, pins.READS | pins.SAFE)
+        self.assertNotIn("issue/blocking-annotations", pins.CANDIDATE_SAFE)
+        self.assertIsNone(pins.inspect(self.steps, self.answers, 2, "versioned"))
+
+        def examine(model):
+            return pins.inspect(self.steps, self.answers, 2, model, safe=pins.CANDIDATE_SAFE)
+
+        self.assertEqual(examine("versioned"), {"get": 1})
+        self.entry["source"]["rev"] = "other"
+        with self.assertRaisesRegex(ValueError, "differs from owner"):
+            examine("versioned")
+        del self.entry["source"]["rev"]
+        with self.assertRaisesRegex(ValueError, "source/rev"):
+            examine("versioned")
+        del self.owner["rev"]
+        self.assertEqual(examine("unversioned"), {"get": 1})
+        self.entry["source"]["rev"] = None
+        with self.assertRaisesRegex(ValueError, "omitted"):
+            examine("unversioned")
+        del self.entry["source"]["rev"]
+        self.steps[1]["op"] = "issue/claim"
+        self.assertIsNone(examine("unversioned"))
+        self.steps[1].update(op=op, actor="bob")
+        self.assertIsNone(examine("unversioned"))
+
+    def test_candidate_entry_evidence_exclusions(self):
+        import entry_pins as pins
+
+        self.steps[1]["op"] = "issue/listBlockingDependencies"
+        rows = [{"id": "read", "steps": self.steps}]
+        data = {"observations": {}}
+
+        def compare():
+            return pins.compare(
+                rows, data, "versioned", {"providerSha256": "a" * 64, "corpus": "test"},
+                pins.CANDIDATE_READS, pins.CANDIDATE_SAFE,
+            )
+
+        self.assertEqual(compare()["excludedReads"], {"skipped": 1})
+        data["observations"]["read"] = self.answers[:1]
+        self.assertEqual(compare()["excludedReads"], {"notReached": 1})
+        data["observations"]["read"] = self.answers
+        self.assertEqual(compare()["byOperation"], {"issue/listBlockingDependencies": 1})
+        self.steps[0]["revision"] = "before"
+        self.assertEqual(compare()["excludedReads"], {"noWitness": 1})
+        self.assertEqual(compare()["matchedEntries"], 0)
+
+    def test_candidate_entry_capture_lock(self):
+        from candidate_admission import INDEX, VERSION
+        from candidate_cases import selection
+        from entry_pins import candidate
+        from identities import ROOT, reviewed_index
+
+        index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+        rows = selection()["suites"]["views"]
+        capture = dict(
+            pin(rows), specHashes=index["sources"], suite="views", candidateIndex=INDEX,
+            providerSha256="a" * 64, service=http({"version": VERSION}),
+            capabilities=http({"scope": {"revisionModel": "unversioned"}}),
+            observations={}, skipped={c["id"]: ["fixture unavailable"] for c in rows},
+        )
+        result = candidate(capture, "unversioned", "views")
+        self.assertGreater(result["excludedReads"]["skipped"], 0)
+        self.assertEqual(result["matchedEntries"], 0)
+        with self.assertRaisesRegex(ValueError, "revision model"):
+            candidate(capture, "versioned", "views")
+        for key in ("candidateIndex", "corpus", "suite", "specHashes", "providerSha256"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                candidate(dict(capture, **{key: "wrong"}), "unversioned", "views")
+
     def test_queue_reads_keep_the_current_owner(self):
         from entry_pins import inspect
 

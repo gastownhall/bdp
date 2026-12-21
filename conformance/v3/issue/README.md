@@ -617,6 +617,30 @@ or no entries checked. Exit 0 covers these comparisons only. Run the
 ordinary scenario and whole-read checks separately. This audit does not
 alter their results.
 
+### Candidate 0 owner revisions
+
+Use the opt-in audit with an unmodified [candidate PG capture](candidate_pg.py).
+Choose the same suite used to record it, one of `default`, `dep` or `views`.
+
+```sh
+python3.11 -B conformance/v3/issue/entry_pins.py views.json --candidate views --model versioned
+```
+
+This checks the recorded PG discovery and key plan before comparing owners.
+Candidate 0 audits `issue/dep/edges` and `issue/listBlockingDependencies`.
+The latter can also intervene between a GET and a read by the same caller.
+The historical command continues to use `issue/blocking-annotations`.
+
+Other recorders may supply a revision-only JSON object. Include the
+`issue-v1` fields `format`, `corpus` (the candidate suite digest), `specHashes`
+(the combined index's sources), `providerSha256`, `observations` and `skipped`.
+Include `suite`, `candidateIndex` (SHA-256 of the combined identities index),
+`service` and `capabilities`. The last two are HTTP observations with
+`status`, `media` and `body` from the service root and `-/capabilities`.
+Use one provider and revision model throughout. Pass `--model unversioned`
+for a store without revisions. This form checks owner evidence only.
+It cannot establish the producer's key policy or qualify a provider.
+
 ## Check whole Issue reads from a saved capture
 
 Scenario expectations often inspect only the fields touched by a particular
