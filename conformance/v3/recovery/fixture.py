@@ -113,12 +113,18 @@ def restore(db, data, supported):
                 conn.rollback()
                 return 200, {
                     "imported": 0,
+                    "identities": 0,
+                    "revisions": 0,
                     "skipped": len(rows),
                     "conflicts": [{"ordinal": index, "reason": "divergent pin"}],
                 }
             write(conn, doc)
             added += 1
-        return 200, {"imported": added, "skipped": 0, "conflicts": []}
+        pins = {(doc["id"]["id"], doc["id"]["rev"]) for doc in rows}
+        return 200, {
+            "imported": added, "skipped": 0, "conflicts": [],
+            "identities": len({key for key, _ in pins}), "revisions": len(pins),
+        }
 
 
 @contextmanager

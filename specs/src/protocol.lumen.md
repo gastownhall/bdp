@@ -1464,8 +1464,25 @@ For a partial result count only outcomes in the committed prefix.
 For `dryRun`, predict the same three counts under the selected conflict
 policy without publishing writes or reporting `acceptedThrough`.
 These counts supplement the existing totals and conflict positions.
-For a history file omit all three fields and retain the existing
-restore statistics.
+For a history file omit all three fields.
+
+###### [import-history-counts] Count logical identities and revisions <a id="import-history-counts"></a>
+
+For a history file the service MUST include both counts in every
+ImportReport, including zero counts. Omit both for current-state files.
+
+- `identities` counts distinct resource IDs in the accepted history.
+- `revisions` counts distinct (ID, revision) pairs in that history,
+  including tombstones. A revival under the same ID adds a revision
+  without adding an identity.
+
+Count each accepted pin once per file, including identical overlap with
+the destination. The counts describe the history covered by this import,
+so an identical replay can report the same coverage with no new writes.
+Exclude skipped source transactions, unresolved records and rolled-back
+work. For partial results count only the committed prefix. For `dryRun`
+predict the same counts under the selected conflict policy. These totals
+do not replace conflict positions or the file position in `acceptedThrough`.
 
 ###### [import-inception] Separate ordinary writes from faithful restore
 
@@ -1527,10 +1544,11 @@ resource and one identical replay predicts `created: 1`, `updated: 1` and
 `unchanged: 1`. A fourth record skipped because of a conflict contributes
 to none of those three counts.
 
-A partial history restore can still return this report.
+A partial history restore that accepts two revisions of the same ID
+before stopping at the next transaction returns this report.
 
 ```json
-{"imported":2,"skipped":0,"conflicts":[],"acceptedThrough":2}
+{"imported":2,"skipped":0,"conflicts":[],"identities":1,"revisions":2,"acceptedThrough":2}
 ```
 
 ### 6.4  Snapshot consistency and change replay <a id="s6-4"></a>
