@@ -149,7 +149,7 @@ table with the generated OpenAPI catalog. Use the
 For Call, derive request and response offers from the
 [signature](packages/model/model.lumen.md#signature). Use `Accept` for an
 explicit response preference. Keep `outputMode` out of request metadata.
-For streamed responses check the terminal Reply before reporting success.
+For streamed responses check for a terminal error and verify clean completion.
 Missing settlement leaves the outcome unknown. Never retry a write merely
 because a stream ended early.
 
@@ -269,7 +269,7 @@ signature before dispatch.
 These defaults cover ordinary results and finite sequences, including
 `seq<T>` even when streaming encodings are also available. A `stream<T>`
 Call offers neither Markdown nor JSON. Keep its JSONL default or an
-explicit supported streaming choice and require the terminal Reply.
+explicit supported streaming choice for unpaged results. Follow [page links](protocol.lumen.md#pages) by GET without repeating a Call.
 Preserve the route default when neither preferred format is offered.
 
 Choose once before sending. Never repeat an operation to obtain another

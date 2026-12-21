@@ -278,10 +278,9 @@ values precede all scalars. Order scalars as `null` < `false` < `true` <
 numbers < strings. Compare numbers numerically and strings by Unicode code
 point. Reverse the order for `desc`.
 
-#### [query-delivery] Check the terminal reply
+#### [query-delivery] Verify completion
 
-For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines and SSE, read the opening outcome, consume the values and
-check the terminal reply as specified in [Protocol Call](../../protocol.lumen.md#s5-2).
+For example, if the installed ID is `sys/packages/stdlib/query`, send one request to `POST /sys/packages/stdlib/query/-/call`. For JSON Lines and SSE, consume items directly and check for a terminal error and clean completion under [Protocol streaming](../../protocol.lumen.md#s5-5).
 
 ## search
 

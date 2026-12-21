@@ -312,11 +312,6 @@
   ],
   "core.IdempotencyKey": [],
   "core.RequestMetadata": [],
-  "core.StreamStart": [
-    "core.CallId",
-    "core.Cause",
-    "core.Outcome__any__any"
-  ],
   "core.Reply": [
     "core.CallId",
     "core.Cause",

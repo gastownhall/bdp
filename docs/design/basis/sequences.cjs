@@ -22,35 +22,44 @@ module.exports = function sequences(protocol, schema) {
   assert.throws(() => upload('{"arguments":{"records":[]}}\n'));
   assert.throws(() => upload('{"arguments":{}}\n\n'));
   const response = block(sections[1], "jsonl");
+  const marker = "urn:bdp:stream:error";
   const read = (text) => {
-    const frames = text.split("\n").map(JSON.parse);
-    const first = frames.shift();
-    const last = frames.pop();
-    assert.ok(schema("StreamStart")(first));
-    assert.equal(first.outcome.kind, "success");
-    assert.ok(last && schema("Reply")(last));
-    assert.equal(first.callId, last.callId);
-    assert.equal(first.cause, last.cause);
-    if (last.outcome.kind === "success") assert.equal(last.outcome.value, null);
-    return { items: frames, settled: last.outcome.kind };
+    const items = [];
+    let settled = "success";
+    if (text) {
+      assert.ok(text.endsWith("\n"));
+      for (const line of text.slice(0, -1).split("\n")) {
+        assert.equal(settled, "success");
+        const value = JSON.parse(line);
+        if (value?.$bdp !== marker) {
+          items.push(value);
+          continue;
+        }
+        delete value.$bdp;
+        assert.ok(schema("Reply")(value));
+        settled = value.outcome.kind;
+        assert.ok(["failure", "fault", "canceled"].includes(settled));
+      }
+    }
+    return { items, settled };
   };
   const lines = response.split("\n");
   const events = block(sections[1], "text").trim().split("\n\n");
   assert.deepEqual(
     events.map((e) => e.match(/^event: (\w+)/)?.[1] ?? "message"),
-    ["start", "message", "message", "reply"],
+    ["message", "message", "failure"],
   );
   assert.deepEqual(
     events.map((e) => e.split("data: ")[1]),
     lines,
   );
-  assert.deepEqual(read(response), { items: [17, 23], settled: "success" });
-  const first = lines[0],
-    last = lines.at(-1);
-  assert.deepEqual(read([first, last].join("\n")).items, []);
-  assert.deepEqual(read([first, last, last].join("\n")).items, [JSON.parse(last)]);
-  assert.equal(read(response.replace('"success","value":null', '"canceled"')).settled, "canceled");
-  assert.throws(() => read(`${response}\n`));
-  assert.throws(() => read(first));
-  assert.throws(() => read(response.replace("c7", "c8")));
+  assert.deepEqual(read(""), { items: [], settled: "success" });
+  assert.deepEqual(read("17\n23\n"), { items: [17, 23], settled: "success" });
+  assert.deepEqual(read(`${response}\n`), { items: [17, 23], settled: "canceled" });
+  const ordinary = [{ nested: { $bdp: marker } }, { $bdp: "other" }, null];
+  assert.deepEqual(read(`${ordinary.map((x) => JSON.stringify(x)).join("\n")}\n`).items, ordinary);
+  assert.throws(() => read(response));
+  assert.throws(() => read(`${response}\n17\n`));
+  assert.throws(() => read(`{"$bdp":"${marker}"}\n`));
+  assert.throws(() => read(`${response.replace("canceled", "success")}\n`));
 };

@@ -360,21 +360,40 @@ type RankedHit {
 }
 ```
 
-Given a hit with score 0.9, the document omits the score and renders
-the description even though `show` does not mention it.
+For a single hit the designated body is the document text. Front matter
+retains the score even though the presentation omits it.
 
 ```markdown
 ---
+bdp.body-property: /description
 title: Migration policy
 status: ratified
 priority: 1
+score: 0.9
 ---
-# Migration policy
-
 Keep the original.
 ```
 
-A list of two hits renders as follows.
+For a whole resource, preserve the envelope. The pointer starts at the
+root of the JSON representation. The following example reconstructs
+`body.description` while keeping the author reference structured.
+
+```markdown
+---
+bdp.body-property: /body/description
+id: {id: issues/42, rev: r7}
+type: Task
+body:
+  title: Fix login
+  author: {id: people/7}
+  priority: 0
+  blocked: false
+---
+The login dialog fails when using a **passkey**.
+```
+
+For a list, the rendered section below the structured front matter
+can summarize the same hits.
 
 ```markdown
 - Migration policy · status: ratified
@@ -399,7 +418,7 @@ after inheritance and specialization. Never infer a role from a name.
   An explicit empty list suppresses the corresponding default.
 - `show` defaults to all declared properties in declaration order,
   followed by any open properties in ascending Unicode code point order.
-  Always exclude the body and include the title once, first.
+  In the summary exclude the body and include the title once, first.
 - `list` defaults to just the designated title. Without a title it
   defaults to all properties except the body in the same stable order.
   Explicit `list` is independent of `show` and may include the body.
@@ -411,16 +430,41 @@ properties before rendering. Omit absent or hidden fields throughout,
 including headings, labels and links. Selectors never grant access.
 Do not fetch missing fields. Projection never changes the typed value.
 
-For one record, write the visible title and `show` fields as a flat YAML
-mapping between `---` lines. Quote ambiguous keys and strings to preserve
-their types. Use `{}` for an empty mapping. Retain empty and null titles.
-Repeat a nonempty title as a level-one ATX heading. Collapse each run of
-line breaks to a space and backslash-escape ASCII punctuation in headings
-and inline text. Always render a visible string body as verbatim Markdown
-after the heading, regardless of `show`. Separate heading and body text
-by one blank line. Never include that property in front matter. Missing
-or null parts produce no heading or body text. Without either selector,
-only front matter remains. Never promote representation envelope fields.
+For an HTTP Markdown document, preserve the full authorized, selected
+JSON value in YAML front matter, subject only to the body extraction
+below. For a successful Call project its value. Keep the envelope for
+a resource, including its ID and any selected revision. Preserve object
+structure, reference objects, array order, empty containers, scalar
+types, nulls and exact numbers. Quote ambiguous strings and keys. Use
+JSON-compatible YAML without tags, aliases or duplicate keys between
+two lines consisting of `---`. The closing delimiter ends in LF.
+
+#### [markdown-body-property] Extract one verbatim body
+
+For a single record with a designated, visible string body, move that
+string out of the mapping. Add the literal top-level key
+`bdp.body-property` with a JSON Pointer to the removed property. Escape
+`~` as `~0` and `/` as `~1` in each pointer segment. Retain the containing
+object even when empty. Write the string verbatim immediately after the
+closing delimiter's LF. Preserve leading and trailing whitespace, line
+endings and any later delimiters. Add no heading, link or trailing LF.
+An empty string still has a pointer. A missing, excluded or null body
+has no pointer. Preserve a selected null in the mapping.
+
+To reconstruct the value, remove the marker and insert the entire
+remaining document text at that pointer. Require an existing object
+parent and an absent final key. Reject malformed escapes, invalid paths,
+duplicates and overwrites. The marker is reserved only at the top level
+of Markdown front matter. Never overwrite a colliding data key. Use JSON
+for a value that cannot be represented without a collision.
+
+Without a marker the front matter is complete. Never infer data from
+the rendered section. Discovery documents, indexes, pages and collection
+items keep all selected data inline, including nested body strings.
+For a record without an extracted body, render a useful summary using
+the visible title and `show` fields. Escape inline punctuation and
+collapse line breaks in headings. Presentation choices never discard
+selected data from the structured value.
 
 For an array or finite sequence, emit one Markdown bullet per item in
 order, preserving duplicates. An empty collection yields no bullets.
@@ -429,12 +473,11 @@ Render its title as plain inline text, linked to the mounted resource
 when the item has representation identity. Other fields use `name: value`.
 A plain record has no implicit link. Use `{}` for an empty visible row.
 Use the same compact list view recursively for nested inline records.
-In front matter keep nested mappings and arrays structured, recursively
-selecting visible document fields. A scalar uses its JSON spelling
+In the rendered section a scalar uses its JSON spelling
 except that strings render as escaped text.
 
-Render every typed `ref<T>` as a Markdown link, including in nested
-collections. In front matter store the link as a YAML string. Use the
+Render visible typed `ref<T>` values in generated prose as Markdown links,
+including in nested collections. Leave verbatim bodies untouched. Use the
 visible ID as label and the Protocol read address as destination, preserving
 scope, mount and revision. Encode URL components and escape link labels.
 Use a web URI directly only for safe HTTP(S) destinations. Render unsafe
@@ -578,11 +621,10 @@ independently of local Lumen expression evaluation.
 After resolving aliases and applying type arguments, accept independently
 
 - At most one direct `seq<T>` or `stream<T>` parameter, anywhere in the parameter list.
-- Either form as the entire success or as one direct property of
-  the success record. For `Result<S,E>` apply this rule to S alone.
+- Either form as the entire success. For `Result<S,E>` apply this rule to S alone.
 
 A sequence slot is required and has no default. Use an empty sequence
-for zero items. Other parameters and sibling properties retain their
+for zero items. Other parameters retain their
 normal schemas and presence rules. Reject multiple slots per direction,
 nested sequences, sequences inside item schemas, union alternatives or
 errors, and any other use at installation. The stream name is determined
@@ -591,7 +633,7 @@ by the signature, never inferred from the values.
 #### [signature-transfer] Negotiate each direction independently
 
 Derive the ordered Call offers from the resolved slot in each direction.
-A record containing a slot uses its slot's row. Determine the offers
+For [paged delivery](../../protocol.lumen.md#pages) either sequence form offers JSON and Markdown. The following table covers unpaged delivery. Determine the offers
 before execution, even for an empty or already completed stream.
 
 | Slot | Request | Successful response |
@@ -656,8 +698,8 @@ the same whole representation. Preserve omission versus null. No separate
 operation limits catalog is required in `sys/capabilities`.
 
 A client can rely on the assertion only from a successful, current,
-unprojected whole read from the addressed service. A Markdown rendering
-cannot establish limits support. Verify the defining
+unprojected whole read from the addressed service. Rendered prose alone
+cannot establish limits support. Validate the complete structured value. Verify the defining
 identity above, the matching declaration and signature, and the effective
 values. A trusted offline copy suffices. Clients need not read a hidden
 membership map or follow untrusted authority URLs. Reuse verified immutable
@@ -714,7 +756,7 @@ Use an operation with one optional restriction and two services that assign
 it the same local ID. For each whole read, send a point GET with
 `Accept: application/json` and no `select`. Compare discovery when offered
 at the same revision and caller context. Repeat without `Accept` and verify
-that the Markdown response alone leaves support unknown.
+that structured Markdown and JSON agree. Prose alone leaves support unknown.
 
 | Probe | Expected result |
 | --- | --- |

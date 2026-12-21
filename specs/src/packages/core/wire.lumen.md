@@ -528,18 +528,15 @@ type Outcome<T, E> is union {
 }
 ```
 
-### StreamStart
+### Page
 
-The first streamed response record carries the opening outcome. A
-success exposes the ordinary result properties before the first item.
-Only the terminal Reply reports final settlement, including transaction
-and reply metadata. Both records identify the same call and cause.
+A [page](../../protocol.lumen.md#pages) is a bounded transfer of a
+sequence or stream. Its optional next link is a URI reference.
 
 ```lumen!
-type StreamStart {
-  outcome: Outcome<any, any>,
-  cause:   Cause,
-  callId:  CallId
+type Page<T> {
+  items: [T],
+  next?: string
 }
 ```
 

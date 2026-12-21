@@ -381,10 +381,7 @@ operations:
     parameters:
       strict: {type: bool}
       rows: {type: sequence, items: {type: integer}}
-    success:
-      properties:
-        source: {type: string}
-        matches: {type: stream, items: {type: integer}}
+    success: {type: stream, items: {type: integer}}
 ```
 
 A JSON Schema for the buffered form describes an array at the sequence
