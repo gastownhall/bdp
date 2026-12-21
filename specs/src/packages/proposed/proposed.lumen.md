@@ -1,25 +1,29 @@
 ---
 distribution: Beads Common
-status: experimental
+status: superseded
+superseded-by: [issue, memory, annotation, core, stdlib, beads-common]
 implementation: prototype
 extern.cli.mount: /
 ---
 
-# Proposed operations awaiting package migration
+# Superseded — proposed operations
 
-This temporary catalog contains only operations still awaiting migration.
-For the nine implemented RC6 operations, use the following sources.
+> **This specification and its generated artifacts are superseded.**
+> Use the owning packages below for new implementations, CLI mappings and
+> conformance tests. The old declarations remain here so historical builds
+> can reproduce their inputs. An operation listed only here is historical
+> and does not establish current support.
 
-| Package | Operations |
+| For | Use |
 |---|---|
-| [Core](../core/core.lumen.md) | `create`, `update`, `delete`, `show`, `list` |
-| [Stdlib](../stdlib/stdlib.lumen.md) | `query`, `count`, `search`, `graph` |
+| Issue workflows, queues and dependencies | [Issue](../issue/rc7/issue.lumen.md) and [Issue operations](../issue/rc7/operations.lumen.md) |
+| Memories and constraints | [Memory](../memory/rc7/memory.lumen.md) and [Memory operations](../memory/rc7/operations.lumen.md) |
+| Labels and comments | [Annotation](../annotation/rc7/annotation.lumen.md) |
+| Resource reads and writes | [Core](../core/core.lumen.md) |
+| Queries, counts, search and graph traversal | [Stdlib](../stdlib/stdlib.lumen.md) |
+| Shared Beads operations | [Beads Common](../beads-common/beads-common.lumen.md) |
 
-Core writes address one resource at a time. Clients aggregate individual
-GETs for multi-ID show. The separate `createGraph` mode still belongs to
-this draft. Issue-specific writes keep their own signatures and results.
-The earlier CLI measurements below describe the original command surface.
-The remaining operations will be partitioned separately.
+Everything below records the original design discussion and prototype.
 
 ## Open design work (Donna's review, 2026-12-12)
 
