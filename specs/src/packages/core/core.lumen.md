@@ -98,6 +98,13 @@ against the same visible whole resource as a point read, including its
 computed values, before selection or limiting. For a guard compute that
 view inside the transaction that checks and applies the write.
 
+For a pinned read, take stored properties from the requested revision.
+Compute the visible properties of that revision at read time under the
+caller's current permissions. For example, adding a visible comment can
+change the comments returned for a pinned Issue without changing its
+stored title or revision. Report the stored change on the Comment alone.
+A pin does not select a historical snapshot of the surrounding store.
+
 ## show
 
 Read a resource at its current or pinned revision. Supply a [selector](#selector) to retrieve a projection.

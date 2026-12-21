@@ -228,7 +228,7 @@ try {
   }
   original.CallLeave.properties.streamed = { type: "boolean" };
   original.ExportBegin.properties.history = { type: "boolean" };
-  for (const name of ["created", "updated", "unchanged"])
+  for (const name of ["created", "updated", "unchanged", "identities", "revisions"])
     original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
   original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
   for (const [route, field] of [

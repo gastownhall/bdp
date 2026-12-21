@@ -2,7 +2,7 @@
 
 from cases import EMPTY, Case, refuse, unordered
 from grade import need
-from identities import ROOT, reviewed_index, source_gaps
+from identities import ROOT, reviewed_index, replay_gaps
 from whole_reads import INDEX
 
 
@@ -36,7 +36,7 @@ def queue_cases():
     index, _ = reviewed_index(
         ROOT / "conformance/v3/qualification/identities.json", INDEX
     )
-    need(not any(source_gaps(index["sources"]).values()), "review changed sources")
+    need(not any(replay_gaps(index["sources"]).values()), "review changed sources")
     vocabulary = set(index["members"]["issue"]["BeadType"])
     need(
         {"Issue", "Bug", "Task"} <= vocabulary and "BugX" not in vocabulary,
