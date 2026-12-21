@@ -9,7 +9,7 @@ from pathlib import Path
 
 from beads import handle_termination
 from grade import loads, need
-from identities import ROOT, reviewed_index, source_gaps
+from identities import ROOT, reviewed_index, replay_gaps
 from run import digest
 from whole_reads import INDEX
 
@@ -18,7 +18,7 @@ def authorities():
     index, _ = reviewed_index(
         ROOT / "conformance/v3/qualification/identities.json", INDEX
     )
-    need(not any(source_gaps(index["sources"]).values()), "review changed sources")
+    need(not any(replay_gaps(index["sources"]).values()), "review changed sources")
     return index["authorities"]
 
 

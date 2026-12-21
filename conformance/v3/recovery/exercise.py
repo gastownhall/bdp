@@ -95,6 +95,10 @@ def history(directory, name, schemas):
             path = "/dst/-/import" + ("?conflict=replace" if replace else "")
             status, reply = request(port, path, raw)
             schemas["ImportReport" if status == 200 else "Problem"].validate(reply)
+            if status == 200:
+                # T1–T2 cover two IDs. T3–T4 add a revision, a new ID and its tombstone.
+                expected = (0, 0) if replace else (2, 2) if len(records) == 2 else (3, 5)
+                check((reply["identities"], reply["revisions"]), expected, "history coverage")
             return result, status, reply
 
         seed(src, "T1", ("A", "a1", {"value": "old"}))

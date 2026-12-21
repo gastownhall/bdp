@@ -105,13 +105,37 @@ module.exports = (schema, protocol) => {
     return (
       schema("ImportReport")(report) &&
       keys.every((key) => Object.hasOwn(report, key) === !header.history) &&
+      ["identities", "revisions"].every((key) => Object.hasOwn(report, key) === !!header.history) &&
+      (!header.history ||
+        (report.identities <= report.revisions &&
+          (report.identities === 0) === (report.revisions === 0))) &&
       !(dryRun && Object.hasOwn(report, "acceptedThrough"))
     );
   }
   const current = { ...begin, history: false };
   assert.ok(accepts(current, preview, true));
   assert.ok(accepts({}, preview, true));
-  assert.deepEqual(historical, { imported: 2, skipped: 0, conflicts: [], acceptedThrough: 2 });
+  assert.deepEqual(historical, {
+    imported: 2,
+    skipped: 0,
+    conflicts: [],
+    identities: 1,
+    revisions: 2,
+    acceptedThrough: 2,
+  });
+  const empty = { imported: 0, skipped: 0, conflicts: [], identities: 0, revisions: 0 };
+  assert.ok(accepts(begin, empty, true));
+  assert.ok(!accepts(begin, historical, true));
+  assert.ok(!accepts(begin, { ...historical, identities: 3 }));
+  assert.ok(!accepts(begin, { ...historical, identities: 0 }));
+  for (const key of ["identities", "revisions"]) {
+    const incomplete = { ...historical };
+    delete incomplete[key];
+    assert.ok(!accepts(begin, incomplete));
+    assert.ok(!accepts(current, { ...preview, [key]: 0 }));
+    for (const bad of [-1, 1.5, null, "1"])
+      assert.ok(!accepts(begin, { ...historical, [key]: bad }));
+  }
   assert.ok(accepts(begin, historical));
   assert.ok(!accepts(begin, preview));
   assert.ok(!accepts(current, historical));

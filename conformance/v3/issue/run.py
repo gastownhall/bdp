@@ -68,9 +68,12 @@ def inventory(
         "stdlib": packages / "stdlib",
         "protocol": packages.parent,
     }
+    from identities import ROOT, replay_hash
+
     for k, h in HASHES.items():
+        path = roots.get(k, SPEC) / (k + ".lumen.md")
         need(
-            digest((roots.get(k, SPEC) / (k + ".lumen.md")).read_bytes()) == h,
+            digest(path.read_bytes()) == replay_hash(path.relative_to(ROOT).as_posix(), h),
             "review changed " + k + " spec",
         )
     spec = (SPEC / "operations.lumen.md").read_text()
