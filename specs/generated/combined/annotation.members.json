@@ -1,0 +1,1578 @@
+[
+  {
+    "id": {
+      "id": "sys/packages/annotation"
+    },
+    "type": "Package",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "name": "annotation",
+      "version": "0.1.0",
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "imports": {
+        "model": {
+          "id": "sys/packages/model"
+        },
+        "core": {
+          "id": "sys/packages/core"
+        }
+      },
+      "members": {
+        "Annotation": {
+          "id": "sys/packages/annotation/Annotation"
+        },
+        "Label": {
+          "id": "sys/packages/annotation/Label"
+        },
+        "Comment": {
+          "id": "sys/packages/annotation/Comment"
+        },
+        "listComments": {
+          "id": "sys/packages/annotation/comments"
+        },
+        "addLabels": {
+          "id": "sys/packages/annotation/label/add"
+        },
+        "removeLabels": {
+          "id": "sys/packages/annotation/label/remove"
+        },
+        "renameLabel": {
+          "id": "sys/packages/annotation/label/rename"
+        },
+        "propagateLabel": {
+          "id": "sys/packages/annotation/label/propagate"
+        },
+        "removeLabelsByPrefix": {
+          "id": "sys/packages/annotation/label/removeByPrefix"
+        }
+      }
+    },
+    "metadata": {
+      "extern.cli": {
+        "mount": "/"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/Annotation"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "Annotation",
+      "about": "A separately identified resource attached to a bead.",
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Bead"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "abstract": true,
+      "bodySchema": {
+        "kind": "record",
+        "properties": [
+          {
+            "name": "target",
+            "type": {
+              "kind": "link",
+              "compact": true,
+              "relationship": {
+                "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+                "type": "AnnotationTarget"
+              }
+            },
+            "required": true,
+            "about": "The local, unpinned target.",
+            "metadata": {
+              "extern.bdp.relationship": "AnnotationTarget"
+            }
+          }
+        ],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/Label"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "Label",
+      "about": "One application of a name to a target.",
+      "refines": {
+        "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+        "type": "Annotation"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+          "type": "Annotation"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [
+          {
+            "name": "name",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "The exact label name."
+          }
+        ],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/Comment"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "Comment",
+      "about": "A distinct contribution to a target's discussion.",
+      "refines": {
+        "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+        "type": "Annotation"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+          "type": "Annotation"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [
+          {
+            "name": "body",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "Comment text."
+          },
+          {
+            "name": "author",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "access": "readonly",
+            "about": "Attribution established at creation."
+          },
+          {
+            "name": "inReplyTo",
+            "type": {
+              "kind": "ref"
+            },
+            "required": false,
+            "about": "Optional ordinary reference to a comment on the same target."
+          }
+        ],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/comments"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "listComments",
+      "signature": {
+        "parameters": [
+          {
+            "name": "ref",
+            "type": {
+              "kind": "ref"
+            },
+            "required": false,
+            "about": "Restrict the timeline to this target.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "target",
+                      "type": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+                          "type": "AnnotationTarget"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "body",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "author",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true,
+                      "access": "readonly"
+                    },
+                    {
+                      "name": "inReplyTo",
+                      "type": {
+                        "kind": "ref"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "Visible live comments."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List visible comments in insertion order per target."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "comments"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/label/add"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "addLabels",
+      "signature": {
+        "parameters": [
+          {
+            "name": "refs",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true,
+            "about": "Targets to annotate.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "labels",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "scalar",
+                "of": "string"
+              }
+            },
+            "required": true,
+            "about": "Names to apply.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "target",
+                      "type": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+                          "type": "AnnotationTarget"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "name",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The current application for each requested pair."
+        }
+      },
+      "about": "Apply labels to targets."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "label add"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/label/remove"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "removeLabels",
+      "signature": {
+        "parameters": [
+          {
+            "name": "refs",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true,
+            "about": "Targets to inspect.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "labels",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "scalar",
+                "of": "string"
+              }
+            },
+            "required": true,
+            "about": "Exact names to remove.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          },
+          {
+            "name": "prefix",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": false,
+            "about": "Alternative prefix when the names array is empty."
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "ref"
+          }
+        },
+        "returns": {
+          "about": "Identities of applications retired by this call."
+        }
+      },
+      "about": "Retire matching labels."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "label remove"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/label/rename"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "renameLabel",
+      "signature": {
+        "parameters": [
+          {
+            "name": "oldLabel",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "Current label name.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "newLabel",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "Destination label name.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          },
+          {
+            "name": "dryRun",
+            "type": {
+              "kind": "scalar",
+              "of": "bool"
+            },
+            "required": false,
+            "about": "Preview the selection without writing.",
+            "metadata": {
+              "extern.cli": {
+                "flag": "dry-run"
+              }
+            },
+            "default": false
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "renamed",
+              "type": {
+                "kind": "scalar",
+                "of": "integer",
+                "constraints": {
+                  "multipleOf": 1
+                }
+              },
+              "required": true
+            },
+            {
+              "name": "merged",
+              "type": {
+                "kind": "scalar",
+                "of": "integer",
+                "constraints": {
+                  "multipleOf": 1
+                }
+              },
+              "required": true
+            },
+            {
+              "name": "issues",
+              "type": {
+                "kind": "array",
+                "element": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "issue",
+                      "type": {
+                        "kind": "ref"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "title",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    }
+                  ],
+                  "open": false
+                }
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "returns": {
+          "about": "Affected targets and the subset already carrying the destination."
+        }
+      },
+      "about": "Rename a label across issues and wisps."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "label rename"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/label/propagate"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "propagateLabel",
+      "signature": {
+        "parameters": [
+          {
+            "name": "parent",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "Parent issue.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "label",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "Name to apply.",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "target",
+                      "type": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+                          "type": "AnnotationTarget"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "name",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "One current application per direct child."
+        }
+      },
+      "about": "Apply one label to the direct children of an issue."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "label propagate"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/annotation/label/removeByPrefix"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation",
+      "memberName": "removeLabelsByPrefix",
+      "signature": {
+        "parameters": [
+          {
+            "name": "refs",
+            "type": {
+              "kind": "array",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true,
+            "about": "One or more targets."
+          },
+          {
+            "name": "prefix",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "Nonempty literal prefix."
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "ref"
+          }
+        },
+        "returns": {
+          "about": "Identities of applications retired by this call."
+        }
+      },
+      "about": "Retire labels matching a literal prefix on the specified targets."
+    },
+    "metadata": {
+      "extern.cli": {
+        "hidden": true
+      }
+    }
+  }
+]

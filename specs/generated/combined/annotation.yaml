@@ -1,0 +1,286 @@
+package: annotation
+version: 0.1.0
+authority: urn:bdp:rc7:b553757cedd23487930d237d7b4ccbb06a5d418209f5d698575e20f428551fbb:annotation
+imports:
+  model:
+    authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model
+    version: 0.2.3
+  core:
+    authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:core
+    version: 0.2.3
+$metadata:
+  extern.cli:
+    mount: /
+beadSchemas:
+  AnnotationTarget:
+    $metadata:
+      description: A managed link from an annotation to the annotated bead.
+    refines: model.Relationship
+    properties:
+      source:
+        type: core.ref
+        arguments:
+        - type: Annotation
+        access: computed
+      target:
+        type: core.ref
+        arguments:
+        - type: model.Bead
+  LabelRenameResult:
+    $metadata:
+      description: Counts include each affected target once.
+    properties:
+      renamed:
+        type: model.integer
+        $metadata:
+          description: Number carrying the source, including collisions.
+      merged:
+        type: model.integer
+        $metadata:
+          description: Number of those targets already carrying the destination.
+      issues:
+        type: array
+        items:
+          type: LabelRenamePreview
+        optional: true
+        $metadata:
+          description: Affected targets for a preview.
+  LabelRenamePreview:
+    $metadata:
+      description: One affected issue or wisp in a preview.
+    properties:
+      issue:
+        type: core.ref
+        arguments:
+        - type: model.Bead
+        $metadata:
+          description: Target of the label application.
+      title:
+        type: string
+        $metadata:
+          description: Current issue title.
+beadTypes:
+  Annotation:
+    $metadata:
+      description: A separately identified resource attached to a bead.
+    refines: model.Bead
+    properties:
+      target:
+        type: ref<model.Bead>
+        $metadata:
+          description: The local, unpinned target.
+          extern.bdp.relationship: AnnotationTarget
+    abstract: true
+  Label:
+    $metadata:
+      description: One application of a name to a target.
+    refines: Annotation
+    properties:
+      name:
+        type: string
+        $metadata:
+          description: The exact label name.
+  Comment:
+    $metadata:
+      description: A distinct contribution to a target's discussion.
+    refines: Annotation
+    properties:
+      body:
+        type: string
+        $metadata:
+          description: Comment text.
+      author:
+        type: string
+        access: readonly
+        $metadata:
+          description: Attribution established at creation.
+      inReplyTo:
+        type: ref<Comment>
+        optional: true
+        $metadata:
+          description: Optional ordinary reference to a comment on the same target.
+operations:
+  listComments:
+    parameters:
+      ref:
+        type: core.ref
+        arguments:
+        - type: model.Bead
+        optional: true
+        $metadata:
+          description: Restrict the timeline to this target.
+          extern.cli:
+            positional: 0
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Comment
+    safe: true
+    idempotent: true
+    about: List visible comments in insertion order per target.
+    $metadata:
+      extern.cli:
+        name: comments
+    returns:
+      $metadata:
+        description: Visible live comments.
+  addLabels:
+    parameters:
+      refs:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: model.Bead
+        $metadata:
+          description: Targets to annotate.
+          extern.cli:
+            positional: 0
+      labels:
+        type: array
+        items:
+          type: string
+        $metadata:
+          description: Names to apply.
+          extern.cli:
+            positional: 1
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Label
+    about: Apply labels to targets.
+    $metadata:
+      extern.cli:
+        name: label add
+    returns:
+      $metadata:
+        description: The current application for each requested pair.
+  removeLabels:
+    parameters:
+      refs:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: model.Bead
+        $metadata:
+          description: Targets to inspect.
+          extern.cli:
+            positional: 0
+      labels:
+        type: array
+        items:
+          type: string
+        $metadata:
+          description: Exact names to remove.
+          extern.cli:
+            positional: 1
+      prefix:
+        type: string
+        optional: true
+        $metadata:
+          description: Alternative prefix when the names array is empty.
+    success:
+      type: array
+      items:
+        type: core.ref
+        arguments:
+        - type: Label
+    about: Retire matching labels.
+    $metadata:
+      extern.cli:
+        name: label remove
+    returns:
+      $metadata:
+        description: Identities of applications retired by this call.
+  renameLabel:
+    parameters:
+      oldLabel:
+        type: string
+        $metadata:
+          description: Current label name.
+          extern.cli:
+            positional: 0
+      newLabel:
+        type: string
+        $metadata:
+          description: Destination label name.
+          extern.cli:
+            positional: 1
+      dryRun:
+        type: bool
+        optional: true
+        default: false
+        $metadata:
+          description: Preview the selection without writing.
+          extern.cli:
+            flag: dry-run
+    success:
+      type: LabelRenameResult
+    about: Rename a label across issues and wisps.
+    $metadata:
+      extern.cli:
+        name: label rename
+    returns:
+      $metadata:
+        description: Affected targets and the subset already carrying the destination.
+  propagateLabel:
+    parameters:
+      parent:
+        type: core.ref
+        arguments:
+        - type: model.Bead
+        $metadata:
+          description: Parent issue.
+          extern.cli:
+            positional: 0
+      label:
+        type: string
+        $metadata:
+          description: Name to apply.
+          extern.cli:
+            positional: 1
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Label
+    about: Apply one label to the direct children of an issue.
+    $metadata:
+      extern.cli:
+        name: label propagate
+    returns:
+      $metadata:
+        description: One current application per direct child.
+  removeLabelsByPrefix:
+    parameters:
+      refs:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: model.Bead
+        $metadata:
+          description: One or more targets.
+      prefix:
+        type: string
+        $metadata:
+          description: Nonempty literal prefix.
+    success:
+      type: array
+      items:
+        type: core.ref
+        arguments:
+        - type: Label
+    about: Retire labels matching a literal prefix on the specified targets.
+    $metadata:
+      extern.cli:
+        hidden: true
+    returns:
+      $metadata:
+        description: Identities of applications retired by this call.

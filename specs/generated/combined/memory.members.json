@@ -1,0 +1,5023 @@
+[
+  {
+    "id": {
+      "id": "sys/packages/memory"
+    },
+    "type": "Package",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "name": "memory",
+      "version": "0.1.0-draft.1",
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "imports": {
+        "model": {
+          "id": "sys/packages/model"
+        },
+        "core": {
+          "id": "sys/packages/core"
+        }
+      },
+      "members": {
+        "Memory": {
+          "id": "sys/packages/memory/Memory"
+        },
+        "Constraint": {
+          "id": "sys/packages/memory/Constraint"
+        },
+        "Policy": {
+          "id": "sys/packages/memory/Policy"
+        },
+        "Requirement": {
+          "id": "sys/packages/memory/Requirement"
+        },
+        "Scenario": {
+          "id": "sys/packages/memory/Scenario"
+        },
+        "Specification": {
+          "id": "sys/packages/memory/Specification"
+        },
+        "createReference": {
+          "id": "sys/packages/memory/reference"
+        },
+        "supersedeMemory": {
+          "id": "sys/packages/memory/supersede"
+        },
+        "createRequires": {
+          "id": "sys/packages/memory/requires"
+        },
+        "createSubrequirement": {
+          "id": "sys/packages/memory/subrequirement"
+        },
+        "createSubjectTo": {
+          "id": "sys/packages/memory/subject-to"
+        },
+        "listReferences": {
+          "id": "sys/packages/memory/references"
+        },
+        "listReferencedBy": {
+          "id": "sys/packages/memory/referenced-by"
+        },
+        "getSuccessorChain": {
+          "id": "sys/packages/memory/successor"
+        },
+        "listSupersedes": {
+          "id": "sys/packages/memory/supersedes"
+        },
+        "listRequirements": {
+          "id": "sys/packages/memory/requirements"
+        },
+        "listRequiredBy": {
+          "id": "sys/packages/memory/required-by"
+        },
+        "getSubrequirements": {
+          "id": "sys/packages/memory/subrequirements"
+        },
+        "getParent": {
+          "id": "sys/packages/memory/parent"
+        },
+        "listConstraints": {
+          "id": "sys/packages/memory/constraints"
+        },
+        "listSubjects": {
+          "id": "sys/packages/memory/subjects"
+        },
+        "remember": {
+          "id": "sys/packages/memory/remember"
+        },
+        "recall": {
+          "id": "sys/packages/memory/recall"
+        },
+        "forget": {
+          "id": "sys/packages/memory/forget"
+        },
+        "memories": {
+          "id": "sys/packages/memory/memories"
+        }
+      }
+    },
+    "metadata": {
+      "extern.cli": {
+        "mount": "/memory"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Memory"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Memory",
+      "about": "Durable Markdown content with an optional replacement.",
+      "refines": {
+        "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+        "type": "Bead"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [
+          {
+            "name": "title",
+            "type": {
+              "kind": "scalar",
+              "of": "string",
+              "constraints": {
+                "minLength": 1
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.cli": {
+                "flag": "title"
+              },
+              "jsonschema": {
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "name": "body",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "metadata": {
+              "extern.cli": {
+                "flag": "body"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "type": {
+              "kind": "scalar",
+              "of": "string",
+              "constraints": {
+                "minLength": 1
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.cli": {
+                "flag": "status"
+              },
+              "jsonschema": {
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "name": "supersededBy",
+            "type": {
+              "kind": "link",
+              "compact": true,
+              "relationship": {
+                "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                "type": "Supersession"
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.bdp.relationship": "Supersession"
+            }
+          },
+          {
+            "name": "supersedes",
+            "access": "computed",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true
+          },
+          {
+            "name": "isSuperseded",
+            "access": "computed",
+            "type": {
+              "kind": "scalar",
+              "of": "bool"
+            },
+            "required": true
+          },
+          {
+            "name": "current",
+            "access": "computed",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true
+          },
+          {
+            "name": "references",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": false
+          },
+          {
+            "name": "externalSources",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": false
+          },
+          {
+            "name": "subjectTo",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "link",
+                "compact": true,
+                "relationship": {
+                  "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                  "type": "Governance"
+                }
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.bdp.relationship": "Governance"
+            }
+          }
+        ],
+        "open": false,
+        "title": "title",
+        "body": "body"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Constraint"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Constraint",
+      "about": "An obligation. Only concrete refinements can be instantiated.",
+      "refines": {
+        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+        "type": "Memory"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Memory"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "abstract": true,
+      "bodySchema": {
+        "kind": "record",
+        "properties": [
+          {
+            "name": "requirements",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "link",
+                "compact": true,
+                "relationship": {
+                  "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                  "type": "Requires"
+                }
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.bdp.relationship": "Requires"
+            }
+          },
+          {
+            "name": "subrequirementOf",
+            "type": {
+              "kind": "link",
+              "compact": true,
+              "relationship": {
+                "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                "type": "Containment"
+              }
+            },
+            "required": false,
+            "metadata": {
+              "extern.bdp.relationship": "Containment"
+            }
+          },
+          {
+            "name": "requiredBy",
+            "access": "computed",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true
+          },
+          {
+            "name": "subrequirements",
+            "access": "computed",
+            "type": {
+              "kind": "set",
+              "element": {
+                "kind": "ref"
+              }
+            },
+            "required": true
+          }
+        ],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Policy"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Policy",
+      "refines": {
+        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+        "type": "Constraint"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Constraint"
+        },
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Memory"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Requirement"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Requirement",
+      "refines": {
+        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+        "type": "Constraint"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Constraint"
+        },
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Memory"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Scenario"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Scenario",
+      "refines": {
+        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+        "type": "Constraint"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Constraint"
+        },
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Memory"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/Specification"
+    },
+    "type": "BeadType",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "Specification",
+      "refines": {
+        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+        "type": "Constraint"
+      },
+      "supertypes": [
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Constraint"
+        },
+        {
+          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+          "type": "Memory"
+        },
+        {
+          "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+          "type": "Bead"
+        }
+      ],
+      "bodySchema": {
+        "kind": "record",
+        "properties": [],
+        "open": false
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/reference"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "createReference",
+      "signature": {
+        "parameters": [
+          {
+            "name": "source",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "One end of the link (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "referent",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The other end (positional 1).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "scope",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": null
+                        },
+                        {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "format": "uri",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                          }
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "uri"
+                        }
+                      ]
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "id",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "rev",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "authority",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "uri",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "record",
+                    "properties": [
+                      {
+                        "name": "title",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "body",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string"
+                        },
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersededBy",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Supersession"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersedes",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "isSuperseded",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "bool"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "current",
+                        "type": {
+                          "kind": "ref"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "references",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "externalSources",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subjectTo",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Governance"
+                            }
+                          }
+                        },
+                        "required": false
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "record",
+                    "properties": [
+                      {
+                        "name": "title",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "body",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string"
+                        },
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersededBy",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Supersession"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersedes",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "isSuperseded",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "bool"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "current",
+                        "type": {
+                          "kind": "ref"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "references",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "externalSources",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subjectTo",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Governance"
+                            }
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "requirements",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Requires"
+                            }
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subrequirementOf",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Containment"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "requiredBy",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "subrequirements",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      }
+                    ],
+                    "open": false
+                  }
+                ]
+              },
+              "required": true
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": false
+            },
+            {
+              "name": "provenance",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "principals",
+                    "type": {
+                      "kind": "array",
+                      "element": {
+                        "kind": "record",
+                        "properties": [
+                          {
+                            "name": "id",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "displayName",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string"
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "roles",
+                            "type": {
+                              "kind": "array",
+                              "element": {
+                                "kind": "scalar",
+                                "of": "string"
+                              }
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "basis",
+                            "type": {
+                              "kind": "union",
+                              "options": [
+                                {
+                                  "kind": "literal",
+                                  "value": "writer-supplied"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "channel-authenticated"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "unknown"
+                                }
+                              ]
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "authority",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": false
+                          }
+                        ],
+                        "open": false
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "inception",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": "create"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "import"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "revive"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "unknown"
+                        }
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "committedAt",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "format": "date-time"
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "previousRevision",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "message",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "metadata",
+                    "type": {
+                      "kind": "record",
+                      "properties": [],
+                      "open": true
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": false
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "date-time"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "storageClass",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "literal",
+                    "value": "durable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "ephemeral"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "intrinsic"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "retired",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "current",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "transaction",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "failure": {
+          "kind": "union",
+          "options": [
+            {
+              "kind": "literal",
+              "value": "ineligible-endpoints"
+            },
+            {
+              "kind": "literal",
+              "value": "self-link"
+            }
+          ]
+        }
+      },
+      "about": "Record a context reference and return the Memory that stores it."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "reference"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/supersede"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "supersedeMemory",
+      "signature": {
+        "parameters": [
+          {
+            "name": "old",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Memory being replaced (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "new",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "Its replacement (positional 1).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "scope",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": null
+                        },
+                        {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "format": "uri",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                          }
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "uri"
+                        }
+                      ]
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "id",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "rev",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "authority",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "uri",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "record",
+                    "properties": [
+                      {
+                        "name": "title",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "body",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string"
+                        },
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersededBy",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Supersession"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersedes",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "isSuperseded",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "bool"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "current",
+                        "type": {
+                          "kind": "ref"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "references",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "externalSources",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subjectTo",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Governance"
+                            }
+                          }
+                        },
+                        "required": false
+                      }
+                    ],
+                    "open": false
+                  },
+                  {
+                    "kind": "record",
+                    "properties": [
+                      {
+                        "name": "title",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "body",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string"
+                        },
+                        "required": true
+                      },
+                      {
+                        "name": "status",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "minLength": 1
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersededBy",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Supersession"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "supersedes",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "isSuperseded",
+                        "type": {
+                          "kind": "scalar",
+                          "of": "bool"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "current",
+                        "type": {
+                          "kind": "ref"
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "references",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "externalSources",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subjectTo",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Governance"
+                            }
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "requirements",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "link",
+                            "compact": true,
+                            "relationship": {
+                              "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                              "type": "Requires"
+                            }
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "subrequirementOf",
+                        "type": {
+                          "kind": "link",
+                          "compact": true,
+                          "relationship": {
+                            "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                            "type": "Containment"
+                          }
+                        },
+                        "required": false
+                      },
+                      {
+                        "name": "requiredBy",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      },
+                      {
+                        "name": "subrequirements",
+                        "type": {
+                          "kind": "set",
+                          "element": {
+                            "kind": "ref"
+                          }
+                        },
+                        "required": false,
+                        "access": "computed"
+                      }
+                    ],
+                    "open": false
+                  }
+                ]
+              },
+              "required": true
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": false
+            },
+            {
+              "name": "provenance",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "principals",
+                    "type": {
+                      "kind": "array",
+                      "element": {
+                        "kind": "record",
+                        "properties": [
+                          {
+                            "name": "id",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "displayName",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string"
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "roles",
+                            "type": {
+                              "kind": "array",
+                              "element": {
+                                "kind": "scalar",
+                                "of": "string"
+                              }
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "basis",
+                            "type": {
+                              "kind": "union",
+                              "options": [
+                                {
+                                  "kind": "literal",
+                                  "value": "writer-supplied"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "channel-authenticated"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "unknown"
+                                }
+                              ]
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "authority",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": false
+                          }
+                        ],
+                        "open": false
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "inception",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": "create"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "import"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "revive"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "unknown"
+                        }
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "committedAt",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "format": "date-time"
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "previousRevision",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "message",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "metadata",
+                    "type": {
+                      "kind": "record",
+                      "properties": [],
+                      "open": true
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": false
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "date-time"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "storageClass",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "literal",
+                    "value": "durable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "ephemeral"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "intrinsic"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "retired",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "current",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "transaction",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "failure": {
+          "kind": "union",
+          "options": [
+            {
+              "kind": "literal",
+              "value": "existing-successor"
+            },
+            {
+              "kind": "literal",
+              "value": "would-cycle"
+            },
+            {
+              "kind": "literal",
+              "value": "ineligible-endpoint"
+            }
+          ]
+        }
+      },
+      "about": "Set the successor and return the Memory being replaced."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "supersede"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/requires"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "createRequires",
+      "signature": {
+        "parameters": [
+          {
+            "name": "dependent",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint that requires (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "dependency",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint it requires (positional 1).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "scope",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": null
+                        },
+                        {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "format": "uri",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                          }
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "uri"
+                        }
+                      ]
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "id",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "rev",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "authority",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "uri",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "title",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "body",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "status",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "supersededBy",
+                    "type": {
+                      "kind": "link",
+                      "compact": true,
+                      "relationship": {
+                        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                        "type": "Supersession"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "supersedes",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "isSuperseded",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "bool"
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "current",
+                    "type": {
+                      "kind": "ref"
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "references",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "externalSources",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "subjectTo",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                          "type": "Governance"
+                        }
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "requirements",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                          "type": "Requires"
+                        }
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "subrequirementOf",
+                    "type": {
+                      "kind": "link",
+                      "compact": true,
+                      "relationship": {
+                        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                        "type": "Containment"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "requiredBy",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "subrequirements",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": false
+            },
+            {
+              "name": "provenance",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "principals",
+                    "type": {
+                      "kind": "array",
+                      "element": {
+                        "kind": "record",
+                        "properties": [
+                          {
+                            "name": "id",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "displayName",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string"
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "roles",
+                            "type": {
+                              "kind": "array",
+                              "element": {
+                                "kind": "scalar",
+                                "of": "string"
+                              }
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "basis",
+                            "type": {
+                              "kind": "union",
+                              "options": [
+                                {
+                                  "kind": "literal",
+                                  "value": "writer-supplied"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "channel-authenticated"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "unknown"
+                                }
+                              ]
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "authority",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": false
+                          }
+                        ],
+                        "open": false
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "inception",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": "create"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "import"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "revive"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "unknown"
+                        }
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "committedAt",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "format": "date-time"
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "previousRevision",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "message",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "metadata",
+                    "type": {
+                      "kind": "record",
+                      "properties": [],
+                      "open": true
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": false
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "date-time"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "storageClass",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "literal",
+                    "value": "durable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "ephemeral"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "intrinsic"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "retired",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "current",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "transaction",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "failure": {
+          "kind": "union",
+          "options": [
+            {
+              "kind": "literal",
+              "value": "ineligible-endpoints"
+            },
+            {
+              "kind": "literal",
+              "value": "self-link"
+            }
+          ]
+        }
+      },
+      "about": "Add an obligation and return the dependent Constraint."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "requires"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/subrequirement"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "createSubrequirement",
+      "signature": {
+        "parameters": [
+          {
+            "name": "parent",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The enclosing Constraint (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "child",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint nested under it (positional 1).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "scope",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": null
+                        },
+                        {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "format": "uri",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                          }
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "uri"
+                        }
+                      ]
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "id",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "rev",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "authority",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "uri",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "title",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "body",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "status",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "supersededBy",
+                    "type": {
+                      "kind": "link",
+                      "compact": true,
+                      "relationship": {
+                        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                        "type": "Supersession"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "supersedes",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "isSuperseded",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "bool"
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "current",
+                    "type": {
+                      "kind": "ref"
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "references",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "externalSources",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "subjectTo",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                          "type": "Governance"
+                        }
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "requirements",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "link",
+                        "compact": true,
+                        "relationship": {
+                          "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                          "type": "Requires"
+                        }
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "subrequirementOf",
+                    "type": {
+                      "kind": "link",
+                      "compact": true,
+                      "relationship": {
+                        "authority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+                        "type": "Containment"
+                      }
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "requiredBy",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  },
+                  {
+                    "name": "subrequirements",
+                    "type": {
+                      "kind": "set",
+                      "element": {
+                        "kind": "ref"
+                      }
+                    },
+                    "required": false,
+                    "access": "computed"
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": false
+            },
+            {
+              "name": "provenance",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "principals",
+                    "type": {
+                      "kind": "array",
+                      "element": {
+                        "kind": "record",
+                        "properties": [
+                          {
+                            "name": "id",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "displayName",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string"
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "roles",
+                            "type": {
+                              "kind": "array",
+                              "element": {
+                                "kind": "scalar",
+                                "of": "string"
+                              }
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "basis",
+                            "type": {
+                              "kind": "union",
+                              "options": [
+                                {
+                                  "kind": "literal",
+                                  "value": "writer-supplied"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "channel-authenticated"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "unknown"
+                                }
+                              ]
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "authority",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": false
+                          }
+                        ],
+                        "open": false
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "inception",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": "create"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "import"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "revive"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "unknown"
+                        }
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "committedAt",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "format": "date-time"
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "previousRevision",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "message",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "metadata",
+                    "type": {
+                      "kind": "record",
+                      "properties": [],
+                      "open": true
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": false
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "date-time"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "storageClass",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "literal",
+                    "value": "durable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "ephemeral"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "intrinsic"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "retired",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "current",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "transaction",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "failure": {
+          "kind": "union",
+          "options": [
+            {
+              "kind": "literal",
+              "value": "existing-parent"
+            },
+            {
+              "kind": "literal",
+              "value": "would-cycle"
+            },
+            {
+              "kind": "literal",
+              "value": "ineligible-endpoints"
+            }
+          ]
+        }
+      },
+      "about": "Set the parent and return the child Constraint."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "subrequirement"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/subject-to"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "createSubjectTo",
+      "signature": {
+        "parameters": [
+          {
+            "name": "subject",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The governed Bead (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "constraint",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint that governs it (positional 1).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 1
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "scope",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": null
+                        },
+                        {
+                          "kind": "scalar",
+                          "of": "string",
+                          "constraints": {
+                            "format": "uri",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                          }
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "uri"
+                        }
+                      ]
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "id",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "rev",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": true
+            },
+            {
+              "name": "authority",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "uri",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": true
+            },
+            {
+              "name": "metadata",
+              "type": {
+                "kind": "record",
+                "properties": [],
+                "open": true
+              },
+              "required": false
+            },
+            {
+              "name": "provenance",
+              "type": {
+                "kind": "record",
+                "properties": [
+                  {
+                    "name": "principals",
+                    "type": {
+                      "kind": "array",
+                      "element": {
+                        "kind": "record",
+                        "properties": [
+                          {
+                            "name": "id",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "displayName",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string"
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "roles",
+                            "type": {
+                              "kind": "array",
+                              "element": {
+                                "kind": "scalar",
+                                "of": "string"
+                              }
+                            },
+                            "required": false
+                          },
+                          {
+                            "name": "basis",
+                            "type": {
+                              "kind": "union",
+                              "options": [
+                                {
+                                  "kind": "literal",
+                                  "value": "writer-supplied"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "channel-authenticated"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "unknown"
+                                }
+                              ]
+                            },
+                            "required": true
+                          },
+                          {
+                            "name": "authority",
+                            "type": {
+                              "kind": "scalar",
+                              "of": "string",
+                              "constraints": {
+                                "format": "uri",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                              }
+                            },
+                            "required": false
+                          }
+                        ],
+                        "open": false
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "inception",
+                    "type": {
+                      "kind": "union",
+                      "options": [
+                        {
+                          "kind": "literal",
+                          "value": "create"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "import"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "revive"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": "unknown"
+                        }
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "committedAt",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string",
+                      "constraints": {
+                        "format": "date-time"
+                      }
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "previousRevision",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "message",
+                    "type": {
+                      "kind": "scalar",
+                      "of": "string"
+                    },
+                    "required": false
+                  },
+                  {
+                    "name": "metadata",
+                    "type": {
+                      "kind": "record",
+                      "properties": [],
+                      "open": true
+                    },
+                    "required": false
+                  }
+                ],
+                "open": false
+              },
+              "required": false
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "scalar",
+                "of": "string",
+                "constraints": {
+                  "format": "date-time"
+                }
+              },
+              "required": false
+            },
+            {
+              "name": "storageClass",
+              "type": {
+                "kind": "union",
+                "options": [
+                  {
+                    "kind": "literal",
+                    "value": "durable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "ephemeral"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "intrinsic"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "retired",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "current",
+              "type": {
+                "kind": "scalar",
+                "of": "bool"
+              },
+              "required": false
+            },
+            {
+              "name": "transaction",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            }
+          ],
+          "open": false
+        },
+        "failure": {
+          "kind": "union",
+          "options": [
+            {
+              "kind": "literal",
+              "value": "ineligible-target"
+            },
+            {
+              "kind": "literal",
+              "value": "self-link"
+            },
+            {
+              "kind": "literal",
+              "value": "ownership-unsupported"
+            }
+          ]
+        }
+      },
+      "about": "Attach a governing constraint and return the governed bead."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "subject-to"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/references"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listReferences",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "Where to start (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "depth",
+            "type": {
+              "kind": "scalar",
+              "of": "integer",
+              "constraints": {
+                "multipleOf": 1
+              }
+            },
+            "required": false,
+            "about": "How many hops to follow (`--depth`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "depth"
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "any"
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The resources reached, as full representations: they can be of any type, so there is no lean summary for them."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Follow outgoing context references."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "references"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/referenced-by"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listReferencedBy",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The resource whose referrers to list (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "any"
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The referring resources, as full representations."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List sources that refer to the requested resource."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "referenced-by"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/successor"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "getSuccessorChain",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Memory to start from (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "depth",
+            "type": {
+              "kind": "scalar",
+              "of": "integer",
+              "constraints": {
+                "multipleOf": 1
+              }
+            },
+            "required": false,
+            "about": "How many successors to follow (`--depth`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "depth"
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The successors in chain order, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Follow replacements in order, excluding the starting Memory."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "successor"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/supersedes"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listSupersedes",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Memory whose predecessors to list (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The superseded Memories, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List immediate predecessors of a Memory."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "supersedes"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/requirements"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listRequirements",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint to start from (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "depth",
+            "type": {
+              "kind": "scalar",
+              "of": "integer",
+              "constraints": {
+                "multipleOf": 1
+              }
+            },
+            "required": false,
+            "about": "How many hops to follow (`--depth`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "depth"
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The required Constraints, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Expand explicit and nested requirements."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "requirements"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/required-by"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listRequiredBy",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint whose dependents to list (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The requiring Constraints, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Expand dependents and enclosing constraints."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "required-by"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/subrequirements"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "getSubrequirements",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The parent Constraint (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "depth",
+            "type": {
+              "kind": "scalar",
+              "of": "integer",
+              "constraints": {
+                "multipleOf": 1
+              }
+            },
+            "required": false,
+            "about": "How many levels to descend (`--depth`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "depth"
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The subrequirements, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List nested constraints through containment alone."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "subrequirements"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/parent"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "getParent",
+      "signature": {
+        "parameters": [
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint whose parent to find (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The parent as a one-row list, or an empty list when there is none."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Return the immediate parent if present."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "parent"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/constraints"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listConstraints",
+      "signature": {
+        "parameters": [
+          {
+            "name": "subject",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The governed Bead (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The governing Constraints, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List the obligations of a subject and their requirements."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "constraints"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/subjects"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "listSubjects",
+      "signature": {
+        "parameters": [
+          {
+            "name": "constraint",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Constraint whose subjects to list (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "scope",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": null
+                          },
+                          {
+                            "kind": "scalar",
+                            "of": "string",
+                            "constraints": {
+                              "format": "uri",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                            }
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "uri"
+                          }
+                        ]
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "rev",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": true
+              },
+              {
+                "name": "authority",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "uri",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "type",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": true
+              },
+              {
+                "name": "body",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": true
+              },
+              {
+                "name": "metadata",
+                "type": {
+                  "kind": "record",
+                  "properties": [],
+                  "open": true
+                },
+                "required": false
+              },
+              {
+                "name": "provenance",
+                "type": {
+                  "kind": "record",
+                  "properties": [
+                    {
+                      "name": "principals",
+                      "type": {
+                        "kind": "array",
+                        "element": {
+                          "kind": "record",
+                          "properties": [
+                            {
+                              "name": "id",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "displayName",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string"
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "roles",
+                              "type": {
+                                "kind": "array",
+                                "element": {
+                                  "kind": "scalar",
+                                  "of": "string"
+                                }
+                              },
+                              "required": false
+                            },
+                            {
+                              "name": "basis",
+                              "type": {
+                                "kind": "union",
+                                "options": [
+                                  {
+                                    "kind": "literal",
+                                    "value": "writer-supplied"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "channel-authenticated"
+                                  },
+                                  {
+                                    "kind": "literal",
+                                    "value": "unknown"
+                                  }
+                                ]
+                              },
+                              "required": true
+                            },
+                            {
+                              "name": "authority",
+                              "type": {
+                                "kind": "scalar",
+                                "of": "string",
+                                "constraints": {
+                                  "format": "uri",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:"
+                                }
+                              },
+                              "required": false
+                            }
+                          ],
+                          "open": false
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "inception",
+                      "type": {
+                        "kind": "union",
+                        "options": [
+                          {
+                            "kind": "literal",
+                            "value": "create"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "import"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "revive"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "unknown"
+                          }
+                        ]
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "committedAt",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string",
+                        "constraints": {
+                          "format": "date-time"
+                        }
+                      },
+                      "required": true
+                    },
+                    {
+                      "name": "previousRevision",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "message",
+                      "type": {
+                        "kind": "scalar",
+                        "of": "string"
+                      },
+                      "required": false
+                    },
+                    {
+                      "name": "metadata",
+                      "type": {
+                        "kind": "record",
+                        "properties": [],
+                        "open": true
+                      },
+                      "required": false
+                    }
+                  ],
+                  "open": false
+                },
+                "required": false
+              },
+              {
+                "name": "createdAt",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string",
+                  "constraints": {
+                    "format": "date-time"
+                  }
+                },
+                "required": false
+              },
+              {
+                "name": "storageClass",
+                "type": {
+                  "kind": "union",
+                  "options": [
+                    {
+                      "kind": "literal",
+                      "value": "durable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "ephemeral"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "intrinsic"
+                    }
+                  ]
+                },
+                "required": false
+              },
+              {
+                "name": "retired",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "current",
+                "type": {
+                  "kind": "scalar",
+                  "of": "bool"
+                },
+                "required": false
+              },
+              {
+                "name": "transaction",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The governed Beads, as full representations."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List direct subjects of a constraint."
+    },
+    "metadata": {
+      "extern.cli": {
+        "name": "subjects"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/remember"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "remember",
+      "signature": {
+        "parameters": [
+          {
+            "name": "title",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": true,
+            "about": "The Memory's title (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          },
+          {
+            "name": "key",
+            "type": {
+              "kind": "ref"
+            },
+            "required": false,
+            "about": "Upsert onto this id instead of creating (`--key`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "key"
+              }
+            }
+          },
+          {
+            "name": "body",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": false,
+            "about": "The Markdown content (`--body`).",
+            "metadata": {
+              "extern.cli": {
+                "flag": "body"
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "title",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "status",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            }
+          ],
+          "open": false
+        },
+        "returns": {
+          "about": "The stored content as a MemoryView."
+        }
+      },
+      "about": "Create or update a Memory by key."
+    },
+    "metadata": {
+      "extern.cli": {
+        "aliases": [
+          "/remember"
+        ],
+        "name": "remember"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/recall"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "recall",
+      "signature": {
+        "parameters": [
+          {
+            "name": "key",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Memory's id (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "record",
+          "properties": [
+            {
+              "name": "title",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "status",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "body",
+              "type": {
+                "kind": "scalar",
+                "of": "string"
+              },
+              "required": true
+            }
+          ],
+          "open": false
+        },
+        "returns": {
+          "about": "Its content as a `MemoryView`, without the provenance envelope."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "Read a Memory by key without following replacements."
+    },
+    "metadata": {
+      "extern.cli": {
+        "aliases": [
+          "/recall"
+        ],
+        "name": "recall"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/forget"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "forget",
+      "signature": {
+        "parameters": [
+          {
+            "name": "key",
+            "type": {
+              "kind": "ref"
+            },
+            "required": true,
+            "about": "The Memory's id (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "scalar",
+          "of": "string"
+        },
+        "returns": {
+          "about": "The tombstone `Rev`."
+        }
+      },
+      "idempotent": true,
+      "about": "Retire a Memory and return its tombstone revision."
+    },
+    "metadata": {
+      "extern.cli": {
+        "aliases": [
+          "/forget"
+        ],
+        "name": "forget"
+      }
+    }
+  },
+  {
+    "id": {
+      "id": "sys/packages/memory/memories"
+    },
+    "type": "Operation",
+    "authority": "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model",
+    "body": {
+      "packageAuthority": "urn:bdp:rc7:d0d034b77a703e5266fb7618ba28f33828eb104ceae65c0b1f8edce1436117ea:memory",
+      "memberName": "memories",
+      "signature": {
+        "parameters": [
+          {
+            "name": "searchText",
+            "type": {
+              "kind": "scalar",
+              "of": "string"
+            },
+            "required": false,
+            "about": "Narrows the list (positional 0).",
+            "metadata": {
+              "extern.cli": {
+                "positional": 0
+              }
+            }
+          }
+        ],
+        "success": {
+          "kind": "array",
+          "element": {
+            "kind": "record",
+            "properties": [
+              {
+                "name": "ref",
+                "type": {
+                  "kind": "ref"
+                },
+                "required": true
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "scalar",
+                  "of": "string"
+                },
+                "required": false
+              }
+            ],
+            "open": false
+          }
+        },
+        "returns": {
+          "about": "The matching Memories, as `MemorySummary` rows."
+        }
+      },
+      "safe": true,
+      "idempotent": true,
+      "about": "List matching Memory summaries."
+    },
+    "metadata": {
+      "extern.cli": {
+        "aliases": [
+          "/memories"
+        ],
+        "name": "memories"
+      }
+    }
+  }
+]
