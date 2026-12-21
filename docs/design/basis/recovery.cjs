@@ -106,8 +106,9 @@ module.exports = (schema, protocol) => {
       schema("ImportReport")(report) &&
       keys.every((key) => Object.hasOwn(report, key) === !header.history) &&
       ["identities", "revisions"].every((key) => Object.hasOwn(report, key) === !!header.history) &&
-      (!header.history || (report.identities <= report.revisions &&
-        (report.identities === 0) === (report.revisions === 0))) &&
+      (!header.history ||
+        (report.identities <= report.revisions &&
+          (report.identities === 0) === (report.revisions === 0))) &&
       !(dryRun && Object.hasOwn(report, "acceptedThrough"))
     );
   }
@@ -115,7 +116,12 @@ module.exports = (schema, protocol) => {
   assert.ok(accepts(current, preview, true));
   assert.ok(accepts({}, preview, true));
   assert.deepEqual(historical, {
-    imported: 2, skipped: 0, conflicts: [], identities: 1, revisions: 2, acceptedThrough: 2,
+    imported: 2,
+    skipped: 0,
+    conflicts: [],
+    identities: 1,
+    revisions: 2,
+    acceptedThrough: 2,
   });
   const empty = { imported: 0, skipped: 0, conflicts: [], identities: 0, revisions: 0 };
   assert.ok(accepts(begin, empty, true));

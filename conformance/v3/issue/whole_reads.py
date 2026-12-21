@@ -9,7 +9,7 @@ from pathlib import Path
 
 from cases import corpus
 from grade import loads, need
-from identities import ROOT, reviewed_index, source_gaps
+from identities import ROOT, reviewed_index, replay_gaps
 from run import inventory, report, steps
 
 INDEX = "917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6"
@@ -101,7 +101,7 @@ def audit(rows, capture):
     index, _ = reviewed_index(
         ROOT / "conformance/v3/qualification/identities.json", INDEX
     )
-    need(not any(source_gaps(index["sources"]).values()), "review changed sources")
+    need(not any(replay_gaps(index["sources"]).values()), "review changed sources")
     if capture.get("snapshotSha256") is not None:
         need(capture["snapshotSha256"] == index["manifest"], "wrong snapshot")
     authority = index["authorities"]["issue"]
