@@ -229,7 +229,9 @@ scope's path prefix when constructing a URL. A scope hosted at
 `https://example.org/stores/a/` lists at `https://example.org/stores/a/-/list`.
 
 The reserved `sys/` prefix holds system resources, including installed
-descriptors. The `bdp/` prefix is reserved for protocol artifacts.
+descriptors and aliases. The `bdp/` prefix is available for ordinary
+resource IDs. For example, `GET /bdp/notes` uses Show. Services MAY
+continue to advertise existing artifact URLs through discovery.
 An intrinsic has no resource ID, writable body or independent revision history.
 
 Reject unknown actions with 404. An unsupported method on a known target returns 405 with `Allow`. Decode a query parameter exactly once. Reject malformed or repeated scalar controls with 400.
@@ -238,7 +240,7 @@ Reject unknown actions with 404. An unsupported method on a known target returns
 
 ###### [url-action-fence] Distinguish IDs from actions
 
-Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain part of the target ID. Preserve the scope prefix.
+A service MUST NOT treat an ID as a Protocol action or artifact solely because it begins with `bdp/`. Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain part of the target ID. Preserve the scope prefix.
 
 ### 3.2  Media types and content negotiation <a id="s3-2"></a>
 

@@ -141,7 +141,7 @@ table with the generated OpenAPI catalog. Use the
 | `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
 | `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
 | `changes` | changes | `GET /-/changes` | JSON Lines to catch up, SSE to follow, resume after an ordinal |
-| `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
+| `export` | export | `GET /-/export` | JSONL snapshot under the scope action fence |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
 ### Current Call binding

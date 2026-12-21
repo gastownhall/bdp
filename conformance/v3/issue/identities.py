@@ -52,7 +52,7 @@ def source_gaps(sources, root=ROOT):
 
 # The Issue replay stays pinned to the original combined profile. These
 # reviewed changes clarify computed reads and add history-only report
-# fields and a separate groupCount operation. The paging draft changes
+# fields, add groupCount and release the bdp/ prefix for ordinary IDs. The paging draft changes
 # sequence delivery. These historical cases use unpaged JSON, with
 # negative media checks for scalar writes. They cannot qualify paging.
 # They do not change any of its requests or expected results. Never apply
@@ -72,7 +72,7 @@ REPLAY_INPUTS = {
     ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
-        "7cd4ba0ac79605aac0c5e04a559fc210d8ba60615b0e901264db121fd27419e5",
+        "c1b133d02b02a9ba3bccb2a8ba14d54f28d3bc67ca52bebf6debb459d6fc8fa7",
     ),
     "specs/src/packages/core/core.lumen.md": (
         "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",
