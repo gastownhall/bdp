@@ -23,7 +23,7 @@ def handle_termination():
 
 
 def connect_http(port):
-    def request(path, args=None, *, revision=None, **context):
+    def request(path, args=None, *, revision=None, media_headers=None, **context):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
             route = "/" + quote(path, safe="/")
@@ -39,7 +39,9 @@ def connect_http(port):
                 None
                 if args is None
                 else json.dumps({"arguments": args, **context}).encode(),
-                {"Accept": "application/json", "Content-Type": "application/json"},
+                {"Accept": "application/json", "Content-Type": "application/json"}
+                if media_headers is None
+                else media_headers,
             )
             r = conn.getresponse()
             return {
