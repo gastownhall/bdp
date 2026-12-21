@@ -98,6 +98,35 @@ a fresh ID. Expect four applications, two live and `retained: null`.
 There is no pin or revision evidence in this profile. The grader rejects
 swapping the two capture formats.
 
+## Check Core write admission
+
+This opt-in check **creates, edits and deletes Tasks** on disposable stores
+only. Use the same executable setup as the Issue checks below. Never pass a
+service URL. Run the command for your provider and save to a new file.
+
+```sh
+python3.11 -B conformance/v3/issue/write_admission.py --export
+python3.11 -B conformance/v3/issue/write_admission.py --pg "$BDP" --save pg-admission.json
+python3.11 -B conformance/v3/issue/write_admission.py --bd "$BD" --save bd-admission.json
+python3.11 -B conformance/v3/issue/write_admission.py --grade pg-admission.json
+python3.11 -B conformance/v3/issue/write_admission.py --grade bd-admission.json
+```
+
+The check requires all three atomic Core writes, exact Task creation and
+either reusable unversioned IDs or permanent versioned IDs. It verifies
+the installed operation identities, point reads and parameter names before
+fixture writes and again on replay. Discovery conflicts stop the run.
+
+For each operation, test ten media combinations under Protocol §3.2,
+`call-format-selection` and Model `signature-transfer`. Missing or unsupported
+request media takes precedence over an unacceptable response format.
+Require bare 415 or 406 as applicable and unchanged whole reads, including
+the earlier live revision on versioned stores. After an unchanged refusal,
+submit the same body with valid JSON headers and verify the effect. A changed
+target stops that case before a second write. The 30 cases run separately
+from the default corpus. Inspect the report and exit status. Captures include
+provider data and should stay private.
+
 ## Check computed Issue guards with disposable stores
 
 This opt-in profile creates 13 independent groups of three Tasks. One case

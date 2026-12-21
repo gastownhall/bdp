@@ -3264,5 +3264,122 @@ class ComputedGuardControls(unittest.TestCase):
             self.assertTrue(evaluate(case, rows + [r] + deepcopy(rows)))
 
 
+class WriteAdmissionControls(unittest.TestCase):
+    def setUp(self):
+        from label_lifecycle import authorities
+        from write_admission import OPS, cases
+
+        self.rows = list(cases())
+        self.data = dict(pin(self.rows), providerSha256="a" * 64)
+        self.ops = {}
+        self.posts = []
+        self.store = {}
+        owners = authorities()
+        for op, verb in OPS.items():
+            path = "installed/" + verb
+            fields = next(c["arguments"] for c in self.rows if c["op"] == op)
+            self.ops[path] = {
+                "id": {"id": path},
+                "type": "Operation",
+                "authority": owners["model"],
+                "body": {
+                    "atomic": True,
+                    "memberName": verb,
+                    "packageAuthority": owners["core"],
+                    "signature": {
+                        "parameters": [{"name": k} for k in fields],
+                        "success": {},
+                    },
+                },
+            }
+
+    def request(self, path, args=None, **kw):
+        def error(status, code):
+            return http(wire_problem(status, code), status, "application/problem+json")
+
+        if path == "sys/capabilities":
+            return http({"body": {"scope": {"idModel": "reusable", "revisionModel": "unversioned"}}})
+        if path == "-/operations":
+            return http(list(self.ops.values()))
+        if args is None:
+            if path in self.ops:
+                return http(deepcopy(self.ops[path]))
+            return self.store.get(path, error(404, "resource-not-found"))
+
+        self.posts.append((path, args, kw))
+        headers = kw["media_headers"]
+        if headers.get("Content-Type") != "application/json":
+            return error(415, "unsupported-media-type")
+        if headers["Accept"] != "application/json":
+            return error(406, "not-acceptable")
+        if path == "installed/create":
+            rid = args["requestedId"]["value"]
+            value = {"id": {"id": rid}, "body": args["body"]}
+        elif path == "installed/update":
+            rid = args["target"]["id"]
+            value = deepcopy(self.store[rid]["body"])
+            value["body"].update(args["body"]["value"])
+        else:
+            self.assertEqual(path, "installed/delete")
+            del self.store[args["target"]["id"]]
+            return success({"affected": [args["target"]], "cascadeRequired": False, "dryRun": False})
+        self.store[rid] = http(value)
+        return success(value)
+
+    def test_full_media_cross_product_and_replay(self):
+        from write_admission import run
+
+        report = run(self.data, self.request)
+        self.assertEqual(report["passed"], 30)
+        self.assertEqual(len(self.posts), 77)  # 20 seeds, 30 probes, 27 controls
+        self.assertEqual(run(self.data), report)
+        for op in ("create", "update", "delete"):
+            trials = [r for r in self.rows if r["op"] == "core/" + op and r["expected"] == 415]
+            self.assertEqual(
+                {(r["headers"].get("Content-Type"), r["headers"]["Accept"]) for r in trials},
+                {(ct, accept) for ct in (None, "text/plain", "application/jsonl")
+                 for accept in ("application/json", "image/png")},
+            )
+
+    def test_bad_preflight_prevents_all_writes(self):
+        from write_admission import run
+
+        del self.ops["installed/delete"]
+        with self.assertRaises(ValueError):
+            run(self.data, self.request)
+        self.assertFalse(self.posts)
+
+    def test_unexpected_effect_stops_control(self):
+        from write_admission import VALID, run
+
+        def faulty(path, args=None, **kw):
+            if args is not None and path == "installed/delete" and "Content-Type" not in kw["media_headers"]:
+                return self.request(path, args, **dict(kw, media_headers=VALID))
+            return self.request(path, args, **kw)
+
+        report = run(self.data, faulty)
+        self.assertEqual(set(report["failures"]), {"delete-missing", "delete-bothmissing"})
+        self.assertEqual(len(self.posts), 75)
+        self.assertEqual(run(self.data), report)
+
+    def test_capture_tampering(self):
+        from write_admission import run
+
+        run(self.data, self.request)
+        for mutate in (
+            lambda r: r.pop(),
+            lambda r: r.append(r[-1]),
+            lambda r: r[1][0][2]["media_headers"].update(Accept="text/plain"),
+            lambda r: r[1][1]["body"].update(status=406),
+            lambda r: r[2][1]["body"].update(leaked=True),
+            lambda r: r[3][0][1]["body"].update(title="different"),
+            lambda r: r[3][1]["body"]["outcome"]["value"]["id"].update(id="wrong"),
+            lambda r: r[4][1]["body"]["body"].update(title="lost"),
+        ):
+            copy = json.loads(json.dumps(self.data))
+            mutate(copy["traces"]["create-missing"])
+            self.assertIn("create-missing", run(copy)["failures"])
+
+
 if __name__ == "__main__":
     unittest.main()
