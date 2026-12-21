@@ -87,7 +87,7 @@ def exchange(root, path, accept, request=None):
     )
     conn = cls(url.hostname, url.port, timeout=8)
     try:
-        headers = {"Accept": accept}
+        headers = {} if accept is None else {"Accept": accept}
         if request is None:
             conn.request("GET", url.path + path, headers=headers)
         else:

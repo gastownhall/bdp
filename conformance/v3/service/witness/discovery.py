@@ -70,8 +70,7 @@ def point(root, identifier, body_type):
     return row
 
 
-def check(root, expected):
-    """Check a stable caller view. Never issue a request to peer-supplied IDs or URLs."""
+def validate_inventory(expected):
     require(isinstance(expected, dict) and expected.keys() == INDEXES.keys(),
             "supply both types and operations inventories")
     seen = set()
@@ -83,6 +82,10 @@ def check(root, expected):
             path_for(identifier)
             seen.add(identifier)
 
+
+def check(root, expected):
+    """Check a stable caller view. Never issue a request to peer-supplied IDs or URLs."""
+    validate_inventory(expected)
     descriptor = read(root, "")
     validate("core.ServiceDescriptor", descriptor)
     require(descriptor["version"] == "0.2.3", "expected BDP 0.2.3")
