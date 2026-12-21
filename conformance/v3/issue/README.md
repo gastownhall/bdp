@@ -127,6 +127,41 @@ target stops that case before a second write. The 30 cases run separately
 from the default corpus. Inspect the report and exit status. Captures include
 provider data and should stay private.
 
+## Check an Issue release after a handoff
+
+This opt-in sequence **creates a Task and changes its claim**. Use the
+disposable executable setup below with the reviewed combined snapshot and
+a fresh output file. The fixture requires explicit principal assertions for
+Alice and Bob. Reads use the same anonymous view throughout.
+
+```sh
+python3.11 -B conformance/v3/issue/release_guard.py --export
+python3.11 -B conformance/v3/issue/release_guard.py --pg "$BDP" --save pg-release.json
+python3.11 -B conformance/v3/issue/release_guard.py --bd "$BD" --save bd-release.json
+python3.11 -B conformance/v3/issue/release_guard.py --grade pg-release.json
+python3.11 -B conformance/v3/issue/release_guard.py --grade bd-release.json
+```
+
+Alice claims and releases the Task, then Bob claims it. Run all three
+checks together on that same live Task under Issue `releaseIssue`,
+`issue-claim-transitions` and Protocol `call-atomic-guard`.
+
+| Caller | ifAssignee | Expected result |
+|---|---|---|
+| Alice | Bob | 409 declared failure `not-owner` |
+| Bob | Alice | 412 Reply fault `precondition-failed` |
+| Bob | Bob | 200 success with assignment and lease cleared |
+
+Compare the complete GET with Bob's claimed snapshot after each refusal,
+including the revision when present. Compare every success receipt with
+the immediate GET. Stop before further writes if setup fails or a refusal
+changes the snapshot. The fixture sends no idempotency keys and makes no
+claim about authentication, force, expiry or the order of two failing checks.
+
+Discovery verifies installed identities, point reads and parameter names
+before writes and again on replay. Missing operations skip the sequence.
+The command exits 0 on pass, 1 on failure and 2 on skip. Keep captures private.
+
 ## Check computed Issue guards with disposable stores
 
 This opt-in profile creates 13 independent groups of three Tasks. One case
