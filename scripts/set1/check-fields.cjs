@@ -8,7 +8,13 @@ const ajv = new Ajv({ strict: false, validateFormats: false });
 ajv.addSchema(read("set1.schema.json"), "urn:bdp:fields");
 const operations = read("operations.json");
 const path = ["body", "ready"];
-for (const route of ["core/list", "stdlib/query", "stdlib/count", "stdlib/search"]) {
+for (const route of [
+  "core/list",
+  "stdlib/query",
+  "stdlib/count",
+  "stdlib/groupCount",
+  "stdlib/search",
+]) {
   const valid = ajv.getSchema(`urn:bdp:fields${operations[route].limits}`);
   assert.ok(valid({}));
   assert.ok(valid({ filterFields: [] }));
