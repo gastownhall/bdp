@@ -219,8 +219,8 @@ that projects the `rep` before it is returned ([core.lumen#selector](https://git
 `selector: true`), the selector is a query-string parameter, so a projected read has its own
 cacheable identity. When a scope advertises `selector: false`, the CLI applies
 `--include`/`--omit` as a **client-side projection** of the received rep (no cache benefit,
-same view); `--expand` (inlining a ref) requires server support. The default output shaping
-below is always client-side. Server-side honoring is the tracked follow-up.
+same view); `--expand` (inlining a ref) requires server support. Local rendering rules apply only when the client renders a machine
+response. The service supplies the Markdown view when negotiated.
 
 **Local output shaping.** For a local human rendering, show identity
 and type first. Only consider hiding default-valued computed fields
@@ -275,6 +275,44 @@ Choose once before sending. Never repeat an operation to obtain another
 format, even after a 406, a lost response or a rendering failure. Never
 issue an extra GET to enrich output. Preserve the original failure or
 unknown outcome.
+
+##### [cli-product-compatibility] Preserve machine content independently of presentation
+
+For a command replacing a native Beads command, compare the same
+arguments, caller visibility and data. The JSON result MUST preserve all
+information supplied by the corresponding native `--json` invocation.
+Names and nesting can change and the result may carry more information.
+The caller must be able to recover the original facts from this response
+alone. A reference preserves an ID but cannot replace an expanded record,
+a label name or a count unless the response also supplies that information.
+Honor explicit selections and compare matching options, including options
+that request more detail.
+
+Default terminal output should preserve the recognizable sections, context
+and relationships of the native command. Layout, typography and wording
+can differ. A service can supply a different per-type
+[Markdown view](packages/model/model.lumen.md#markdown-projection).
+Defaults for including, omitting or expanding content in that view apply
+only to Markdown. They MUST NOT remove information from JSON or bypass
+visibility checks. This rule does not add a selector to Model.
+
+For example, consider a Task with a parent, one child, one outgoing
+blocks edge, one incoming blocks edge, one incoming related edge, two
+label names and two comments. The [native reader contract](https://github.com/gascity/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/backend/conformance/reader_contract.go#L2188-L2209)
+distinguishes detail and page counts.
+
+| Invocation | Facts to preserve in this example |
+|---|---|
+| `show --json` | Both outgoing records including the blocker's description, parent ID, label names, counts 2 outgoing, 3 incoming and 2 comments, and the comment omission indicator when bodies are omitted |
+| `show --json --include-dependents --include-comments` | Also the three incoming records and both comments with authors, times and text |
+| `list --json` | Parent ID, label names, typed outgoing edges with their metadata, counts 1 outgoing and 1 incoming blocks edge, and 2 comments |
+| Default terminal `show` | Named parent, child, blocker, dependent and related Issue grouped by role, labels and both authored comments in order |
+| Default terminal `list` | Parent and child hierarchy with recognizable Issue summaries |
+
+Count blocks edges on the page even when they no longer block readiness.
+Do not substitute the number of open blockers. These examples describe
+the Beads CLI compatibility target. They do not require additional
+properties on every Core resource.
 
 ### Legacy local formatting
 
