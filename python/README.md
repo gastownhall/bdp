@@ -10,7 +10,7 @@ From the repository root, install into an activated virtual environment.
 python -m pip install ./python
 export BDP_SCOPE=https://example.org/stores/demo/
 bdp-python --help
-bdp-python show sys/capabilities
+bdp-python capabilities
 bdp-python list --limit 1 --json
 bdp-python count
 ```
@@ -53,7 +53,7 @@ from bdp import Client, ProtocolError, Settlement
 
 client = Client(os.environ["BDP_SCOPE"])
 print(client.discover())
-print(client.show("sys/capabilities"))
+print(client.bootstrap())
 for operation in client.operations():
     print(operation["id"]["id"])
 ```
@@ -105,8 +105,12 @@ Call returns text without a Reply envelope. JSON cancellation requires
 HTTP 200 and a canceled Reply.
 
 Inspect `client.last_metadata` and `client.last_reply` after settlement.
-For direct `sequence` results over JSONL or SSE the client checks that
-the opening and final records agree on call ID and cause. It buffers the transfer
+For direct `sequence` Calls on `0.2.3-rc.7.0` scopes, JSONL and SSE deliver
+items immediately on the wire. Complete delivery without a marked error
+succeeds even for zero items. In that case `last_reply` is `None`. A late
+error retains the Reply without the transport marker. Earlier scopes use
+the opening and final records with matching call ID and cause.
+The client buffers the transfer
 before returning the item list or raising `Settlement`. The CLI emits
 the received stream after settlement. This preview does not deliver
 items incrementally, validate their full declared types or support
