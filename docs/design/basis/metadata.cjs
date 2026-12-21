@@ -219,12 +219,12 @@ module.exports = (wire, schema) => {
   // [cli-product-compatibility] Compare facts after mapping the command's wire shape.
   const outgoing = ["blocks", "parent-child"];
   const incoming = ["blocks", "parent-child", "related"];
-  const blocks = (kind) => kind === "blocks";
+  const isBlocksEdge = (kind) => kind === "blocks";
   const detail = { outgoing, incoming, labels: ["blue", "red"], comments: 2 };
   const page = {
     ...detail,
-    outgoing: outgoing.filter(blocks),
-    incoming: incoming.filter(blocks),
+    outgoing: outgoing.filter(isBlocksEdge),
+    incoming: incoming.filter(isBlocksEdge),
   };
   const counts = (value) => [value.outgoing.length, value.incoming.length, value.comments];
   for (const [value, expected] of [
