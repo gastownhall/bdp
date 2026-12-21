@@ -72,7 +72,7 @@ REPLAY_INPUTS = {
     ),
     "specs/src/protocol.lumen.md": (
         "df3c4c258a75b1c8879aad0ff9eac617dd6664e86efb22afddfa1cf782d5fd32",
-        "c1b133d02b02a9ba3bccb2a8ba14d54f28d3bc67ca52bebf6debb459d6fc8fa7",
+        "eaacda5e7bee9d24bf65b6599d549103de3ff11b2dc8dda5c09cbf09c63fb8f2",
     ),
     "specs/src/packages/core/core.lumen.md": (
         "be4063b3a4b2f2a63c7cf515a64e36595a0b26fd4d881b9835d2daedf7ec5dda",

@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:68de86b40ffc0038702527ba8504694f7a88f37a0af4d6beb26488b2c901f3e4:core
+authority: urn:bdp:rc7:744dcf633a79388cd5f8df327d2f62a1e909eaa02f21e95b0d00aeadaaa34014:core
 imports:
   model:
-    authority: urn:bdp:rc7:68de86b40ffc0038702527ba8504694f7a88f37a0af4d6beb26488b2c901f3e4:model
+    authority: urn:bdp:rc7:744dcf633a79388cd5f8df327d2f62a1e909eaa02f21e95b0d00aeadaaa34014:model
     version: 0.2.3
 beadTypes:
   Alias:

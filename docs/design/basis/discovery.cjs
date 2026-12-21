@@ -79,6 +79,54 @@ module.exports = (protocol) => {
   const publicRoot = "https://example.org/stores/a/";
   const caps = JSON.parse(example("s7-3", "json"));
   const overview = example("s4-1");
+  // The overview example uses the JSON subset of YAML for exact comparison.
+  assert.deepEqual(JSON.parse(overview.split("---")[1]), root);
+  const page = JSON.parse(example("pages", "json"));
+  const rendered = example("pages");
+  const next = new URL(page.next);
+  assert.equal(next.origin, "https://example.org");
+  assert.match(next.pathname, /^\/blog\/-\/pages\/[^/]+$/);
+  assert.deepEqual(page.items, []);
+  next.searchParams.set("format", "markdown");
+  assert.ok(rendered.startsWith(`---\nitems: []\nnext: "${next.href}"\n---\n`));
+  assert.ok(rendered.endsWith(`[Next page](${next.href})`));
+  assert.equal(
+    example("pages")
+      .split("\n---\n")[1]
+      .match(/Next page/g).length,
+    1,
+  );
+  const last = JSON.parse(section("pages").split("```json\n")[2].split("\n```")[0]);
+  assert.deepEqual(last, { items: [] });
+  const lastMd = section("pages").split("```markdown\n")[2].split("\n```")[0];
+  assert.ok(lastMd.startsWith("---\nitems: []\n---\n"));
+  assert.doesNotMatch(lastMd, /Next page|next:/);
+  function pageMedia(path, accept, previous = md) {
+    const params = new URL(path, publicRoot).searchParams;
+    const formats = params.getAll("format");
+    if (formats.length > 1 || formats[0] === "") return 400;
+    if (formats.length)
+      return (
+        new Map([
+          ["json", json],
+          ["markdown", md],
+        ]).get(formats[0]) ?? 406
+      );
+    if (!accept) return previous;
+    return choose(previous === json ? [json, md] : [md, json], accept);
+  }
+  assert.equal(pageMedia(next.href, json), md);
+  assert.equal(pageMedia(page.next, undefined, json), json);
+  assert.equal(pageMedia(page.next, "text/markdown;q=0,*/*"), json);
+  assert.equal(pageMedia(page.next, "*/*"), md);
+  assert.equal(pageMedia(`${page.next}?format=json`, md), json);
+  for (const q of ["format=", "format=json&format=json"]) {
+    assert.equal(pageMedia(`${page.next}?${q}`, md), 400);
+  }
+  for (const format of ["jsonl", "sse", "unknown"]) {
+    assert.equal(pageMedia(`${page.next}?format=${format}`, json), 406);
+  }
+
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
   assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
   for (const name of ["types", "operations"]) {

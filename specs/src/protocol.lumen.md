@@ -67,6 +67,7 @@ the requirements. Blocks marked **Open** describe unsettled choices.
   - [4.5 Changes · `GET /-/changes`](#s4-5)
   - [4.6 Installed types · `GET /-/types`](#s4-6)
   - [4.7 Installed operations · `GET /-/operations`](#s4-7)
+  - [4.8 Pages · `GET /-/pages/{token}`](#pages)
 - [5 Invocation](#s5)
   - [5.1 The invocation model](#s5-1)
   - [5.2 Call · `POST /{opPath}/-/call`](#s5-2)
@@ -262,6 +263,28 @@ For other routes a missing `Accept` selects the first offer unless the
 route defines a different default. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
 
+##### Requirements
+
+###### [browser-format] Choose a GET representation by URL
+
+For GETs a single `format` query parameter selects the response in
+place of `Accept`, including when a browser supplies its own preferences.
+Use the exact lowercase names from the table above. A repeated or empty
+parameter gives 400 `invalid-parameter`. An unknown or unavailable
+format gives 406. This includes `format=jsonl` and `format=sse` on a
+page. Reject `format` on POST with 400. Without the parameter apply
+normal media negotiation. Error responses retain their usual encodings.
+The common control applies even where a GET has no route parameters.
+
+For discovery Markdown, put the complete authorized JSON value in
+YAML front matter between lines containing `---`. Preserve structure,
+order of arrays, scalar types, false, null and empty values. Never
+include hidden or unselected fields. The overview remains a discovery
+document. Its links work under the public mount. Read structured data
+from the front matter, never by scraping headings, summaries or links.
+For index and capability illustrations showing only the rendered
+section, the same front matter requirement applies.
+
 ### 3.3  JSON and JSON Lines <a id="s3-3"></a>
 
 Encode JSON in UTF-8. Preserve exact scalar values. Use an object’s
@@ -443,7 +466,7 @@ which reads the service supports. A client requesting JSON follows
 `links.serviceMeta` using ordinary Show.
 The root is public. Resources, inventories and capabilities may require
 authentication. The optional `about` field describes the scope's purpose.
-No query parameters are defined.
+There are no route-specific query parameters.
 
 ##### Requirements
 
@@ -466,7 +489,7 @@ fields. Keep validators specific to the selected format and caller view.
 Use [§3.3](#s3-3) for JSON and JSONL. The discovery default does not
 extend to List, revisions, changes, export or other collections.
 
-Clients parsing discovery data MUST request a machine format explicitly.
+Clients can request JSON explicitly or read the structured Markdown front matter.
 For example, a CLI honoring `--output-mode json` requests JSON. A supported
 `--output-mode jsonl` requests JSONL on either index. A client must not
 silently replace an explicit format with the Markdown default.
@@ -576,6 +599,18 @@ Vary: Origin, Accept
 ```
 
 ```markdown
+---
+{
+  "version": "1.0.0-example",
+  "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
+  "about": "Issue tracking and project coordination for the Gas Town repository.",
+  "links": {
+    "serviceMeta": "https://example.org/stores/a/sys/capabilities",
+    "changes": "https://example.org/stores/a/-/changes"
+  }
+}
+---
+
 # Service overview
 
 BDP 1.0.0-example
@@ -835,7 +870,7 @@ the source never commits again.
 
 ### 4.6  Installed types · `GET /-/types` <a id="s4-6"></a>
 
-Read the visible installed type descriptions. The only parameter is [pageSize](#pages). The index links to each descriptor at its existing ID.
+Read the visible installed type descriptions. The only route parameter is [pageSize](#pages). The index links to each descriptor at its existing ID.
 
 ##### Requirements
 
@@ -876,7 +911,7 @@ Explicit JSON returns `[]`. Explicit JSONL returns zero lines.
 
 ### 4.7  Installed operations · `GET /-/operations` <a id="s4-7"></a>
 
-Read the visible installed operations. The only parameter is [pageSize](#pages). Reading a visible description grants no right to invoke it.
+Read the visible installed operations. The only route parameter is [pageSize](#pages). Reading a visible description grants no right to invoke it.
 
 ##### Requirements
 
@@ -916,50 +951,84 @@ window and offer tables only for this transfer. Keep input media checks
 first. Offer JSON and Markdown, vary on Accept and reject incompatible
 offers with 406 before dispatch. A page is finite even for an open stream.
 
-> **Open** — For browser trials prefer Markdown on paged GETs when
-> Accept is absent or only a wildcard matches. Prefer JSON on paged
-> Calls. Honor explicit preferences. Test actual browser navigation
-> and downloads before settling the default.
+Offer Markdown first on initial page GETs and JSON first on Calls.
+On a continuation offer the previous page's media first. An explicit
+`format` or negotiated preference can select the other offer. Carry
+an explicit `format` unchanged in the next URL. A bare continuation
+without a preference therefore preserves JSON after a JSON Call.
+
+Without `pageSize`, JSON on List, Types, Operations and Revisions
+remains a bare array. With it, return the Page object directly, even
+for one page, an empty result or a Call. A paged Call uses its normal
+request body. Read later pages by GET alone. No channel is created.
+
+| Request under `https://example.org/blog/` | Successful representation |
+|---|---|
+| `GET /blog/?format=json` | Service descriptor |
+| `GET /blog/-/types?format=json` | Array |
+| `GET /blog/-/types?pageSize=8&format=json` | Page object |
+| `GET /blog/-/operations?pageSize=8&format=markdown` | Markdown page |
+| `GET /blog/-/list?type=Post&body.published=true&pageSize=8&format=markdown` | Markdown page |
 
 A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to `pageSize` whole ordered
-elements and an optional nonempty URI reference `next`. Omit the link
+elements and an optional absolute URL `next`. Omit the link
 on completion. Never use null. A short or empty page can have a successor.
 A service can bound work independently of output size. Advance the scan
 on finite walks, including pages without matches. A quiet stream may
 remain open. Only a successful page without a successor ends the walk.
 
 ```json
-{"items":[],"next":"/blog/-/pages/abc123"}
+{"items":[],"next":"https://example.org/blog/-/pages/abc123"}
 ```
 
-In Markdown put the same URI reference in a quoted YAML front matter
-field and render a final navigable link. Escape for each context. Omit
+In Markdown serialize the entire page in YAML front matter, including
+the structured `items` array even when empty. Quote the absolute `next`
+URL and repeat it as the final navigable link. Escape for each context. Omit
 both on completion. Preserve existing discovery titles, descriptions
 and member links. Render visible List entries as links to their Show
 targets. Distinguish an empty intermediate page from an empty result.
 
 ```markdown
 ---
-next: "/blog/-/pages/abc123"
+items: []
+next: "https://example.org/blog/-/pages/abc123?format=markdown"
 ---
 
 # Resources
 
 No matches on this page.
 
-[Next page](/blog/-/pages/abc123)
+[Next page](https://example.org/blog/-/pages/abc123?format=markdown)
+```
+
+An empty final page in JSON and Markdown follows. Neither offers a successor.
+
+```json
+{"items":[]}
+```
+
+```markdown
+---
+items: []
+---
+
+# Resources
+
+End of results.
 ```
 
 ###### [page-resume] Read the next portion of the same result
 
-Resolve a relative or absolute `next` against the response URL. Require
+For each `next` require a complete HTTP(S) URL without userinfo or fragment. Require
 the same public origin and scope mount with the Protocol path
 `/-/pages/{token}`, where the token is one opaque path segment. Follow
 the supplied URL by GET. Do not append filters, replay a POST, derive
 the next token or forward credentials across scopes. Authorize each
 read and bind continuation to the caller and original result including
 selection, projection, order, bounds and visibility. Never dispatch a
-second invocation. Expiry gives 410 `cursor-expired`. Do not restart
+second invocation. Retrying a continuation with unchanged authorization
+while valid MUST resume the same page without consuming a later one.
+Expiry gives 410 `cursor-expired`. Do not restart
 silently. A failed read never proves completion.
 
 Apply filters before logical limits. Page size bounds each delivery
@@ -971,7 +1040,7 @@ links with route-specific next links. Never split an array-valued item.
 A Call failure before a page is sent retains its ordinary unsuccessful
 Reply. An interrupted page is incomplete.
 
-> **Open** — Validate finite snapshot and retry guarantees, stream
+> **Open** — Validate finite snapshot guarantees, stream
 > abandonment, transfer of transaction receipts, and interactions with
 > existing intrinsic window parameters before adoption.
 
