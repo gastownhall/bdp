@@ -515,11 +515,17 @@ def main():
         kind = exc.body.get("kind")
         if kind == "canceled":
             return 0
-        if exc.status in (405, 501):
-            return 3
-        if kind in ("failure", "fault") or "code" in exc.body:
+        if kind == "failure":
             return 4
-        return 5
+        # A stream can settle with a fault after HTTP 200 has been sent.
+        status = exc.status
+        if kind == "fault":
+            problem = exc.body.get("problem")
+            if isinstance(problem, dict):
+                status = problem.get("status", status)
+        if status == 501:
+            return 3
+        return 4 if isinstance(status, int) and 400 <= status < 500 else 5
     except (ValueError, csv.Error) as exc:
         print(exc, file=sys.stderr)
         return 1

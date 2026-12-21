@@ -357,6 +357,32 @@ class Mounted(unittest.TestCase):
                     self.assertIn("missing value for --if-revision", err.getvalue())
                     self.assertEqual([e[0] for e in self.events], ["GET"] * 3)
 
+    def test_inventory_problem_and_call_fault_exit(self):
+        self.responses["/store/"] = (200, {
+            "version": "0.2.3-rc.7.0",
+            "links": {"serviceMeta": self.url + "/-/capabilities"},
+        })
+        self.responses["/store/-/capabilities"] = (
+            200, {"scope": {}, "basis": {"operations": {}, "call": {}}}
+        )
+        self.install("core", "list")
+        for status, expected in ((400, 4), (405, 4), (501, 3), (503, 5)):
+            problem = {"status": status, "code": "fixture", "title": "Fixture"}
+            for name in ("types", "operations"):
+                path = "/store/-/" + name
+                previous = self.responses[path]
+                self.responses[path] = (status, problem, ("Content-Type", "application/problem+json"))
+                output = self.invoke(name, "--output-mode", "json", status=expected)
+                self.assertEqual(json.loads(output), problem)
+                self.responses[path] = previous
+            fault = {"kind": "fault", "problem": problem}
+            self.responses["/store/sys/packages/core/list/-/call"] = (
+                status, {"callId": "id", "cause": "c", "outcome": fault}
+            )
+            self.assertEqual(json.loads(self.invoke("list", status=expected)), fault)
+            with patch("bdp.cli.project", side_effect=Settlement(200, fault)):
+                self.assertEqual(json.loads(self.invoke("list", status=expected)), fault)
+
     def test_terminal_call(self):
         body = self.install("core", "list")["body"]
         path = "/store/sys/packages/core/list/-/call"
