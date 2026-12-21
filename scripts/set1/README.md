@@ -203,7 +203,9 @@ The experimental 21-operation snapshot at `e8dd2af1` is historical only.
 
 Run `python3.11 -B scripts/set1/test_beads_common.py -v` separately in a
 full checkout. It compares the four moved reads and their three result types
-with the pre-RC6 contract after qualifying imports. It checks module binding
+with the pre-RC6 contract after qualifying imports. It also binds the
+three product workflows and their two error types with an explicit Issue
+import and checks they left the Issue exports. It checks module binding
 only. Lumen at the pinned revision rejects hyphenated manifest names.
 
 The RC4 Rust reflection checks use the Stdlib source and generated catalog

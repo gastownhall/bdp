@@ -62,6 +62,18 @@ def check(directory):
         need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
     operations = loads(payload["operations.json"])
     need(len(operations) == 59, "catalog size")
+    need({"annotation/addComment", "issue/listBlockingDependencies"} <= operations.keys(),
+         "missing replacement operation")
+    retired = {"issue/" + name for name in (
+        "addComment", "listBlockingAnnotations", "advanceMolecule", "sweepIssues",
+        "compareAndSetMetadata",
+    )}
+    need(retired.isdisjoint(operations), "unexpected former Issue operation")
+    definitions = loads(payload["set1.schema.json"])["$defs"]
+    comment = definitions["annotation.addComment.arguments"]
+    need(set(comment["required"]) == {"target", "body"}
+         and comment["properties"]["target"] == {"$ref": "#/$defs/core.ref__model.Bead"}
+         and "issue" not in comment["properties"], "expected generic comment target")
     for name, row in operations.items():
         need(row["packageAuthority"] == owners[name.split("/")[0]], name)
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
