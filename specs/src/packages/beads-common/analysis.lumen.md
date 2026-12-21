@@ -49,8 +49,10 @@ Use the installed Beads Common reads for both reports. The native
 `bd find-duplicates` uses `similar` for ranked pairs. The historical
 Proposed Issue commands do not supply additional installed bindings.
 
-> **Open** — Whether and how to support `bd duplicates --auto-merge`
-> remains undecided. Neither read authorizes a merge.
+The [native duplicate report](https://github.com/gascity/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/duplicates.go)
+and its [proxied form](https://github.com/gascity/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/duplicates_proxied_server.go)
+share detection and preview semantics. Only the local product performs
+automatic merges.
 
 #### `duplicates`
 
@@ -187,7 +189,29 @@ context to explain matches without changing that result.
 
 ##### [duplicates-never-merge] Detection never merges
 
-Only the owning package may merge resources.
+Only the owning package may merge resources. A remote `bd duplicates`
+MUST support read-only reporting and `--auto-merge --dry-run` preview.
+Refuse `--auto-merge` without `--dry-run` before dispatch. Do not emulate
+the local merge with multiple writes or fall back to a local store.
+
+##### [duplicates-issue-preview] Choose the native survivor
+
+For the native Issue report, exclude closed Issues. Group by exact title,
+description, design, acceptance criteria and status. Use the native empty
+string for absent optional text. Evaluate all evidence in the caller's
+visible scope. Return the recommended survivor first in each such group,
+so preview needs no extra field and cannot mistake discovery order for
+rank. This ordering applies only to the native Issue report.
+
+1. Maximize three times the dependent count plus the dependency count.
+2. Break ties by the most text mentions across all visible Issues,
+   including closed ones. Count occurrences of `\b[a-zA-Z][-a-zA-Z0-9]*-\d+\b`
+   in descriptions, designs, acceptance criteria and notes.
+3. Break remaining ties by lexicographically smallest ID.
+
+For example, one dependent beats two outgoing dependencies even when
+the second candidate has more mentions. When both have weight three,
+more mentions win.
 
 ##### [similar-score-scope] Scores rank one response only
 

@@ -120,6 +120,15 @@ class BeadsCommon(unittest.TestCase):
         self.assertEqual(declarations(source), {name: old[name] for name in names})
 
 
+    def test_duplicate_issue_preview(self):
+        # duplicates-issue-preview. IDs alone are insufficient to recommend a survivor.
+        def winner(rows):
+            return min(rows, key=lambda r: (-(3 * r[1] + r[2]), -r[3], r[0]))[0]
+
+        self.assertEqual(winner([("a", 0, 2, 8), ("b", 1, 0, 0)]), "b")
+        self.assertEqual(winner([("a", 1, 0, 0), ("b", 0, 3, 1)]), "b")
+        self.assertEqual(winner([("b", 0, 3, 1), ("a", 1, 0, 1)]), "a")
+
     def test_journal_binding(self):
         folder = ROOT / "specs/src/packages/beads-common"
         files = {name: read_package((folder / name).read_text())
