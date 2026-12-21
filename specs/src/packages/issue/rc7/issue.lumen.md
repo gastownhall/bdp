@@ -279,7 +279,7 @@ type Message is Issue {
 ## Molecule
 
 ```lumen!
----: Molecule — a swarm/patrol/work coordination unit. Use `advanceMolecule` to step it.
+---: Molecule — a swarm/patrol/work coordination unit. Beads Common provides `advanceMolecule`.
 ---bdp.cutCandidate: true
 type Molecule is Issue {
   ---: |
@@ -583,7 +583,7 @@ Emit each Issue once at its minimum distance. Cycles reports
 only scheduling cycles, including mixed cycles in imported data.
 If the provider cannot inspect an imported graph, it must refuse the
 diagnostic instead of reporting an empty set of cycles.
-Blocking annotations return the entries responsible for direct blocking.
+listBlockingDependencies returns only the dependency entries responsible for direct blocking.
 
 #### [issue-retirement] Preserve surviving owners
 

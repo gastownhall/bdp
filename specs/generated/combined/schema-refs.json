@@ -654,8 +654,6 @@
     "model.integer"
   ],
   "issue.ReopenError": [],
-  "issue.AdvanceError": [],
-  "issue.CasError": [],
   "issue.DepAddError": [
     "core.ref__issue.Issue",
     "model.PathString"
@@ -1082,7 +1080,7 @@
   "memory.memories.success": [
     "memory.MemorySummary"
   ],
-  "annotation.listComments.arguments": [
+  "annotation.addComment.arguments": [
     "core.ref__model.Bead"
   ],
   "annotation.Comment__read": [
@@ -1099,6 +1097,12 @@
     "model.Metadata",
     "model.PathString",
     "model.ResourceId"
+  ],
+  "annotation.addComment.success": [
+    "core.rep__annotation.Comment__read"
+  ],
+  "annotation.listComments.arguments": [
+    "core.ref__model.Bead"
   ],
   "annotation.listComments.success": [
     "core.rep__annotation.Comment__read"
@@ -1239,12 +1243,6 @@
   "issue.reopenIssue.success": [
     "core.rep__issue.Issue__read"
   ],
-  "issue.advanceMolecule.arguments": [
-    "core.ref__issue.Issue"
-  ],
-  "issue.advanceMolecule.success": [
-    "core.rep__issue.Issue__read"
-  ],
   "issue.deferIssue.arguments": [
     "core.Timestamp",
     "core.ref__issue.Issue"
@@ -1257,23 +1255,6 @@
   ],
   "issue.reclaimIssues.success": [
     "core.rep__issue.Issue__read"
-  ],
-  "issue.addComment.arguments": [
-    "core.ref__issue.Issue",
-    "issue.text"
-  ],
-  "issue.addComment.success": [
-    "core.rep__annotation.Comment__read"
-  ],
-  "issue.compareAndSetMetadata.arguments": [
-    "core.ref__issue.Issue"
-  ],
-  "issue.compareAndSetMetadata.success": [
-    "core.rep__issue.Issue__read"
-  ],
-  "issue.sweepIssues.arguments": [],
-  "issue.sweepIssues.success": [
-    "core.ImportReport"
   ],
   "issue.addDependency.arguments": [
     "core.ref__issue.Issue",
@@ -1322,10 +1303,10 @@
   "issue.listDependencyCycles.success": [
     "core.rep__issue.Issue__read"
   ],
-  "issue.listBlockingAnnotations.arguments": [
+  "issue.listBlockingDependencies.arguments": [
     "core.ref__issue.Issue"
   ],
-  "issue.listBlockingAnnotations.success": [
+  "issue.listBlockingDependencies.success": [
     "issue.DependencyEntry"
   ]
 }

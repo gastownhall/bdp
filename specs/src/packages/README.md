@@ -14,7 +14,7 @@ retains the previous generator inputs.
 | Issue (RC7) | [Issues and dependency values](issue/rc7/issue.lumen.md) | [Issue operations](issue/rc7/operations.lumen.md) |
 | Memory (RC7) | [Memories and constraints](memory/rc7/memory.lumen.md) | [Memory operations](memory/rc7/operations.lumen.md) |
 | operation | [Expressions and ordered blocks](operation/operation.lumen.md) | [Executable examples](operation/examples.lumen.md) |
-| beads-common | [Beads Common](beads-common/beads-common.lumen.md) | [Analysis](beads-common/analysis.lumen.md) |
+| beads-common | [Beads Common](beads-common/beads-common.lumen.md) | [Analysis](beads-common/analysis.lumen.md) · [Journal](beads-common/journal.lumen.md) · [Issue workflows](beads-common/issue-workflows.lumen.md) |
 | stdlib-proposed | [Deferred operations](stdlib-proposed/stdlib-proposed.lumen.md) | [Relationships](stdlib-proposed/relationship.lumen.md) and [aliases](stdlib-proposed/alias.lumen.md), excluded from all builds |
 
 ## Existing sources

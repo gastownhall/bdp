@@ -5,7 +5,6 @@ See [issue](issue.lumen.md) for field ownership, atomicity and read semantics.
 ```lumen!
 using model
 using core
-using annotation
 ```
 
 ## listReadyWork
@@ -203,21 +202,6 @@ operation reopenIssue(
   -> Result<rep<Issue>, ReopenError>
 ```
 
-## advanceMolecule
-
-```lumen!
----: Advance a molecule to its next eligible step.
----extern.cli.name: "advance"
----bdp.path: issue/advance
-operation advanceMolecule(
-    ---: The molecule to advance.
-    ---extern.cli.positional: 0
-    issue: ref<Issue>
-  )
-  ---: The molecule, one step on.
-  -> Result<rep<Issue>, AdvanceError>
-```
-
 ## deferIssue
 
 ```lumen!
@@ -249,81 +233,6 @@ operation reclaimIssues(
   )
   ---: The reclaimed issues.
   -> [ rep<Issue> ]
-```
-
-## addComment
-
-Append to the [Annotation timeline](../../annotation/rc7/annotation.lumen.md#comment).
-The optional author is the requested attribution.
-
-```lumen!
----: Append a comment to an issue.
----extern.cli.name: "comment"
----extern.cli.aliases: [ "/comments/add" ]
----bdp.path: issue/comment
-operation addComment(
-    ---: The issue to comment on.
-    ---extern.cli.positional: 0
-    issue: ref<Issue>,
-
-    ---: The comment text (or read it from `-f FILE`).
-    ---extern.cli.positional: 1
-    body:  text,
-
-    ---: Author to attribute when authorized.
-    author?: string
-  )
-  ---: The new comment.
-  -> rep<Comment>
-```
-
-### Requirements
-
-#### [issue-comment-author] Apply Annotation attribution
-
-The service MUST enforce [comment-attribution](../../annotation/rc7/annotation.lumen.md#comment-attribution-separate-authorship-from-authentication)
-and live target checks in the append transaction. Bind `--author` to
-`author`. Send `--actor` only through advertised request metadata.
-
-## compareAndSetMetadata
-
-```lumen!
----: Update one metadata key if its current value matches.
----extern.cli.name: "metadata compare-and-set"
----bdp.path: issue/metadata/compare-and-set
-operation compareAndSetMetadata(
-    ---: The issue whose metadata to set.
-    issue: ref<Issue>,
-
-    ---: The metadata key.
-    key: string,
-
-    ---: The value the caller expects the key to hold now. Absent means the key is unset.
-    expected?: any,
-
-    ---: The new value.
-    value: any
-  )
-  ---: The updated issue.
-  -> Result<rep<Issue>, CasError>
-```
-
-## sweepIssues
-
-```lumen!
----: Preview or perform a sweep of the selected tier.
----extern.cli.name: "purge"
----extern.cli.aliases: [/prune]
----bdp.path: issue/sweepIssues
-operation sweepIssues(
-    ---: Which tier to sweep.
-    tier?: string,
-
-    ---: Report what would be swept without sweeping it.
-    dryRun?: bool
-  )
-  ---: An `ImportReport` of what was swept.
-  -> ImportReport
 ```
 
 ## addDependency
@@ -460,13 +369,13 @@ readonly operation listDependencyCycles()
   -> [ [ rep<Issue> ] ]
 ```
 
-## listBlockingAnnotations
+## listBlockingDependencies
 
 ```lumen!
 ---: List the entries that directly block an issue.
 ---extern.cli.name: "blocking-annotations"
----bdp.path: issue/blocking-annotations
-readonly operation listBlockingAnnotations(
+---bdp.path: issue/listBlockingDependencies
+readonly operation listBlockingDependencies(
     ---: Only the blockers of this issue.
     ---extern.cli.flag: issue
     issue?: ref<Issue>
@@ -543,30 +452,6 @@ type CloseError is union {
 type ReopenError is union {
   ---: The issue is not closed.
   notClosed {}
-}
-```
-
-## AdvanceError
-
-```lumen!
----: Domain refusals of `advanceMolecule`.
-type AdvanceError is union {
-  ---: The issue is not a molecule.
-  notAMolecule {}
-  ---: There is no next step.
-  noNextStep {}
-  ---: The step's gate is unmet.
-  gateUnmet {}
-}
-```
-
-## CasError
-
-```lumen!
----: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-type CasError is union {
-  ---: The expected value did not match the current one.
-  expectationMismatch {}
 }
 ```
 

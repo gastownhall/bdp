@@ -584,8 +584,6 @@
     "model.integer"
   ],
   "issue.ReopenError": [],
-  "issue.AdvanceError": [],
-  "issue.CasError": [],
   "issue.DepAddError": [
     "core.ref__issue.Issue",
     "issue.Issue",
@@ -987,11 +985,11 @@
   "memory.memories.success": [
     "memory.MemorySummary"
   ],
-  "annotation.listComments.arguments": [
+  "annotation.addComment.arguments": [
     "core.ref__model.Bead",
     "model.Bead"
   ],
-  "annotation.listComments.success": [
+  "annotation.addComment.success": [
     "annotation.Comment",
     "annotation.Comment__read",
     "core.rep__annotation.Comment__read"
@@ -1012,6 +1010,15 @@
     "model.Metadata",
     "model.PathString",
     "model.ResourceId"
+  ],
+  "annotation.listComments.arguments": [
+    "core.ref__model.Bead",
+    "model.Bead"
+  ],
+  "annotation.listComments.success": [
+    "annotation.Comment",
+    "annotation.Comment__read",
+    "core.rep__annotation.Comment__read"
   ],
   "annotation.addLabels.arguments": [
     "core.ref__model.Bead",
@@ -1185,15 +1192,6 @@
     "issue.Issue",
     "issue.Issue__read"
   ],
-  "issue.advanceMolecule.arguments": [
-    "core.ref__issue.Issue",
-    "issue.Issue"
-  ],
-  "issue.advanceMolecule.success": [
-    "core.rep__issue.Issue__read",
-    "issue.Issue",
-    "issue.Issue__read"
-  ],
   "issue.deferIssue.arguments": [
     "core.Timestamp",
     "core.ref__issue.Issue",
@@ -1211,29 +1209,6 @@
     "core.rep__issue.Issue__read",
     "issue.Issue",
     "issue.Issue__read"
-  ],
-  "issue.addComment.arguments": [
-    "core.ref__issue.Issue",
-    "issue.Issue",
-    "issue.text"
-  ],
-  "issue.addComment.success": [
-    "annotation.Comment",
-    "annotation.Comment__read",
-    "core.rep__annotation.Comment__read"
-  ],
-  "issue.compareAndSetMetadata.arguments": [
-    "core.ref__issue.Issue",
-    "issue.Issue"
-  ],
-  "issue.compareAndSetMetadata.success": [
-    "core.rep__issue.Issue__read",
-    "issue.Issue",
-    "issue.Issue__read"
-  ],
-  "issue.sweepIssues.arguments": [],
-  "issue.sweepIssues.success": [
-    "core.ImportReport"
   ],
   "issue.addDependency.arguments": [
     "core.ref__issue.Issue",
@@ -1298,11 +1273,11 @@
     "issue.Issue",
     "issue.Issue__read"
   ],
-  "issue.listBlockingAnnotations.arguments": [
+  "issue.listBlockingDependencies.arguments": [
     "core.ref__issue.Issue",
     "issue.Issue"
   ],
-  "issue.listBlockingAnnotations.success": [
+  "issue.listBlockingDependencies.success": [
     "issue.DependencyEntry"
   ]
 }

@@ -13,7 +13,7 @@ from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
 
-INDEX = "1fee30d2c1d2db85ffddb2e7255607b4577469e7557aa3da31e0cbc079696134"
+INDEX = "5cd4c960111c9f6034f4136cf50b09dfa0522aeddc7774dbd555b724da79c1cc"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -61,12 +61,24 @@ def check(directory):
             need(records.pop("x-bdp-sequence") is True, "import")
         need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
     operations = loads(payload["operations.json"])
-    need(len(operations) == 62, "catalog size")
+    need(len(operations) == 59, "catalog size")
+    need({"annotation/addComment", "issue/listBlockingDependencies"} <= operations.keys(),
+         "missing replacement operation")
+    retired = {"issue/" + name for name in (
+        "addComment", "listBlockingAnnotations", "advanceMolecule", "sweepIssues",
+        "compareAndSetMetadata",
+    )}
+    need(retired.isdisjoint(operations), "unexpected former Issue operation")
+    definitions = loads(payload["set1.schema.json"])["$defs"]
+    comment = definitions["annotation.addComment.arguments"]
+    need(set(comment["required"]) == {"target", "body"}
+         and comment["properties"]["target"] == {"$ref": "#/$defs/core.ref__model.Bead"}
+         and "issue" not in comment["properties"], "expected generic comment target")
     for name, row in operations.items():
         need(row["packageAuthority"] == owners[name.split("/")[0]], name)
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
-    result = audit(owners, loads(payload["relationships.json"]), members)
-    need(result == {"links": {"issue": 243, "memory": 24, "annotation": 4}, "failures": []},
+    result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation")
+    need(result == {"links": {"issue": 214, "memory": 24, "annotation": 5}, "failures": []},
          "relationship resolution")
     print("Verified combined draft", index["manifest"])
 

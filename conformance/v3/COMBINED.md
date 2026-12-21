@@ -10,6 +10,14 @@ Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
 
+Compared with the initial draft at `90bc586a`, Annotation owns
+`addComment` with a generic target. Issue exposes
+`listBlockingDependencies` under the existing CLI spelling.
+The three [Beads Common workflows](../../specs/src/packages/beads-common/issue-workflows.lumen.md)
+are separate source declarations. This bundle does not supply their installation.
+Use this index for the 70 domain members and this catalog for the 59 operations.
+Keep historical Issue replays on their original names and authorities.
+
 ## Verify from the repository root
 
 Use Python 3.11 in a clean environment. No compiler, database or provider is needed.
@@ -23,7 +31,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`bc4ef4495fb6699fd5e2658207050493db6ed166c12d033fee5be6c3ec4260ff`.
+`f1037005fe0e5c7e949878be44727890357c847d572b3383ca8a08ea63263b36`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -34,13 +42,13 @@ Use the actual service's discovery results for installed addresses.
 
 ## Reproduction by maintainers
 
-The inputs at BDP `9ccb549771620264097b01c1a7182a1bb5237dbd` and
+The inputs at BDP `c32449349cc33da133d4acd0f2f97eb0edb41bfa` and
 Lumen `e965e2923fd6be5932eb0a23a537fd50a142378e` produced two identical
 outputs with Python 3.11 and PyYAML 6.0.5. Regeneration requires access
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect bc4ef4495fb6699fd5e2658207050493db6ed166c12d033fee5be6c3ec4260ff
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect f1037005fe0e5c7e949878be44727890357c847d572b3383ca8a08ea63263b36
 diff -qr specs/generated/combined OUT
 ```
 

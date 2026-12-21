@@ -103,6 +103,21 @@ def inventory(
                 if not opt and "=" not in t
             },
         )
+    # The original corpus replays the pre-move Issue inputs from 90bc586a.
+    # These are offline argument checks only. Never redirect a historical
+    # request to a different installed operation or infer candidate coverage.
+    blocking = signatures.pop("issue/listBlockingDependencies")
+    need(blocking == ({"issue"}, set()), "review changed blocking arguments")
+    prior = {
+        "issue/blocking-annotations": blocking,
+        "issue/advance": ({"issue"}, {"issue"}),
+        "issue/metadata/compare-and-set": ({"issue", "key", "expected", "value"},
+                                           {"issue", "key", "value"}),
+        "issue/comment": ({"issue", "body", "author"}, {"issue", "body"}),
+        "issue/sweepIssues": ({"tier", "dryRun"}, set()),
+    }
+    need(not signatures.keys() & prior.keys(), "unexpected legacy Issue member")
+    signatures.update(prior)
     need(len({c["id"] for c in rows}) == len(rows), "duplicate scenario")
     if edits:
         from core_edits import check_inventory

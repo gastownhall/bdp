@@ -6,6 +6,13 @@ The suite targets the nested owner-value package at `0.1.0-draft.1`. Its
 expectations are independent of Beads. Native product tests supply coverage ideas.
 No Proposed operations, installed provider or product checkout are needed in CI.
 
+The [current combined draft](../COMBINED.md) has 21 Issue operations.
+The original 25-path corpus below remains a historical replay. Four
+operations moved to other owners and one read changed name. Use the
+matching checkout for older live providers and captures. Do not submit
+old requests against the new members or transfer their grades. The
+opt-in candidate admission check uses the current combined identity index.
+
 ## Run from the BDP root with Python 3.11
 
 ```sh

@@ -57,7 +57,22 @@ def source_gaps(sources, root=ROOT):
 # negative media checks for scalar writes. They cannot qualify paging.
 # They do not change any of its requests or expected results. Never apply
 # this mapping to installation checks or to the source identity report.
+# The old Issue corpus exercises the original owners and paths. These
+# exact pairs permit replay of that cohort only. Moved workflows, the
+# generic comment target and renamed read require new candidate evidence.
 REPLAY_INPUTS = {
+    "specs/src/packages/annotation/rc7/annotation.lumen.md": (
+        "f54e0909615fabac5a73a058d79217187091ac1feec5cfc5b3b7dd0cf0b0c433",
+        "a17b46991b02bc80aa0d005b5544192d02c990decbf2b842df5b20f031a2cb4b",
+    ),
+    "specs/src/packages/issue/rc7/issue.lumen.md": (
+        "2423f63da8c494a1d578acbbd50fd21e6a7c4d3695d5084ec4bc343edacbb77b",
+        "c1e58c1e7fe8eaa077ccd56345ab80b855f0842e1c58665b33f679d4df3f0cc8",
+    ),
+    "specs/src/packages/issue/rc7/operations.lumen.md": (
+        "5008f3fb1947d7b8458069f59c3032883feb9d949323d0998644ab2a5792dbdb",
+        "bc77d10cd172eefbacd0bb55a31f215b31b5ac0859b6d8b04f0327d0b866168e",
+    ),
     "specs/src/packages/model/distribution.lumen.md": (
         "ccfadd41c008631e19f6afc41abcbc6deb4308a0907645ed177f21cfb1ffff6a",
         "06e7e69c39af3c4d45f6859a70e4b724242bf00aa798b69abc13177684f7f880",

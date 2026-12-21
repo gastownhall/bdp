@@ -69,11 +69,11 @@ def comment_target(row):
     return node["relationship"]
 
 
-def audit(owners, families, packages):
+def audit(owners, families, packages, *, comment_owner="issue"):
     need(len({owners[p] for p in PACKAGES}) == len(PACKAGES), "ambiguous authorities")
     known = {(owners[p], name) for p in PACKAGES for name in families[p]}
     expected = {"authority": owners["annotation"], "type": "AnnotationTarget"}
-    required = {("issue", "addComment"), ("annotation", "listComments")}
+    required = {(comment_owner, "addComment"), ("annotation", "listComments")}
     failures, counts = [], {}
     for package in PACKAGES:
         counts[package] = 0

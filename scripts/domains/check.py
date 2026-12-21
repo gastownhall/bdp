@@ -33,7 +33,7 @@ RESULTS = {
     "addDependency": "Result<rep<Issue>,DepAddError>",
     "removeDependency": "rep<Issue>",
     "listDependencies": "[DependencyEntry]",
-    "listBlockingAnnotations": "[DependencyEntry]",
+    "listBlockingDependencies": "[DependencyEntry]",
     "createReference": "Result<rep<Memory>,ReferenceError>",
     "supersedeMemory": "Result<rep<Memory>,SupersedeError>",
     "createRequires": "Result<rep<Constraint>,RequiresError>",
@@ -132,9 +132,25 @@ def check_package(name, size):
         check_dependencies(tree)
     old = surface(parse(base / manifest.name, legacy=True), legacy=True)
     if name == "issue":
-        # Preserve every legacy binding and require both additive comment hints.
-        old["addComment"][0]["extern.cli.aliases"] = ["/comments/add"]
-        old["addComment"][1].append(("author", True, None, {}))
+        # Follow the four moved bindings and the renamed read across owners.
+        annotation = surface(parse(BASE / "annotation/rc7/annotation.lumen.md"))
+        common = surface(parse(BASE / "beads-common/issue-workflows.lumen.md"))
+        comment = old.pop("addComment")
+        comment[0].update({"extern.cli.aliases": ["/comments/add"], "bdp.path": "annotation/comment"})
+        comment[1][0] = ("target", *comment[1][0][1:])
+        comment[1].append(("author", True, None, {}))
+        if annotation["addComment"] != comment:
+            raise ValueError("comment CLI drift")
+        workflows = {}
+        for key in ("advanceMolecule", "sweepIssues", "compareAndSetMetadata"):
+            workflows[key] = old.pop(key)
+            hints = workflows[key][0]
+            hints["bdp.path"] = "beads-common/" + hints["bdp.path"].removeprefix("issue/")
+        if common != workflows:
+            raise ValueError("Beads Common CLI drift")
+        blocking = old.pop("listBlockingAnnotations")
+        blocking[0]["bdp.path"] = "issue/listBlockingDependencies"
+        old["listBlockingDependencies"] = blocking
     new = surface(parse(manifest.with_name("operations.lumen.md")))
     if len(new) != size or new != old:
         raise ValueError((name, len(new), [k for k in new.keys() | old.keys() if new.get(k) != old.get(k)]))
@@ -178,4 +194,4 @@ def check_navigation(documents, tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
-        check_navigation([check_package("issue", 25), check_package("memory", 19)], Path(directory))
+        check_navigation([check_package("issue", 21), check_package("memory", 19)], Path(directory))

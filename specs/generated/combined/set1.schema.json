@@ -4776,62 +4776,6 @@
         }
       ]
     },
-    "issue.AdvanceError": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "not-a-molecule"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "no-next-step"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "gate-unmet"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        }
-      ]
-    },
-    "issue.CasError": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "const": "expectation-mismatch"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        }
-      ]
-    },
     "issue.DepAddError": {
       "oneOf": [
         {
@@ -7686,14 +7630,24 @@
         "$ref": "#/$defs/memory.MemorySummary"
       }
     },
-    "annotation.listComments.arguments": {
+    "annotation.addComment.arguments": {
       "type": "object",
       "properties": {
-        "ref": {
+        "target": {
           "$ref": "#/$defs/core.ref__model.Bead"
+        },
+        "body": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "body"
+      ]
     },
     "annotation.Comment__read": {
       "anyOf": [
@@ -7765,6 +7719,18 @@
         "type",
         "body"
       ]
+    },
+    "annotation.addComment.success": {
+      "$ref": "#/$defs/core.rep__annotation.Comment__read"
+    },
+    "annotation.listComments.arguments": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/core.ref__model.Bead"
+        }
+      },
+      "additionalProperties": false
     },
     "annotation.listComments.success": {
       "type": "array",
@@ -9404,21 +9370,6 @@
     "issue.reopenIssue.success": {
       "$ref": "#/$defs/core.rep__issue.Issue__read"
     },
-    "issue.advanceMolecule.arguments": {
-      "type": "object",
-      "properties": {
-        "issue": {
-          "$ref": "#/$defs/core.ref__issue.Issue"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "issue"
-      ]
-    },
-    "issue.advanceMolecule.success": {
-      "$ref": "#/$defs/core.rep__issue.Issue__read"
-    },
     "issue.deferIssue.arguments": {
       "type": "object",
       "properties": {
@@ -9451,65 +9402,6 @@
       "items": {
         "$ref": "#/$defs/core.rep__issue.Issue__read"
       }
-    },
-    "issue.addComment.arguments": {
-      "type": "object",
-      "properties": {
-        "issue": {
-          "$ref": "#/$defs/core.ref__issue.Issue"
-        },
-        "body": {
-          "$ref": "#/$defs/issue.text"
-        },
-        "author": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "issue",
-        "body"
-      ]
-    },
-    "issue.addComment.success": {
-      "$ref": "#/$defs/core.rep__annotation.Comment__read"
-    },
-    "issue.compareAndSetMetadata.arguments": {
-      "type": "object",
-      "properties": {
-        "issue": {
-          "$ref": "#/$defs/core.ref__issue.Issue"
-        },
-        "key": {
-          "type": "string"
-        },
-        "expected": {},
-        "value": {}
-      },
-      "additionalProperties": false,
-      "required": [
-        "issue",
-        "key",
-        "value"
-      ]
-    },
-    "issue.compareAndSetMetadata.success": {
-      "$ref": "#/$defs/core.rep__issue.Issue__read"
-    },
-    "issue.sweepIssues.arguments": {
-      "type": "object",
-      "properties": {
-        "tier": {
-          "type": "string"
-        },
-        "dryRun": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
-    "issue.sweepIssues.success": {
-      "$ref": "#/$defs/core.ImportReport"
     },
     "issue.addDependency.arguments": {
       "type": "object",
@@ -9647,7 +9539,7 @@
         }
       }
     },
-    "issue.listBlockingAnnotations.arguments": {
+    "issue.listBlockingDependencies.arguments": {
       "type": "object",
       "properties": {
         "issue": {
@@ -9656,7 +9548,7 @@
       },
       "additionalProperties": false
     },
-    "issue.listBlockingAnnotations.success": {
+    "issue.listBlockingDependencies.success": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/issue.DependencyEntry"
