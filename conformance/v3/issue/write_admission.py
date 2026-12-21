@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from beads import asserted_actor, connect_http, handle_termination
+from beads import Intrinsic, asserted_actor, connect_http, handle_termination
 from grade import check_problem, loads, need
 from graph_profile import read, resolve
 from run import digest, pin
@@ -168,7 +168,7 @@ def run(data, request=None):
         scope = read(get("sys/capabilities"), "capabilities")["body"]["scope"]
         profile = (scope["idModel"], scope["revisionModel"])
         need(profile in (("permanent", "versioned"), ("reusable", "unversioned")), "unsupported scope")
-        inventory = get("-/operations")
+        inventory = get(Intrinsic.OPERATIONS)
         paths = resolve(inventory, get, OPS)
         need(paths.keys() == OPS.keys(), "missing Core writes")
         descriptors = {r["id"]["id"]: r["body"] for r in inventory["body"]}
