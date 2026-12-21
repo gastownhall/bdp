@@ -442,6 +442,12 @@
       "reason": "Current discovery inventories and effective public mounts on read-only loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_discovery_media.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Discovery media negotiation, Markdown indexes and service links on mounted loopback fixtures."
+    },
+    {
       "path": "conformance/v3/service/witness/test_heading_population.py",
       "runner": "python",
       "lane": "artifact",
