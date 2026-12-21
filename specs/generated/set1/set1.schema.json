@@ -2764,6 +2764,14 @@
           "$ref": "#/$defs/model.integer",
           "minimum": 0
         },
+        "identities": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "revisions": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
         "acceptedThrough": {
           "$ref": "#/$defs/core.Ordinal"
         }
