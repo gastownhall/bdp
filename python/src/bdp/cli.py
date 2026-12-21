@@ -58,18 +58,18 @@ def cli_hints(kind, *sources):
     for source in sources:
         metadata = source.get("metadata", {})
         if not isinstance(metadata, dict) or not isinstance(metadata.get("extern", {}), dict):
-            raise ValueError(f"invalid {kind} hints")
+            raise ProtocolError(f"invalid {kind} hints")
         for obj, key in ((metadata, "extern.cli"), (metadata.get("extern", {}), "cli")):
             if key not in obj:
                 continue
             value = obj[key]
             if not isinstance(value, dict):
-                raise ValueError(f"invalid {kind} hints")
+                raise ProtocolError(f"invalid {kind} hints")
             # Distinguish JSON booleans from integers, ignoring object key order.
             if found is not None and (
                 json.dumps(found, sort_keys=True) != json.dumps(value, sort_keys=True)
             ):
-                raise ValueError(f"conflicting {kind} hints")
+                raise ProtocolError(f"conflicting {kind} hints")
             found = value
     return found or {}
 
@@ -83,7 +83,7 @@ def operation_hints(row, body):
         or not isinstance(aliases, list)
         or not all(isinstance(alias, str) for alias in aliases)
     ):
-        raise ValueError("invalid operation hints")
+        raise ProtocolError("invalid operation hints")
     return value
 
 
@@ -92,7 +92,7 @@ def parameter_hints(param):
     if "positional" in value and (
         type(value["positional"]) is not int or value["positional"] < 0
     ):
-        raise ValueError("invalid positional parameter hints")
+        raise ProtocolError("invalid positional parameter hints")
     return value
 
 
@@ -160,7 +160,7 @@ def parameter_flags(params):
         if flag in BUILTINS:
             return
         if flag in flags and flags[flag] != (p, file):
-            raise ValueError(f"ambiguous option {flag}")
+            raise ProtocolError(f"ambiguous option {flag}")
         flags[flag] = (p, file)
 
     for p in params:
@@ -169,7 +169,7 @@ def parameter_flags(params):
             continue
         if "positional" in h:
             if h["positional"] in positions:
-                raise ValueError("ambiguous positional argument")
+                raise ProtocolError("ambiguous positional argument")
             positions[h["positional"]] = p
         name = h.get("flag", p["name"])
         for alias in [name, kebab(name), *h.get("aliases", [])]:
@@ -365,7 +365,7 @@ def project(client, tokens, *, reflected=False, machine=False):
             choices = modes.setdefault(mode["of"], {})
             option = "--" + mode["flag"]
             if option in choices:
-                raise ValueError("ambiguous mode")
+                raise ProtocolError("ambiguous mode")
             choices[option] = row
             continue
         for name in dict.fromkeys(
@@ -373,7 +373,7 @@ def project(client, tokens, *, reflected=False, machine=False):
         ):
             words = tuple(name.strip("/").replace("/", " ").split())
             if not words:
-                raise ValueError("empty command name")
+                raise ProtocolError("empty command name")
             if not h.get("hidden"):
                 listed.add(words)
             rows = commands.setdefault(words, [])
@@ -387,7 +387,7 @@ def project(client, tokens, *, reflected=False, machine=False):
         raise ValueError("unknown operation")
     words = max(matches, key=len)
     if len(commands[words]) != 1:
-        raise ValueError("ambiguous operation")
+        raise ProtocolError("ambiguous operation")
     row = commands[words][0]
     args = prefix + tokens[len(words) :]
     path = row["id"]["id"].removeprefix("sys/packages/")
@@ -408,7 +408,7 @@ def project(client, tokens, *, reflected=False, machine=False):
     if selected:
         row = selected[0]
     if row["id"].get("scope") is not None:
-        raise ValueError("expected local operation")
+        raise ProtocolError("expected local operation")
     body = row["body"]
     show = standard_package(body) == "core" and body["memberName"] == "show"
     args, metadata, mode = bind(
@@ -479,21 +479,20 @@ def main():
         if kind in ("failure", "fault") or "code" in exc.body:
             return 4
         return 5
-    except ProtocolError as exc:
+    except (ValueError, csv.Error) as exc:
         print(exc, file=sys.stderr)
-        return 5
+        return 1
     except (
+        ProtocolError,
         KeyError,
         TypeError,
-        ValueError,
         IndexError,
         OSError,
         AttributeError,
         RecursionError,
-        csv.Error,
     ) as exc:
         print(exc, file=sys.stderr)
-        return 2
+        return 5
 
 
 def entry():

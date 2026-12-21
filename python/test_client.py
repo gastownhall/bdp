@@ -283,6 +283,36 @@ class Mounted(unittest.TestCase):
         self.responses["/store/-/operations"][1].append(row)
         return row
 
+    def test_candidate_missing_revision_is_usage_before_dispatch(self):
+        self.responses["/store/"] = (200, {
+            "version": "0.2.3-rc.7.0",
+            "links": {"serviceMeta": self.url + "/-/capabilities"},
+        })
+        self.responses["/store/-/capabilities"] = (200, {"scope": {}, "basis": {"operations": {}, "call": {}}})
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "specs/generated/set1/manifest.json").read_text())["authorities"]
+        for name in ("update", "delete"):
+            body = self.install("core", name)["body"]
+            body["packageAuthority"] = pins["core"]
+            body["signature"]["parameters"] = [
+                {"name": "target", "type": {"kind": "ref"}, "required": True,
+                 "metadata": {"extern.cli": {"positional": 0}}},
+                {"name": "ifRevision", "type": {"kind": "scalar", "of": "string"}},
+            ]
+            for prefix in ([], ["reflected", "core"]):
+                with self.subTest(name=name, prefix=prefix):
+                    self.events.clear()
+                    out = io.StringIO()
+                    err = io.StringIO()
+                    argv = ["bdp-python", "--scope", self.url, *prefix, name, "a", "--if-revision"]
+                    with (patch.object(sys, "argv", argv), contextlib.redirect_stdout(out),
+                          contextlib.redirect_stderr(err)):
+                        status = main()
+                    self.assertEqual(status, 1, err.getvalue())
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertIn("missing value for --if-revision", err.getvalue())
+                    self.assertEqual([e[0] for e in self.events], ["GET"] * 3)
+
     def test_terminal_call(self):
         body = self.install("core", "list")["body"]
         path = "/store/sys/packages/core/list/-/call"
@@ -338,7 +368,7 @@ class Mounted(unittest.TestCase):
             ],
         )
         self.events.clear()
-        self.invoke("discover", "--output-mode=jsonl", status=2)
+        self.invoke("discover", "--output-mode=jsonl", status=1)
         self.assertEqual(len(self.events), 2)
 
     def test_terminal_show(self):
@@ -451,13 +481,13 @@ class Mounted(unittest.TestCase):
         old = {"name": "dep count"}
         for other in ({"name": "other"}, {}, [], None):
             row["metadata"] = {"extern.cli": other, "extern": {"cli": old}}
-            self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+            self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=5))
         for invalid in ({"name": 1}, {"aliases": "foo"}, {"aliases": [None]}, {"hidden": 1}):
             row["metadata"] = {"extern.cli": invalid}
-            self.assertIn("operation hints", self.invoke("reflected", "--help", status=2))
+            self.assertIn("operation hints", self.invoke("reflected", "--help", status=5))
         row["metadata"] = {"extern.cli": old}
         row["body"]["metadata"] = {"extern": {"cli": {"name": "other"}}}
-        self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=2))
+        self.assertIn("operation hints", self.invoke("reflected", "dep", "count", status=5))
         self.assertFalse(any(event[0] == "POST" for event in self.events))
 
     def test_root_ignores_reflected_operation_names(self):
@@ -518,7 +548,7 @@ class Mounted(unittest.TestCase):
         for malformed in ('red,"unfinished', 'bare"quote', "a,b\nc,d", "\nno", ""):
             with self.subTest(malformed=malformed):
                 start = len(self.events)
-                self.invoke(*words, "A", "--labels", "end", "--labels", malformed, status=2)
+                self.invoke(*words, "A", "--labels", "end", "--labels", malformed, status=1)
                 self.assertFalse(any(method == "POST" for method, *_ in self.events[start:]))
 
     def test_inconsistent_parameter_hints_refused_before_call(self):
@@ -529,14 +559,14 @@ class Mounted(unittest.TestCase):
                  "metadata": {"extern.cli": literal, "extern": {"cli": {"positional": 0}}}}
             ]
             self.assertIn("parameter hints", self.invoke(
-                "reflected", "memory", "recall", "item", status=2
+                "reflected", "memory", "recall", "item", status=5
             ))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
     def test_root_ambiguity(self):
         self.install("core", "list")
         self.install("core", "list", "other/list")
-        self.assertIn("ambiguous", self.invoke("list", status=2))
+        self.assertIn("ambiguous", self.invoke("list", status=5))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
     def test_current_standard_packages(self):
@@ -558,7 +588,7 @@ class Mounted(unittest.TestCase):
         self.assertEqual(self.invoke("--help").splitlines(), ["count", "show"])
         self.invoke("show", "a@r7")
         self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
-        self.assertIn("duplicate", self.invoke("show", "a", "--target", "b", status=2))
+        self.assertIn("duplicate", self.invoke("show", "a", "--target", "b", status=1))
         for prefix in ([], ["reflected", "core"]):
             self.invoke(*prefix, "show", "--target", "a@r7")
             self.assertEqual(self.events[-1], ("GET", "/store/a?revision=r7", None))
@@ -599,7 +629,7 @@ class Mounted(unittest.TestCase):
         ):
             with self.subTest(authority=value):
                 row["packageAuthority"] = value
-                self.assertIn("unknown operation", self.invoke("show", status=2))
+                self.assertIn("unknown operation", self.invoke("show", status=1))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
 
     def test_root_show(self):
