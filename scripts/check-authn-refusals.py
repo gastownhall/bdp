@@ -105,7 +105,7 @@ def exercise(binary, rust, root, server, mode, expected):
     server.unexpected = False
     url = f"http://127.0.0.1:{server.server_port}"
     server.issuer = url + "/issuer"
-    home = root / "config" / "bd"
+    home = root / ".config" / "bd"
     home.mkdir(parents=True, mode=0o700)
     log = root / "events"
     program = [sys.executable, "-I", str(SCRIPT), "--serve", mode, server.issuer, str(log)]
