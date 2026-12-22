@@ -16,6 +16,11 @@ Verify the child authority and ordered signatures before calling `describe`.
 Keep these paths and private calls on the child connection. The service
 continues to use its own discovery rules. See the [child profile](src/authn.lumen.md).
 
+A provider child using C0 discovery instead starts with `GET /` and
+follows its mounted `/-/capabilities` link. It can expose the same
+`authn@0.1.0` package. The replay below tests only the direct
+`/sys/capabilities` child profile on both transports.
+
 ## Synthetic provider replay
 
 From the BDP root, use a Python 3.11+ environment with h2 4.4.1 and an

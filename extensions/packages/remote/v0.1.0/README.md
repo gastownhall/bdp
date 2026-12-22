@@ -52,12 +52,22 @@ python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd
 python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd --revisioned
 python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp
 python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --references
+python3 -I scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --account-fixture /absolute/path/to/authn-fixture.py
 ```
 
 The bd checks exercise ordered v0 reads and write preflight against a
 disposable HTTP service, then pinned BDP Get and guarded delete against
 a revisioned fixture. The bdp check starts isolated file-backed child
 services and observes update and delete effects on overlapping IDs.
+
+Both bd profiles and the bdp account probe register one exact URL twice
+with distinct synthetic bearers. The bdp probe requires the trusted
+[standalone provider and Python environment](../../authn/v0.1.0/README.md)
+and installs the provider only in a disposable client home. With east
+selected, a read of west, relative, east and west must return the account
+markers west, east, east and west for the same object. A conflicting
+explicit write must report a target conflict without sending a mutation.
+
 The reflected probe records the actual operation arguments on a loopback
 service. It checks positional, flag and repeated reference binding, literal
 strings, local-only and pinned constraints, unknown aliases and ambiguous

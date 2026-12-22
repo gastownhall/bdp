@@ -5,8 +5,10 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import secrets
 import shlex
 import subprocess
+import sys
 import tempfile
 import threading
 from urllib.parse import urlsplit
@@ -30,6 +32,7 @@ class V0(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         pin = self.headers.get("Bd-Project-Id")
+        account = getattr(self.server, "accounts", {}).get(self.headers.get("Authorization"))
         status = 200
         if pin and pin != group:
             self.server.unexpected.append("project_mismatch")
@@ -39,7 +42,7 @@ class V0(BaseHTTPRequestHandler):
             doc = dict(api_version="v0", wire_revision=2, project_id=group)
         elif path == "v0/beads/issues/docs-42":
             self.server.reads.append(group)
-            doc = dict(id="docs-42", title=group, revision="1", status="open", issue_type="task")
+            doc = dict(id="docs-42", title=account or group, revision="1", status="open", issue_type="task")
         else:
             self.server.unexpected.append("path")
             self.send_error(404)
@@ -152,18 +155,26 @@ class BdpRead(BaseHTTPRequestHandler):
         if group not in ("a", "b"):
             self.send_error(404)
             return
+        account = getattr(self.server, "accounts", {}).get(self.headers.get("Authorization"))
         status = 200
         if not path:
             doc = dict(version="0.2.3", scope="urn:fixture:" + group)
-        elif path == "sys/capabilities":
+        elif path == "sys/capabilities" and not getattr(self.server, "reflect", False):
             doc = dict(body=dict(core=dict(get={})))
+        elif path == "sys/capabilities":
+            doc = dict(id=dict(id="sys/capabilities"), type="capabilities", body=dict(
+                core=dict(get={}), basis=dict(get={}, delete={}, operations={}),
+                scope=dict(revisionModel="unversioned", idModel="reusable", storageClasses=[])))
+        elif path == "-/operations" and getattr(self.server, "reflect", False):
+            doc = [dict(id=dict(id="sys/packages/core/show"), type="operation", body=dict(
+                memberName="show", packageAuthority=dict(scope="uri", id="https://pkg.gastownhall.dev/core")))]
         elif path == "notes/a":
             self.server.reads.append((group, url.query))
             if url.query == "revision=missing" or group in self.server.deleted:
                 status = 404
                 doc = dict(status=404, code="resource-not-found")
             else:
-                doc = dict(id=dict(id=path, rev="r1"), type="item", body=dict(title=group))
+                doc = dict(id=dict(id=path, rev="r1"), type="item", body=dict(title=account or group))
         else:
             self.send_error(404)
             return
@@ -214,6 +225,67 @@ def bd_revisioned(binary, root):
         run("show", west, refuse=True)
         check(json.loads(run("show", east))[0]["body"]["title"] == "b", "changed other service")
         print("PASS qualified delete and independently observed isolation")
+
+
+def same_url(binary, root, revisioned, provider=None):
+    """Give both registrations identical URL, project, object ID and revision."""
+    env = dict(HOME=str(root), XDG_CONFIG_HOME=str(root / ".config"), PATH="/usr/bin:/bin",
+               TMPDIR=str(root), BD_REMOTE="east", DO_NOT_TRACK="1", BD_NO_UPDATE="1",
+               GIT_CEILING_DIRECTORIES=str(root))
+    tokens = {name: secrets.token_hex(24) for name in ("west", "east")}
+
+    def variable(name):
+        return "BD_TOKEN_" + name.upper()
+
+    if provider:
+        env["BDP_HOME"] = str(root / "client")
+        env["BDP_REMOTE"] = env.pop("BD_REMOTE")
+    else:
+        env.update({variable(name): token for name, token in tokens.items()})
+
+    def run(*args, refuse=False, login=None):
+        result = subprocess.run([binary, *args, "--json"], cwd=root, env=env, timeout=15,
+                                input=(tokens[login] + "\n").encode() if login else b"", capture_output=True)
+        check(all(t.encode() not in result.stdout + result.stderr for t in tokens.values()),
+              "exposed private input")
+        check(result.returncode > 0 if refuse else result.returncode == 0,
+              "same URL " + args[0] + " exit")
+        if refuse:
+            reason = (result.stdout + result.stderr).lower()
+            check(b"conflict" in reason or b"single remote" in reason, "unexpected refusal")
+        return result.stdout
+
+    with fixture(BdpRead if revisioned else V0) as server:
+        server.deleted = set()
+        server.accounts = {"Bearer " + token: name for name, token in tokens.items()}
+        server.reflect = bool(provider)
+        url = f"http://127.0.0.1:{server.server_port}/a"
+        if provider:
+            install = subprocess.run([sys.executable, "-I", provider, "install", url], env=env,
+                                     cwd=root, timeout=10, stdin=subprocess.DEVNULL, capture_output=True)
+            check(install.returncode == 0, "fixture installation")
+        for name in tokens:
+            if provider:
+                run("remote", "add", name, url)
+                run("remote", "login", name, "--provider", "bearer", "--with-token", login=name)
+            else:
+                run("remote", "add", name, url, "--protocol", "bdp" if revisioned else "v0")
+                run("remote", "login", name, "--token-env", variable(name))
+        resource = "notes/a" if revisioned else "docs-42"
+        west, east = ("//" + name + "/" + resource for name in tokens)
+        rows = json.loads(run("show", west, resource, east, west))
+        check([row.get("body", row)["title"] for row in rows] == ["west", "east", "east", "west"],
+              "same URL account order")
+        print("PASS same URL distinct accounts, mixed and repeated reads")
+        if provider:
+            run("-R", "east", "delete", west, refuse=True)
+        elif revisioned:
+            run("-R", "east", "bdp", "delete", west, "--force", refuse=True)
+        else:
+            run("-R", "east", "update", west, "--title", "changed", refuse=True)
+            run("update", west, east, "--title", "changed", refuse=True)
+        check(not server.unexpected, "same URL conflicting mutation reached service")
+        print("PASS same URL conflicting mutation refused before effects")
 
 
 class RefService(BaseHTTPRequestHandler):
@@ -319,7 +391,11 @@ def main():
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--revisioned", action="store_true", help="test bd against a revisioned BDP fixture")
     profile.add_argument("--references", action="store_true", help="test the bdp projection profile")
+    profile.add_argument("--account-fixture", type=Path, help="trusted standalone bearer fixture for bdp")
     args = parser.parse_args()
+    if args.account_fixture and (args.bd or not args.account_fixture.is_absolute()
+                                 or not args.account_fixture.is_file()):
+        parser.error("--account-fixture requires --bdp and an absolute fixture path")
     binary = args.bd or args.bdp
     if not binary.is_absolute() or not binary.is_file():
         parser.error("absolute binary path required")
@@ -327,7 +403,9 @@ def main():
         print("binary SHA-256", hashlib.file_digest(stream, "sha256").hexdigest())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        if args.revisioned:
+        if args.account_fixture:
+            same_url(binary, root, True, args.account_fixture)
+        elif args.revisioned:
             if args.bdp:
                 parser.error("the revisioned fixture requires bd")
             bd_revisioned(binary, root)
@@ -340,6 +418,10 @@ def main():
                 exercise(binary, root, server)
         else:
             exercise(binary, root)
+
+    if args.bd:
+        with tempfile.TemporaryDirectory() as tmp:
+            same_url(binary, Path(tmp).resolve(), args.revisioned)
 
 
 if __name__ == "__main__":

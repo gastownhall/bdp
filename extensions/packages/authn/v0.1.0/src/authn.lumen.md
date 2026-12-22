@@ -51,6 +51,13 @@ protocol version nor the extension manifest's `bdpTarget` selects or
 overrides the child revision. A child discovery failure must not trigger
 a service protocol change or a retry against the protected service.
 
+Two children implementing the same authn operations can use different
+discovery profiles. A child using C0 root discovery starts with `GET /`
+and follows the advertised link to `GET /-/capabilities` at the mount.
+The private profile defined here starts directly at `GET /sys/capabilities`.
+Select the profile explicitly before discovery. Do not probe the other
+sequence on failure or infer a profile from the package revision.
+
 Before private input, GET `/sys/capabilities` and require operations and
 unkeyed Call support. GET `/-/operations` on the same stream connection.
 For this profile require exactly one matching row per entry in the
