@@ -1,0 +1,12 @@
+{
+  "paths": [
+    "authn/describe",
+    "authn/login",
+    "authn/continueLogin",
+    "authn/cancelLogin",
+    "authn/authorize",
+    "authn/feedback",
+    "authn/identity",
+    "authn/logout"
+  ]
+}

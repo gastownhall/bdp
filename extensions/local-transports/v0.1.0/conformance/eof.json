@@ -1,0 +1,4 @@
+{
+  "scenario": "child exits before response headers",
+  "expected": "fail request without reconnect or fallback"
+}
