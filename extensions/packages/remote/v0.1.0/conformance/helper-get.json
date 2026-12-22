@@ -1,0 +1,7 @@
+{
+  "scenario": {
+    "direction": "request",
+    "message": "{\"apiVersion\":\"beads.credential/v1\",\"kind\":\"CredentialRequest\",\"action\":\"get\",\"resource\":\"https://example.invalid/team\",\"origin\":\"https://example.invalid:443\",\"interactive\":false,\"refresh\":false,\"config\":{\"account\":\"sample\"},\"client\":{\"name\":\"bd\",\"version\":\"1.5\"}}"
+  },
+  "expected": true
+}

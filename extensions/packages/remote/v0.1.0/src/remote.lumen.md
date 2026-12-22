@@ -9,9 +9,8 @@ extern.cli.mount: /remote
 The personal registry belongs to the calling client. Never dispatch these
 operations to the selected service or allow its reflection to replace them.
 The service may supply public discovery and identity evidence. Only the
-client chooses trusted providers. See the [projected commands](../generated/cli.md)
-and [client examples](cli.md). Provider operations belong to
-[authn 0.1.0](../../../authn/v0.1.0/src/authn.lumen.md).
+client chooses trusted providers. See the [projected commands](../generated/cli.md),
+[client examples](cli.md) and [credential helpers](#credential-helpers).
 
 ## Registrations
 
@@ -20,7 +19,7 @@ different accounts at the same URI. Never return secrets, private arguments
 or credential sources. Match the canonical base including scheme, host,
 effective port and full mount path. Reject userinfo, query, fragment and
 ambiguous path separators. Preserve significant trailing slashes and path
-case. A synthetic local transport authority is never a credential audience.
+case. Only a real service endpoint can be a credential audience.
 
 ```lumen!
 ---: A personal registration as seen from the caller's current directory.
@@ -196,14 +195,60 @@ operation default(
 
 ## Providers
 
-Enumerate trusted IDs offline without a name. For a name, local eligibility
-for explicit bearer provisioning can be evaluated offline against the exact
-resource and local policy. Identify that basis in the reason. Eligibility
-does not establish service support, verified identity or issuer discovery.
-For methods requiring public discovery, use anonymous metadata and exact
-resource and issuer policy. If required discovery fails, report unavailable
-instead of an empty match or a claim of compatibility. Never activate a
-provider or read credentials during enumeration.
+Enumerate trusted IDs offline without a name. With a name, report local
+eligibility against the exact resource and policy. Identify this basis
+in the reason. Eligibility does not verify service support or identity.
+Never read credentials or start a helper to enumerate providers.
+Only trusted personal configuration can map an ID to an executable,
+permitted resource and nonsecret string configuration including account.
+Reject duplicate IDs. A service, project or remote registration cannot
+choose or override that mapping. Generic built-ins are optional in Go.
+Rust uses external helpers. Keep explicit account selection isolated
+from anonymous and legacy credential paths, including environment overrides.
+
+### Discovery stages
+
+In 1.5 use explicit configuration. Manual credentials and configured
+helpers work without public metadata or a capabilities probe. In 1.6
+OAuth discovery uses [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)
+protected resource metadata and [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)
+authorization server metadata. Validate the exact resource and issuer
+against local policy. Cloud advertises only its STS as authorization server.
+There is no custom exchange metadata or second login issuer. Report an
+unavailable required lookup separately from an empty provider match.
+Service capabilities may themselves require credentials.
+
+## Credential helpers
+
+The sole external protocol is `beads.credential/v1`. Adopt Julian’s
+[helper specification](https://github.com/gastownhall/beads/blob/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/engdocs/design/credential-helper-v1.md)
+and [fixtures](https://github.com/gastownhall/beads/tree/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/internal/creds/testdata/credhelper)
+from [Beads #8839](https://github.com/gastownhall/beads/pull/8839)
+for executable resolution, invocation, environment filtering, limits,
+framing, validation, versioning, errors, caching, refresh and host safety.
+The personal selection and commands here replace that document’s product
+configuration and command examples. No service protocol negotiation
+is required. A service version never determines the helper version.
+
+Invoke the trusted executable directly with one action argument. Supply a
+nonsecret `CredentialRequest` via `BEADS_CREDENTIAL_REQUEST` after environment
+filtering. Use the exact selected endpoint including mount as `resource`,
+the normalized scheme, host and explicit port as `origin`, and the selected
+string mapping as `config`. Never pass a personal alias or token as an
+argument. Only explicit `login` may interact. Require noninteractive `get`
+for credentials. Optional `login` and `logout` return token-free `Status`.
+Never print raw helper output. Only a valid nonzero `CredentialError`
+with `unsupported_action` permits local-only handling of an optional action.
+Reject incompatible replies and never fall through to another account.
+
+Isolate helper state by resource and configured account. Distinct aliases
+alone provide no isolation. Share in-flight acquisition and cache only for
+the same executable, origin, resource and digest of the full configuration.
+On 401 follow the pinned single-refresh rules, including the refused token
+digest and filtered first Bearer challenge. Treat challenge values as
+untrusted data. Never use them to select an executable or widen grants.
+Retry at most once with a different credential. Never refresh on 403,
+forward credentials across mounts or follow redirects.
 
 ```lumen!
 ---: Public provider capabilities and selection evidence.
@@ -212,7 +257,7 @@ type Provider {
   id: string,
   ---: Public implementation kind without launch details.
   implementation: string,
-  ---: Supported authn methods.
+  ---: Locally configured methods.
   methods: [Method],
   ---: Eligibility for the requested name, absent for an unfiltered listing.
   eligible?: bool,
@@ -220,8 +265,8 @@ type Provider {
   reason: string
 }
 
----: Method vocabulary shared with authn 0.1.0.
-type Method is "browser" | "device" | "provision" | "environment" | "machine"
+---: Client selection hints. Helpers own their interaction.
+type Method is "browser" | "device" | "provision" | "environment" | "machine" | "helper"
 
 ---: List trusted providers, optionally filtered for one destination.
 ---extern.cli.name: "providers"
@@ -327,12 +372,15 @@ Method flags are mutually exclusive. Provisioning and environment input require
 one target and exclude all. Never accept a token value as an argument.
 Select explicit provider, then prior selection, then sole compatible provider.
 Fail closed on a missing or incompatible choice. For ambiguity report eligible
-IDs and suggest an explicit choice. Prefer browser on interactive desktops,
-device on headless terminals and machine only for an explicit or previously
-selected workload provider. Never initiate human interaction unattended.
+IDs and suggest an explicit choice. Never infer an interactive method from a helper ID.
+Method flags require a compatible local implementation. Never inject
+tokens into helper config or invent action arguments. Never prompt unattended.
 
-Verify authority, signatures and live offer before private input. Complete
-pending flows through authn and cancel on interruption. Bind only on success
+For `remote login NAME --provider ID`, resolve the local mapping and account.
+Use optional login for interactive sign-in. For a get-only helper, report
+that login is unsupported and verify access with get before binding locally.
+A successful binding does not prove an interactive sign-in. Interrupting
+login stops further work. Bind only after verified access
 and only if destination, pins and previous selection still match. On conflict
 return a conflict row. Preserve the previous login and any shared credentials.
 Do not expose a candidate as selected or automatically repeat the login.
@@ -361,14 +409,14 @@ operation login(
   ---extern.cli.flag: all
   ---extern.cli.default: false
   all: bool = false,
-  ---: Choose a trusted provider by ID.
+  ---: Choose a trusted local provider ID and its configured account.
   ---extern.cli.flag: provider
   provider?: string,
-  ---: Request browser authorization. Excludes device, with-token and token-env.
+  ---: Request browser authorization when supported. Excludes device, with-token and token-env.
   ---extern.cli.flag: browser
   ---extern.cli.default: false
   browser: bool = false,
-  ---: Request device authorization.
+  ---: Request device authorization when supported.
   ---extern.cli.flag: device
   ---extern.cli.default: false
   device: bool = false,
@@ -386,9 +434,11 @@ operation login(
 
 ## Logout
 
-Identify affected aliases and directory bindings before removal. Call authn
-once per distinct provider, canonical resource and account. Preserve account
-selection. An unbound name must never borrow another login at the same URL.
+Identify affected aliases and directory bindings before removal. Invoke optional logout
+once per distinct helper, resource and configuration. Invalidate the matching
+cache and remove the local login while preserving account selection.
+Report unsupported logout as local removal only. A Status alone never
+proves revocation. An unbound name must never borrow another login at the same URL.
 When no login is selected, report unavailable with removed false, empty
 reference arrays and revocation notRequested. Report wider issuer effects separately. Failed or unsupported
 requested revocation fails the command even if local removal succeeds.
@@ -434,7 +484,9 @@ operation logout(
 
 Report anonymous only with positive evidence, signed out for a known absent
 credential, expired for confirmed expiry and unavailable with an error on
-provider failure. Without reliable evidence report unknown. Never prompt.
+provider failure. A sanitized optional helper subject is provider-reported
+display evidence only. Never infer a verified principal from a label, alias
+or helper response. Without reliable evidence report unknown. Never prompt.
 
 ```lumen!
 ---: Identity evidence for one destination.

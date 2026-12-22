@@ -1,4 +1,4 @@
 {
-  "scenario": "issuer-based method requires public discovery but metadata is unavailable",
-  "expected": "unavailable, distinguish from an empty match"
+  "scenario": "1.6 OAuth requires protected resource metadata but discovery fails",
+  "expected": "unavailable, distinguish from an empty match, keep explicit configuration usable"
 }

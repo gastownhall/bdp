@@ -283,7 +283,7 @@
           "name": "provider",
           "type": "string",
           "required": false,
-          "about": "Choose a trusted provider by ID.",
+          "about": "Choose a trusted local provider ID and its configured account.",
           "metadata": {
             "extern": {
               "cli": {
@@ -296,7 +296,7 @@
           "name": "browser",
           "type": "bool",
           "required": false,
-          "about": "Request browser authorization. Excludes device, with-token and token-env.",
+          "about": "Request browser authorization when supported. Excludes device, with-token and token-env.",
           "metadata": {
             "extern": {
               "cli": {
@@ -310,7 +310,7 @@
           "name": "device",
           "type": "bool",
           "required": false,
-          "about": "Request device authorization.",
+          "about": "Request device authorization when supported.",
           "metadata": {
             "extern": {
               "cli": {

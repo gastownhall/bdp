@@ -203,6 +203,8 @@ def main():
     shared = {"add", "other", "invalidAdd", "invalidDefault", "show", "missing",
               "list", "select", "inspect", "clear", "collision", "remove", "force"}
     for row in json.loads((CORPUS / "index.json").read_bytes())["cases"]:
+        if row["wireProfile"] == "beads.credential/v1":
+            continue  # Already scored separately by check-extensions.
         key = row["id"]
         case = json.loads((CORPUS / row["path"]).read_bytes())
         if isinstance(case["scenario"], str):

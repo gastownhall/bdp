@@ -94,7 +94,7 @@ the request authority (Host on HTTP/1.1) and scheme. Preserve the mount
 when resolving relative links. Only follow links inside the selected origin
 and mount on the same channel. Reject a change of channel or authority.
 
-Channel selection alone grants no provider trust. The [authn private Call rules](../../../packages/authn/v0.1.0/src/authn.lumen.md#destination-and-private-values) exclude attached sockets and require isolation of private input and diagnostics.
+Channel selection alone grants no provider trust.
 
 End of stream before a complete response fails the affected request.
 Never reconnect or retry implicitly. Bound startup and shutdown, close owned

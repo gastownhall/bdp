@@ -1,4 +1,4 @@
 {
-  "scenario": "cooperative cancellation during second pending login of three",
-  "expected": "preserve first success, cancel pending flow, return cancelled for second and third without starting third, nonzero exit"
+  "scenario": "interrupt the second explicit interactive login of three",
+  "expected": "preserve first success and prior bindings, mark second and third cancelled without starting third, nonzero exit"
 }

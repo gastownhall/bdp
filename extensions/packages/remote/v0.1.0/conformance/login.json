@@ -1,4 +1,4 @@
 {
-  "scenario": "login work work office with compatible device provider",
-  "expected": "one login per name in order, bind only complete results"
+  "scenario": "login work work office with trusted interactive helper",
+  "expected": "one login per name in order, verify get before binding"
 }

@@ -5,6 +5,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import runpy
 import secrets
 import shlex
 import subprocess
@@ -17,6 +18,20 @@ from urllib.parse import urlsplit
 def check(ok, label):
     if not ok:
         raise ValueError(label)
+
+
+def refused(handler, group, account):
+    if not getattr(handler.server, "protected", False):
+        return False
+    if account and (account, group) not in {("west", "a"), ("east", "a"), ("north", "b")}:
+        handler.server.unexpected.append("credential crossed mounts")
+    if account:
+        return False
+    handler.send_response(401)
+    handler.send_header("Content-Type", "application/json")
+    handler.end_headers()
+    handler.wfile.write(b'{"code":"unauthorized","message":"login required"}')
+    return True
 
 
 class V0(BaseHTTPRequestHandler):
@@ -33,6 +48,8 @@ class V0(BaseHTTPRequestHandler):
             return
         pin = self.headers.get("Bd-Project-Id")
         account = getattr(self.server, "accounts", {}).get(self.headers.get("Authorization"))
+        if refused(self, group, account):
+            return
         status = 200
         if pin and pin != group:
             self.server.unexpected.append("project_mismatch")
@@ -156,6 +173,8 @@ class BdpRead(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         account = getattr(self.server, "accounts", {}).get(self.headers.get("Authorization"))
+        if refused(self, group, account):
+            return
         status = 200
         if not path:
             doc = dict(version="0.2.3", scope="urn:fixture:" + group)
@@ -227,7 +246,7 @@ def bd_revisioned(binary, root):
         print("PASS qualified delete and independently observed isolation")
 
 
-def same_url(binary, root, revisioned, provider=None):
+def same_url(binary, root, revisioned, helpers=False, rust=False):
     """Give both registrations identical URL, project, object ID and revision."""
     env = dict(HOME=str(root), XDG_CONFIG_HOME=str(root / ".config"), PATH="/usr/bin:/bin",
                TMPDIR=str(root), BD_REMOTE="east", DO_NOT_TRACK="1", BD_NO_UPDATE="1",
@@ -237,20 +256,24 @@ def same_url(binary, root, revisioned, provider=None):
     def variable(name):
         return "BD_TOKEN_" + name.upper()
 
-    if provider:
+    if rust:
         env["BDP_HOME"] = str(root / "client")
         env["BDP_REMOTE"] = env.pop("BD_REMOTE")
+    if helpers:
+        env["PATH"] = str(Path(sys.executable).parent) + ":" + env["PATH"]
+        env["BEADS_FIXTURE_FILTER"] = "must-be-removed"
+        tokens.update(north=secrets.token_hex(24), denied=secrets.token_hex(24), malformed=secrets.token_hex(24))
     else:
         env.update({variable(name): token for name, token in tokens.items()})
 
-    def run(*args, refuse=False, login=None):
+    def run(*args, refuse=False, conflict=False):
         result = subprocess.run([binary, *args, "--json"], cwd=root, env=env, timeout=15,
-                                input=(tokens[login] + "\n").encode() if login else b"", capture_output=True)
+                                stdin=subprocess.DEVNULL, capture_output=True)
         check(all(t.encode() not in result.stdout + result.stderr for t in tokens.values()),
               "exposed private input")
         check(result.returncode > 0 if refuse else result.returncode == 0,
               "same URL " + args[0] + " exit")
-        if refuse:
+        if conflict:
             reason = (result.stdout + result.stderr).lower()
             check(b"conflict" in reason or b"single remote" in reason, "unexpected refusal")
         return result.stdout
@@ -258,34 +281,59 @@ def same_url(binary, root, revisioned, provider=None):
     with fixture(BdpRead if revisioned else V0) as server:
         server.deleted = set()
         server.accounts = {"Bearer " + token: name for name, token in tokens.items()}
-        server.reflect = bool(provider)
-        url = f"http://127.0.0.1:{server.server_port}/a"
-        if provider:
-            install = subprocess.run([sys.executable, "-I", provider, "install", url], env=env,
-                                     cwd=root, timeout=10, stdin=subprocess.DEVNULL, capture_output=True)
-            check(install.returncode == 0, "fixture installation")
-        for name in tokens:
-            if provider:
-                run("remote", "add", name, url)
-                run("remote", "login", name, "--provider", "bearer", "--with-token", login=name)
+        server.reflect = rust
+        server.protected = helpers
+        origin = f"http://127.0.0.1:{server.server_port}"
+        url = origin + "/a"
+        names = ["west", "east"]
+        if helpers:
+            names.append("north")
+            home = Path(env["BDP_HOME"]) if rust else Path(env["XDG_CONFIG_HOME"]) / "bd"
+            install = runpy.run_path(str(Path(__file__).with_name("check-credential-helper.py")))["install"]
+            accounts = dict(west="person", east="robot", north="person", denied="denied", malformed="malformed")
+            install(root, home, [("test-" + k, accounts[k], origin + "/b" if k == "north" else url, v)
+                                 for k, v in tokens.items()])
+        for name in names:
+            endpoint = origin + "/b" if name == "north" else url
+            flags = [] if rust else ["--protocol", "bdp" if revisioned else "v0"]
+            run("remote", "add", name, endpoint, *flags)
+            if helpers:
+                run("remote", "login", name, "--provider", "test-" + name)
             else:
-                run("remote", "add", name, url, "--protocol", "bdp" if revisioned else "v0")
                 run("remote", "login", name, "--token-env", variable(name))
         resource = "notes/a" if revisioned else "docs-42"
-        west, east = ("//" + name + "/" + resource for name in tokens)
+        west, east = ("//" + name + "/" + resource for name in names[:2])
         rows = json.loads(run("show", west, resource, east, west))
         check([row.get("body", row)["title"] for row in rows] == ["west", "east", "east", "west"],
               "same URL account order")
         print("PASS same URL distinct accounts, mixed and repeated reads")
-        if provider:
-            run("-R", "east", "delete", west, refuse=True)
+        if rust:
+            run("-R", "east", "delete", west, refuse=True, conflict=True)
         elif revisioned:
-            run("-R", "east", "bdp", "delete", west, "--force", refuse=True)
+            run("-R", "east", "bdp", "delete", west, "--force", refuse=True, conflict=True)
         else:
-            run("-R", "east", "update", west, "--title", "changed", refuse=True)
-            run("update", west, east, "--title", "changed", refuse=True)
+            run("-R", "east", "update", west, "--title", "changed", refuse=True, conflict=True)
+            run("update", west, east, "--title", "changed", refuse=True, conflict=True)
         check(not server.unexpected, "same URL conflicting mutation reached service")
         print("PASS same URL conflicting mutation refused before effects")
+        if helpers:
+            north = "//north/" + resource
+
+            def titles(*args):
+                data = json.loads(run("show", *args))
+                return [x.get("body", x)["title"] for x in (data if isinstance(data, list) else [data])]
+
+            check(titles(west, north, east) == ["west", "north", "east"], "mount isolation")
+            for bad in ("denied", "malformed"):
+                run("remote", "login", "west", "--provider", "test-" + bad, refuse=True)
+                check(bad + " login" in (root / "events").read_text().splitlines(), "missing negative action")
+                check(titles(west) == ["west"], "failed replacement")
+            run("remote", "logout", "west")
+            check("person logout" in (root / "events").read_text().splitlines(), "missing logout")
+            check(titles(east, north) == ["east", "north"], "logout crossed accounts or mounts")
+            run("show", west, refuse=True)
+            check(not server.unexpected, "unexpected service request")
+            print("PASS helper mounts, refused replacement and logout isolation")
 
 
 class RefService(BaseHTTPRequestHandler):
@@ -391,11 +439,10 @@ def main():
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--revisioned", action="store_true", help="test bd against a revisioned BDP fixture")
     profile.add_argument("--references", action="store_true", help="test the bdp projection profile")
-    profile.add_argument("--account-fixture", type=Path, help="trusted standalone bearer fixture for bdp")
+    parser.add_argument("--helpers", action="store_true", help="exercise disposable v1 accounts")
     args = parser.parse_args()
-    if args.account_fixture and (args.bd or not args.account_fixture.is_absolute()
-                                 or not args.account_fixture.is_file()):
-        parser.error("--account-fixture requires --bdp and an absolute fixture path")
+    if args.helpers and (args.references or (args.bdp and args.revisioned)):
+        parser.error("use --helpers with bd, bd --revisioned or bdp")
     binary = args.bd or args.bdp
     if not binary.is_absolute() or not binary.is_file():
         parser.error("absolute binary path required")
@@ -403,8 +450,8 @@ def main():
         print("binary SHA-256", hashlib.file_digest(stream, "sha256").hexdigest())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        if args.account_fixture:
-            same_url(binary, root, True, args.account_fixture)
+        if args.helpers:
+            same_url(binary, root, args.revisioned or bool(args.bdp), True, bool(args.bdp))
         elif args.revisioned:
             if args.bdp:
                 parser.error("the revisioned fixture requires bd")
@@ -419,7 +466,7 @@ def main():
         else:
             exercise(binary, root)
 
-    if args.bd:
+    if args.bd and not args.helpers:
         with tempfile.TemporaryDirectory() as tmp:
             same_url(binary, Path(tmp).resolve(), args.revisioned)
 

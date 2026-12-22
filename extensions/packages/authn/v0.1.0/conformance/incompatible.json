@@ -1,4 +1,0 @@
-{
-  "scenario": "client sees an incompatible authorize signature",
-  "expected": "reject before sending private input"
-}

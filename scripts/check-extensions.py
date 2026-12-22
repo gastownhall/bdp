@@ -49,7 +49,10 @@ def check(file, ids, write):
         payload = json.loads(raw)
         require(set(payload) == {"scenario", "expected"}, key)
         steps, results = payload["scenario"], payload["expected"]
-        if case["wireProfile"] == "bd-v0-loopback":
+        if case["wireProfile"] == "beads.credential/v1":
+            require(name == "remote" and isinstance(steps, dict) and set(steps) == {"direction", "message"}
+                    and isinstance(steps["message"], str) and isinstance(results, bool), key)
+        elif case["wireProfile"] == "bd-v0-loopback":
             require(name == "remote" and isinstance(steps, list) and steps and
                     all(isinstance(step, str) and step.isalpha() for step in steps) and
                     isinstance(results, list) and len(steps) == len(results), key)
@@ -87,23 +90,6 @@ def project(name, src):
             "generated/callables.json": catalog.read_bytes(),
         }
         require(all(op.get("about") and op.get("returns") for op in ops), src)
-        if name == "authn":
-            by_name = {op["operation"]: op for op in ops}
-            order = ["describe", "login", "authorize", "identity", "logout",
-                     "continueLogin", "cancelLogin"]
-            require(set(by_name) == {*order, "feedback"}, src)
-            inventory = []
-            for key in order:
-                op = by_name[key]
-                params = [p["name"] + ("" if p["required"] else "?") for p in op["parameters"]]
-                inventory.append({
-                    "id": {"id": "sys/packages/" + op["path"]},
-                    "body": {
-                        "packageAuthority": {"id": name, "rev": src.parents[1].name[1:]},
-                        "signature": {"parameters": params, "result": op["returns"]},
-                    },
-                })
-            outputs["generated/child-inventory.json"] = (json.dumps(inventory, indent=2) + "\n").encode()
         if name == "remote":
             outputs["generated/cli.md"] = appendix(ops, code.decode()).encode()
         return outputs
@@ -168,6 +154,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for file in sorted((ROOT / "extensions").rglob("manifest.json")):
         check(file, ids, args.write)
-    for extension in ("remote", "authn", "local-transports"):
+    for extension in ("remote", "local-transports"):
         require(any(key.startswith(extension + "@0.1.0/") for key in ids), extension)
+    subprocess.run([sys.executable, ROOT / "scripts/check-credential-helper.py"], check=True)
     print(f"Checked {len(ids)} pilot cases")

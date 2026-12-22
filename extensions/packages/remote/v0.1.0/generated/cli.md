@@ -95,9 +95,9 @@ bdp remote login [NAME...] [--all] [--provider ID] [--browser] [--device] [--wit
 
 - `NAME...` — Registered names. Omit for ambient selection unless all is set.
 - `--all` — Select every registered name instead of positional names. Default is `false`.
-- `--provider ID` — Choose a trusted provider by ID.
-- `--browser` — Request browser authorization. Excludes device, with-token and token-env. Default is `false`.
-- `--device` — Request device authorization. Default is `false`.
+- `--provider ID` — Choose a trusted local provider ID and its configured account.
+- `--browser` — Request browser authorization when supported. Excludes device, with-token and token-env. Default is `false`.
+- `--device` — Request device authorization when supported. Default is `false`.
 - `--with-token` — Read one token privately from stdin for a single destination. Excludes all. Default is `false`.
 - `--token-env VARIABLE` — Name one caller variable for a capable provider and a single destination. Excludes all.
 

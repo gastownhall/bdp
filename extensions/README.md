@@ -1,12 +1,11 @@
 # Optional BDP extensions
 
-All three extensions provisionally target 0.1.0. Each evolves independently under the [target version policy](packages/README.md#target-version-policy). These files create no obligations for existing BDP implementations or release gates.
+Both extensions provisionally target 0.1.0. Each evolves independently under the [target version policy](packages/README.md#target-version-policy). These files create no obligations for existing BDP implementations or release gates.
 
 | Draft | Proposed conformance unit |
 | --- | --- |
 | [Local transports](local-transports/v0.1.0/src/transports.lumen.md) | One channel, platform and role at a time |
 | [Remote](packages/remote/v0.1.0/src/remote.lumen.md) | Client-owned personal registry |
-| [Client authentication](packages/authn/v0.1.0/src/authn.lumen.md) | Authentication provider and each advertised method |
 | [CLI bindings](packages/remote/v0.1.0/src/cli.md) | Informative client design and examples |
 
 ## Governance and provenance
@@ -90,5 +89,4 @@ Review the diff, then run `python3 scripts/check-extensions.py` as CI does.
 The checker uses `lumen-md-extract.py --lower` and `lumen-to-callables.py`. Pin all scripts at the exact tested repository commit and record the Python
 version. Keep the generator used for a stable target available at that pin.
 Use a new version directory for later changes. Case digests require explicit
-review when fixtures change. The pilot indexes describe scenarios, without
-an executable runner or a claim of complete coverage.
+review when fixtures change. See the [remote runners](packages/remote/v0.1.0/README.md) for executable subsets and limitations.

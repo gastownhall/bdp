@@ -4,6 +4,29 @@
 
 [Projected CLI appendix](generated/cli.md) · [Client examples](src/cli.md)
 
+## Credential helper v1
+
+See the [normative binding and provenance](src/remote.lumen.md#credential-helpers).
+The command remains `bd remote login work --provider company` or its
+`bdp` equivalent. No separate authentication command group is required.
+
+The offline checker scores the local message cases independently from
+the remote CLI counts. To compare its decisions with the proposed Beads
+[#8839 fixtures](https://github.com/gastownhall/beads/tree/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/internal/creds/testdata/credhelper),
+supply the directory from commit `fac8f9107897d8bd51cd23bc1197f2767b5c70a8`.
+The direct exercise uses Python 3.11+ on Unix and creates its own
+disposable loopback identities. It runs a get-only helper and a helper
+supporting explicit login and logout, without a live identity or prompt.
+
+```sh
+python3 scripts/check-credential-helper.py --fixtures /absolute/path/to/internal/creds/testdata/credhelper
+python3 scripts/check-credential-helper.py --exercise
+```
+
+These checks cover message examples and action selection. They do not
+certify client behavior, real consent, concurrent refresh, timeout handling
+or OAuth discovery. Never reuse a score from another provider protocol.
+
 ## Executable bd profile
 
 From the repository root with Python 3.11 or later, supply a trusted bd executable
@@ -52,7 +75,9 @@ python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd
 python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd --revisioned
 python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp
 python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --references
-python3 -I scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --account-fixture /absolute/path/to/authn-fixture.py
+python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd --helpers
+python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd --revisioned --helpers
+python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --helpers
 ```
 
 The bd checks exercise ordered v0 reads and write preflight against a
@@ -60,13 +85,15 @@ disposable HTTP service, then pinned BDP Get and guarded delete against
 a revisioned fixture. The bdp check starts isolated file-backed child
 services and observes update and delete effects on overlapping IDs.
 
-Both bd profiles and the bdp account probe register one exact URL twice
-with distinct synthetic bearers. The bdp probe requires the trusted
-[standalone provider and Python environment](../../authn/v0.1.0/README.md)
-and installs the provider only in a disposable client home. With east
-selected, a read of west, relative, east and west must return the account
-markers west, east, east and west for the same object. A conflicting
-explicit write must report a target conflict without sending a mutation.
+The default bd checks also exercise built-in bearer selection. The
+`--helpers` checks use trusted personal mappings in a disposable home
+for both clients. Two accounts at the same URL must return west, east,
+east and west for a mixed read with duplicates. A conflicting explicit
+write must report a target conflict without sending a mutation. A second
+mount uses the same account name with a different credential. Rejected
+and malformed replacements must leave the prior account usable. Logout
+must isolate the other account and mount. These fixture adapters assume
+the corresponding product catalog format. Use a Unix host with Python 3.11+.
 
 The reflected probe records the actual operation arguments on a loopback
 service. It checks positional, flag and repeated reference binding, literal
