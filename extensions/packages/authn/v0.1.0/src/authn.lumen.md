@@ -6,7 +6,7 @@ One trusted provider instance per local provider ID. The client chooses trusted 
 
 ## What a provider offers
 
-The client enumerates locally installed providers by trusted local policy. The selected ID selects one installation. Only after selection does the client activate it and check its offer against that policy. A provider may narrow its offer for a particular resource. It cannot expand its trust beyond local policy.
+The client enumerates locally installed providers by trusted local policy. Each ID names exactly one installation. Only after selection does the client activate it and check its offer against that policy. A provider may narrow its offer for a particular resource. It cannot expand its trust beyond local policy.
 
 ```lumen!
 type Method is "browser" | "device" | "provision" | "environment" | "machine"
@@ -24,6 +24,58 @@ readonly operation describe(resource: string) -> Offer
 ```
 
 Describe returns public facts without reading a stored login, contacting an issuer or starting interaction. Require describe and authorize. A provider offering managed logins also implements login and logout. A pending response requires continueLogin and cancelLogin. Identify and nonce support require identity and feedback respectively. Reject incompatible operation signatures before sharing private input.
+
+## Private child profile
+
+The optional 0.1.0 child profile fixes the following interoperability subset.
+A client accepts only an explicitly trusted installation with an exact ID,
+executable, arguments, dependencies, methods, resources and issuer policy.
+Validate installation identity and integrity at each launch. Neither service
+discovery, a registration nor a workspace may supply a program. Launch directly
+without a shell or ambient credentials. A changed or failed installation
+requires explicit reconciliation. Never switch providers implicitly.
+
+Use HTTP/2 prior knowledge over a dedicated connected stream. In the Unix
+pipe binding pass the child endpoint number in `BDP_USP_FD` and close the
+parent copy after launch. In the stdio binding reserve child stdin and stdout
+for HTTP/2 frames. Use the [local channel authorities](../../../../local-transports/v0.1.0/src/transports.lumen.md#channel-contract)
+only for framing. Bound every exchange and response size. Close and reap the
+child on success, refusal, interruption, timeout and malformed input.
+
+Before private input, GET `/sys/capabilities` and require operations and
+unkeyed Call support. GET `/-/operations` on the same stream connection.
+For this profile require exactly one matching row per entry in the
+[generated inventory](../generated/child-inventory.json). Compare by
+`id.id`, independent of row order. Compare `body.packageAuthority` and
+`body.signature` exactly. Parameter order matters and a trailing question
+mark denotes an omissible argument. The authority pair is a local compatibility
+marker checked against trusted installation policy. It cannot establish trust
+or substitute for a published Model authority. The base package also declares
+feedback. Require its matching signature before accepting nonce support.
+
+POST `/sys/packages/authn/OPERATION/-/call` with JSON
+`{"arguments":{...}}` and named arguments. Omit absent optionals and
+use the declared defaults. Represent a union by an object with a `kind`
+discriminator and the arm's fields alongside it. Only an HTTP 200 JSON
+response with `outcome.kind` equal to `success` and a matching typed
+`outcome.value` succeeds. Treat failure and fault as refusals. Reject
+malformed responses, wrong tags, incompatible offers and channel changes
+without exposing raw input or falling back. Call describe first and verify
+the installed method list and capabilities for this resource.
+
+## Consent and cancellation
+
+Selecting a provider is separate from granting consent. Only explicit
+login can start an interactive flow. Check the issuer, resource and method
+before presenting an instruction through a private user channel. Never
+accept a provider-supplied command. Silence, expiry, denial or unavailable
+interaction cannot authorize a grant. A machine grant requires a separately
+authorized workload identity. Keep pending and continuation calls on the
+same provider session. On interruption cancel a pending flow once when the
+channel is usable, stop polling and discard late completions. Report
+cancellation distinctly from denial and transport failure. A failed grant
+or failed binding must preserve every prior account selection. A new
+account remains independent even at the same resource.
 
 ## Destination and private values
 
@@ -139,6 +191,7 @@ The transport constructs only the approved Authorization and optional DPoP field
 
 ```lumen!
 type Identity is union {
+  signedOut {}
   unknown {}
   identified {
     issuer: string,
@@ -164,6 +217,6 @@ type LogoutResult {
 operation logout(target: Target, revoke: bool = false) -> LogoutResult
 ```
 
-Identity reports evidence with its timestamp. Return unknown when the credential has no demonstrable subject. Never treat a local label or actor as proof. Logout forgets the selected credential or environment reference without editing the caller's environment. If requested, attempt issuer revocation before local removal. Report unsupported or failed revocation separately even when removal succeeds. An already absent credential counts as locally removed. Never revoke an unrelated issuer session as a substitute.
+Identity reports evidence with its timestamp. Return signedOut for a known absent credential. Return unknown when the credential has no demonstrable subject. Never treat a local label or actor as proof. Logout forgets the selected credential or environment reference without editing the caller's environment. If requested, attempt issuer revocation before local removal. Report unsupported or failed revocation separately even when removal succeeds. An already absent credential counts as locally removed. Never revoke an unrelated issuer session as a substitute.
 
 Report unavailable credential access, interaction required, unsupported method, rejected credential, cancellation and provider failure as distinct sanitized faults. Never include an issuer response body, token, nonce or login URL in a diagnostic. Precise wire fault registration and private Call replay rules remain package integration work.

@@ -87,6 +87,23 @@ def project(name, src):
             "generated/callables.json": catalog.read_bytes(),
         }
         require(all(op.get("about") and op.get("returns") for op in ops), src)
+        if name == "authn":
+            by_name = {op["operation"]: op for op in ops}
+            order = ["describe", "login", "authorize", "identity", "logout",
+                     "continueLogin", "cancelLogin"]
+            require(set(by_name) == {*order, "feedback"}, src)
+            inventory = []
+            for key in order:
+                op = by_name[key]
+                params = [p["name"] + ("" if p["required"] else "?") for p in op["parameters"]]
+                inventory.append({
+                    "id": {"id": "sys/packages/" + op["path"]},
+                    "body": {
+                        "packageAuthority": {"id": name, "rev": src.parents[1].name[1:]},
+                        "signature": {"parameters": params, "result": op["returns"]},
+                    },
+                })
+            outputs["generated/child-inventory.json"] = (json.dumps(inventory, indent=2) + "\n").encode()
         if name == "remote":
             outputs["generated/cli.md"] = appendix(ops, code.decode()).encode()
         return outputs

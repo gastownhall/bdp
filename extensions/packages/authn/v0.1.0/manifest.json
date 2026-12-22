@@ -11,6 +11,10 @@
   "fallback": "fail closed",
   "sources": ["src/authn.lumen.md"],
   "informative": [],
-  "generated": ["generated/operations.json", "generated/callables.json"],
+  "generated": [
+    "generated/operations.json",
+    "generated/callables.json",
+    "generated/child-inventory.json"
+  ],
   "corpus": "conformance/index.json"
 }
