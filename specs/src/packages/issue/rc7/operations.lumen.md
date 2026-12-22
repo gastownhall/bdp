@@ -202,6 +202,44 @@ operation reopenIssue(
   -> Result<rep<Issue>, ReopenError>
 ```
 
+### Requirements
+
+#### [issue-reopen-reason] Retain a supplied reason with the transition
+
+When `reopenIssue` succeeds with a supplied `reason` and the scope
+supports [provenance](../../../protocol.lumen.md#s2-4), the service
+MUST store the exact text under the literal key `issue.reopenReason`
+in the resulting state's `provenance.metadata`. Preserve the caller's
+message and unrelated provenance metadata. If the caller supplied a
+different value for that key in `Request.provenance.metadata`, refuse
+before any effects. On a versioned scope, reading the reopening
+revision after later edits MUST still return the original reason.
+
+For example, a caller can supply a message independently of the reason.
+
+```json
+{
+  "arguments": {"issue": {"id": "bugs/42"}, "reason": "Regression on retry"},
+  "provenance": {"message": "Review build 8", "metadata": {"build": 8}}
+}
+```
+
+The committed provenance then includes the following fields.
+
+```json
+{
+  "message": "Review build 8",
+  "metadata": {"build": 8, "issue.reopenReason": "Regression on retry"}
+}
+```
+
+A scope without provenance MAY retain the supplied reason in a durable
+implementation-specific record associated with this transition, such
+as an audit entry. This fallback does not authorize accepting caller
+provenance on that scope. If the service cannot retain the supplied
+reason, it MUST refuse before reopening the issue. An omitted reason
+requires no reason record.
+
 ## deferIssue
 
 ```lumen!
