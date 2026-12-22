@@ -1163,17 +1163,21 @@ identity or service-set commit facts.
 ###### [call-input] Bind the Request
 
 The caller MUST supply an `arguments` object. Omit `idempotencyKey`
-when retry protection is unnecessary. Reject an explicit null or any
-other non-string key with `400 malformed-request` before dispatch.
-Reject missing or non-object `arguments`, including the former array of
-name/value pairs, with `400 malformed-request`. Detect duplicate argument
+when retry protection is unnecessary. Each supplied `calledBy`,
+`causedBy` or `idempotencyKey` MUST be a string. An explicit null or
+any other non-string value in these envelope fields requires a bare
+`400 malformed-request` before dispatch. Apply the same refusal to
+missing or non-object `arguments`, including the former array of
+name/value pairs. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
 binding. Reject them with the same fault. Property order has no significance.
 Bind names exactly against the declared parameters. For a new invocation,
 apply declared [defaults](packages/model/model.lumen.md#parameterdeclaration)
 to omitted names before checking requiredness. Reject unknown names,
 missing required parameters and values outside their declared types with
-`400 invalid-parameter`. An omitted optional parameter without a default remains absent.
+a bare `400 invalid-parameter`. These checks apply inside `arguments`.
+[Metadata rules](#s3-5) still govern explicit metadata.
+An omitted optional parameter without a default remains absent.
 An explicit `null` supplies a value and is valid only if the type allows it.
 Return all these faults before dispatch.
 

@@ -390,6 +390,35 @@ try {
   assert.ok(request({ arguments: {}, idempotencyKey: "legacy-opaque" }));
   assert.ok(!request({ arguments: {}, idempotencyKey: null }));
   assert.ok(!request({ idempotencyKey: "missing-args" }));
+  // [call-input] Use the lowered envelope and a single required text parameter.
+  const input = protocol.split("###### [call-input]")[1].split("###### ")[0].replace(/\s+/g, " ");
+  assert.ok(
+    input.includes("Each supplied `calledBy`, `causedBy` or `idempotencyKey` MUST be a string"),
+  );
+  assert.ok(input.includes("a bare `400 malformed-request` before dispatch"));
+  assert.ok(input.includes("a bare `400 invalid-parameter`"));
+  const effects = [];
+  const submit = (envelope) => {
+    if (!request(envelope)) return "malformed-request";
+    if (typeof envelope.arguments.title !== "string") return "invalid-parameter";
+    effects.push(envelope.arguments.title);
+    return "success";
+  };
+  const validInput = { arguments: { title: "example" } };
+  for (const field of ["calledBy", "causedBy", "idempotencyKey"]) {
+    for (const value of [42, {}, [], false, null]) {
+      const before = effects.length;
+      assert.equal(submit({ ...validInput, [field]: value }), "malformed-request");
+      assert.equal(effects.length, before);
+    }
+    assert.equal(submit({ ...validInput, [field]: "parent" }), "success");
+  }
+  assert.equal(submit(validInput), "success");
+  for (const invalid of [{}, { arguments: null }, { arguments: [] }])
+    assert.equal(submit(invalid), "malformed-request");
+  for (const args of [{}, { title: 42 }])
+    assert.equal(submit({ arguments: args }), "invalid-parameter");
+  assert.deepEqual(effects, Array(4).fill("example"));
   for (const name of ["UpdateLimits", "DeleteLimits"]) {
     const guard = validator.getSchema(`urn:bdp:split#/$defs/${name}`);
     assert.ok(guard({}));
