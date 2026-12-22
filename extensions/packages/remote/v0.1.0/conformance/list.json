@@ -1,4 +1,4 @@
 {
   "scenario": "list office and work offline",
-  "expected": "office then work with both default markers"
+  "expected": "office then work with separate user fallback and named connection markers"
 }

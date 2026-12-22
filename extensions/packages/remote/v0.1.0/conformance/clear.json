@@ -1,4 +1,4 @@
 {
-  "scenario": "clear absent directory default",
-  "expected": "success without changing user default"
+  "scenario": "clear an absent user fallback while connected by URL",
+  "expected": "success, URL connection unchanged"
 }

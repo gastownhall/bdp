@@ -44,13 +44,29 @@ Illustrative output assumes all four are registered and work matches two trusted
 
 Both binaries use the verbs below. Substitute bdp for bd and BDP_REMOTE for BD_REMOTE. Unsupported product-specific selectors fail explicitly. Display only sanitized output. Use the client help option for the projected argument descriptions. Output options such as `--json` belong to the client.
 
-For example, `bd remote add work https://beads.example.com/tasks --default directory` selects work here. Inspect with `bd remote default --for directory`, change with `bd remote default office --for directory` and clear with `bd remote default --clear --for directory`. A refused removal lists references before the user decides whether to retry with `--force`.
+### Directory connections
 
-Connect, context, workspace initialization and qualified operands stay outside this package. `bd connect URI` checks workspace conflicts and requires `--force` for replacement. `bd connect --clear` removes only an unnamed connection. `bd context` explains selection. `bd -R NAME list` and `bd show //NAME/ID` address the data service. Authenticated requests use authn/authorize per transmission and optionally authn/feedback. Login uses authn/describe, authn/login and pending authn/continueLogin or authn/cancelLogin. Logout uses authn/logout and whoami uses authn/identity when offered.
+`bd remote add work https://beads.example.com/tasks` registers a name without selecting it.
+The following client commands sit outside the `remote` mount.
+
+- `bd connect NAME` selects a registered destination for this directory. For example, `bd connect work` uses the registration and its identity pins.
+- `bd connect URL` selects an unnamed destination here. For example, `bd connect https://beads.example.com/tasks` leaves registrations unchanged.
+- `bd disconnect` removes this directory’s connection in either form. It leaves the workspace, registrations and user fallback intact. The underlying selection becomes visible again.
+
+Check workspace conflicts and require `--force` for replacement. Use `bd context` to explain the active selection.
+A refused removal lists references before the user decides whether to retry with `--force`.
+
+### User fallback
+
+`bd remote default work` selects the fallback when no directory connection, workspace or higher-priority selector applies. Inspect it with `bd remote default` and clear it with `bd remote default --clear`. Neither action changes a directory connection.
+
+### Request dispatch
+
+Context, workspace initialization and qualified operands stay outside this package. `bd -R NAME list` addresses the data service. Authenticated requests use authn/authorize per transmission and optionally authn/feedback. Login uses authn/describe, authn/login and pending authn/continueLogin or authn/cancelLogin. Logout uses authn/logout and whoami uses authn/identity when offered.
 
 Init and native database creation stay in the product. Init participates through workspace discovery. It never needs to create a registry entry. Applicable protocol and trust options belong to the client. Accept bdp or v0 overrides only for HTTP endpoints. Preserve Beads project pins separately from BDP scope identity. Require explicit rebinding on missing or changed previously recorded identity. Never forward a credential merely because identities match.
 
-Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory default at the same root wins over its workspace. Never bypass a closer workspace for a parent default. Qualified operands resolve independently. Only relative operands require implicit selection.
+Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory connection at the same root wins over its workspace. Never bypass a closer workspace for a parent connection. Qualified operands are a future design and resolve independently. Only relative operands require implicit selection.
 
 ### Multiple targets and failures
 

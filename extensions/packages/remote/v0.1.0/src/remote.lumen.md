@@ -23,9 +23,6 @@ ambiguous path separators. Preserve significant trailing slashes and path
 case. A synthetic local transport authority is never a credential audience.
 
 ```lumen!
----: Which default to address.
-type Placement is "user" | "directory"
-
 ---: A personal registration as seen from the caller's current directory.
 type Remote {
   ---: Exact registration name.
@@ -44,7 +41,7 @@ type Remote {
   label?: string,
   ---: Whether this is the user's default.
   userDefault: bool,
-  ---: Whether this is the named default here.
+  ---: Whether this directory connects to this name.
   directoryDefault: bool
 }
 
@@ -58,11 +55,9 @@ type Removal {
   directories: [string]
 }
 
----: The named selection at one placement, if any.
+---: The user fallback, independent of any directory connection.
 type DefaultSelection {
-  ---: Placement inspected or changed.
-  placement: Placement,
-  ---: Absent when there is no named default.
+  ---: Absent when there is no user fallback.
   name?: string
 }
 
@@ -81,13 +76,13 @@ type RemoteError {
 
 ## Add
 
-Validate the name, destination, trust and placement before changing anything.
+Validate the name, destination and trust before changing anything.
 Discover protocol and pin available identity. Require explicit reconciliation
-of changed pins. Reject duplicates even for the same destination. Registration
-and optional default take effect together.
+of changed pins. Reject duplicates even for the same destination. Adding
+a name never changes the user fallback or a directory connection.
 
 ```lumen!
----: Register a destination and optionally make it the default.
+---: Register a destination without selecting it.
 ---extern.cli.name: "add"
 ---bdp.path: remote/add
 operation add(
@@ -96,10 +91,7 @@ operation add(
   name: string,
   ---: Destination base URI or approved local transport URI.
   ---extern.cli.positional: 1
-  uri: string,
-  ---: Select user or directory. Omit to leave defaults unchanged.
-  ---extern.cli.flag: default
-  makeDefault?: Placement
+  uri: string
 )
   ---: New registration or invalid, duplicate, conflict, untrusted or unavailable.
   -> Result<Remote, RemoteError>
@@ -107,11 +99,11 @@ operation add(
 
 ## List
 
-Return all names in ascending UTF-8 byte order, including both default markers.
+Return all names in ascending UTF-8 byte order, marking the user fallback and current named connection.
 Return an empty array when there are none.
 
 ```lumen!
----: List personal registrations and mark defaults offline.
+---: List personal registrations and mark the user fallback and directory connection offline.
 ---extern.cli.name: "list"
 ---bdp.path: remote/list
 readonly operation list()
@@ -138,7 +130,9 @@ readonly operation show(
 
 ## Remove
 
-Report every default reference on refusal. Force clears those references and
+Refuse removal of a referenced name unless forced. On refusal, report only
+the user fallback and directory connections that reference that name.
+Force clears those references and
 removes the registration atomically. Leave credentials and workspaces untouched.
 
 ```lumen!
@@ -149,7 +143,7 @@ operation remove(
   ---: Exact registered name.
   ---extern.cli.positional: 0
   name: string,
-  ---: Also clear every default pointing to this name.
+  ---: Also clear the user fallback and directory connections pointing to this name.
   ---extern.cli.flag: force
   ---extern.cli.default: false
   force: bool = false
@@ -160,14 +154,14 @@ operation remove(
 
 ## Default
 
-With neither name nor clear, inspect only the requested placement. With a
-name select an existing registration. Clear succeeds on absence. Reject a
-name combined with clear. Directory means the caller's current root. Never
-replace or clear an unnamed connection. Report conflict and direct the user
-to disconnect first. A named override leaves the workspace intact.
+With neither name nor clear, inspect the user fallback even when connected
+to another destination. With a name, select an existing registration. Clear
+succeeds on absence. Reject a name combined with clear. This operation never
+changes a directory connection or workspace. The fallback applies only when
+no higher-priority selection or workspace applies. See the [client bindings](cli.md#directory-connections).
 
 ```lumen!
----: Inspect, select or clear one named default.
+---: Inspect, select or clear the user fallback.
 ---extern.cli.name: "default"
 ---bdp.path: remote/default
 operation default(
@@ -177,11 +171,7 @@ operation default(
   ---: Clear instead of inspecting. Excludes NAME.
   ---extern.cli.flag: clear
   ---extern.cli.default: false
-  clear: bool = false,
-  ---: Address user or directory default.
-  ---extern.cli.flag: for
-  ---extern.cli.default: "user"
-  placement: Placement = "user"
+  clear: bool = false
 )
   ---: Resulting selection or invalid, missing, conflict or unavailable.
   -> Result<DefaultSelection, RemoteError>

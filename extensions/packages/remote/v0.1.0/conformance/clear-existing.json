@@ -1,0 +1,4 @@
+{
+  "scenario": "clear user fallback work while connected to office",
+  "expected": "no user fallback, connection office unchanged"
+}

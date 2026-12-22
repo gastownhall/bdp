@@ -1,0 +1,4 @@
+{
+  "scenario": "inspect the user fallback work while connected to office",
+  "expected": "return work without changing the connection"
+}

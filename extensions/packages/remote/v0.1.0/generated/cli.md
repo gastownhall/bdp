@@ -6,22 +6,21 @@ See [selection and failure rules](../src/remote.lumen.md#target-selection).
 
 ## remote add
 
-Register a destination and optionally make it the default.
+Register a destination without selecting it.
 
 ```text
-bd remote add NAME URI [--default user|directory]
-bdp remote add NAME URI [--default user|directory]
+bd remote add NAME URI
+bdp remote add NAME URI
 ```
 
 - `NAME` — New case-sensitive name.
 - `URI` — Destination base URI or approved local transport URI.
-- `--default user|directory` — Select user or directory. Omit to leave defaults unchanged.
 
 Returns `Remote`. New registration or invalid, duplicate, conflict, untrusted or unavailable.
 
 ## remote list
 
-List personal registrations and mark defaults offline.
+List personal registrations and mark the user fallback and directory connection offline.
 
 ```text
 bd remote list
@@ -53,22 +52,21 @@ bdp remote remove NAME [--force]
 ```
 
 - `NAME` — Exact registered name.
-- `--force` — Also clear every default pointing to this name. Default is `false`.
+- `--force` — Also clear the user fallback and directory connections pointing to this name. Default is `false`.
 
 Returns `Removal`. Cleared references or missing, referenced, conflict or unavailable.
 
 ## remote default
 
-Inspect, select or clear one named default.
+Inspect, select or clear the user fallback.
 
 ```text
-bd remote default [NAME] [--clear] [--for user|directory]
-bdp remote default [NAME] [--clear] [--for user|directory]
+bd remote default [NAME] [--clear]
+bdp remote default [NAME] [--clear]
 ```
 
 - `NAME` — Existing name to select. Omit to inspect or clear.
 - `--clear` — Clear instead of inspecting. Excludes NAME. Default is `false`.
-- `--for user|directory` — Address user or directory default. Default is `"user"`.
 
 Returns `DefaultSelection`. Resulting selection or invalid, missing, conflict or unavailable.
 
