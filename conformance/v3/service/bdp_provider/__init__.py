@@ -357,7 +357,7 @@ class Check:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check a BDP RC6 scope with anonymous GET requests by default."
+        description="Check a BDP scope with anonymous GET requests by default."
     )
     parser.add_argument("url", type=scope, help="scope root, including any mount path")
     parser.add_argument(
@@ -368,7 +368,19 @@ def main(argv=None):
         action="store_true",
         help="also POST up to five advertised Core and Stdlib read Calls",
     )
+    parser.add_argument(
+        "--profile",
+        choices=("rc6", "c0"),
+        default="rc6",
+        help="contract to check (default rc6, c0 is GET only)",
+    )
     args = parser.parse_args(argv)
+    if args.profile == "c0":
+        if args.read_calls:
+            parser.error("--read-calls is unavailable for the GET-only C0 profile")
+        from .candidate import report
+
+        return report(args.url, args.json)
     try:
         check = Check(args.url)
         check.run(args.read_calls)

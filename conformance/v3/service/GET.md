@@ -1,11 +1,63 @@
-# Check a BDP provider against frozen RC6 from its public URL
+# Check a BDP provider from its public URL
 
-`bdp-check` always tests the frozen RC6 profile. It does not select a
+`bdp-check` defaults to frozen RC6. It does not select a
 profile from the response. A failure against RC6 alone cannot determine
 validity under another profile. Check which contract the provider targets
 before treating a failure as a provider defect.
 
-The current source stops at the root for an unsupported wire version,
+## RC7 candidate 0 from this checkout
+
+Use Python 3.11 or newer. Install this draft from the repository root.
+The older RC6 preview archive below does not include this option.
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install ./conformance/v3/service
+bdp-check --profile c0 https://example.org/stores/blog/
+```
+
+Replace the example with a scope you have permission to read. Include the
+entire mount. Append `--json` for individual checks, source pin, schema
+digest and exit code. No credentials, redirects, Calls or writes are used.
+Combining this profile with `--read-calls` is an invocation error.
+
+The [C0 contract](https://github.com/gastownhall/bdp/blob/674abd7983e4d7d422cd6ab0d672c7c174ae4ec3/specs/src/protocol.lumen.md)
+requires version `0.2.3-rc.7.0` and a mounted `links.serviceMeta` pointing
+to `/-/capabilities`. The checker validates that direct record, resource
+envelopes and descriptor bodies with the bundled Set 1 schema. Bring your
+own visible types and operations. Empty discovery collections are valid.
+No Issue, Memory, named operation, installer or expected roster is needed.
+
+- Check JSON, wildcard and default negotiation, explicit Markdown on
+  discovery, JSONL parity for collections, refusals and Vary. Markdown
+  checks cover media and nonempty UTF-8 only.
+- Check List order and an exclusive `after` bound in a window of at most
+  two resources. Compare up to two current point reads per collection
+  with their full entries, including service backlinks. IDs are encoded
+  as data even when they contain a literal action fence.
+- Request single-item JSON pages on List, Types and Operations. Check
+  at most three pages each and retry the first continuation once.
+  Only valid same-origin, same-mount `/-/pages/{token}` links are used.
+  No redirect, service link, installation URI or arbitrary URL is fetched.
+  A short page may still have a successor. An unfinished walk leaves
+  remaining pages untested. Each response is limited to 2 MiB.
+
+Run against a stable anonymous view. If values differ, repeat while the
+scope is quiet before attributing drift to a provider defect. This sample
+cannot establish visibility completeness, package authority closure,
+custom body semantics, authorization or the safety of any Call.
+
+A missing optional basis entry is **unsupported**. Advertised operations
+outside the sample, denied anonymous reads and empty point samples are
+**untested**. A missing mandatory collection is a **failure**. Exit 0 means
+no observed failure, even when coverage is partial. Exit 1 means a mismatch.
+Exit 2 means incomplete evidence or invalid invocation. Check the individual
+rows before relying on the result.
+
+## Frozen RC6
+
+The RC6 check stops at the root for an unsupported wire version,
 including RC7 candidate 0 (`0.2.3-rc.7.0`). The pinned preview below
 predates that diagnostic.
 
