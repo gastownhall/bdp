@@ -219,9 +219,58 @@ changes neither authentication nor the batch's execution guarantees.
 
 ## 4. Scope in a resource id
 
-A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
-case) or the scope's **base URL** as an `AbsoluteUri` (a cross-scope ref). It is NEVER the
-internal scope *name* (`inmem`, …). `This`/absent and the base URL are the only legal forms.
+Use the [Protocol scope forms](protocol.lumen.md#s1-1). A local
+reference has absent or null scope. A cross-store reference carries a
+BDP scope URL. The special scope `"uri"` takes an absolute URI as its ID.
+Binding names and internal store names never go on the wire as scopes.
+
+### Requirements
+
+#### [cli-reference-input] Convert declared references at the CLI boundary
+
+A CLI MUST accept `id`, `id@rev`, `//remote/id` and `//remote/id@rev`
+wherever the declared reference permits the corresponding scope and
+revision. Keep the full ID including embedded slashes and preserve an
+explicit revision exactly. Apply the same conversion to positional
+operands, flag values and each typed reference element of an array
+after array parsing under `cli-array-spelling`. Preserve order and duplicates.
+
+Use the resolved parameter or element type, including `ref<T>` and
+constrained references, or an explicit equivalent marker in the inline
+schema. For example, a resolved schema reference to the package's
+`ResourceRef` declaration identifies a reference. A parameter called
+`target`, a matching object shape or a string starting with `//` alone
+cannot establish that intent. Preserve explicit wire JSON, including
+scope and revision. Never scan arbitrary JSON for shorthand.
+
+The `bd remote` package manages named bindings outside this specification.
+Resolve a name through a verified binding. Only an operation target may
+select the destination. For instance, `show //east/issues/42@r1`
+addresses the east service at the exact revision. A reference supplied
+as data MUST leave the operation's destination unchanged and carry
+the verified portable BDP scope URL, including the mount. Never derive
+a scope URL from a nickname or substitute a discovery identity URI.
+
+Check the declared constraints and all explicit components before
+application dispatch. Refuse unknown or unverified names, conflicting
+components, foreign data in a local-only parameter and pins on unpinned
+parameters. For example, `delete //east/issues/42@r1` must fail even
+when the east binding is available. Never fall back to a local store
+or to the current revision when a requested pin cannot be read.
+
+For example, with `east` bound to `https://example.org/blog/`, a
+reference array flag `--related //east/issues/42@r1,local` followed
+by `--related //east/issues/42@r1` supplies this data value.
+
+```json
+[
+  {"scope":"https://example.org/blog/","id":"issues/42","rev":"r1"},
+  {"id":"local"},
+  {"scope":"https://example.org/blog/","id":"issues/42","rev":"r1"}
+]
+```
+
+The same text in an ordinary string parameter stays literal.
 
 ## 5. Projection — read-shaping
 

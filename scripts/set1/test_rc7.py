@@ -162,6 +162,24 @@ class Model(unittest.TestCase):
             encoded = "%2D" if literal == "-" else quote(literal, safe="")
             self.assertIn(f"| `actions/{literal}` | `/blog/actions/{encoded}/-/call` |", cli)
 
+    def test_reference_input_examples(self):
+        import csv
+        import re
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        section = cli.split("[cli-reference-input]", 1)[1].split("## 5.", 1)[0]
+        binding = re.search(r"`east` bound to `([^`]+)`", section)[1]
+        values = re.findall(r"`--related ([^`]+)`", section)
+        flags = [value for record in csv.reader(values) for value in record]
+        self.assertEqual(flags, ["//east/issues/42@r1", "local", "//east/issues/42@r1"])
+        wire = json.loads(section.split("```json", 1)[1].split("```", 1)[0])
+        remote = {"scope": binding, "id": "issues/42", "rev": "r1"}
+        self.assertEqual(wire, [remote, {"id": "local"}, remote])
+        schemas = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
+        self.assertEqual(schemas["core.ref__any"]["$ref"], "#/$defs/model.ResourceRef")
+        self.assertIn("`delete //east/issues/42@r1`", section)
+        self.assertEqual(schemas["core.unpinned__any"]["properties"]["rev"], {"type": "null"})
+
     def test_active_packages(self):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
