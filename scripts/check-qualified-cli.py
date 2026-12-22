@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import tempfile
 import threading
+from urllib.parse import urlsplit
 
 
 def check(ok, label):
