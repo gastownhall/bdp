@@ -5,9 +5,7 @@
       "id": "local-transports@0.1.0/stdout",
       "clause": "src/transports.lumen.md#channel-contract",
       "fixture": "local-transports-isolated",
-      "requires": [
-        "pipe-h2"
-      ],
+      "requires": ["pipe-h2"],
       "wireProfile": "pipe-h2",
       "path": "stdout.json",
       "sha256": "88af15d03af3eacb9d202b6e6c20b00eafb8643957cfa3527a8ad5180193162b"
@@ -16,9 +14,7 @@
       "id": "local-transports@0.1.0/eof",
       "clause": "src/transports.lumen.md#channel-contract",
       "fixture": "local-transports-isolated",
-      "requires": [
-        "pipe-h2"
-      ],
+      "requires": ["pipe-h2"],
       "wireProfile": "pipe-h2",
       "path": "eof.json",
       "sha256": "f7e437eabe0c6bab56d06b86dfe50c4de8f38cb8688a9da0e2685b8c9ffbab31"

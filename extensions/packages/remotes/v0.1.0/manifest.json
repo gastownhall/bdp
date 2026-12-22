@@ -4,20 +4,12 @@
   "status": "draft",
   "owner": "Extension maintainers",
   "editor": "Sally",
-  "roles": [
-    "registry"
-  ],
+  "roles": ["registry"],
   "bdpTarget": "0.2.3",
   "activation": "explicit local configuration",
   "fallback": "fail closed",
-  "sources": [
-    "src/remotes.lumen.md"
-  ],
-  "informative": [
-    "src/cli.md"
-  ],
-  "generated": [
-    "generated/operations.json"
-  ],
+  "sources": ["src/remotes.lumen.md"],
+  "informative": ["src/cli.md"],
+  "generated": ["generated/operations.json"],
   "corpus": "conformance/index.json"
 }

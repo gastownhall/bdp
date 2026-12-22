@@ -4,16 +4,11 @@
   "status": "draft",
   "owner": "Extension maintainers",
   "editor": "Sally",
-  "roles": [
-    "client",
-    "service"
-  ],
+  "roles": ["client", "service"],
   "bdpTarget": "0.2.3",
   "activation": "explicit local configuration",
   "fallback": "fail closed",
-  "sources": [
-    "src/transports.lumen.md"
-  ],
+  "sources": ["src/transports.lumen.md"],
   "informative": [],
   "generated": [],
   "corpus": "conformance/index.json"

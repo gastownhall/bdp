@@ -5,9 +5,7 @@
       "id": "remotes@0.1.0/fresh",
       "clause": "src/remotes.lumen.md#edits",
       "fixture": "remotes-isolated",
-      "requires": [
-        "private"
-      ],
+      "requires": ["private"],
       "wireProfile": "private",
       "path": "fresh.json",
       "sha256": "6d8388816994b4ca12d1b4543066a1c667089862bc910351b10c25f5daa225a3"
@@ -16,9 +14,7 @@
       "id": "remotes@0.1.0/stale",
       "clause": "src/remotes.lumen.md#edits",
       "fixture": "remotes-isolated",
-      "requires": [
-        "private"
-      ],
+      "requires": ["private"],
       "wireProfile": "private",
       "path": "stale.json",
       "sha256": "94c44120d01955aea510df9ca8c011bd8faac5707a43b9e40d04c34a80236fbb"

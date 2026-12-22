@@ -4,19 +4,12 @@
   "status": "draft",
   "owner": "Extension maintainers",
   "editor": "Sally",
-  "roles": [
-    "provider",
-    "client"
-  ],
+  "roles": ["provider", "client"],
   "bdpTarget": "0.2.3",
   "activation": "explicit local configuration",
   "fallback": "fail closed",
-  "sources": [
-    "src/authn.lumen.md"
-  ],
+  "sources": ["src/authn.lumen.md"],
   "informative": [],
-  "generated": [
-    "generated/operations.json"
-  ],
+  "generated": ["generated/operations.json"],
   "corpus": "conformance/index.json"
 }
