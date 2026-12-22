@@ -2027,6 +2027,7 @@ impl BdpScope for InMemScope {
             store.log.iter().filter(|r| r.scope == self.scope_name).map(|r| r.ordinal).max().unwrap_or(0)
         };
         let mut out = vec![ExportRecord::Begin(ExportBegin {
+            metadata: None,
             cursor: Cursor(Bytes::from(cur_ord.to_string().into_bytes())),
         })];
         // MAP the page back to ids, do NOT consume `list`'s representations. `list` now pages
@@ -2064,7 +2065,7 @@ impl BdpScope for InMemScope {
                 count += 1;
             }
         }
-        out.push(ExportRecord::End(ExportEnd { count }));
+        out.push(ExportRecord::End(ExportEnd { count, metadata: None }));
         Ok(BdpResult::ok(out))
     }
 

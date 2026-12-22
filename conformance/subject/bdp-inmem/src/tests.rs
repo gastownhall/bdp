@@ -529,7 +529,7 @@ async fn export_import_roundtrip_set_current() {
 
     let exp = a.export(&ListFilter::default(), None, false, Page::default()).await.unwrap().value.unwrap();
     assert!(matches!(exp.first(), Some(ExportRecord::Begin(_))), "starts with Begin");
-    assert!(matches!(exp.last(), Some(ExportRecord::End(ExportEnd { count })) if *count == 2), "ends with End(2)");
+    assert!(matches!(exp.last(), Some(ExportRecord::End(ExportEnd { count, .. })) if *count == 2), "ends with End(2)");
     assert_eq!(exp.iter().filter(|r| matches!(r, ExportRecord::Record(_))).count(), 2);
 
     let b = scope();
@@ -620,8 +620,8 @@ async fn an_unadvertised_import_mode_is_invalid_parameter_not_unimplemented() {
     // THE OP ITSELF STILL WORKS, which is the half that makes the distinction observable: a scope
     // that refused every import would satisfy the match above.
     let framed = [
-        ExportRecord::Begin(ExportBegin { cursor: Cursor(bytes::Bytes::from_static(b"c0")) }),
-        ExportRecord::End(ExportEnd { count: 0 }),
+        ExportRecord::Begin(ExportBegin { metadata: None, cursor: Cursor(bytes::Bytes::from_static(b"c0")) }),
+        ExportRecord::End(ExportEnd { count: 0, metadata: None }),
     ];
     let ok = s.import(&framed, ImportStrategy::SetCurrent).await.expect("set-current import");
     assert!(!ok.not_implemented, "set-current import must work on a scope that advertises import");

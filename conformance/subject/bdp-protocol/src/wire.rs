@@ -1395,33 +1395,58 @@ impl WirePushAck {
     }
 }
 
+// Missing is allowed. Explicit null is not an object. Keep the raw object so
+// relaying an unknown value never rounds a number through a float.
+fn frame_metadata<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Box<RawValue>>, D::Error> {
+    let raw = Box::<RawValue>::deserialize(d)?;
+    if !raw.get().trim_start().starts_with('{') {
+        return Err(serde::de::Error::custom("expected frame metadata object"));
+    }
+    Ok(Some(raw))
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum WireExportRecord {
-    Begin { cursor: String },
+    Begin {
+        cursor: String,
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "frame_metadata")]
+        metadata: Option<Box<RawValue>>,
+    },
     Record { resource: WireRepresentation },
-    End { count: u64 },
+    End {
+        count: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "frame_metadata")]
+        metadata: Option<Box<RawValue>>,
+    },
 }
 
 impl WireExportRecord {
     pub fn from_trait(rec: &p::ExportRecord) -> Self {
         match rec {
             p::ExportRecord::Begin(b) => {
-                Self::Begin { cursor: String::from_utf8_lossy(&b.cursor.0).to_string() }
+                Self::Begin {
+                    cursor: String::from_utf8_lossy(&b.cursor.0).to_string(),
+                    metadata: b.metadata.as_ref().map(raw_to_value),
+                }
             }
             p::ExportRecord::Record(rep) => {
                 Self::Record { resource: WireRepresentation::from_trait(rep) }
             }
-            p::ExportRecord::End(e) => Self::End { count: e.count },
+            p::ExportRecord::End(e) => Self::End { count: e.count, metadata: e.metadata.as_ref().map(raw_to_value) },
         }
     }
 
     pub fn into_trait(self) -> p::ExportRecord {
         match self {
-            Self::Begin { cursor } => p::ExportRecord::Begin(p::ExportBegin {
+            Self::Begin { cursor, metadata } => p::ExportRecord::Begin(p::ExportBegin {
+                metadata: metadata.as_deref().map(value_to_raw),
                 cursor: p::Cursor(bytes::Bytes::from(cursor.into_bytes())),
             }),
             Self::Record { resource } => p::ExportRecord::Record(resource.to_trait()),
-            Self::End { count } => p::ExportRecord::End(p::ExportEnd { count }),
+            Self::End { count, metadata } => p::ExportRecord::End(p::ExportEnd {
+                count,
+                metadata: metadata.as_deref().map(value_to_raw),
+            }),
         }
     }
 }

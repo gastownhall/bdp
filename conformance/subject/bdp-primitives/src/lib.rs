@@ -487,11 +487,13 @@ pub enum ExportRecord {
 
 #[derive(Clone, Debug)]
 pub struct ExportBegin {
+    pub metadata: Option<RawJson>,
     pub cursor: Cursor,
 }
 
 #[derive(Clone, Debug)]
 pub struct ExportEnd {
+    pub metadata: Option<RawJson>,
     pub count: u64,
 }
 

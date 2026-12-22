@@ -3016,6 +3016,46 @@ async fn reflect_rejects_out_of_enum_member_type(host: &str) -> Result<Vec<Surfa
     Ok(vec![])
 }
 
+async fn import_frame_metadata(host: &str) -> Result<Vec<SurfaceId>, String> {
+    use bdp_protocol::wire::WireExportRecord;
+    use serde_json::json;
+    let plain = [json!({"Begin":{"cursor":"c0"}}), json!({"End":{"count":0}})];
+    let mut baseline = None;
+    for mask in 0..4 {
+        let mut frames = plain.clone();
+        if mask & 1 != 0 {
+            frames[0]["Begin"]["metadata"] = json!({"partial":true,"vendor":[null,{"x":1}]});
+        }
+        if mask & 2 != 0 {
+            frames[1]["End"]["metadata"] = json!({"count":99,"vendor":false});
+        }
+        let mut body = Vec::new();
+        for frame in frames {
+            let wire: WireExportRecord = serde_json::from_str(&frame.to_string()).unwrap();
+            let forwarded = WireExportRecord::from_trait(&wire.into_trait());
+            assert_eq!(serde_json::to_value(&forwarded).unwrap(), frame);
+            serde_json::to_writer(&mut body, &forwarded).unwrap();
+            body.push(b'\n');
+        }
+        let reply = raw_body(host, "POST", "/-/import", ctype("application/jsonl"), &body).await?;
+        if reply.0 != 200 || baseline.get_or_insert(reply.clone()) != &reply {
+            return Err(format!("frame mask {mask} changed import: {reply:?}"));
+        }
+    }
+    for (i, key) in [(0, "Begin"), (1, "End")] {
+        for bad in [json!(null), json!(false), json!(0), json!("x"), json!([])] {
+            let mut frames = plain.clone();
+            frames[i][key]["metadata"] = bad;
+            let body = format!("{}\n{}\n", frames[0], frames[1]);
+            let status = raw_status(host, "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
+            if status != 400 {
+                return Err(format!("{key} malformed metadata returned {status}"));
+            }
+        }
+    }
+    Ok(vec![])
+}
+
 async fn raw_status(
     host: &str,
     method: &str,
@@ -6512,6 +6552,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     .await;
     record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
+    record("import/frame metadata", &mut covered, &mut failures, &mut ran_ok, import_frame_metadata(&addr)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/400 media type",
@@ -6900,8 +6941,8 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     // A WHOLE export stream: the client refuses an unterminated one before sending, which would
     // record no path for `import` at all.
     let stream = vec![
-        ExportRecord::Begin(bdp_primitives::ExportBegin { cursor: Cursor(Bytes::from_static(b"c")) }),
-        ExportRecord::End(bdp_primitives::ExportEnd { count: 0 }),
+        ExportRecord::Begin(bdp_primitives::ExportBegin { metadata: None, cursor: Cursor(Bytes::from_static(b"c")) }),
+        ExportRecord::End(bdp_primitives::ExportEnd { count: 0, metadata: None }),
     ];
 
     // One method, one recorded request, in the same `join!` — the client blocks on the response, so
