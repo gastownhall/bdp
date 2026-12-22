@@ -512,6 +512,33 @@ soft links and `waits-for` gates. Validate against the final graph under
 the same serialization boundary as the write. Two competing opposite
 adds cannot both commit. A refused replacement preserves the old graph.
 
+For a generic write, classify the cycle by the edges required to
+establish it. Check the proposed scheduling edges alone first, then
+include destination edges retained in the final graph. A proposed edge
+can come from an earlier record of the same import. Exclude edges that
+the write removes or replaces.
+
+| Scheduling cycle | HTTP status | Problem code | Retry |
+|---|---|---|---|
+| Proposed edges alone | 400 | `validation-failed` | `never` |
+| Requires retained destination edges | 409 | `referential-integrity` | `after-state-change` |
+
+A cycle is not a failed guard. An actual failed Core `precondition`
+still gives 412 `precondition-failed` under
+[Protocol §5.2](../../../protocol.lumen.md#s5-2). Preserve revision
+guard rules. After dispatch, return a Problem in a fault Reply.
+Keep declared Issue failures such as `addDependency`'s `would-cycle`.
+For [import](../../../protocol.lumen.md#s6-3), apply the same distinction
+when diagnosing a cycle. The table governs Problems. A completed import
+evaluation still reports conflicts by record position in its ImportReport
+under the selected conflict policy.
+
+For example, A already depends on B through `blocks`. A Core update
+setting B's parent to A requires that existing edge to form a cycle,
+so it fails with 409 even if a supplied title predicate matches.
+Removing A's dependency permits the same parent edit. Supplying both
+edges in a single input establishes the cycle without destination state.
+
 #### [issue-blocked-by] Distinguish direct and inherited blocking
 
 `dependents` contains visible owners of any effective dependency on this
