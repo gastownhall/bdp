@@ -131,19 +131,19 @@
       "id": "remote@0.1.0/mixed",
       "clause": "src/remote.lumen.md#target-selection",
       "fixture": "remote-isolated",
-      "requires": ["client"],
-      "wireProfile": "client",
+      "requires": ["bd-v0-loopback"],
+      "wireProfile": "bd-v0-loopback",
       "path": "mixed.json",
-      "sha256": "f0afce6b37e095aac13c2d9965662937809af31f9c3eab23bef082999e0aaef2"
+      "sha256": "503941ab23b5403ca32972c2dcf02022205b69faa8e8f8666904188ce9997b39"
     },
     {
       "id": "remote@0.1.0/methods",
       "clause": "src/remote.lumen.md#login",
       "fixture": "remote-isolated",
-      "requires": ["client"],
-      "wireProfile": "client",
+      "requires": ["bd-v0-loopback"],
+      "wireProfile": "bd-v0-loopback",
       "path": "methods.json",
-      "sha256": "ffdba8a2d3261983f8bde0c4c3d10ca0049087dbd8a23468c867a5507dbc103e"
+      "sha256": "d70147ba44c99967ec2a5426f42804af5fa86de0e997f0e44b5e75a4d3b3dacb"
     },
     {
       "id": "remote@0.1.0/changed",
@@ -333,6 +333,15 @@
       "wireProfile": "client",
       "path": "cancel.json",
       "sha256": "325b7ace230834a91fe32d7be9fc4c4fdcc398cbd605f3b9e8505077663a04a0"
+    },
+    {
+      "id": "remote@0.1.0/replacement",
+      "clause": "src/remote.lumen.md#login",
+      "fixture": "remote-isolated",
+      "requires": ["bd-v0-loopback"],
+      "wireProfile": "bd-v0-loopback",
+      "path": "replacement.json",
+      "sha256": "cdc33e3c5ebdcfd0044d3e317ed36fc8273f67eb11ac73f21a57e8c64baf549a"
     }
   ]
 }

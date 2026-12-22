@@ -1,0 +1,38 @@
+{
+  "scenario": ["add", "login", "replacement", "retained"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": [
+        {
+          "name": "work",
+          "provider": "bearer",
+          "error": null
+        }
+      ]
+    },
+    {
+      "ok": false
+    },
+    {
+      "ok": true,
+      "json": [
+        {
+          "id": "docs-42"
+        }
+      ]
+    }
+  ]
+}

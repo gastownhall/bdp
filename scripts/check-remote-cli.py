@@ -27,7 +27,16 @@ class Service(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         pin = self.headers.get("Bd-Project-Id")
         status = 200
-        if pin and pin != server.project:
+        auth = self.headers.get("Authorization")
+        if auth == "Bearer " + SENTINEL + "-denied":
+            server.events.append("denied")
+            status = 401
+            data = dict(code="unauthorized", message="synthetic rejection")
+        elif server.require_login and auth != "Bearer " + SENTINEL:
+            server.events.append("wrong-account")
+            status = 401
+            data = dict(code="unauthorized", message="expected prior login")
+        elif pin and pin != server.project:
             server.events.append("refused")
             status = 400
             data = dict(code="invalid_argument", reason="project_mismatch", message="project changed")
@@ -119,22 +128,29 @@ def replay(binary, case, home, server):
         "providers": ["remote", "providers", "work"],
         "identity": ["remote", "whoami", "office", "work", "office"],
         "preflight": ["remote", "whoami", "work", "absent"],
+        "mixed": ["remote", "login", "work", "--all", "--with-token"],
+        "methods": ["remote", "login", "work", "--browser", "--device"],
+        "replacement": ["remote", "login", "work", "--token-env", "BD_TOKEN_REPLACEMENT"],
         "login": ["remote", "login", "work", "--token-env", "BD_TOKEN_FIXTURE"],
         "logout": ["remote", "logout", "work", "office", "work"],
         "use": ["-R", "work", "show", "docs-42"],
         "changedProject": ["-R", "work", "show", "docs-42"],
     }
+    commands["retained"] = commands["use"]
     commands["race"] = commands["login"]
     require(case["scenario"] and len(case["scenario"]) == len(case["expected"]), "bad step count")
     for action, check in zip(case["scenario"], case["expected"], strict=True):
         require(action in commands, "unknown fixture action")
         if action == "changedProject":
             server.project = "project-two"
+        server.require_login = action == "retained"
         server.events.clear()
         child = env.copy()
         if action == "race":
             server.interrupt = remove_during_login
-        if action in ("login", "race", "logout"):
+        if action == "replacement":
+            child["BD_TOKEN_REPLACEMENT"] = SENTINEL + "-denied"
+        if action in ("login", "race", "logout", "retained", "replacement"):
             child["BD_TOKEN_FIXTURE"] = SENTINEL
         result = subprocess.run([binary, *commands[action], "--json"], cwd=root, env=child,
                                 capture_output=True, stdin=subprocess.DEVNULL, timeout=15)
@@ -144,6 +160,10 @@ def replay(binary, case, home, server):
         events = server.events
         if action == "changedProject":
             require(events in (["refused"], ["context"]), "changed project not guarded")
+        elif action == "replacement":
+            require(events == ["denied"], "unexpected replacement interaction")
+        elif action == "retained":
+            require(events in (["context", "issue"], ["issue"]), "previous account not retained")
         elif action == "use":
             require(events == ["context", "issue"], "first use not verified")
         elif action == "race":

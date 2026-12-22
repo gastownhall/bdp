@@ -110,7 +110,7 @@ def exercise(binary, root, v0=None):
     if v0:
         check(not v0.reads, "retried at head")
     print("PASS missing name, invalid grammar and revision refusal")
-    options = ["--title", "changed"] if v0 else ["--body", '{"title":"changed"}']
+    options = ["--title", "changed"] if v0 else ["--body", '{"kind":"replace","value":{"title":"changed"}}']
     run("-R", "east", "update", west, *options, refuse=True)
     run("update", west + "@missing", *options, refuse=True)
     if v0:

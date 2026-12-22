@@ -31,7 +31,8 @@ profile expects the linked bearer environment and provisioning methods.
 The service rejects stale Bd-Project-Id requests before serving an issue.
 The guard case also accepts rechecking context and stopping before the read.
 The race case removes the registration with a second client while verification
-is in flight. The partial case signs out a bound name and an unbound alias
+is in flight. The replacement case rejects a second synthetic login and requires the prior
+credential on the next protected read. The partial case signs out a bound name and an unbound alias
 at the same URL and checks the ordered success and error rows.
 
 Exit 1 indicates a failed check. Exit 2 indicates invalid invocation or no
