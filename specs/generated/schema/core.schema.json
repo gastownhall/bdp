@@ -2040,6 +2040,9 @@
         },
         "partial": {
           "type": "boolean"
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
         }
       },
       "required": [
@@ -2058,6 +2061,9 @@
         },
         "count": {
           "type": "integer"
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
         }
       },
       "required": [
