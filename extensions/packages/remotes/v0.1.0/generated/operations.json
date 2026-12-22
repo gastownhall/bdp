@@ -1,0 +1,6 @@
+{
+  "paths": [
+    "remotes/snapshot",
+    "remotes/apply"
+  ]
+}

@@ -38,7 +38,7 @@ Support for these profiles is optional, but likely of use:
 
 ## What is authoritative
 
-Everything BDP *is* — all of its syntax and semantics — is defined inside the [`specs/`](specs/README.md) directory. **Nothing outside `specs/` is normative.**
+Everything BDP *is* — all of its syntax and semantics — is defined inside the [`specs/`](specs/README.md) directory. Only those sources define base BDP. [Optional extension requirements](extensions/README.md#governance-and-provenance) bind only implementations claiming a specific extension version and role.
 
 The split specification under [`specs/src/`](specs/README.md) is the working edition. The [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6) preserves the previous edition and the inputs for compatibility tests.
 

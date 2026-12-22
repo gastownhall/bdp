@@ -1,0 +1,4 @@
+{
+  "scenario": "apply add to an empty snapshot at its current revision",
+  "expected": "one registration and a new revision"
+}

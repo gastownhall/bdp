@@ -1,6 +1,25 @@
 # BDP specification — `specs/`
 
-**Nothing outside this `specs/` directory is normative.** `specs/` is the fence for what BDP *is* — all of its syntax and semantics.
+**Only `specs/` defines BDP itself.** Protocol, Model, Core and Stdlib
+version together. The [distribution table](#distribution--publication-group)
+distinguishes independently versioned common and product packages. The declared
+distribution determines which governance rules apply to common and product
+packages, regardless of their source location. Presence here alone does
+not include a package in a BDP release.
+
+## Governance and provenance
+
+A release identifies its reviewed sources by immutable revision, distribution
+and version. Use its release record for manifest digests, resolved package
+authorities and applicable conformance evidence. Distinguish these tested
+pins from compatible version ranges and from the current working tree.
+For draft and candidate claims, always cite the exact source commit SHA.
+
+The [extension governance and provenance policy](../extensions/README.md#governance-and-provenance)
+covers optional contracts outside this directory. Their requirements apply
+only to an explicitly claimed extension version, role and options. They cannot
+change BDP requirements or add conditions to base conformance. Adoption into
+BDP requires a separate specification proposal, review and release decision.
 
 Read [Protocol](src/protocol.lumen.md) and the [Model, Core and Stdlib
 sources](src/packages/README.md) for current 0.2.3 work. See the

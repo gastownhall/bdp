@@ -1,0 +1,4 @@
+{
+  "scenario": "describe a resource without a login",
+  "expected": "public methods only, no credential read or interaction"
+}

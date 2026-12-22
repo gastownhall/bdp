@@ -1,0 +1,4 @@
+{
+  "scenario": "child prints a diagnostic to stdout during GET",
+  "expected": "HTTP/2 response remains intact"
+}

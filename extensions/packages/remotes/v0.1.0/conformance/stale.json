@@ -1,0 +1,4 @@
+{
+  "scenario": "repeat apply with the old revision",
+  "expected": "refuse without changing state"
+}
