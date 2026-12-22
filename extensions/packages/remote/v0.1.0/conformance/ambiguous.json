@@ -1,0 +1,4 @@
+{
+  "scenario": "two compatible providers without prior choice",
+  "expected": "ambiguous with candidate IDs, no activation"
+}

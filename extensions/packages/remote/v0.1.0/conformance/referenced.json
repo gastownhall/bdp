@@ -1,0 +1,4 @@
+{
+  "scenario": "remove work used by user and directory",
+  "expected": "referenced with both references, no change"
+}

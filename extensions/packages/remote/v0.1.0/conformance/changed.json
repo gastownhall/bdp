@@ -1,0 +1,4 @@
+{
+  "scenario": "destination changes during successful authentication",
+  "expected": "conflict, account remains unbound without replay"
+}

@@ -1,0 +1,4 @@
+{
+  "scenario": "select work without placement",
+  "expected": "user default work"
+}

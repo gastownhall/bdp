@@ -1,0 +1,4 @@
+{
+  "scenario": "only a public account label is known",
+  "expected": "unknown, no prompt"
+}

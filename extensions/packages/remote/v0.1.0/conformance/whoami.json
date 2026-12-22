@@ -1,0 +1,4 @@
+{
+  "scenario": "confirmed issuer and subject with observation time",
+  "expected": "identified with evidence"
+}

@@ -1,0 +1,4 @@
+{
+  "scenario": "force remove work used by user and directory",
+  "expected": "clear both references, leave credentials untouched"
+}

@@ -1,0 +1,507 @@
+{
+  "pack": "remote",
+  "callables": [
+    {
+      "path": "remote/add",
+      "operation": "add",
+      "safe": false,
+      "idempotent": false,
+      "cli": "add",
+      "about": "Register a destination and optionally make it the default.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "about": "New case-sensitive name.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "uri",
+          "type": "string",
+          "required": true,
+          "about": "Destination base URI or approved local transport URI.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
+        },
+        {
+          "name": "makeDefault",
+          "type": "Placement",
+          "required": false,
+          "about": "Select user or directory. Omit to leave defaults unchanged.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "default"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "Remote",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "New registration or invalid, duplicate, conflict, untrusted or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "add",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "list",
+      "about": "List personal registrations and mark defaults offline.",
+      "parameters": [],
+      "returns": "[Remote]",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Registrations or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "list",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/show",
+      "operation": "show",
+      "safe": true,
+      "idempotent": true,
+      "cli": "show",
+      "about": "Inspect one registration, its pins and account label offline.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "about": "Exact registered name.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      ],
+      "returns": "Remote",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Registration or missing or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "show",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/remove",
+      "operation": "remove",
+      "safe": false,
+      "idempotent": false,
+      "cli": "remove",
+      "about": "Remove a registration without signing out.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "about": "Exact registered name.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false,
+          "about": "Also clear every default pointing to this name.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "force",
+                "default": false
+              }
+            }
+          }
+        }
+      ],
+      "returns": "Removal",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Cleared references or missing, referenced, conflict or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "remove",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/default",
+      "operation": "default",
+      "safe": false,
+      "idempotent": false,
+      "cli": "default",
+      "about": "Inspect, select or clear one named default.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "about": "Existing name to select. Omit to inspect or clear.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "clear",
+          "type": "bool",
+          "required": false,
+          "about": "Clear instead of inspecting. Excludes NAME.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "clear",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "placement",
+          "type": "Placement",
+          "required": false,
+          "about": "Address user or directory default.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "for",
+                "default": "user"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "DefaultSelection",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Resulting selection or invalid, missing, conflict or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "default",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/providers",
+      "operation": "providers",
+      "safe": true,
+      "idempotent": true,
+      "cli": "providers",
+      "about": "List trusted providers, optionally filtered for one destination.",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "about": "Registered name to check against public discovery.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      ],
+      "returns": "[Provider]",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Public offers or missing, untrusted or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "providers",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/login",
+      "operation": "login",
+      "safe": false,
+      "idempotent": false,
+      "cli": "login",
+      "about": "Sign in to selected destinations in order. Choose at most one method flag.",
+      "parameters": [
+        {
+          "name": "names",
+          "type": "[string]",
+          "required": false,
+          "about": "Registered names. Omit for ambient selection unless all is set.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "required": false,
+          "about": "Select every registered name instead of positional names.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "all",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": false,
+          "about": "Choose a trusted provider by ID.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "provider"
+              }
+            }
+          }
+        },
+        {
+          "name": "browser",
+          "type": "bool",
+          "required": false,
+          "about": "Request browser authorization. Excludes device, with-token and token-env.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "browser",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "device",
+          "type": "bool",
+          "required": false,
+          "about": "Request device authorization.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "device",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "withToken",
+          "type": "bool",
+          "required": false,
+          "about": "Read one token privately from stdin for a single destination. Excludes all.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "with-token",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "tokenEnv",
+          "type": "string",
+          "required": false,
+          "about": "Name one caller variable for a capable provider and a single destination. Excludes all.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "token-env"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "[LoginResult]",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Ordered outcomes or invalid, missing, untrusted, unsupported, ambiguous or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "login",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/logout",
+      "operation": "logout",
+      "safe": false,
+      "idempotent": false,
+      "cli": "logout",
+      "about": "Sign out without changing the selected account.",
+      "parameters": [
+        {
+          "name": "names",
+          "type": "[string]",
+          "required": false,
+          "about": "Registered names. Omit for ambient selection unless all is set.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "required": false,
+          "about": "Select every registered name instead of positional names.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "all",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "name": "revoke",
+          "type": "bool",
+          "required": false,
+          "about": "Also request issuer revocation before local removal.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "revoke",
+                "default": false
+              }
+            }
+          }
+        }
+      ],
+      "returns": "[LogoutResult]",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Ordered effects or invalid, missing or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "logout",
+            "mount": "/remote"
+          }
+        }
+      }
+    },
+    {
+      "path": "remote/whoami",
+      "operation": "whoami",
+      "safe": true,
+      "idempotent": true,
+      "cli": "whoami",
+      "about": "Check current identity without treating an account label as proof.",
+      "parameters": [
+        {
+          "name": "names",
+          "type": "[string]",
+          "required": false,
+          "about": "Registered names. Omit for ambient selection unless all is set.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "required": false,
+          "about": "Select every registered name instead of positional names.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "all",
+                "default": false
+              }
+            }
+          }
+        }
+      ],
+      "returns": "[IdentityResult]",
+      "errors": [
+        "RemoteError"
+      ],
+      "returnsAbout": "Ordered evidence or invalid, missing or unavailable.",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "whoami",
+            "mount": "/remote"
+          }
+        }
+      }
+    }
+  ]
+}

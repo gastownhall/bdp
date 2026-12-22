@@ -1,0 +1,13 @@
+{
+  "paths": [
+    "remote/add",
+    "remote/list",
+    "remote/show",
+    "remote/remove",
+    "remote/default",
+    "remote/providers",
+    "remote/login",
+    "remote/logout",
+    "remote/whoami"
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "scenario": "issuer revocation unsupported and removal successful",
+  "expected": "removed true, unsupported revocation, nonzero exit"
+}

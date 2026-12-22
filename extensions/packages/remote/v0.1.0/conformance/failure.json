@@ -1,0 +1,4 @@
+{
+  "scenario": "selected provider unavailable",
+  "expected": "unavailable with sanitized error, nonzero exit"
+}

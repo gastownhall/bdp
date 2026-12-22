@@ -6,7 +6,7 @@
   "editor": "Sally",
   "roles": ["client", "service"],
   "bdpTarget": "0.2.3",
-  "activation": "explicit local configuration",
+  "activation": "explicit client selection",
   "fallback": "fail closed",
   "sources": ["src/transports.lumen.md"],
   "informative": [],

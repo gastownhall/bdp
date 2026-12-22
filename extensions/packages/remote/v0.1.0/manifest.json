@@ -1,0 +1,16 @@
+{
+  "id": "remote",
+  "version": "0.1.0",
+  "status": "draft",
+  "owner": "Extension maintainers",
+  "editor": "Sally",
+  "roles": ["client"],
+  "dependencies": {"authn": "0.1.0"},
+  "bdpTarget": "0.2.3",
+  "activation": "explicit client selection",
+  "fallback": "fail closed",
+  "sources": ["src/remote.lumen.md"],
+  "informative": ["src/cli.md"],
+  "generated": ["generated/operations.json", "generated/callables.json", "generated/cli.md"],
+  "corpus": "conformance/index.json"
+}
