@@ -241,6 +241,13 @@ try {
   ]) {
     original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
   }
+  original.IntrinsicCapabilities = original.BasisCapabilities;
+  delete original.BasisCapabilities;
+  const caps = original.Capabilities;
+  delete caps.properties.basis;
+  caps.properties.intrinsics = { $ref: "#/$defs/IntrinsicCapabilities" };
+  caps.required = caps.required.map((key) => (key === "basis" ? "intrinsics" : key));
+  caps.properties.pages = { $ref: "#/$defs/PageCapabilities" };
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -254,11 +261,11 @@ try {
   validator.addSchema({ $defs: split }, "urn:bdp:split");
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
-  assert.ok(validate("BasisCapabilities")(inventory));
+  assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const key of Object.keys(inventory)) {
     const partial = { ...inventory };
     delete partial[key];
-    assert.ok(!validate("BasisCapabilities")(partial));
+    assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
     version: "0.2.3-rc.7.0",

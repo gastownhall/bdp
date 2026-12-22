@@ -127,6 +127,17 @@ module.exports = (wire, schema) => {
   const valid = (name, value) =>
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
+  const pages = { maxPageSize: 100, minLifetimeSeconds: 300 };
+  valid("Capabilities", { ...caps, pages });
+  const { intrinsics, ...rest } = caps;
+  assert.ok(!schema("Capabilities")({ ...rest, basis: intrinsics }));
+  for (const key of Object.keys(pages)) {
+    for (const value of [null, 0, -1, 1.5, "1", undefined]) {
+      const policy = { ...pages, [key]: value };
+      if (value === undefined) delete policy[key];
+      assert.ok(!schema("Capabilities")({ ...caps, pages: policy }));
+    }
+  }
   valid("Reply", reply);
 
   // [service-actor-hint] Use the advertised key without forging provenance.
@@ -288,6 +299,30 @@ module.exports = (wire, schema) => {
   assert.equal(read.effective.trace, true);
   assert.equal(bind(caps.replyMetadata, reply.metadata).traceId, "t1");
   assert.throws(() => bind(caps.replyMetadata, {}), /missing/);
+  const [, , initial, resume, final] = blocks("http");
+  const first = JSON.parse(initial.split("\n\n")[1]);
+  assert.deepEqual(first, { items: [], next: "https://example.org/-/pages/p2" });
+  assert.ok(resume.startsWith(`GET ${new URL(first.next).pathname} HTTP/1.1\n`));
+  assert.equal(final.split("---")[1].trim(), "items: []");
+  function pageMetadata(response) {
+    const supplied = {};
+    for (const line of response.split("\n\n")[0].split("\n")) {
+      const match = /^BDP-Meta-traceId: (.+)$/i.exec(line);
+      if (!match) continue;
+      assert.ok(!Object.hasOwn(supplied, "traceId"), "duplicate");
+      supplied.traceId = JSON.parse(match[1]);
+    }
+    return bind(caps.replyMetadata, supplied);
+  }
+  for (const [response, id] of [[initial, "t1"], [final, "t2"]]) {
+    const field = `BDP-Meta-traceId: "${id}"`;
+    assert.deepEqual(pageMetadata(response), { traceId: id });
+    assert.throws(() => pageMetadata(response.replace(field, "")), /missing/);
+    for (const bad of ["7", "null"]) {
+      assert.throws(() => pageMetadata(response.replace(field, `BDP-Meta-traceId: ${bad}`)), /invalid/);
+    }
+    assert.throws(() => pageMetadata(response.replace(field, `${field}\n${field}`)), /duplicate/);
+  }
   for (const outcome of [
     { kind: "canceled" },
     { kind: "failure", error: "conflict" },
@@ -331,5 +366,5 @@ module.exports = (wire, schema) => {
   assert.throws(() => project({}, ["--request-metadata", '{"outputMode":"json"}']), /reserved/);
   assert.throws(() => project({}, ["--output-mode", "text"]), /invalid mode/);
   valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
-  valid("Capabilities", { scope: caps.scope, basis: caps.basis });
+  valid("Capabilities", { scope: caps.scope, intrinsics: caps.intrinsics });
 };

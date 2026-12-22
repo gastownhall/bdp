@@ -360,8 +360,15 @@ metadata in the document only. A client MUST reject a GET that would
 drop such a supplied value. Use the bootstrap reads above to discover
 flags without forwarding user values. When a discovery read is itself
 the user's target, send the explicitly supplied values on that read.
-Keep Call reply metadata in the Reply,
+When a Call returns a Reply, keep reply metadata in that Reply,
 including the terminal Reply when headers have already been sent.
+On **every successful Page**, including the initial Call POST and each
+continuation GET, services MUST send declared reply values using the GET
+response fields above. Clients MUST check requiredness, uniqueness and
+the declared scalar type before accepting the page. This applies to JSON
+and Markdown, including empty and final pages. Never add metadata to
+`items` or the Page object. An unsuccessful Call retains its ordinary
+Reply obligations. A bare Problem has none.
 
 Never transmit service values to an unrelated scope or reuse them for
 another account. Metadata cannot replace credentials. Respect HTTP field
@@ -963,6 +970,13 @@ window and offer tables only for this transfer. Keep input media checks
 first. Offer JSON and Markdown, vary on Accept and reject incompatible
 offers with 406 before dispatch. A page is finite even for an open stream.
 
+When [Capabilities.pages](#s7-3) is present, the service MUST clamp
+each positive `pageSize` to at most `maxPageSize`. A larger decimal is
+valid even when it exceeds the implementation's integer range. Compare
+before narrowing. The effective page size bounds one delivery only.
+For example, a List with a logical limit of 250, `pageSize=400` and a
+ceiling of 100 can deliver 100, 100 and 50 matches in successive pages.
+
 Offer Markdown first on initial page GETs and JSON first on Calls.
 On a continuation offer the previous page's media first. An explicit
 `format` or negotiated preference can select the other offer. Carry
@@ -982,7 +996,7 @@ request body. Read later pages by GET alone. No channel is created.
 | `GET /blog/-/operations?pageSize=8&format=markdown` | Markdown page |
 | `GET /blog/-/list?type=Post&body.published=true&pageSize=8&format=markdown` | Markdown page |
 
-A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to `pageSize` whole ordered
+A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to the effective page size in whole ordered
 elements and an optional absolute URL `next`. Omit the link
 on completion. Never use null. A short or empty page can have a successor.
 A service can bound work independently of output size. Advance the scan
@@ -1040,7 +1054,12 @@ read and bind continuation to the caller and original result including
 selection, projection, order, bounds and visibility. Never dispatch a
 second invocation. Retrying a continuation with unchanged authorization
 while valid MUST resume the same page without consuming a later one.
-Expiry gives 410 `cursor-expired`. Do not restart
+When `pages` is advertised, each continuation MUST remain usable under
+unchanged authorization for at least `minLifetimeSeconds` from first
+issuance of that URL. Repeating the URL need not restart its lifetime.
+Each new successor has its own minimum. The service may retain a position
+or use another strategy that satisfies these guarantees without
+materializing the entire result. Expiry gives 410 `cursor-expired`. Do not restart
 silently. A failed read never proves completion.
 
 Apply filters before logical limits. Page size bounds each delivery
@@ -1552,7 +1571,7 @@ commit boundary. Export always covers the entire scope. Omit retired heads from 
 
 ###### [export-continuation] Resume only within the original snapshot
 
-When `basis.export.continuation` is true, a positive integer `limit` requests
+When `intrinsics.export.continuation` is true, a positive integer `limit` requests
 at most that many resource records per segment. Otherwise reject
 pagination controls with 400 `invalid-parameter`. Only the first segment
 contains the opening record. Each nonfinal segment MUST contain at least
@@ -1782,7 +1801,7 @@ Render a readable Markdown summary of the visible scope traits, offered
 intrinsics and their declared limits. Preserve explicit values, including
 false. An absent maximum supplies no bound to print. Do not infer limits
 for individual Calls. For example, the [document below](#s7-3) advertises a List maximum of 500
-and a revisions maximum of 100.
+and a revisions maximum of 100, with a separate page ceiling of 100.
 
 ```markdown
 # Capabilities
@@ -1790,12 +1809,13 @@ and a revisions maximum of 100.
 Durable storage, versioned revisions, permanent IDs.
 
 - Show
-- List (up to 500 per page)
-- Revisions (up to 100 per page)
+- List (limit up to 500)
+- Revisions (limit up to 100)
 - Changes (SSE supported)
 - Types
 - Operations
 - Call
+- Pages (up to 100 items, links valid for at least 300 seconds)
 ```
 
 ### 7.2  Scope capabilities <a id="s7-2"></a>
@@ -1816,6 +1836,11 @@ An empty capability record declares support without additional options. A limit 
 
 ###### [capabilities-presence-means-support] Make discovery reliable
 
+Declare the offered routes in `intrinsics`. Its optional sibling `pages`
+applies uniformly to all [paged transfers](#pages), including Calls.
+Supply both positive integer fields when advertising this policy. Omission
+advertises neither a ceiling nor a minimum lifetime. It does not disable paging.
+
 Always include `show`, `list`, `types` and `operations`. Offer each optional intrinsic exactly when its member is present. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
 
 #### Example
@@ -1830,7 +1855,8 @@ changes. It offers no backup transfer capability.
     "revisionModel": "versioned",
     "idModel": "permanent"
   },
-  "basis": {
+  "pages": { "maxPageSize": 100, "minLifetimeSeconds": 300 },
+  "intrinsics": {
     "show": {},
     "list": { "maxLimit": 500 },
     "revisions": { "maxLimit": 100 },

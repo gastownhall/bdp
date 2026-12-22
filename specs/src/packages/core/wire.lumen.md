@@ -721,7 +721,8 @@ The capabilities document combines scope properties with the supported Protocol 
 ```lumen!
 type Capabilities {
   scope:            ScopeCapabilities,
-  basis:            BasisCapabilities,
+  intrinsics:       IntrinsicCapabilities,
+  pages?:           PageCapabilities,
   requestMetadata?: [ParameterDeclaration],
   replyMetadata?:   [ParameterDeclaration]
 }
@@ -766,7 +767,9 @@ of a stream. Reply declarations cannot define defaults. Ignore their
 input hints. A bare Problem has no Reply obligations. Preserve metadata
 when exposing the full Reply without adding it to the operation result.
 [Protocol §3.5](../../protocol.lumen.md#s3-5) binds these values on HTTP,
-including for GETs that have no invocation envelope.
+including for GETs and the initial successful paged Call. Each successful
+Page carries declared reply values in HTTP headers. Validate those values
+against the same declarations before accepting any items or following `next`.
 
 ##### [service-metadata-cli] Project provider flags at the selected scope
 
@@ -818,7 +821,7 @@ The following is the entire response document.
 ```json
 {
   "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent"},
-  "basis": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
+  "intrinsics": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
   "requestMetadata": [
     {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
      "about":"Select the workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
@@ -869,6 +872,46 @@ Accept: text/markdown
 BDP-Meta-workspaceId: "engineering"
 ```
 
+For the same POST with `?pageSize=1`, the first successful response
+can be an empty intermediate page. The required string travels in a
+response header.
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Vary: Accept
+BDP-Meta-traceId: "t1"
+
+{"items":[],"next":"https://example.org/-/pages/p2"}
+```
+
+The client follows that URL without repeating the Call.
+
+```http
+GET /-/pages/p2 HTTP/1.1
+Host: example.org
+Accept: text/markdown
+BDP-Meta-workspaceId: "engineering"
+BDP-Meta-trace: false
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown
+Vary: Accept
+BDP-Meta-traceId: "t2"
+
+---
+items: []
+---
+
+End of results.
+```
+
+In either response, a missing field, `BDP-Meta-traceId: 7` or
+`BDP-Meta-traceId: null` invalidates the page even though its body
+is well formed.
+
 ## Scope capabilities
 
 ### ScopeCapabilities
@@ -894,12 +937,27 @@ An advertised limit bounds a read window.
 type ReadLimits { maxLimit?: integer }
 ```
 
-### BasisCapabilities
+### PageCapabilities
+
+The optional service-wide [page policy](../../protocol.lumen.md#pages)
+bounds each delivery and guarantees a minimum lifetime for each continuation.
+When present, supply both values as positive integers.
+
+```lumen!
+type PageCapabilities {
+  ---jsonschema: { minimum: 1 }
+  maxPageSize: integer,
+  ---jsonschema: { minimum: 1 }
+  minLifetimeSeconds: integer
+}
+```
+
+### IntrinsicCapabilities
 
 Each entry describes an intrinsic offered by this service.
 
 ```lumen!
-type BasisCapabilities {
+type IntrinsicCapabilities {
   show: {},
   list: ReadLimits,
   revisions?: ReadLimits,

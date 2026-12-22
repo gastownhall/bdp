@@ -39,11 +39,11 @@ function inline(value, fallback) {
   return text.replace(/[\\`*_[\]()<>!#~|&]/gu, "\\$&");
 }
 
-function featureLines(basis) {
-  return Object.entries(basis).map(([name, options]) => {
+function featureLines(intrinsics) {
+  return Object.entries(intrinsics).map(([name, options]) => {
     const label = name[0].toUpperCase() + name.slice(1);
     const details = [];
-    if (Object.hasOwn(options, "maxLimit")) details.push(`up to ${options.maxLimit} per page`);
+    if (Object.hasOwn(options, "maxLimit")) details.push(`limit up to ${options.maxLimit}`);
     if (Object.hasOwn(options, "sse"))
       details.push(options.sse ? "SSE supported" : "SSE unsupported");
     return `- ${label}${details.length ? ` (${details.join(", ")})` : ""}`;
@@ -130,13 +130,21 @@ module.exports = (protocol) => {
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
   assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
   for (const name of ["types", "operations"]) {
-    assert.ok(Object.hasOwn(caps.basis, name));
+    assert.ok(Object.hasOwn(caps.intrinsics, name));
     assert.ok(overview.includes(`](${publicRoot}-/${name})`));
   }
+  const size = Math.min(400, caps.pages.maxPageSize);
+  const deliveries = [];
+  assert.ok(size > 0 && caps.intrinsics.list.maxLimit >= 250);
+  for (let left = 250; left > 0; left -= size) deliveries.push(Math.min(left, size));
+  assert.deepEqual(deliveries, [100, 100, 50]);
   const features = example("s7-1");
   assert.deepEqual(
     features.split("\n").filter((s) => s.startsWith("- ")),
-    featureLines(caps.basis),
+    [
+      ...featureLines(caps.intrinsics),
+      `- Pages (up to ${caps.pages.maxPageSize} items, links valid for at least ${caps.pages.minLifetimeSeconds} seconds)`,
+    ],
   );
   assert.deepEqual(featureLines({ changes: { sse: false }, list: {} }), [
     "- Changes (SSE unsupported)",
