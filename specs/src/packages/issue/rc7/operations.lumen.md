@@ -95,6 +95,33 @@ readonly operation getStats()
   -> rep<any>
 ```
 
+## Claim ownership
+
+### Requirements
+
+#### [issue-claim-actor] Establish one effective actor
+
+For `claimIssue`, `claimNextIssue`, `heartbeatIssue` and an
+ownership-dependent `releaseIssue`, the service MUST establish one
+effective actor under its identity policy. A service-approved local
+identity qualifies. Caller assertions alone grant no authority. Neither
+the order of provenance principals nor an `ifAssignee` argument selects
+the actor. Apply this rule even when the scope does not record provenance.
+
+Keep authentication, authorization and [dispatch](../../../protocol.lumen.md#s5-2)
+checks independent. A refusal before dispatch remains a bare Problem.
+When an otherwise permitted invocation runs without a unique effective
+actor, return the declared `actor-required` failure without changing any
+Issue, assignment, lease or revision. This includes an ambiguous actor.
+Use a [failure Reply](../../../protocol.lumen.md#s5-4) with HTTP 409.
+The error carries no identity details.
+
+With one effective actor apply the existing operation rules. For example,
+on an active lease held by Alice, a heartbeat or owner-only release by
+Bob fails with `not-owner`, even if Bob supplies Alice's name as the
+expected assignee on release. A claim by Bob on that Issue still fails
+with `already-claimed`. No failed ownership check changes the claim.
+
 ## claimIssue
 
 ```lumen!
@@ -388,6 +415,8 @@ readonly operation listBlockingDependencies(
 ```lumen!
 ---: Domain refusals of `claimIssue`.
 type ClaimError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: Already claimed by another worker.
   alreadyClaimed {}
   ---: The issue is closed.
@@ -398,8 +427,10 @@ type ClaimError is union {
 ## ClaimNextError
 
 ```lumen!
----: Domain refusal of `claimNextIssue`.
+---: Domain refusals of `claimNextIssue`.
 type ClaimNextError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: No issue is ready to claim.
   noneReady {}
 }
@@ -410,6 +441,8 @@ type ClaimNextError is union {
 ```lumen!
 ---: Domain refusals of `releaseIssue`.
 type ReleaseError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: The issue is not claimed.
   notClaimed {}
   ---: The caller is not the current owner.
@@ -422,6 +455,8 @@ type ReleaseError is union {
 ```lumen!
 ---: Domain refusals of `heartbeatIssue`.
 type HeartbeatError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: The issue is not claimed.
   notClaimed {}
   ---: The caller is not the current owner.
