@@ -12,7 +12,12 @@ import sys
 import tempfile
 import threading
 import time
+from zipfile import ZipFile
+from zipimport import zipimporter
 
+import h2
+import hpack
+import hyperframe
 from h2.config import H2Configuration
 from h2.connection import H2Connection
 from h2.events import DataReceived, RequestReceived, StreamEnded
@@ -27,13 +32,25 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def response(path, raw, mode, issuer, events):
+def package_child(bundle, mode):
+    """Pin the unchanged entry point, test inputs and private HTTP/2 dependencies together."""
+    with ZipFile(bundle, "x") as archive:
+        archive.write(SCRIPT, "__main__.py")
+        archive.write(INVENTORY, "inventory.json")
+        archive.writestr("mode", mode)
+        for package in (h2, hpack, hyperframe):
+            directory = Path(package.__file__).parent
+            for source in sorted(directory.rglob("*.py")):
+                archive.write(source, source.relative_to(directory.parent))
+
+
+def response(path, raw, mode, issuer, events, inventory):
     if path == "/sys/capabilities":
         return dict(id=dict(id="sys/capabilities"), type="capabilities", body=dict(
             basis=dict(call={}, operations={}),
             scope=dict(revisionModel="unversioned", idModel="reusable", storageClasses=[])))
     if path == "/-/operations":
-        rows = json.loads(INVENTORY.read_bytes())
+        rows = json.loads(inventory)
         if mode == "duplicate":
             rows.append(rows[0])
         return rows
@@ -60,7 +77,11 @@ def response(path, raw, mode, issuer, events):
     return dict(callId="synthetic", cause="fixture", outcome=dict(kind="success", value=result))
 
 
-def serve(mode, issuer, log):
+def serve(bundle, issuer, state):
+    with ZipFile(bundle) as archive:
+        mode = archive.read("mode").decode()
+        inventory = archive.read("inventory.json")
+    log = Path(state) / "events"
     conn = H2Connection(config=H2Configuration(client_side=False, header_encoding="utf-8"))
     conn.initiate_connection()
     requests = {}
@@ -76,7 +97,7 @@ def serve(mode, issuer, log):
                     requests[event.stream_id][1].extend(event.data)
                     conn.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
                 elif isinstance(event, StreamEnded):
-                    reply = response(*requests.pop(event.stream_id), mode, issuer, events)
+                    reply = response(*requests.pop(event.stream_id), mode, issuer, events, inventory)
                     conn.send_headers(event.stream_id, [(":status", "200"), ("content-type", "application/json")])
                     conn.send_data(event.stream_id, json.dumps(reply).encode(), end_stream=True)
             sys.stdout.buffer.write(conn.data_to_send())
@@ -107,11 +128,18 @@ def exercise(binary, rust, root, server, mode, expected):
     server.issuer = url + "/issuer"
     home = root / ".config" / "bd"
     home.mkdir(parents=True, mode=0o700)
-    log = root / "events"
-    program = [sys.executable, "-I", str(SCRIPT), "--serve", mode, server.issuer, str(log)]
+    state = root / "state"
+    state.mkdir(mode=0o700)
+    log = state / "events"
+    bundle = root / "probe.pyz"
+    package_child(bundle, mode)
+    program = [sys.executable, "-I", str(bundle), server.issuer, str(state)]
     entry = dict(id="synthetic", methods=["device"], resources=[url], issuer=server.issuer,
                  endpoint="stdio:" + shlex.join(program), sha256=digest(Path(sys.executable)),
-                 files={str(p): digest(p) for p in (SCRIPT, INVENTORY)})
+                 files={str(bundle): digest(bundle)})
+    # Only the Go catalog declares the writable directory as a separate field.
+    if not rust:
+        entry["stateDir"] = str(state)
     catalog = home / "authn.json"
     catalog.touch(mode=0o600)
     catalog.write_text(json.dumps([entry]))
@@ -179,7 +207,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--serve"]:
-        serve(*sys.argv[2:])
+    if isinstance(__loader__, zipimporter):
+        serve(*sys.argv)
     else:
         raise SystemExit(main())
