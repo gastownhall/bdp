@@ -65,3 +65,13 @@ grammar. It checks that the destination stays fixed and no lookup reaches
 the referenced endpoint during argument binding. Registration-time discovery
 is reported separately. These profiles do not establish client parity or
 production service conformance. Exit 1 identifies a failed check.
+
+## Shared offline subset
+
+For comparable registration and user fallback checks, run each client
+separately with `python3 scripts/check-remote-cli.py --offline-only --binary /absolute/path/to/client`.
+This profile uses the same declarative observations for both clients.
+It excludes directory setup, provider-dependent actions and service calls,
+reporting each excluded case as unsupported for this profile. A loopback
+listener records unintended discovery. The results do not replace the
+v0, provider or qualified-routing checks above.
