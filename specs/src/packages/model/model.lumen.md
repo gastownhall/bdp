@@ -51,6 +51,19 @@ type TypeRef {
 }
 ```
 
+### TypeTest
+
+The operand of a type predicate. Only the test admits an explicit null
+authority. Keep schema references such as `refines`, `Ref.to` and
+`Link.relationship` on TypeRef.
+
+```lumen!
+type TypeTest {
+  authority?: Authority | null
+  type:       PathString
+}
+```
+
 ### Markdown
 
 A string containing Markdown prose.
@@ -89,7 +102,32 @@ Persist the resolved pair. A retry of a bound request MUST retain that pair.
 Compile one parent per declared type across pinned imports. Reject missing
 parents, conflicting parents and cycles before activating the snapshot.
 Use self plus the declared ancestor chain for every `is` test, including
-filters and write guards. Never infer ancestry from a path prefix.
+filters and write guards. Never infer declared ancestry from a path prefix.
+
+#### [informal-type-test] Bind the operand once before scanning
+
+An informal bead has a name and no defining authority. Its name consists
+of nonempty slash-separated segments. It has no schema, inherited members,
+computed fields or type-specific handlers. A declared open record keeps
+all its declared behavior even when every property is optional.
+
+| Test authority | Meaning |
+| --- | --- |
+| URI | Use the exact declared pair. Never fall back to a name. |
+| null | Compare only informal names, even under a bound prefix. |
+| omitted | Apply Core automatic name resolution once. Only an unbound name with no candidate selects the informal namespace. |
+
+Reject ambiguous shorthand and unknown members under reserved bindings.
+Registry names retain their registry semantics. Never infer an informal
+type from a projected or hidden authority. Evaluate against stored identity.
+Admission of new informal writes does not control reads.
+
+For informal names, `exact` compares all segments. `is-a` matches the same
+name or a descendant at a slash boundary. Compare case-sensitively.
+An informal `game/character/wizard` satisfies informal `game/character`
+under `is-a`. Neither `game/characteristic` nor an installed type with
+the same spelling matches. No prefix creates a descriptor or a reference
+target declaration.
 
 ## Type descriptions
 
@@ -465,6 +503,11 @@ For a record without an extracted body, render a useful summary using
 the visible title and `show` fields. Escape inline punctuation and
 collapse line breaks in headings. Presentation choices never discard
 selected data from the structured value.
+
+> **Open** — For an informal object, return the complete authorized,
+> selected envelope in front matter with no heading or summary. Never
+> infer a title or body selector from the keys. Honor explicit Accept.
+> See [#1169](https://github.com/gastownhall/bdp/issues/1169).
 
 For an array or finite sequence, emit one Markdown bullet per item in
 order, preserving duplicates. An empty collection yields no bullets.

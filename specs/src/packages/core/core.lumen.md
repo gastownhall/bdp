@@ -216,7 +216,7 @@ type listCondition is union {
   contains    { field: FieldPath, value: any }
   containsAny { field: FieldPath, values: [ any ] }
   excludes    { field: FieldPath, value: any }
-  isType      { type: TypeRef, match: "exact" | "is-a" = "is-a" }
+  isType      { type: TypeTest, match: "exact" | "is-a" = "is-a" }
   not         { condition: listCondition }
 }
 ```
@@ -283,6 +283,15 @@ order for an omitted direction. The service chooses the default order
 and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
+
+#### [core-dynamic-filter] Check the whole predicate before matching rows
+
+Use Model [TypeTest](../model/model.lumen.md#typetest) for `is-type` and
+[dynamic field tests](../model/expressions.lumen.md#evaluation) for
+schema-free values. A present null satisfies `has`. A missing field fails
+even `ne` and `excludes`. A present value of the wrong kind for a pattern
+or collection test fails that test, including `excludes`. Never stringify
+an object to search it. Reject unsupported tests before matching any rows.
 
 #### [core-list-field-cost] Advertise cheap fields per operation
 
@@ -412,7 +421,7 @@ Never retry without the guard.
 ## Type resolution and dispatch
 
 A type name can be convenient locally while its definition has an identity
-that survives installation elsewhere. For example, a client can submit
+that survives installation elsewhere. See the [informal bead examples](../../../guidance/informal-beads.md). For example, a client can submit
 `issue/bug` without looking up the defining authority.
 
 ### Requirements
@@ -441,6 +450,11 @@ allowed. Resolve an exact installed type address before prefix lookup.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
+When importing a new bead from Markdown, preserve the distinction between
+an omitted authority and explicit null. A bound prefix wins over an
+informal interpretation when authority is absent. Never reinterpret a
+failed declared write as an informal one.
+
 Compare an update name literally with the stored `type` before lookup.
 If `issue/bug` resolved to member `bug` under authority A, resubmitting
 `bug` preserves A. Resubmitting `issue/bug` requests resolution again.
@@ -456,6 +470,21 @@ Refuse ordinary edits under
 the missing definition. Permit an authorized
 change to an available type. A known external registry and an informal
 type do not require installed package code.
+
+#### [informal-write] Preserve informal identity across edits
+
+A scope MAY admit informal beads. Refuse unsupported creation, revival
+or conversion to an informal type before committing any change. Never
+manufacture a declaration. Omit `authority` from the informal representation.
+Store the JSON body under the ordinary Core rules. Generic authorization,
+write guards and revision checks still apply. An edit that retains the
+name and omits authority preserves informal identity. To adopt an installed
+definition, explicitly request the resolved pair and validate the entire
+resulting body. Failure leaves the old revision intact.
+
+> **Open** — Advertise informal admission separately on create and update
+> through operation limits. Specify the disabled-write diagnostic before
+> relying on a portable capability probe.
 
 #### [write-dispatch] Choose behavior without changing the signature
 

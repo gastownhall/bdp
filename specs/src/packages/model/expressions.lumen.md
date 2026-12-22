@@ -31,7 +31,7 @@ type LocalNode<E> is union {
   literal { value: any }
   field { path: [string] }
   has { path: [string] }
-  isType { type: TypeRef, match: "exact" | "is-a" }
+  isType { type: TypeTest, match: "exact" | "is-a" }
   compare { op: "eq" | "ne" | "lt" | "le" | "gt" | "ge", left: E, right: E }
   all { of: [E] }
   any { of: [E] }
@@ -75,13 +75,27 @@ type GraphExpression is LocalNode<GraphExpression> | Traversal<GraphExpression>
 
 #### [expression-check] Check before evaluating
 
-Check every branch, including unreachable branches, against the root
-body schema. Reject an unknown node, invalid path, incompatible operands
-or a nonboolean predicate root. A path through an optional property is
-legal. A type guard may narrow the input to later conjuncts. Resolve type
-tests against declared ancestry. Equality uses JSON value equality.
+Check every branch, including unreachable branches. Reject unknown nodes,
+malformed paths, statically incompatible operands and nonboolean predicate
+roots. Check declared fields against the root schema. Optional fields are
+legal. A type guard may narrow the input to later conjuncts. Bind type
+tests by [Model type test rules](model.lumen.md#typetest). Equality uses JSON value equality.
 Ordering accepts numbers with numbers or strings with strings in Unicode
 scalar order. Never coerce values to the host's truth or numeric conventions.
+
+#### [dynamic-field-test] Evaluate unknown fields as JSON
+
+Apply these field rules also to Core conditions and Stdlib predicates.
+An informal body, an `any` value or an unconstrained extra property of an
+open record admits dynamic paths. Defer only checks that depend on the
+value. A property step through a non-object or an absent key yields
+absence. Read each key literally, including dots and numeric strings.
+
+Compare present values by JSON equality. A string and a number differ.
+Ordering across incompatible kinds returns false. Preserve numeric
+distinctions or refuse the request before returning results. For example,
+`9007199254740993` must not match its predecessor after rounding.
+Runtime mismatch never excuses a malformed expression.
 
 #### [expression-presence] Preserve missing values
 
@@ -102,7 +116,10 @@ lowerings rather than replacing a condition with a weaker one.
 
 #### [expression-traversal] Change the current bead for one step
 
-Resolve the declared reference path before evaluating. Outgoing traversal starts
+An informal body contributes no outgoing edges. Neither an ID-shaped
+object nor a string that looks like a URL declares a reference. A visible
+incoming edge still belongs to its declared source if its target constraints
+permit that endpoint. Resolve the declared reference path before evaluating. Outgoing traversal starts
 at the source and incoming traversal at the target. Check `where` against
 the far endpoint type. A traversal holds if at least one visible edge
 reaches a visible bead that satisfies the predicate, which defaults to
