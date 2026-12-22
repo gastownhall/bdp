@@ -87,6 +87,11 @@ def restore(db, data, supported):
     ]
     check(header["kind"], "export-begin", "opening")
     check(header["history"], True, "history")
+    for frame in (header, end):
+        if not isinstance(frame.pop("metadata", {}), dict):
+            return 400, {"status": 400, "code": "invalid-parameter",
+                         "type": "urn:test:invalid-parameter", "retry": "never",
+                         "title": "Expected a transfer metadata object"}
     check(end, {"kind": "export-end", "count": len(rows)}, "closing")
     if not supported:
         return 501, {

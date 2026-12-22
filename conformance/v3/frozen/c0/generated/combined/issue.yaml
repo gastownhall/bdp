@@ -1,0 +1,1366 @@
+package: issue
+version: 0.1.0-draft.1
+authority: urn:bdp:rc7:42b0db778647b6d2f5161651fe7e9756cd6d9cc8bea7bb5401e409179886bbcb:issue
+imports:
+  model:
+    authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model
+    version: 0.2.3
+  core:
+    authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:core
+    version: 0.2.3
+  annotation:
+    authority: urn:bdp:rc7:022a562d17b13d7fb0cefa972facf623cf3da95f49bfac54f0179f0b22ba58f9:annotation
+    version: 0.1.0
+$metadata:
+  extern.cli:
+    mount: /
+beadSchemas:
+  text:
+    $metadata:
+      description: "Free text \u2014 a nominal string."
+    type: string
+  MolType:
+    $metadata:
+      description: "MolType \u2014 molecule coordination kind."
+    anyOf:
+    - const: swarm
+    - const: patrol
+    - const: work
+  WorkType:
+    $metadata:
+      description: "WorkType \u2014 assignment model."
+    anyOf:
+    - const: mutex
+    - const: open_competition
+  BondRef:
+    $metadata:
+      description: "BondRef \u2014 a reference to a constituent proto in a compound\
+        \ molecule's lineage."
+    type: core.ref
+    arguments:
+    - type: Issue
+  Dependency:
+    $metadata:
+      extern.bdp.unique: true
+    refines: model.Relationship
+    properties:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        access: computed
+      target:
+        type: core.ref
+        arguments:
+        - type: Issue
+      threadId:
+        type: text
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+      createdBy:
+        type: text
+        optional: true
+        access: readonly
+      createdAt:
+        type: core.Timestamp
+        optional: true
+        access: readonly
+    abstract: true
+  SchedulingDependency:
+    $metadata:
+      extern.bdp.acyclic: true
+    refines: Dependency
+    properties: {}
+    abstract: true
+  Blocks:
+    refines: SchedulingDependency
+    properties: {}
+  ConditionalBlocks:
+    refines: SchedulingDependency
+    properties: {}
+  ParentChild:
+    refines: SchedulingDependency
+    properties: {}
+  WaitsFor:
+    refines: Dependency
+    properties: {}
+  Related:
+    refines: Dependency
+    properties: {}
+  DiscoveredFrom:
+    refines: Dependency
+    properties: {}
+  RepliesTo:
+    refines: Dependency
+    properties: {}
+  RelatesTo:
+    refines: Dependency
+    properties: {}
+  Duplicates:
+    refines: Dependency
+    properties: {}
+  Supersedes:
+    refines: Dependency
+    properties: {}
+  AuthoredBy:
+    refines: Dependency
+    properties: {}
+  AssignedTo:
+    refines: Dependency
+    properties: {}
+  ApprovedBy:
+    refines: Dependency
+    properties: {}
+  Attests:
+    refines: Dependency
+    properties: {}
+  Tracks:
+    refines: Dependency
+    properties: {}
+  Until:
+    refines: Dependency
+    properties: {}
+  CausedBy:
+    refines: Dependency
+    properties: {}
+  Validates:
+    refines: Dependency
+    properties: {}
+  DelegatedFrom:
+    refines: Dependency
+    properties: {}
+  DependencyTypeName:
+    $metadata:
+      description: External spellings for concrete dependency types in Issue operations.
+    anyOf:
+    - const: blocks
+    - const: conditional-blocks
+    - const: waits-for
+    - const: parent-child
+    - const: related
+    - const: discovered-from
+    - const: replies-to
+    - const: relates-to
+    - const: duplicates
+    - const: supersedes
+    - const: authored-by
+    - const: assigned-to
+    - const: approved-by
+    - const: attests
+    - const: tracks
+    - const: until
+    - const: caused-by
+    - const: validates
+    - const: delegated-from
+  DependencyEntry:
+    properties:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+      dependency:
+        type: Dependency
+  ClaimError:
+    $metadata:
+      description: Domain refusals of `claimIssue`.
+    arms:
+      already-claimed:
+        properties: {}
+        $metadata:
+          description: Already claimed by another worker.
+      closed:
+        properties: {}
+        $metadata:
+          description: The issue is closed.
+  ClaimNextError:
+    $metadata:
+      description: Domain refusal of `claimNextIssue`.
+    arms:
+      none-ready:
+        properties: {}
+        $metadata:
+          description: No issue is ready to claim.
+  ReleaseError:
+    $metadata:
+      description: Domain refusals of `releaseIssue`.
+    arms:
+      not-claimed:
+        properties: {}
+        $metadata:
+          description: The issue is not claimed.
+      not-owner:
+        properties: {}
+        $metadata:
+          description: The caller is not the current owner.
+  HeartbeatError:
+    $metadata:
+      description: Domain refusals of `heartbeatIssue`.
+    arms:
+      not-claimed:
+        properties: {}
+        $metadata:
+          description: The issue is not claimed.
+      not-owner:
+        properties: {}
+        $metadata:
+          description: The caller is not the current owner.
+      lease-expired:
+        properties: {}
+        $metadata:
+          description: The claim lease has expired.
+  CloseError:
+    $metadata:
+      description: Domain refusals of `closeIssue`.
+    arms:
+      already-closed:
+        properties: {}
+        $metadata:
+          description: The issue is already closed.
+      not-assignee:
+        properties: {}
+      direct-blockers:
+        properties:
+          blockers:
+            type: set
+            items:
+              type: core.ref
+              arguments:
+              - type: Issue
+      not-closable:
+        properties:
+          openChildren:
+            type: model.integer
+        $metadata:
+          description: The number of open children preventing closure.
+  ReopenError:
+    $metadata:
+      description: Domain refusal of `reopenIssue`.
+    arms:
+      not-closed:
+        properties: {}
+        $metadata:
+          description: The issue is not closed.
+  DepAddError:
+    $metadata:
+      description: Domain refusals of `addDependency`.
+    arms:
+      would-cycle:
+        properties:
+          source:
+            type: core.ref
+            arguments:
+            - type: Issue
+          blocker:
+            type: core.ref
+            arguments:
+            - type: Issue
+          blockerIsAncestor:
+            type: bool
+        $metadata:
+          description: The edge would create a cycle in an acyclic graph.
+      existing-parent:
+        properties: {}
+      self-link:
+        properties: {}
+      already-exists:
+        properties:
+          existingType:
+            type: model.PathString
+          requestedType:
+            type: model.PathString
+        $metadata:
+          description: The pair already has a different kind.
+beadTypes:
+  Issue:
+    $metadata:
+      description: "Issue \u2014 a unit of work."
+    refines: model.Bead
+    properties:
+      title:
+        type: string
+        $metadata:
+          description: "The issue's one-line title. Required, 1\u2013255 characters."
+          extern.cli:
+            filters:
+            - arm: matches
+              flag: title
+            - arm: matches
+              flag: title-contains
+            positional: 0
+          jsonschema:
+            maxLength: 255
+            minLength: 1
+        maxLength: 255
+        minLength: 1
+      status:
+        type: string
+        $metadata:
+          description: A free, provider-configured status label such as `open` or
+            `in_progress`.
+          extern.cli:
+            default: open
+            filters:
+            - arm: compare
+              flag: status
+              op: in
+              short: s
+            short: s
+          jsonschema:
+            minLength: 1
+        minLength: 1
+      priority:
+        type: model.integer
+        $metadata:
+          description: 0 (P0, the highest) to 4. Never absent, and 2 by default on
+            the CLI.
+          extern.cli:
+            default: 2
+            filters:
+            - arm: compare
+              flag: priority
+              op: eq
+              short: p
+            - arm: compare
+              flag: priority-min
+              op: ge
+            - arm: compare
+              flag: priority-max
+              op: le
+            short: p
+          jsonschema:
+            maximum: 4
+            minimum: 0
+        maximum: 4
+        minimum: 0
+      description:
+        type: model.Markdown
+        optional: true
+        $metadata:
+          description: The body of the issue.
+          extern.cli:
+            filters:
+            - arm: matches
+              flag: desc-contains
+            - arm: missing
+              flag: empty-description
+            short: d
+      acceptanceCriteria:
+        type: text
+        optional: true
+        $metadata:
+          description: What must be true for the issue to be done.
+          extern.cli:
+            flag: acceptance
+      design:
+        type: text
+        optional: true
+        $metadata:
+          description: Design notes.
+      notes:
+        type: text
+        optional: true
+        $metadata:
+          description: Free working notes.
+          extern.cli:
+            filters:
+            - arm: matches
+              flag: notes-contains
+      owner:
+        type: string
+        optional: true
+        $metadata:
+          description: Who owns the issue, as a native human string, not a BDP ref.
+          jsonschema:
+            maxLength: 255
+        maxLength: 255
+      assignee:
+        type: string
+        optional: true
+        $metadata:
+          description: Who is working the issue, as a native human string, not a BDP
+            ref.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: assignee
+              op: eq
+              short: a
+            - arm: missing
+              flag: no-assignee
+            short: a
+          jsonschema:
+            maxLength: 255
+        maxLength: 255
+      estimatedMinutes:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: The estimated effort in minutes.
+          extern.cli:
+            flag: estimate
+            short: e
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      specId:
+        type: text
+        optional: true
+        $metadata:
+          description: The specification this issue implements.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: spec
+              op: eq
+            flag: spec-id
+      externalRef:
+        type: string
+        optional: true
+        $metadata:
+          description: A reference into an external tracker.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: external-ref
+              op: eq
+            - arm: matches
+              flag: external-contains
+            flag: external-ref
+      sourceSystem:
+        type: text
+        optional: true
+        $metadata:
+          description: The adapter or system a cross-system import came through (native
+            federation origin).
+      startedAt:
+        type: core.Timestamp
+        optional: true
+        $metadata:
+          description: When work started. Set by `claimIssue`.
+      closedAt:
+        type: core.Timestamp
+        optional: true
+        $metadata:
+          description: When the issue closed. Null while it is open. This is the canonical
+            closed signal.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: closed-after
+              op: gt
+            - arm: compare
+              flag: closed-before
+              op: lt
+      closeReason:
+        type: text
+        optional: true
+        $metadata:
+          description: Why the issue closed.
+      deferUntil:
+        type: core.Timestamp
+        optional: true
+        $metadata:
+          description: Hide the issue from ready work until this time.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: defer-after
+              op: gt
+            - arm: compare
+              flag: defer-before
+              op: lt
+            - arm: has
+              flag: deferred
+            flag: defer
+      dueAt:
+        type: core.Timestamp
+        optional: true
+        $metadata:
+          description: When the issue is due.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: due-after
+              op: gt
+            - arm: compare
+              flag: due-before
+              op: lt
+            flag: due
+      pinned:
+        type: bool
+        optional: true
+        $metadata:
+          description: Marks a persistent context marker rather than a work item.
+          extern.cli:
+            filters:
+            - arm: compare
+              flag: pinned
+              op: eq
+      parent:
+        type: ref<Issue>
+        optional: true
+        $metadata:
+          description: Set or clear this issue's parent.
+          extern.bdp.relationship: ParentChild
+      dependencies:
+        type: set<Dependency>
+        access: readonly
+        $metadata:
+          description: Outgoing values. Only the dependency operations edit this set.
+        'on':
+        - target
+      children:
+        type: set<ref<Issue>>
+        access: computed
+      dependents:
+        type: set<ref<Issue>>
+        access: computed
+      blockedBy:
+        type: set<ref<Issue>>
+        access: computed
+      blocks:
+        type: set<ref<Issue>>
+        access: computed
+      blockedByCount:
+        type: model.integer
+        access: computed
+      isBlocked:
+        type: bool
+        access: computed
+      ready:
+        type: bool
+        access: computed
+      labels:
+        type: set<ref<annotation.Label>>
+        access: computed
+      comments:
+        type: array
+        items:
+          type: core.ref
+          arguments:
+          - type: annotation.Comment
+        access: computed
+      createdBy:
+        type: text
+        access: computed
+        $metadata:
+          description: The create actor, projected from provenance. Never authored.
+      updatedAt:
+        type: core.Timestamp
+        access: computed
+        $metadata:
+          description: The current revision's `provenance.committedAt`, the last-write
+            time. Never authored.
+      closedBySession:
+        type: text
+        optional: true
+        access: readonly
+        $metadata:
+          description: The session that closed the issue.
+      arrivalSeq:
+        type: model.integer
+        optional: true
+        access: readonly
+        $metadata:
+          description: The commit-ordered create sequence, for ephemeral-plane rows.
+      leaseExpiresAt:
+        type: core.Timestamp
+        optional: true
+        access: readonly
+        $metadata:
+          description: When the current claim lease expires. Absent when unclaimed.
+      heartbeatAt:
+        type: core.Timestamp
+        optional: true
+        access: readonly
+        $metadata:
+          description: The last heartbeat on the current claim.
+      leaseGrantedNode:
+        type: text
+        optional: true
+        access: readonly
+        $metadata:
+          description: The node that granted the current lease.
+      compactionLevel:
+        type: model.integer
+        optional: true
+        access: readonly
+        $metadata:
+          description: How many times the issue has been compacted.
+      compactedAt:
+        type: core.Timestamp
+        optional: true
+        access: readonly
+        $metadata:
+          description: When the issue was last compacted.
+    title: title
+    body: description
+  Bug:
+    $metadata:
+      description: "Bug \u2014 a defect."
+    refines: Issue
+    properties: {}
+  Feature:
+    $metadata:
+      description: "Feature \u2014 a new capability."
+    refines: Issue
+    properties: {}
+  Task:
+    $metadata:
+      description: "Task \u2014 a unit of work with no finer classification."
+    refines: Issue
+    properties: {}
+  Chore:
+    $metadata:
+      description: "Chore \u2014 maintenance or housekeeping work."
+    refines: Issue
+    properties: {}
+  Decision:
+    $metadata:
+      description: "Decision \u2014 a decision record (often linked by `supersedes`\
+        \ or `relates-to`)."
+    refines: Issue
+    properties: {}
+  Spike:
+    $metadata:
+      description: "Spike \u2014 a timeboxed investigation to reduce uncertainty."
+    refines: Issue
+    properties: {}
+  Story:
+    $metadata:
+      description: "Story \u2014 a user story: a feature from the user's perspective."
+    refines: Issue
+    properties: {}
+  Epic:
+    $metadata:
+      description: "Epic \u2014 a parent that aggregates child issues. Its rollups\
+        \ are COMPUTED from the children projection."
+    refines: Issue
+    properties:
+      totalChildren:
+        type: model.integer
+        access: computed
+        $metadata:
+          description: How many children the epic has.
+      closedChildren:
+        type: model.integer
+        access: computed
+        $metadata:
+          description: How many of them are closed.
+      closeable:
+        type: bool
+        access: computed
+        $metadata:
+          description: Every child is closed.
+  Milestone:
+    $metadata:
+      description: "Milestone \u2014 marks completion of a set of related issues.\
+        \ Holds no work of its own."
+    refines: Issue
+    properties:
+      closeable:
+        type: bool
+        access: computed
+        $metadata:
+          description: Every issue that targets the milestone is closed.
+  Message:
+    $metadata:
+      description: "Message \u2014 an inter-agent message. Carries a sender and lives\
+        \ on the ephemeral (wisp) plane."
+      bdp.cutCandidate: true
+      bdp.storageClass: ephemeral
+    refines: Issue
+    properties:
+      sender:
+        type: text
+        optional: true
+        $metadata:
+          description: The native sender string, not a ref.
+  Molecule:
+    $metadata:
+      description: "Molecule \u2014 a swarm/patrol/work coordination unit. Beads Common\
+        \ provides `advanceMolecule`."
+      bdp.cutCandidate: true
+    refines: Issue
+    properties:
+      molType:
+        type: MolType
+        optional: true
+        $metadata:
+          description: 'The coordination kind: `swarm`, `patrol` or `work` (empty
+            means `work`).'
+      workType:
+        type: WorkType
+        optional: true
+        $metadata:
+          description: 'The assignment model: `mutex` or `open_competition` (empty
+            means `mutex`).'
+      isTemplate:
+        type: bool
+        optional: true
+        $metadata:
+          description: Marks a read-only template molecule.
+      bondedFrom:
+        type: array
+        items:
+          type: BondRef
+        optional: true
+        $metadata:
+          description: 'The compound lineage: the constituent protos.'
+  Gate:
+    $metadata:
+      description: "Gate \u2014 an async coordination primitive: it waits on a condition\
+        \ and clears."
+      bdp.cutCandidate:
+      - sourceFormula
+      - sourceLocation
+      - waiters
+    refines: Issue
+    properties:
+      awaitType:
+        type: text
+        optional: true
+        $metadata:
+          description: 'The condition type: `gh:run`, `gh:pr`, `timer`, `human` or
+            `mail`.'
+      awaitId:
+        type: text
+        optional: true
+        $metadata:
+          description: The condition's identifier, such as a run id or a PR number.
+      timeout:
+        type: model.Duration
+        optional: true
+        $metadata:
+          description: The longest wait before escalation.
+      waiters:
+        type: array
+        items:
+          type: text
+        optional: true
+        $metadata:
+          description: Mail addresses notified when the gate clears.
+      sourceFormula:
+        type: text
+        optional: true
+        $metadata:
+          description: The formula where the step was defined (its cooking origin).
+      sourceLocation:
+        type: text
+        optional: true
+        $metadata:
+          description: The path within that formula, such as `steps[0]`.
+  Event:
+    $metadata:
+      description: "Event \u2014 an operational state change (append-only). Lives\
+        \ on the ephemeral (wisp) plane."
+      bdp.cutCandidate: true
+      bdp.storageClass: ephemeral
+    refines: Issue
+    properties:
+      eventKind:
+        type: text
+        optional: true
+        $metadata:
+          description: The namespaced kind, such as `patrol.muted` or `agent.started`.
+      actor:
+        type: text
+        optional: true
+        $metadata:
+          description: The entity URI that caused the event.
+      target:
+        type: text
+        optional: true
+        $metadata:
+          description: The entity URI or issue id affected.
+      payload:
+        type: text
+        optional: true
+        $metadata:
+          description: Event-specific JSON.
+operations:
+  listReadyWork:
+    parameters:
+      type:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Only issues of this type.
+          extern.cli:
+            flag: type
+      excludeType:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Leave out issues of this type.
+          extern.cli:
+            flag: exclude-type
+      assignee:
+        type: string
+        optional: true
+        $metadata:
+          description: Only issues assigned to this person.
+          extern.cli:
+            short: a
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: At most this many.
+          extern.cli:
+            short: n
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Issue
+    safe: true
+    idempotent: true
+    about: List ready issues that match the filters.
+    $metadata:
+      extern.cli:
+        name: ready
+    returns:
+      $metadata:
+        description: The ready issues.
+  countReadyWork:
+    parameters:
+      type:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Only count issues of this type.
+      excludeType:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Leave out issues of this type.
+    success:
+      type: model.integer
+    safe: true
+    idempotent: true
+    about: Count ready issues that match the filters.
+    $metadata:
+      extern.cli:
+        name: ready-count
+    returns:
+      $metadata:
+        description: The count.
+  listBlockedIssues:
+    parameters:
+      type:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Only issues of this type.
+          extern.cli:
+            flag: type
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: At most this many.
+          extern.cli:
+            short: n
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Issue
+    safe: true
+    idempotent: true
+    about: List directly or indirectly blocked issues.
+    $metadata:
+      extern.cli:
+        name: blocked
+    returns:
+      $metadata:
+        description: The blocked issues.
+  getContext:
+    parameters:
+      assignee:
+        type: string
+        optional: true
+        $metadata:
+          description: The actor to shape the context for.
+          extern.cli:
+            short: a
+    success:
+      type: core.rep
+      arguments:
+      - type: any
+    safe: true
+    idempotent: true
+    about: Read the working context for an actor.
+    $metadata:
+      extern.cli:
+        name: context
+    returns:
+      $metadata:
+        description: The context, as an open representation.
+  getStats:
+    parameters: {}
+    success:
+      type: core.rep
+      arguments:
+      - type: any
+    safe: true
+    idempotent: true
+    about: Summarize issue status and workload.
+    $metadata:
+      extern.cli:
+        name: stats
+  claimIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to claim.
+          extern.cli:
+            positional: 0
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Claim an issue for the caller.
+    $metadata:
+      extern.cli:
+        name: claim
+    returns:
+      $metadata:
+        description: The claimed issue.
+    failure:
+      type: ClaimError
+  claimNextIssue:
+    parameters:
+      type:
+        type: model.PathString
+        optional: true
+        $metadata:
+          description: Only claim an issue of this type.
+          extern.cli:
+            flag: type
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Claim the next matching ready issue.
+    $metadata:
+      extern.cli:
+        name: claim-next
+    returns:
+      $metadata:
+        description: The claimed issue.
+    failure:
+      type: ClaimNextError
+  releaseIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to release.
+          extern.cli:
+            positional: 0
+      ifAssignee:
+        type: string
+        optional: true
+        $metadata:
+          description: Release only if this is the current assignee.
+          extern.cli:
+            flag: if-assignee
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Release the current claim.
+    $metadata:
+      extern.cli:
+        name: unclaim
+    returns:
+      $metadata:
+        description: The released issue.
+    failure:
+      type: ReleaseError
+  heartbeatIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The claimed issue.
+          extern.cli:
+            positional: 0
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Renew the current claim lease.
+    $metadata:
+      extern.cli:
+        name: heartbeat
+    returns:
+      $metadata:
+        description: The issue, with its lease extended.
+    failure:
+      type: HeartbeatError
+  closeIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to close.
+          extern.cli:
+            positional: 0
+      closeReason:
+        type: text
+        optional: true
+        $metadata:
+          description: Why it is closing.
+          extern.cli:
+            flag: reason
+            short: r
+      force:
+        type: bool
+        optional: true
+        default: false
+        $metadata:
+          description: "Close even when the issue has open children or live blockers\
+            \ \u2014 the policy override."
+          extern.cli:
+            flag: force
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Close an issue after checking blockers, children and claims.
+    $metadata:
+      extern.cli:
+        name: close
+    returns:
+      $metadata:
+        description: The closed issue.
+    failure:
+      type: CloseError
+  reopenIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to reopen.
+          extern.cli:
+            positional: 0
+      reason:
+        type: text
+        optional: true
+        $metadata:
+          description: Why it is reopening.
+          extern.cli:
+            flag: reason
+            short: r
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Reopen a closed issue.
+    $metadata:
+      extern.cli:
+        name: reopen
+    returns:
+      $metadata:
+        description: The reopened issue.
+    failure:
+      type: ReopenError
+  deferIssue:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to defer.
+          extern.cli:
+            positional: 0
+      until:
+        type: core.Timestamp
+        optional: true
+        $metadata:
+          description: When it returns to ready work. Omit it to defer indefinitely.
+          extern.cli:
+            positional: 1
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Defer work until the requested time.
+    $metadata:
+      extern.cli:
+        name: defer
+    returns:
+      $metadata:
+        description: The deferred issue.
+  reclaimIssues:
+    parameters:
+      where:
+        type: core.Filter
+        optional: true
+        $metadata:
+          description: Only reclaim issues matching this filter.
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Issue
+    about: Reclaim issues with expired leases.
+    $metadata:
+      extern.cli:
+        name: reclaim
+    returns:
+      $metadata:
+        description: The reclaimed issues.
+  addDependency:
+    parameters:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue that owns the dependency.
+          extern.cli:
+            positional: 0
+      target:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The target Issue.
+          extern.cli:
+            positional: 1
+      type:
+        type: DependencyTypeName
+        optional: true
+        $metadata:
+          description: Concrete dependency type. Defaults to blocks.
+          extern.cli:
+            flag: type
+            short: t
+      threadId:
+        type: text
+        optional: true
+        $metadata:
+          description: The conversation grouping.
+          extern.cli:
+            hidden: true
+      metadata:
+        type: model.Metadata
+        optional: true
+        $metadata:
+          description: Dependency data including gate settings for waits-for.
+          extern.cli:
+            hidden: true
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Add an outgoing dependency and return the source Issue.
+    $metadata:
+      extern.cli:
+        name: dep add
+    failure:
+      type: DepAddError
+  removeDependency:
+    parameters:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The dependent issue.
+          extern.cli:
+            positional: 0
+      target:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: What it depended on.
+          extern.cli:
+            positional: 1
+    success:
+      type: core.rep
+      arguments:
+      - type: Issue
+    about: Remove a dependency by its endpoints and return the source Issue.
+    $metadata:
+      extern.cli:
+        name: dep remove
+  listDependencies:
+    parameters:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        optional: true
+        $metadata:
+          description: The issue whose edges to list.
+          extern.cli:
+            positional: 0
+      type:
+        type: DependencyTypeName
+        optional: true
+        $metadata:
+          description: Only edges of this exact concrete type.
+          extern.cli:
+            flag: type
+            short: t
+    success:
+      type: array
+      items:
+        type: DependencyEntry
+    safe: true
+    idempotent: true
+    about: List dependency values together with their source references.
+    $metadata:
+      extern.cli:
+        name: dep edges
+  countDependencyEdges:
+    parameters:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        optional: true
+        $metadata:
+          description: Only edges from this issue.
+      type:
+        type: DependencyTypeName
+        optional: true
+        $metadata:
+          description: Only edges of this exact concrete type.
+    success:
+      type: model.integer
+    safe: true
+    idempotent: true
+    about: Count matching outgoing dependency entries.
+    $metadata:
+      extern.cli:
+        name: dep count
+    returns:
+      $metadata:
+        description: The count.
+  listRelatedIssues:
+    parameters:
+      source:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to start from.
+          extern.cli:
+            positional: 0
+      type:
+        type: DependencyTypeName
+        optional: true
+        $metadata:
+          description: Only follow edges of this exact concrete type.
+          extern.cli:
+            flag: type
+            short: t
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Issue
+    safe: true
+    idempotent: true
+    about: List target issues reached through matching dependencies.
+    $metadata:
+      extern.cli:
+        name: dep list
+    returns:
+      $metadata:
+        description: The related issues.
+  getDependencyTree:
+    parameters:
+      root:
+        type: core.ref
+        arguments:
+        - type: Issue
+        $metadata:
+          description: The issue to start from.
+          extern.cli:
+            positional: 0
+      maxDepth:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: How deep to walk.
+          extern.cli:
+            flag: max-depth
+            short: d
+    success:
+      type: array
+      items:
+        type: core.rep
+        arguments:
+        - type: Issue
+    safe: true
+    idempotent: true
+    about: Walk outgoing dependencies in breadth-first order.
+    $metadata:
+      extern.cli:
+        name: dep tree
+    returns:
+      $metadata:
+        description: The issues in the tree.
+  listDependencyCycles:
+    parameters: {}
+    success:
+      type: array
+      items:
+        type: array
+        items:
+          type: core.rep
+          arguments:
+          - type: Issue
+    safe: true
+    idempotent: true
+    about: Find cycles in the scheduling graph.
+    $metadata:
+      extern.cli:
+        name: dep cycles
+  listBlockingDependencies:
+    parameters:
+      issue:
+        type: core.ref
+        arguments:
+        - type: Issue
+        optional: true
+        $metadata:
+          description: Only the blockers of this issue.
+          extern.cli:
+            flag: issue
+    success:
+      type: array
+      items:
+        type: DependencyEntry
+    safe: true
+    idempotent: true
+    about: List the entries that directly block an issue.
+    $metadata:
+      extern.cli:
+        name: blocking-annotations

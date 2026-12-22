@@ -294,7 +294,8 @@
   "core.ExportBegin": [
     "core.AbsoluteHttpUrl",
     "core.Cursor",
-    "core.Ordinal"
+    "core.Ordinal",
+    "model.Metadata"
   ],
   "core.ExportRecord": [
     "core.ExportBegin",
@@ -302,6 +303,7 @@
     "core.Resource"
   ],
   "core.ExportEnd": [
+    "model.Metadata",
     "model.integer"
   ],
   "core.ImportPolicy": [],
