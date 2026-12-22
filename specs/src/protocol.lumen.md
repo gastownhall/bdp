@@ -200,7 +200,7 @@ A service MUST include durable state in a complete backup and exclude ephemeral 
 
 ### 2.4  Metadata and provenance <a id="s2-4"></a>
 
-Revision provenance records principals, inception, commit time and,
+Stored-state provenance records principals, inception, commit time and,
 when available, the previous revision, message and metadata. Inception
 describes the start of the current period of existence. An ordinary
 update preserves it. A caller can supply attestations, a message and
@@ -213,7 +213,26 @@ Metadata is an open object. A principal’s roles describe participation in a ch
 
 ###### [provenance-authority] Separate assertions from authenticated facts
 
-Only the service may assign `committedAt`, `previousRevision` and authenticated principal evidence. A service MUST distinguish caller-supplied identity from authenticated identity. Preserve inception across ordinary updates.
+When [`scope.provenance`](#s7-2) is true, the service MUST record
+provenance for each committed stored state, including unversioned writes.
+Return it on authorized whole representations. The top-level
+`provenance.principals`, `committedAt`, `message` and `metadata` describe
+the write that produced that state. An anonymous write with no participant
+evidence has an empty principals array. Only the service may assign
+commit time, previous revision and authenticated principal evidence.
+Unversioned stores MUST NOT invent revisions or predecessor tokens.
+
+On creation, also record those facts in `provenance.creation`. On ordinary
+edits preserve that evidence and `inception` independently of the latest
+write. On revival record fresh creation evidence for the new period, even
+when the identity retains its original `createdAt`. Earlier revisions
+retain their own provenance. Do not infer a creator from inception alone,
+a later editor or an importing principal. Omit unavailable legacy evidence
+rather than inventing attribution or timestamps.
+
+When `scope.provenance` is false, omit unavailable provenance and any
+values that depend on it. This does not authorize dropping stored domain
+fields or bypassing the [restore rules](#s6-3).
 
 ## 3  The HTTP binding <a id="s3"></a>
 
@@ -1209,7 +1228,19 @@ The intrinsic [import route](#s6-3) takes the backup alone.
 
 ###### [caller-provenance-closed-input] Keep caller evidence distinct
 
-Reject service-only facts in caller provenance. A service MUST NOT accept caller assertions as proof of authentication. A message and open metadata can travel with the request independently of the operation parameters.
+Reject service-only facts in caller provenance. A service MUST NOT
+accept caller assertions as proof of authentication. If the scope has
+opted out, refuse supplied `Request.provenance` before effects. A service
+unable to retain supplied evidence MUST refuse before effects.
+
+For both keyed and unkeyed writes, preserve accepted caller principals,
+message and metadata on each resulting committed state. Copy supplied
+principal IDs, display names and roles with `basis: "writer-supplied"`.
+Record authenticated participants separately with
+`basis: "channel-authenticated"`, even for the same ID. Preserve the
+message and metadata values independently of operation arguments,
+`Request.metadata` and resource metadata. A replay of a settled write
+does not create new provenance.
 
 ### 5.4  Results, outcomes and replies <a id="s5-4"></a>
 
@@ -1641,7 +1672,12 @@ For a current-state file, validate editable state under destination
 rules. Mint a destination revision where versioned for each actual
 change with `inception: "import"` and destination commit facts. Retain
 source provenance separately from the authenticated importing principal.
-Never present a source token as the destination revision by assignment.
+When creation evidence is available from the source, preserve it across
+current-state restore independently of the destination write. When
+unavailable, do not manufacture it from the last source writer, import
+request or importing principal. Source evidence grants no authentication
+at the destination. Never present a source token as the destination
+revision by assignment.
 
 ###### [import-faithful] Preserve the meaning of every restored pin
 
@@ -1787,7 +1823,7 @@ and a revisions maximum of 100.
 ```markdown
 # Capabilities
 
-Durable storage, versioned revisions, permanent IDs.
+Durable storage, versioned revisions, permanent IDs, provenance supported.
 
 - Show
 - List (up to 500 per page)
@@ -1800,13 +1836,19 @@ Durable storage, versioned revisions, permanent IDs.
 
 ### 7.2  Scope capabilities <a id="s7-2"></a>
 
-Persistence, revision policy and ID reuse apply to the scope as a whole.
+Persistence, revision policy, ID reuse and provenance support apply to
+the scope as a whole.
 
 ##### Requirements
 
 ###### [scope-capabilities-versioned-requires-permanent] Keep versioned IDs permanent
 
 A versioned scope MUST advertise permanent IDs. A reusable scope MUST be unversioned. List only supported stored classes in `storageClasses`. Every scope supports intrinsic resources.
+
+Every scope MUST declare the boolean `scope.provenance`. A versioned
+scope MUST set it to true. An unversioned scope MUST explicitly declare
+true for [stored-state provenance](#s2-4) or false to opt out. Recording
+provenance does not require offering revision history.
 
 ### 7.3  Intrinsic capabilities <a id="s7-3"></a>
 
@@ -1828,7 +1870,8 @@ changes. It offers no backup transfer capability.
   "scope": {
     "storageClasses": ["durable"],
     "revisionModel": "versioned",
-    "idModel": "permanent"
+    "idModel": "permanent",
+    "provenance": true
   },
   "basis": {
     "show": {},

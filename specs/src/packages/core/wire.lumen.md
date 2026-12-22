@@ -151,8 +151,24 @@ type Provenance {
   inception:         "create" | "import" | "revive" | "unknown",
   committedAt:       Timestamp,
   previousRevision?: Rev,
+  creation?:         CreationEvidence,
   message?:          string,
   metadata?:         Metadata
+}
+```
+
+### CreationEvidence
+
+These service-recorded facts describe the start of the current period
+of existence. They survive later writes. Omit unavailable legacy facts.
+See [Protocol §2.4](../../protocol.lumen.md#s2-4).
+
+```lumen!
+type CreationEvidence {
+  principals:  [ Principal ],
+  committedAt?: Timestamp,
+  message?:    string,
+  metadata?:   Metadata
 }
 ```
 
@@ -817,7 +833,7 @@ The following is the entire response document.
 
 ```json
 {
-  "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent"},
+  "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent","provenance":true},
   "basis": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
   "requestMetadata": [
     {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
@@ -880,6 +896,7 @@ type ScopeCapabilities {
   storageClasses: [StorageClass],
   revisionModel:  RevisionModel,
   idModel:        IdModel,
+  provenance:     bool,
   aliases?:       AliasCaps
 }
 ```

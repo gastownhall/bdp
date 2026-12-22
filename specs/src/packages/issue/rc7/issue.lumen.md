@@ -145,12 +145,12 @@ type Issue is Bead {
   computed comments: [ref<Comment>],
 
   ---: |
-    The create actor, projected from provenance. Never authored.
-  computed createdBy: text,
+    The unique creation principal URI when evidenced. Never authored.
+  computed createdBy?: text,
 
   ---: |
-    The current revision's `provenance.committedAt`, the last-write time. Never authored.
-  computed updatedAt: Timestamp,
+    The stored state's commit time when available. Never authored.
+  computed updatedAt?: Timestamp,
 
   ---: |
     The session that closed the issue.
@@ -181,6 +181,23 @@ type Issue is Bead {
   readonly compactedAt?:      Timestamp,
 }
 ```
+
+### Requirements
+
+#### [issue-creation-evidence] Project the creator and last write independently
+
+Use the [provenance](../../../protocol.lumen.md#s2-4) of the represented
+stored state, including on pinned reads. Project `createdBy` as the
+principal URI when `provenance.creation.principals` evidences exactly
+one distinct ID. Separate assertions and authenticated facts with the
+same ID remain separate evidence. The projection conveys no assurance
+of authentication. Omit the field when there is no evidence or multiple
+distinct IDs. Never select by array position or supply an empty string.
+
+Project `updatedAt` from `provenance.committedAt` when available,
+including on unversioned stores. Omit it otherwise. Writing a Label or
+Comment alone changes neither value on its target. Apply the same rules
+to whole reads, List and Query. Neither field is writable.
 
 ## Bug
 

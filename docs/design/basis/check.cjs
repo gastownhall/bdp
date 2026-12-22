@@ -186,6 +186,9 @@ try {
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
   original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown"] };
   original.ParameterDeclaration.properties.default = {};
+  original.ScopeCapabilities.properties.provenance = { type: "boolean" };
+  original.ScopeCapabilities.required.push("provenance");
+  original.Provenance.properties.creation = { $ref: "#/$defs/CreationEvidence" };
   original.Request.properties.metadata = { $ref: "#/$defs/RequestMetadata" };
   for (const name of ["requestMetadata", "replyMetadata"]) {
     original.Capabilities.properties[name] = {
@@ -402,6 +405,7 @@ try {
   require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  require("./provenance.cjs")(validate);
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
