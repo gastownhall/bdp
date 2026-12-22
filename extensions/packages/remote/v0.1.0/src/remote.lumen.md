@@ -235,6 +235,66 @@ readonly operation providers(
   -> Result<[Provider], RemoteError>
 ```
 
+## Qualified operands
+
+These client bindings do not add operations to the remote mount. A command
+declares which operands target resources and which values are references.
+A personal name exists only in the client. A qualified target has the form
+`//NAME/PATH` or `//NAME/PATH@REV`. Match the registration exactly. Split
+at the first slash after NAME and keep all remaining path segments. Reject
+empty names, empty segments, dot segments, a missing revision after `@`,
+multiple delimiters and ambiguous encoded separators. An explicit literal
+ID facility, if available, bypasses shorthand. Never guess which of two
+syntaxes the caller intended. Support for the special unpinned selectors
+`@current` and `@unpinned` is optional. Neither can satisfy a required pin.
+
+```lumen!
+---: Parsed client input, never transmitted as a record.
+type ClientOperand {
+  ---: Personal registration for a qualified target or reference.
+  name?: string,
+  ---: Resource path without the qualifier or revision suffix.
+  id: string,
+  ---: Exact requested revision, absent for a head request.
+  rev?: string
+}
+```
+
+Resolve qualified operands before consulting ambient selection. A fully
+qualified read must succeed independently of a missing ambient default when
+its explicit targets are available. Resolve relative operands at the selected
+destination. Use the account and identity pins of each destination separately.
+Never transmit the qualifier, reuse an account by URL or follow a redirect
+to resolve a name. Preserve read order and duplicates. Report an unknown
+name, an unsupported revision selector and a missing requested revision
+distinctly. Never retry a missing revision at head. Check the returned ID
+and any requested revision before accepting a read.
+
+For update and delete, collect all target positions, including explicit
+selectors and flags, before any write. Reject contradictory explicit targets,
+different registrations even at one URL, cross-service writes, invalid
+operands and unsupported revisions before effects. An ambient default cannot
+override a qualified target. A revision in a reference value is independent
+of a write guard. No cross-service atomicity is implied.
+
+## Typed reference lowering
+
+After CLI binding, interpret shorthand only in declared `ref<T>` or
+ResourceRef positions, including positional, named and repeated inputs.
+Apply it element by element to declared arrays or sets of references.
+Preserve array order and apply declared set uniqueness. For a qualified
+reference, lower to the base [ResourceRef](../../../../../specs/src/packages/model/values.lumen.md#resourceref)
+with `scope` equal to the registration's canonical public HTTP(S) base URI
+including its mount, `id` equal to the path and `rev` present only for a pin.
+The advertised logical identity, alias, account and launch specification
+are never the scope of this shorthand. Keep relative references local to
+the operation with no scope. Reject nonpublic endpoints, unknown names,
+conflicting pre-supplied components and qualified references in local-only
+positions. Require a revision in pinned positions. Reject unsupported
+reference shapes explicitly before dispatch. Do not recursively search
+arbitrary JSON, rewrite strings, contact the referenced service, initiate
+login or change the operation's destination because of a reference value.
+
 ## Target selection
 
 Explicit names ignore ambient selection. Reject empty explicit lists and

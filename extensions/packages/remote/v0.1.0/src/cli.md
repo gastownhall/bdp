@@ -66,7 +66,21 @@ Context, workspace initialization and qualified operands stay outside this packa
 
 Init and native database creation stay in the product. Init participates through workspace discovery. It never needs to create a registry entry. Applicable protocol and trust options belong to the client. Accept bdp or v0 overrides only for HTTP endpoints. Preserve Beads project pins separately from BDP scope identity. Require explicit rebinding on missing or changed previously recorded identity. Never forward a credential merely because identities match.
 
-Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory connection at the same root wins over its workspace. Never bypass a closer workspace for a parent connection. Qualified operands are a future design and resolve independently. Only relative operands require implicit selection.
+Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory connection at the same root wins over its workspace. Never bypass a closer workspace for a parent connection. Qualified operands resolve independently. Only relative operands require implicit selection.
+
+### Qualified resources and references
+
+`bd show //work/docs-42 //office/docs-42` reads two destinations in order.
+`bd show //work/docs-42 docs-43` uses ambient selection only for docs-43.
+`bd update //work/docs-42 --title Revised` targets work. A conflicting
+explicit selector fails before the write. Use a qualified delete only
+when the client offers that operation. Unsupported revision selection must
+fail without reading or mutating the current revision.
+
+If work names `https://example.invalid/team`, a declared reference value
+`//work/folder/doc@r7` becomes
+`{"scope":"https://example.invalid/team","id":"folder/doc","rev":"r7"}`.
+The same text in a title stays literal. See the [binding rules](remote.lumen.md#qualified-operands).
 
 ### Multiple targets and failures
 

@@ -120,6 +120,7 @@ def appendix(ops, code):
     lines = ["# Remote CLI appendix", "",
              "Generated from the draft package. Use either `bd` or `bdp`.",
              "Brackets mark optional arguments. Output formatting and help are client options.",
+             "See [qualified targets and typed references](../src/remote.lumen.md#qualified-operands) outside this mount.",
              "See [selection and failure rules](../src/remote.lumen.md#target-selection).", ""]
     for op in ops:
         cli = op["metadata"]["extern"]["cli"]

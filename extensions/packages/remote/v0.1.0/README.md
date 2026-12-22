@@ -40,3 +40,27 @@ scenarios report UNSUPPORTED separately and confer no coverage. These include
 cooperative cancellation of a pending multi-target flow, issuer discovery
 and provider-specific identity evidence. No BDP scope or cross-client
 qualification follows from this v0 profile.
+
+## Qualified client probes
+
+These optional Unix checks use separate temporary homes. Supply absolute
+paths to trusted native clients. No binary comes from a case file.
+
+```sh
+python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd
+python3 scripts/check-qualified-cli.py --bd /absolute/path/to/bd --revisioned
+python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp
+python3 scripts/check-qualified-cli.py --bdp /absolute/path/to/bdp --references
+```
+
+The bd checks exercise ordered v0 reads and write preflight against a
+disposable HTTP service, then pinned BDP Get and guarded delete against
+a revisioned fixture. The bdp check starts isolated file-backed child
+services and observes update and delete effects on overlapping IDs.
+The reflected probe records the actual operation arguments on a loopback
+service. It checks positional, flag and repeated reference binding, literal
+strings, local-only and pinned constraints, unknown aliases and ambiguous
+grammar. It checks that the destination stays fixed and no lookup reaches
+the referenced endpoint during argument binding. Registration-time discovery
+is reported separately. These profiles do not establish client parity or
+production service conformance. Exit 1 identifies a failed check.
