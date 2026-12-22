@@ -86,7 +86,7 @@ scalar order. Never coerce values to the host's truth or numeric conventions.
 #### [dynamic-field-test] Evaluate unknown fields as JSON
 
 Apply these field rules also to Core conditions and Stdlib predicates.
-An informal body, an `any` value or an unconstrained extra property of an
+An ad hoc body, an `any` value or an unconstrained extra property of an
 open record admits dynamic paths. Defer only checks that depend on the
 value. A property step through a non-object or an absent key yields
 absence. Read each key literally, including dots and numeric strings.
@@ -116,7 +116,7 @@ lowerings rather than replacing a condition with a weaker one.
 
 #### [expression-traversal] Change the current bead for one step
 
-An informal body contributes no outgoing edges. Neither an ID-shaped
+An ad hoc body contributes no outgoing edges. Neither an ID-shaped
 object nor a string that looks like a URL declares a reference. A visible
 incoming edge still belongs to its declared source if its target constraints
 permit that endpoint. Resolve the declared reference path before evaluating. Outgoing traversal starts

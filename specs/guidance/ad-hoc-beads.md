@@ -1,6 +1,6 @@
-# Informal beads
+# Ad hoc beads
 
-Use an informal bead for a record whose author supplies a name and JSON
+Use an ad hoc bead for a record whose author supplies a name and JSON
 without installing a schema. Use a declared open record when consumers
 need a stable type, inherited behavior or constraints on even one field.
 
@@ -21,7 +21,7 @@ body:
 With authority omitted, resolve installed names first. If `game` is a
 binding, look up exactly `character/wizard`. A typo fails. If the name
 is unbound and no registry or shorthand resolves it, a scope admitting
-informal beads can keep the full name. To request that outcome even under
+ad hoc beads can keep the full name. To request that outcome even under
 a binding, supply `authority: null`. An explicit URI instead requires its
 exact relative member name.
 
@@ -31,7 +31,7 @@ a read, potentially projected. Never replay it as a create by default.
 
 ## Read, edit and delete
 
-| Operation | Informal behavior |
+| Operation | Ad hoc behavior |
 | --- | --- |
 | Create | Supply the name and body. Admission is optional. Rejection must leave no resource. |
 | Show | Read the stored name with authority omitted. The body remains JSON. |
@@ -43,11 +43,11 @@ Install a package binding `game` after writing Ada. The old bead still has
 no authority. A new automatic import resolves to the installed member. To
 migrate Ada, submit that member's authority and relative name explicitly.
 An invalid body must leave the prior revision readable and unchanged.
-Use an exact informal guard when an intervening adoption must stop a write.
+Use an exact ad hoc guard when an intervening adoption must stop a write.
 
 ## One predicate for query and count
 
-Use this Stdlib `where` to find informal characters with level at least 10.
+Use this Stdlib `where` to find ad hoc characters with level at least 10.
 Core list takes the two inner conditions as a flat array.
 
 ```json
@@ -62,11 +62,11 @@ Core list takes the two inner conditions as a flat array.
 
 | Stored identity | Level | Match |
 | --- | --- | --- |
-| Informal game/character/wizard | 11 | yes |
-| Informal game/character | 10 | yes |
-| Informal game/characteristic | 11 | no |
+| Ad hoc game/character/wizard | 11 | yes |
+| Ad hoc game/character | 10 | yes |
+| Ad hoc game/characteristic | 11 | no |
 | Declared character/wizard under game | 11 | no |
-| Informal game/character | "11", null or missing | no |
+| Ad hoc game/character | "11", null or missing | no |
 
 Switch to `exact` to exclude the wizard. On Ada, `has` on
 `["body","mentor"]` succeeds. Removing the key makes both `has` and
@@ -78,9 +78,9 @@ reference Ada when its target constraints permit it.
 
 ## Portable fixtures
 
-For a generic write test that does not exercise informal admission,
+For a generic write test that does not exercise ad hoc admission,
 install a declared open record and use its exact authority and member
-name. Exercise informal admission separately with enabled and disabled
+name. Exercise ad hoc admission separately with enabled and disabled
 scopes. Test both same-name resources after installation, including a
 guarded edit racing adoption. A client unable to express that guard must
 refuse the guarded edit.

@@ -421,7 +421,7 @@ Never retry without the guard.
 ## Type resolution and dispatch
 
 A type name can be convenient locally while its definition has an identity
-that survives installation elsewhere. See the [informal bead examples](../../../guidance/informal-beads.md). For example, a client can submit
+that survives installation elsewhere. See the [ad hoc bead examples](../../../guidance/ad-hoc-beads.md). For example, a client can submit
 `issue/bug` without looking up the defining authority.
 
 ### Requirements
@@ -434,7 +434,7 @@ that survives installation elsewhere. See the [informal bead examples](../../../
 | Live update with type omitted or unchanged | Retain the current authority unless explicitly supplied. |
 | Live update with a different name | Resolve an omitted authority against the new name. |
 | Explicit authority | Use that authority with the supplied or retained name. |
-| Explicit null authority | Clear qualification. The resulting type is informal. |
+| Explicit null authority | Clear qualification. The resulting type is ad hoc. |
 | Explicit null type | Clear the name. Validation fails because a live representation requires a name. |
 
 Each scope binds a root prefix to at most one installed Package at a time.
@@ -445,15 +445,15 @@ Reject a missing member or a member other than a BeadType. Record the
 descriptor body's `memberName` and `packageAuthority` as the resolved
 pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
 registry types such as IANA `image/png`. For an unbound name apply Model shorthand lookup. Leave a name
-informal only when no visible candidate exists and informal creation is
+ad hoc only when no visible candidate exists and ad hoc creation is
 allowed. Resolve an exact installed type address before prefix lookup.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
 When importing a new bead from Markdown, preserve the distinction between
 an omitted authority and explicit null. A bound prefix wins over an
-informal interpretation when authority is absent. Never reinterpret a
-failed declared write as an informal one.
+ad hoc interpretation when authority is absent. Never reinterpret a
+failed declared write as an ad hoc one.
 
 Compare an update name literally with the stored `type` before lookup.
 If `issue/bug` resolved to member `bug` under authority A, resubmitting
@@ -462,27 +462,27 @@ If the prefix now binds B, authorize the transition to B before dispatch.
 To keep A across binding changes, omit the name or use the stored pair.
 
 Store the resolved pair with the revision. Reads MUST preserve it even if a
-binding changes. Installing a package over informal resources leaves them
-informal. Adoption requires an explicit mutation. A resource whose defining
+binding changes. Installing a package over ad hoc resources leaves them
+ad hoc. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
 Never substitute a same-named type for a missing definition.
 Refuse ordinary edits under
 the missing definition. Permit an authorized
-change to an available type. A known external registry and an informal
+change to an available type. A known external registry and an ad hoc
 type do not require installed package code.
 
-#### [informal-write] Preserve informal identity across edits
+#### [ad-hoc-write] Preserve ad hoc identity across edits
 
-A scope MAY admit informal beads. Refuse unsupported creation, revival
-or conversion to an informal type before committing any change. Never
-manufacture a declaration. Omit `authority` from the informal representation.
+A scope MAY admit ad hoc beads. Refuse unsupported creation, revival
+or conversion to an ad hoc type before committing any change. Never
+manufacture a declaration. Omit `authority` from the ad hoc representation.
 Store the JSON body under the ordinary Core rules. Generic authorization,
 write guards and revision checks still apply. An edit that retains the
-name and omits authority preserves informal identity. To adopt an installed
+name and omits authority preserves ad hoc identity. To adopt an installed
 definition, explicitly request the resolved pair and validate the entire
 resulting body. Failure leaves the old revision intact.
 
-> **Open** — Advertise informal admission separately on create and update
+> **Open** — Advertise ad hoc admission separately on create and update
 > through operation limits. Specify the disabled-write diagnostic before
 > relying on a portable capability probe.
 
@@ -764,7 +764,7 @@ These examples apply to higher-level adapters that combine several single-resour
    resource and retry the same keyed call. After reauthorization recover
    the original pinned result. Race two changes from one revision. Only
    one state-changing write can win.
-2. Install a package over an informal name. Read the old revision unchanged,
+2. Install a package over an ad hoc name. Read the old revision unchanged,
    explicitly adopt the type and verify dispatch. Remove the package.
    Refuse ordinary update and allow explicit retyping or deletion.
 3. Merge a nested object and patch metadata in one call. A failing patch

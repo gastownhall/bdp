@@ -79,7 +79,7 @@ type Markdown is string
 Identify a declared type by its exact authority URI and package-relative
 member path. Compare both strings case-sensitively without URI rewriting.
 Two mounts of one definition give one type. A different URI gives a
-different type even when the schemas match. Keep an informal name
+different type even when the schemas match. Keep an ad hoc name
 unqualified until explicitly adopted.
 
 An authority MUST identify one immutable definition including its resolved
@@ -104,9 +104,9 @@ parents, conflicting parents and cycles before activating the snapshot.
 Use self plus the declared ancestor chain for every `is` test, including
 filters and write guards. Never infer declared ancestry from a path prefix.
 
-#### [informal-type-test] Bind the operand once before scanning
+#### [ad-hoc-type-test] Bind the operand once before scanning
 
-An informal bead has a name and no defining authority. Its name consists
+An ad hoc bead has a name and no defining authority. Its name consists
 of nonempty slash-separated segments. It has no schema, inherited members,
 computed fields or type-specific handlers. A declared open record keeps
 all its declared behavior even when every property is optional.
@@ -114,17 +114,17 @@ all its declared behavior even when every property is optional.
 | Test authority | Meaning |
 | --- | --- |
 | URI | Use the exact declared pair. Never fall back to a name. |
-| null | Compare only informal names, even under a bound prefix. |
-| omitted | Apply Core automatic name resolution once. Only an unbound name with no candidate selects the informal namespace. |
+| null | Compare only ad hoc names, even under a bound prefix. |
+| omitted | Apply Core automatic name resolution once. Only an unbound name with no candidate selects the ad hoc namespace. |
 
 Reject ambiguous shorthand and unknown members under reserved bindings.
-Registry names retain their registry semantics. Never infer an informal
+Registry names retain their registry semantics. Never infer an ad hoc
 type from a projected or hidden authority. Evaluate against stored identity.
-Admission of new informal writes does not control reads.
+Admission of new ad hoc writes does not control reads.
 
-For informal names, `exact` compares all segments. `is-a` matches the same
+For ad hoc names, `exact` compares all segments. `is-a` matches the same
 name or a descendant at a slash boundary. Compare case-sensitively.
-An informal `game/character/wizard` satisfies informal `game/character`
+An ad hoc `game/character/wizard` satisfies ad hoc `game/character`
 under `is-a`. Neither `game/characteristic` nor an installed type with
 the same spelling matches. No prefix creates a descriptor or a reference
 target declaration.
@@ -504,7 +504,7 @@ the visible title and `show` fields. Escape inline punctuation and
 collapse line breaks in headings. Presentation choices never discard
 selected data from the structured value.
 
-> **Open** — For an informal object, return the complete authorized,
+> **Open** — For an ad hoc object, return the complete authorized,
 > selected envelope in front matter with no heading or summary. Never
 > infer a title or body selector from the keys. Honor explicit Accept.
 > See [#1169](https://github.com/gastownhall/bdp/issues/1169).
