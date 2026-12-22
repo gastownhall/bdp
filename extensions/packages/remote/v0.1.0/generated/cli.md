@@ -6,7 +6,7 @@ See [selection and failure rules](../src/remote.lumen.md#target-selection).
 
 ## remote add
 
-Register a destination without selecting it.
+Register a destination offline without selecting it.
 
 ```text
 bd remote add NAME URI
@@ -16,7 +16,7 @@ bdp remote add NAME URI
 - `NAME` — New case-sensitive name.
 - `URI` — Destination base URI or approved local transport URI.
 
-Returns `Remote`. New registration or invalid, duplicate, conflict, untrusted or unavailable.
+Returns `Remote`. Offline registration or invalid, duplicate, conflict, untrusted or unavailable.
 
 ## remote list
 
@@ -79,7 +79,7 @@ bd remote providers [NAME]
 bdp remote providers [NAME]
 ```
 
-- `NAME` — Registered name to check against public discovery.
+- `NAME` — Name to check against local policy and any required public discovery.
 
 Returns `[Provider]`. Public offers or missing, untrusted or unavailable.
 

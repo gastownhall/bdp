@@ -7,7 +7,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "add",
-      "about": "Register a destination without selecting it.",
+      "about": "Register a destination offline without selecting it.",
       "parameters": [
         {
           "name": "name",
@@ -40,7 +40,7 @@
       "errors": [
         "RemoteError"
       ],
-      "returnsAbout": "New registration or invalid, duplicate, conflict, untrusted or unavailable.",
+      "returnsAbout": "Offline registration or invalid, duplicate, conflict, untrusted or unavailable.",
       "metadata": {
         "extern": {
           "cli": {
@@ -220,7 +220,7 @@
           "name": "name",
           "type": "string",
           "required": false,
-          "about": "Registered name to check against public discovery.",
+          "about": "Name to check against local policy and any required public discovery.",
           "metadata": {
             "extern": {
               "cli": {

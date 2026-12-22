@@ -28,7 +28,7 @@ $ bd remote show work
 
 Illustrative output assumes all four are registered and work matches two trusted OAuth providers. Only provider IDs are entered by users. Method flags choose how a provider authenticates.
 
-- Bare providers reads the local catalog offline. With NAME, resolve that registration and consult public discovery for compatible methods. Never load a credential or start a provider for enumeration. Report unavailable discovery separately from an empty match. JSON rows expose id, implementation, methods, eligibility and selection reason. Omit executable arguments and secret values.
+- Bare providers reads the local catalog offline. With NAME, explain local eligibility for explicit bearer provisioning separately from anonymous discovery for methods that need it. A local match cannot verify remote support. Never load a credential or start a provider for enumeration. Report unavailable discovery separately from an empty match. JSON rows expose id, implementation, methods, eligibility and selection reason. Omit executable arguments and secret values.
 - Enumerate approved installation manifests. Rust has no built-in provider implementations. Each entry supplies a unique ID, implementation (trusted launch descriptor, or linked in Go only), supported methods, approved resources and issuers, expected package authority and compatible version. Reserve any Go built-in IDs. Reject duplicate entries. Trust an external program separately from its manifest. Never accept provider registrations from a repository, environment supplied by a workspace, discovery document or ordinary remote registration.
 - The client chooses trusted providers independently of destination selection. An unavailable registry need not prevent offline provider enumeration. Check executable trust, arguments, package authority, revision and interface independently. Match exact canonical resources and issuer identifiers.
 
@@ -46,7 +46,7 @@ Both binaries use the verbs below. Substitute bdp for bd and BDP_REMOTE for BD_R
 
 ### Directory connections
 
-`bd remote add work https://beads.example.com/tasks` registers a name without selecting it.
+`bd remote add work https://beads.example.com/tasks` registers a name offline without selecting it. Unresolved protocol and pins are omitted until first verified use or login.
 The following client commands sit outside the `remote` mount.
 
 - `bd connect NAME` selects a registered destination for this directory. For example, `bd connect work` uses the registration and its identity pins.
@@ -78,7 +78,7 @@ For whoami report anonymous only with evidence of anonymous access. Report signe
 
 For logout enumerate affected aliases and directory bindings before removal. For example, signing out work also signs out office if they share the same key. A second account at the same URL and the same email at another URL are unaffected by local removal. Issuer revocation can have wider effects. Display that separately. Never silently switch credentials after logout.
 
-If the subject, endpoint, pins or prior binding changed during login, report the saved but unbound account and require explicit reconciliation. Do not automatically delete a potentially shared credential. For multi-target operations keep completed results, report each target in order, stop on cancellation and return nonzero for any failed target. Never imply a cross-service transaction.
+If the subject, endpoint, pins or prior binding changed during login, report a conflict row and require explicit reconciliation. Do not automatically delete a potentially shared credential. For multi-target operations keep completed results, report each target in order, mark interrupted and remaining rows cancelled without further interaction and return nonzero for any failed target. See [JSON failures and row ordering](remote.lumen.md#target-selection). Never imply a cross-service transaction.
 
 ## Go and Rust adapters
 

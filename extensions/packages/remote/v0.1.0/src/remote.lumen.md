@@ -29,8 +29,8 @@ type Remote {
   name: string,
   ---: Public destination URI with any private launch details omitted.
   uri: string,
-  ---: Selected service protocol or local adapter.
-  protocol: "bdp" | "v0" | "workspace" | "dolt",
+  ---: Verified protocol or known local adapter. Omit while unresolved.
+  protocol?: "bdp" | "v0" | "workspace" | "dolt",
   ---: Logical BDP scope pin when known.
   scope?: string,
   ---: Independent Beads project pin when known.
@@ -76,13 +76,28 @@ type RemoteError {
 
 ## Add
 
-Validate the name, destination and trust before changing anything.
-Discover protocol and pin available identity. Require explicit reconciliation
-of changed pins. Reject duplicates even for the same destination. Adding
-a name never changes the user fallback or a directory connection.
+Validate the name, URI and local trust constraints offline. Reject duplicates
+even for the same destination. Never contact the service, activate a provider,
+change the fallback or connect a directory during registration. Omit unresolved
+protocol and unknown pins from add, list and show. Never infer them from an
+alias, another registration at the same URL or a transport placeholder.
+
+On first verified service use or login, establish the protocol and applicable
+identity pins for this registration. Pin the v0 Beads project ID and the BDP
+logical scope independently when applicable. A project pin alone cannot
+establish BDP scope. Verify before accepting service data or binding a login.
+Do not commit evidence from failed verification. A concurrent change to the
+registration or prior selection must fail with conflict without overwriting it.
+
+Subsequent use must verify the pins or require the service to enforce them
+on the request. For example, a v0 request guarded by Bd-Project-Id can omit
+another context lookup when the service rejects mismatches before acting.
+On missing or changed required identity, including project_mismatch, stop,
+preserve the prior pins and require explicit reconciliation. Never retry
+unguarded, silently repin or fall back to another protocol or destination.
 
 ```lumen!
----: Register a destination without selecting it.
+---: Register a destination offline without selecting it.
 ---extern.cli.name: "add"
 ---bdp.path: remote/add
 operation add(
@@ -93,7 +108,7 @@ operation add(
   ---extern.cli.positional: 1
   uri: string
 )
-  ---: New registration or invalid, duplicate, conflict, untrusted or unavailable.
+  ---: Offline registration or invalid, duplicate, conflict, untrusted or unavailable.
   -> Result<Remote, RemoteError>
 ```
 
@@ -130,10 +145,12 @@ readonly operation show(
 
 ## Remove
 
-Refuse removal of a referenced name unless forced. On refusal, report only
-the user fallback and directory connections that reference that name.
-Force clears those references and
-removes the registration atomically. Leave credentials and workspaces untouched.
+Refuse removal of a referenced name unless forced. Return code `referenced`
+with both `userDefault` (including false) and `directories` (including an empty
+array). List only direct references to that name, as unique absolute directory
+roots in ascending UTF-8 byte order. Never require parsing a diagnostic.
+Force clears those references and removes the registration atomically.
+Leave credentials and workspaces untouched.
 
 ```lumen!
 ---: Remove a registration without signing out.
@@ -179,9 +196,14 @@ operation default(
 
 ## Providers
 
-Enumerate trusted IDs offline without a name. For a name filter by public
-discovery and exact resource and issuer policy. Distinguish discovery failure
-from an empty match. Never activate a provider or read credentials here.
+Enumerate trusted IDs offline without a name. For a name, local eligibility
+for explicit bearer provisioning can be evaluated offline against the exact
+resource and local policy. Identify that basis in the reason. Eligibility
+does not establish service support, verified identity or issuer discovery.
+For methods requiring public discovery, use anonymous metadata and exact
+resource and issuer policy. If required discovery fails, report unavailable
+instead of an empty match or a claim of compatibility. Never activate a
+provider or read credentials during enumeration.
 
 ```lumen!
 ---: Public provider capabilities and selection evidence.
@@ -205,7 +227,7 @@ type Method is "browser" | "device" | "provision" | "environment" | "machine"
 ---extern.cli.name: "providers"
 ---bdp.path: remote/providers
 readonly operation providers(
-  ---: Registered name to check against public discovery.
+  ---: Name to check against local policy and any required public discovery.
   ---extern.cli.positional: 0
   name?: string
 )
@@ -220,10 +242,24 @@ names with all. Deduplicate in first occurrence order. All selects only
 registered names in list order. With neither, resolve the ambient destination,
 including an unnamed connection. Never bypass a local workspace to reach
 the user default. Preflight every name and option before interaction.
-Return a top-level error for preflight failure. Otherwise report one result
-per target in order. Omit name only for an unnamed connection. Stop on
-cancellation, mark remaining rows cancelled and preserve completed results.
-Any failed row fails the command. Never imply a transaction across targets.
+For `--json`, a command or preflight failure returns an object with `error`
+containing a RemoteError and no rows. A client may add envelope metadata
+such as `schema_version`. Require a nonempty sanitized message and the exact
+code. Use invalid for conflicting options, missing for an unknown name,
+duplicate for an existing registration, conflict for stale selection or
+concurrent changes (including removal during login), and cancelled for interruption. Do not collapse these
+conditions into unavailable.
+
+After preflight, login, logout and whoami return a JSON array with one row
+per distinct target in selection order, even on partial failure. Omit name
+only for an unnamed connection. Successful rows omit error. Failed rows
+include a structured RemoteError in error. Continue after ordinary failures.
+On cooperative cancellation preserve completed rows, cancel any pending flow,
+and mark the interrupted and every unstarted row cancelled. Start no further
+interaction. For unstarted logout rows return empty aliases and directories,
+removed false and revocation notRequested. For cancelled whoami rows use
+state unavailable. Never imply a transaction across targets. Return nonzero
+for any command or row failure, zero for complete success.
 
 ## Login
 
@@ -238,7 +274,8 @@ selected workload provider. Never initiate human interaction unattended.
 Verify authority, signatures and live offer before private input. Complete
 pending flows through authn and cancel on interruption. Bind only on success
 and only if destination, pins and previous selection still match. On conflict
-report an unbound login without retrying login or deleting credentials.
+return a conflict row. Preserve the previous login and any shared credentials.
+Do not expose a candidate as selected or automatically repeat the login.
 
 ```lumen!
 ---: Outcome for one destination. On failure return only name and error.
@@ -291,7 +328,9 @@ operation login(
 
 Identify affected aliases and directory bindings before removal. Call authn
 once per distinct provider, canonical resource and account. Preserve account
-selection. Report wider issuer effects separately. Failed or unsupported
+selection. An unbound name must never borrow another login at the same URL.
+When no login is selected, report unavailable with removed false, empty
+reference arrays and revocation notRequested. Report wider issuer effects separately. Failed or unsupported
 requested revocation fails the command even if local removal succeeds.
 
 ```lumen!

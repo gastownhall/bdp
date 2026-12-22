@@ -1,4 +1,12 @@
 {
-  "scenario": "call add with an extra makeDefault argument",
-  "expected": "reject unknown argument without registering or selecting a name"
+  "scenario": ["invalidAdd", "list"],
+  "expected": [
+    {
+      "ok": false
+    },
+    {
+      "ok": true,
+      "json": []
+    }
+  ]
 }

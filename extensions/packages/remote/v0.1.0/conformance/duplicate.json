@@ -1,4 +1,38 @@
 {
-  "scenario": "add work again with a different URI",
-  "expected": "duplicate, original and selections unchanged"
+  "scenario": ["add", "add", "show"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": false,
+      "json": {
+        "error": {
+          "code": "duplicate",
+          "message": "$message"
+        }
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    }
+  ]
 }
