@@ -106,7 +106,10 @@ Read a resource at its current or pinned revision. Supply a [selector](#selector
 
 ```lumen!
 ---bdp.path: core/show
-readonly operation show(target: ref<any>,
+readonly operation show(
+                        ---extern.cli.positional: 0
+                        ---extern.cli.flag: target
+                        target: ref<any>,
                         ---extern.cli.flag: select
                         select?: selector) -> ProjectedResource
 ```
@@ -526,7 +529,10 @@ one transformation of its own value. Omitted edits preserve existing values.
 ```lumen!
 ---extern.bdp.limits: UpdateLimits
 ---bdp.path: core/update
-operation update(target: unpinned<any>, type?: PathString | null,
+operation update(
+                 ---extern.cli.positional: 0
+                 ---extern.cli.flag: target
+                 target: unpinned<any>, type?: PathString | null,
                  authority?: Authority | null, body?: Edit<any>,
                  metadata?: Edit<Metadata>,
                  ---extern.cli.flag: if-revision
@@ -640,10 +646,15 @@ Retire one target and handle declared dependents. Use a dry run to inspect the a
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
 ---bdp.path: core/delete
-operation delete(target: unpinned<any>,
+operation delete(
+                 ---extern.cli.positional: 0
+                 ---extern.cli.flag: target
+                 target: unpinned<any>,
                  ---extern.cli.flag: if-revision
                  ifRevision?: Rev,
-                 precondition?: Filter, cascade?: bool, dryRun?: bool)
+                 precondition?: Filter, cascade?: bool,
+                 ---extern.cli.default: true
+                 dryRun?: bool)
   -> DeleteResult
 ```
 
@@ -674,7 +685,11 @@ type DeleteResult {
 
 #### [write-delete] Apply graph policy once per resource
 
-Both flags default to false. Start with the live target. Only add dependents
+In a Call, omitted `cascade` and `dryRun` each default to false. The
+[CLI projection](../../bdp-cli.lumen.md) supplies its own explicit preview
+default for `dryRun`.
+
+Start with the live target. Only add dependents
 when a package explicitly defines a deletion policy. Without one the
 target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.

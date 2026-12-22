@@ -117,6 +117,11 @@ The current `core/import` binding posts JSONL to
 [ImportReport](packages/core/wire.lumen.md#importreport). The
 `ImportAck` name below applies only to the frozen catalog.
 
+For Core show, update and delete, accept the target at positional slot
+zero or by `--target`. Supplying both is a usage error. Update and delete
+take one unpinned target each. Only show accepts multiple positional
+targets. Each request still takes one target.
+
 For a [multi-ID show](packages/core/core.lumen.md#core-show-get-read-one-resource-by-get),
 read each input with its own GET. Preserve pins, order, duplicates and
 individual misses. Core delete takes a single target. A batch deletion
@@ -156,6 +161,18 @@ because a stream ended early.
 Check the addressed service's [capabilities](protocol.lumen.md#s7-1).
 Discovering an operation does not grant permission to invoke it. An
 unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
+
+The generic `call <path>` operand is a literal resource ID. Preserve
+the service mount, encode each ID segment once under the
+[Protocol address rules](protocol.lumen.md), and append the literal
+`/-/call` action. Never URL-decode the operand first. For a service
+mounted at `/blog/`, the following commands address distinct operations.
+
+| Operand | POST path |
+|---|---|
+| `actions/-` | `/blog/actions/%2D/-/call` |
+| `actions/%2D` | `/blog/actions/%252D/-/call` |
+| `actions/%61` | `/blog/actions/%2561/-/call` |
 
 **`call`'s arguments — the flag says the type.** `bdp call <path>` sends ONE request, and each argument sets one property of `Request.arguments` by name. Reject repeated names across both flags. With no arguments send `{}` for that field.
 
@@ -411,8 +428,16 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 
 **RC7 guards.** On Core update and delete, send `--if-revision <rev>`
 once as `arguments.ifRevision` in the Call request. Omit the argument
-when the flag is absent. Do not send an `If-Match` header for this guard.
+when the flag is absent. Repeating `--if-revision` is a usage error
+even when the revisions are identical. This leaves repeatable flags,
+including array inputs, unchanged. Do not send an `If-Match` header for this guard.
 See [Core writes](packages/core/core.lumen.md#writes).
+
+**Core delete preview.** The projected command MUST explicitly send
+`arguments.dryRun` as `true` when the user omits `--dry-run` or supplies
+`--dry-run=true`. Only `--dry-run=false` requests a commit, subject to
+authorization, guards and cascade consent. A direct Call omitting
+`dryRun` still requests execution under the [Core rule](packages/core/core.lumen.md#write-delete-apply-graph-policy-once-per-resource).
 
 **Legacy patch and put.** The compatibility routes use `If-Match` for
 whole-resource revision checks. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
@@ -483,9 +508,9 @@ type CliMode {
 
 ---: A parameter's hints, under the parameter's own `metadata.extern.cli`.
 type CliParameterHints {
-  ---: Read from this positional slot, counted from 0, instead of a flag.
+  ---: Read from this positional slot, counted from 0. An explicit flag hint also permits flag input.
   positional?: integer,
-  ---: The long flag. Absent means the parameter's name in kebab case.
+  ---: The long flag. Derive a name only as specified by cli-own-flags.
   flag?:       CliFlagName,
   ---: More long flags for the same value, such as `--body` for `--description`.
   aliases?:    [ CliFlagName ],
@@ -767,7 +792,10 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 - A primitive returns its value or **faults** with an RFC 9457 `Problem` (the non-2xx body).
 - A `call` returns an `Outcome`, internally `kind`-tagged: `success` (200) · `failure` (409,
-  a declared domain `E`) · `fault` (the Problem's status) · `canceled` (202-settled async).
+  a declared domain `E`) · `fault` (the Problem's status) · `canceled` (HTTP 200
+  for a settled JSON Reply, with or without a reason). Preserve the canceled
+  Outcome. [Protocol §5.5](protocol.lumen.md) separately covers cancellation
+  during stream delivery.
 - Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,
   domain failure) · `5` other. The Problem/Outcome body is always emitted.
 - When `--conflict=skip` completes with HTTP 200 and a valid `ImportReport`,
@@ -785,6 +813,11 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   argument, an extra argument, or an invalid flag value (such as a malformed `--arg` or an
   unknown `--mode`). The same rule applies whether the parser or the command rejects the
   invocation. The command does not dispatch the requested operation or emit a Problem.
+- When a built-in, projected or service flag requires a value, a separate
+  token recognized as an option leaves the value missing. Treat this as
+  a usage error. For example, `--edge-types --select` lacks an edge type.
+  Use `--edge-types=--select` to supply the literal string `--select`.
+  Apply the usual value rules, including CSV parsing for array flags.
 - Other local failures, such as an unterminated import stream, and transport failures, such
   as an unreachable server, exit `5`.
 

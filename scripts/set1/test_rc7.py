@@ -131,6 +131,37 @@ class Model(unittest.TestCase):
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
 
+    def test_core_cli_operands_and_preview(self):
+        operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
+        for name in ("show", "update", "delete"):
+            with self.subTest(operation=name):
+                target = operations[name]["parameters"]["target"]
+                self.assertEqual(target["type"], "ref" if name == "show" else "unpinned")
+                self.assertFalse(target.get("optional", False))
+                hint = target["$metadata"]["extern.cli"]
+                self.assertEqual(hint, {"flag": "target", "positional": 0})
+                self.assertIs(type(hint["positional"]), int)
+        preview = operations["delete"]["parameters"]["dryRun"]
+        self.assertIs(preview["optional"], True)
+        self.assertNotIn("default", preview)
+        self.assertIs(preview["$metadata"]["extern.cli"]["default"], True)
+
+    def test_cli_cancellation_and_literal_addresses(self):
+        import re
+        from urllib.parse import quote
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+        row = re.search(r"JSON Reply with canceled \| HTTP ([0-9]+)", protocol)
+        self.assertEqual(row[1], "200")
+        errors = " ".join(cli.split("## 10. Errors", 1)[1].split())
+        self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Reply", errors)
+        self.assertIn("`canceled` → `0`", errors)
+        self.assertNotIn("202-settled", errors)
+        for literal in ("-", "%2D", "%61"):
+            encoded = "%2D" if literal == "-" else quote(literal, safe="")
+            self.assertIn(f"| `actions/{literal}` | `/blog/actions/{encoded}/-/call` |", cli)
+
     def test_active_packages(self):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
