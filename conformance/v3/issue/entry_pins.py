@@ -108,11 +108,11 @@ def candidate(capture, model, suite):
     from candidate_admission import INDEX, VERSION, profile
     from candidate_cases import selection
     from graph_profile import read
-    from identities import ROOT, reviewed_index
+    from identities import C0, reviewed_index
     from run import pin, report
 
     owners, _ = profile()
-    index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+    index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
     rows = selection()["suites"][suite]
     lock = dict(pin(rows), specHashes=index["sources"], suite=suite, candidateIndex=INDEX)
     if capture.get("executionProfile") == candidate_pg.PROFILE:

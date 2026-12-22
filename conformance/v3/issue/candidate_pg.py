@@ -13,7 +13,7 @@ from candidate_admission import INDEX, VERSION, profile
 from candidate_cases import SUITES, selection
 from grade import loads, need
 from graph_profile import read, resolve_members
-from identities import ROOT, reviewed_index
+from identities import C0, reviewed_index
 from run import digest, pin, report, steps
 
 PROFILE = "candidate-0-safe-reads-v1"
@@ -200,7 +200,7 @@ def main():
     if bool(args.pg) != bool(args.save):
         parser.error("--save is required only with --pg")
     owners, _ = profile()
-    index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+    index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
     rows = (
         list(type_lookup.cases(index=index))
         if args.suite == "lookup"

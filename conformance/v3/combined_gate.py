@@ -1,4 +1,4 @@
-"""Verify the reviewed RC7 candidate 0 draft without a compiler or provider."""
+"""Verify the reviewed RC7 combined draft without a compiler or provider."""
 import hashlib
 import json
 import sys
@@ -13,7 +13,7 @@ from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
 
-INDEX = "5cd4c960111c9f6034f4136cf50b09dfa0522aeddc7774dbd555b724da79c1cc"
+INDEX = "112f954cb2a92a81cd481dce619f68a326e49735d12df74b37ea2ad7f15d51c0"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 

@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 from beads import Intrinsic, connect_http, handle_termination
 from grade import loads, need
 from graph_profile import read, resolve_members
-from identities import ROOT, reviewed_index, source_gaps, verified
+from identities import C0, ROOT, reviewed_index, source_gaps, verified
 from run import digest
 from write_admission import JSON, OPS, cases as media_cases, execute
 
@@ -46,9 +46,9 @@ def cases():
 
 
 def profile():
-    index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
-    need(not any(source_gaps(index["sources"]).values()), "review changed candidate sources")
-    folder = ROOT / "specs/generated/set1"
+    index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
+    need(not any(source_gaps(index["sources"], C0).values()), "review changed candidate sources")
+    folder = C0 / "generated/set1"
     manifest = loads(verified(folder / "manifest.json", SET1))
     owners = index["authorities"]
     for name, uri in manifest["authorities"].items():
@@ -117,7 +117,7 @@ def main():
         return 0
     if binary:
         if args.bd and os.environ.get("V3_ISSUE_SHA256"):
-            index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+            index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
             if os.environ["V3_ISSUE_SHA256"] != index["manifest"]:
                 parser.error("expected the reviewed combined snapshot")
 

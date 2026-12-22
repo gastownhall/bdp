@@ -26,8 +26,9 @@ peer only handles the exercised requests.
   directly, and compares independent GETs with the original content. The
   source assigns opaque fixture tokens literally and a stored metadata stamp.
   One destination refuses history. Other destinations accept compatible
-  append-only history in chronological order. Only the conflicting test
-  changes the request bytes. The driver closes both stores after each case.
+  append-only history in chronological order. The extension case adds independent metadata
+  to both boundary records, then checks the same restore expectations.
+  Invalid bags must fail without writes in this atomic fixture. The driver closes both stores after each case.
 - Replication uses a direct SQLite source log and a disposable receiver.
   The driver records the cut and snapshots the two resources together. One
   later transaction updates both and writes their full change records. The

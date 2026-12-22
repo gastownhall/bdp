@@ -9,6 +9,16 @@ from pathlib import Path
 from grade import loads, need
 
 ROOT = Path(__file__).resolve().parents[3]
+C0 = ROOT / "conformance/v3/frozen/c0"
+
+
+def historical_input(key):
+    # Only the two framing documents diverge from the C0 replay inputs.
+    if key in ("specs/src/protocol.lumen.md", "specs/src/packages/core/wire.lumen.md"):
+        return (C0 / (key + ".txt")).read_bytes()
+    return (ROOT / key).read_bytes()
+
+
 PACKAGES = ("issue", "memory", "annotation")
 DOCUMENTS = (
     "protocol.lumen.md",
@@ -37,7 +47,7 @@ def source_gaps(sources, root=ROOT):
     # Only read fixed local paths. Extra manifest inputs stay unverified.
     actual = {
         "specs/src/" + name: sha256(
-            (root / "specs/src" / name).read_bytes()
+            historical_input("specs/src/" + name) if root == C0 else (root / "specs/src" / name).read_bytes()
         ).hexdigest()
         for name in DOCUMENTS
     }
@@ -106,7 +116,7 @@ def replay_hash(path, original):
 
 
 def replay_gaps(sources):
-    return source_gaps({k: replay_hash(k, v) for k, v in sources.items()})
+    return source_gaps({k: replay_hash(k, v) for k, v in sources.items()}, C0)
 
 
 def bindings(authorities, expected, packages, types, operations):

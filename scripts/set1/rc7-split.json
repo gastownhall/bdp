@@ -1,7 +1,7 @@
 {
   "split": {
-    "split.schema.json": "69d6aa33dfe12400be199e7e4671f60937413047504407077e87bbc7aa768082",
+    "split.schema.json": "d1b4a48a2734c87798a360610054101cabe8cdc381f15b067f88f01f5a48857b",
     "operations.json": "387c8abb382c83bd35a42c40b0f992918ff28bd9c39d7c8abeaf59c8fcc21bb8",
-    "adapter-cases.json": "c3e52648bc7a43f79e2315b8b73dc04e35a0391c2578403c170eb1be31a9815a"
+    "adapter-cases.json": "51d72469ec626586aae165dd36f7032fad8bb4518a2028ae997083f0a4eec927"
   }
 }

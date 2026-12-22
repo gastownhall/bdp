@@ -1,0 +1,1107 @@
+package: core
+version: 0.2.3
+authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:core
+imports:
+  model:
+    authority: urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab:model
+    version: 0.2.3
+beadTypes:
+  Alias:
+    refines: model.Bead
+    properties:
+      target:
+        type: ref
+        arguments:
+        - type: any
+beadSchemas:
+  AliasCaps:
+    properties: {}
+  selector:
+    properties:
+      include:
+        type: array
+        items:
+          type: JsonPointer
+        optional: true
+      omit:
+        type: array
+        items:
+          type: JsonPointer
+        optional: true
+      expand:
+        type: array
+        items:
+          type: model.LocalName
+        optional: true
+  JsonPointer:
+    type: string
+  ProjectedResource:
+    $metadata:
+      jsonschema:
+        projected: true
+    properties:
+      id:
+        type: model.ResourceId
+      authority:
+        type: model.Authority
+        optional: true
+      type:
+        type: model.PathString
+      body:
+        type: any
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+      provenance:
+        type: Provenance
+        optional: true
+      createdAt:
+        type: Timestamp
+        optional: true
+      storageClass:
+        type: StorageClass
+        optional: true
+      retired:
+        type: bool
+        optional: true
+  Filter:
+    type: array
+    items:
+      type: listCondition
+  listCondition:
+    arms:
+      compare:
+        properties:
+          field:
+            type: FieldPath
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+            - const: in
+          value:
+            type: any
+      matches:
+        properties:
+          field:
+            type: FieldPath
+          pattern:
+            type: string
+          using:
+            anyOf:
+            - const: substring
+            - const: glob
+            - const: regex
+      has:
+        properties:
+          field:
+            type: FieldPath
+      missing:
+        properties:
+          field:
+            type: FieldPath
+      contains:
+        properties:
+          field:
+            type: FieldPath
+          value:
+            type: any
+      contains-any:
+        properties:
+          field:
+            type: FieldPath
+          values:
+            type: array
+            items:
+              type: any
+      excludes:
+        properties:
+          field:
+            type: FieldPath
+          value:
+            type: any
+      is-type:
+        properties:
+          type:
+            type: model.TypeRef
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+            optional: true
+            default: is-a
+      not:
+        properties:
+          condition:
+            type: listCondition
+  FieldPath:
+    type: array
+    items:
+      type: string
+  SortKey:
+    properties:
+      field:
+        type: FieldPath
+      direction:
+        anyOf:
+        - const: asc
+        - const: desc
+        optional: true
+  ListLimits:
+    properties:
+      filterFields:
+        type: array
+        items:
+          type: FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      sortFields:
+        type: array
+        items:
+          type: FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      conditions:
+        type: array
+        items:
+          type: ConditionKind
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      sort:
+        type: bool
+        optional: true
+      selector:
+        type: bool
+        optional: true
+      maxLimit:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+  ConditionKind:
+    anyOf:
+    - const: compare
+    - const: matches
+    - const: has
+    - const: missing
+    - const: contains
+    - const: contains-any
+    - const: excludes
+    - const: is-type
+    - const: not
+  RequestedId:
+    properties:
+      kind:
+        anyOf:
+        - const: exact
+        - const: prefix
+      value:
+        type: string
+  Edit:
+    $metadata:
+      jsonschema:
+        open: true
+    typeParameters:
+      T: {}
+    arms:
+      replace:
+        properties:
+          value:
+            type: T
+      merge:
+        properties:
+          value:
+            properties: {}
+            additionalProperties:
+              type: any
+      jsonpatch:
+        properties:
+          operations:
+            type: JsonPatch
+  UpdateLimits:
+    properties:
+      ifAbsent:
+        type: bool
+        optional: true
+      ifRevision:
+        type: bool
+        optional: true
+      precondition:
+        type: bool
+        optional: true
+  DeleteLimits:
+    properties:
+      ifRevision:
+        type: bool
+        optional: true
+      precondition:
+        type: bool
+        optional: true
+  DeleteResult:
+    properties:
+      affected:
+        type: array
+        items:
+          type: ref
+          arguments:
+          - type: any
+      cascadeRequired:
+        type: bool
+      dryRun:
+        type: bool
+  AbsoluteHttpUrl:
+    $metadata:
+      jsonschema:
+        format: uri
+    format: uri
+    type: string
+  ref:
+    typeParameters:
+      T: {}
+    type: model.ResourceRef
+  rep:
+    typeParameters:
+      T: {}
+    properties:
+      id:
+        type: model.ResourceId
+      authority:
+        type: model.Authority
+        optional: true
+      type:
+        type: model.PathString
+      body:
+        type: T
+      metadata:
+        type: model.Metadata
+        optional: true
+      provenance:
+        type: Provenance
+        optional: true
+      createdAt:
+        type: Timestamp
+        optional: true
+      storageClass:
+        type: StorageClass
+        optional: true
+      retired:
+        type: bool
+        optional: true
+      current:
+        type: bool
+        optional: true
+      transaction:
+        type: Transaction
+        optional: true
+  Resource:
+    type: rep
+    arguments:
+    - type: any
+  RevisionModel:
+    anyOf:
+    - const: versioned
+    - const: unversioned
+  IdModel:
+    anyOf:
+    - const: permanent
+    - const: reusable
+  pinned:
+    typeParameters:
+      T: {}
+    refines: ref
+    arguments:
+    - type: T
+    properties:
+      rev:
+        type: model.Rev
+  unpinned:
+    typeParameters:
+      T: {}
+    refines: ref
+    arguments:
+    - type: T
+    properties:
+      rev:
+        type: 'null'
+        optional: true
+  StorageClass:
+    anyOf:
+    - const: durable
+    - const: ephemeral
+    - const: intrinsic
+  Timestamp:
+    $metadata:
+      jsonschema:
+        format: date-time
+    format: date-time
+    type: string
+  Provenance:
+    properties:
+      principals:
+        type: array
+        items:
+          type: Principal
+      inception:
+        anyOf:
+        - const: create
+        - const: import
+        - const: revive
+        - const: unknown
+      committedAt:
+        type: Timestamp
+      previousRevision:
+        type: model.Rev
+        optional: true
+      message:
+        type: string
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  Principal:
+    properties:
+      id:
+        type: model.AbsoluteUri
+      displayName:
+        type: string
+        optional: true
+      roles:
+        type: array
+        items:
+          type: string
+        optional: true
+      basis:
+        type: IdentityBasis
+      authority:
+        type: model.AbsoluteUri
+        optional: true
+  IdentityBasis:
+    $metadata:
+      jsonschema:
+        open: true
+    anyOf:
+    - const: writer-supplied
+    - const: channel-authenticated
+    - const: unknown
+  Problem:
+    properties:
+      type:
+        type: model.AbsoluteUri
+      title:
+        type: string
+      status:
+        type: model.integer
+      code:
+        type: ProblemCode
+      retry:
+        anyOf:
+        - const: never
+        - const: after-state-change
+        - const: after-delay
+      detail:
+        type: string
+        optional: true
+      instance:
+        type: model.AbsoluteUri
+        optional: true
+    additionalProperties:
+      type: any
+  ProblemCode:
+    anyOf:
+    - const: malformed-request
+    - const: invalid-parameter
+    - const: unauthenticated
+    - const: forbidden
+    - const: resource-not-found
+    - const: resource-erased
+    - const: revision-mismatch
+    - const: precondition-failed
+    - const: identity-taken
+    - const: referential-integrity
+    - const: validation-failed
+    - const: cursor-expired
+    - const: request-too-large
+    - const: unsupported-media-type
+    - const: limit-exceeded
+    - const: rate-limited
+    - const: capability-not-supported
+    - const: temporarily-unavailable
+    - const: not-acceptable
+    - const: committed-result-unavailable
+    - const: upstream-failure
+  ServiceDescriptor:
+    properties:
+      version:
+        type: model.SemVer
+      about:
+        type: model.Markdown
+        optional: true
+      revision:
+        type: model.Rev
+        optional: true
+      supportedVersions:
+        type: array
+        items:
+          type: SupportedVersion
+        optional: true
+      scope:
+        type: model.BdpScope
+        optional: true
+      authentication:
+        type: Authentication
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+      links:
+        type: ServiceLinks
+  Authentication:
+    properties:
+      methods:
+        type: array
+        items:
+          anyOf:
+          - type: ManualBearer
+          - type: DeviceBearer
+        $metadata:
+          jsonschema:
+            minItems: 1
+            uniqueItems: true
+        minItems: 1
+        uniqueItems: true
+  ManualBearer:
+    properties:
+      scheme:
+        const: Bearer
+      flow:
+        const: manual
+      instructions:
+        type: LoginUrl
+        optional: true
+  DeviceBearer:
+    properties:
+      scheme:
+        const: Bearer
+      flow:
+        const: oauth-device
+      issuer:
+        type: LoginUrl
+      clientId:
+        type: string
+        $metadata:
+          jsonschema:
+            pattern: '[^ ]'
+        pattern: '[^ ]'
+      scope:
+        type: string
+        optional: true
+        $metadata:
+          jsonschema:
+            pattern: ^[^ ]+( [^ ]+)*$
+        pattern: ^[^ ]+( [^ ]+)*$
+  LoginUrl:
+    $metadata:
+      jsonschema:
+        format: uri
+        pattern: ^https://[^/?#@ ]+(/[^?# ]*)?$
+    format: uri
+    pattern: ^https://[^/?#@ ]+(/[^?# ]*)?$
+    type: string
+  SupportedVersion:
+    properties:
+      version:
+        type: model.SemVer
+      spec:
+        type: AbsoluteHttpUrl
+  ServiceLinks:
+    properties:
+      serviceMeta:
+        type: AbsoluteHttpUrl
+      serviceDoc:
+        type: AbsoluteHttpUrl
+        optional: true
+      changes:
+        type: AbsoluteHttpUrl
+        optional: true
+  Cursor:
+    type: string
+  Ordinal:
+    type: model.integer
+  ChangeEvent:
+    anyOf:
+    - type: Created
+    - type: Updated
+    - type: Deleted
+    - type: CallEnter
+    - type: CallLeave
+  ChangeEnvelope:
+    properties:
+      ordinal:
+        type: Ordinal
+      at:
+        type: Timestamp
+      cause:
+        type: Cause
+        optional: true
+      causedBy:
+        type: Cause
+        optional: true
+      callId:
+        type: CallId
+        optional: true
+      calledBy:
+        type: CallId
+        optional: true
+  ResourceChange:
+    refines: ChangeEnvelope
+    properties:
+      transaction:
+        type: Transaction
+      lastInTransaction:
+        type: bool
+      subject:
+        type: model.ResourceId
+      subjectType:
+        type: model.PathString
+        optional: true
+      subjectAuthority:
+        type: model.Authority
+        optional: true
+  Created:
+    refines: ResourceChange
+    properties:
+      representation:
+        type: Resource
+  Updated:
+    refines: ResourceChange
+    properties:
+      content:
+        type: ChangeContent
+  Deleted:
+    refines: ResourceChange
+    properties:
+      provenance:
+        type: Provenance
+  ChangeContent:
+    arms:
+      full:
+        properties:
+          representation:
+            type: Resource
+      patch:
+        properties:
+          patch:
+            type: JsonPatch
+          provenance:
+            type: Provenance
+  JsonPatchOp:
+    properties:
+      op:
+        anyOf:
+        - const: add
+        - const: remove
+        - const: replace
+        - const: move
+        - const: copy
+        - const: test
+      path:
+        type: string
+      value:
+        type: any
+        optional: true
+      from:
+        type: string
+        optional: true
+  JsonPatch:
+    type: array
+    items:
+      type: JsonPatchOp
+  Request:
+    properties:
+      arguments:
+        properties: {}
+        additionalProperties:
+          type: any
+      causedBy:
+        type: Cause
+        optional: true
+      calledBy:
+        type: CallId
+        optional: true
+      provenance:
+        type: CallerProvenance
+        optional: true
+      idempotencyKey:
+        type: IdempotencyKey
+        optional: true
+      metadata:
+        type: RequestMetadata
+        optional: true
+  RequestMetadata:
+    properties: {}
+    additionalProperties:
+      type: any
+  CallerProvenance:
+    properties:
+      principals:
+        type: array
+        items:
+          type: CallerPrincipal
+        optional: true
+      message:
+        type: string
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  CallerPrincipal:
+    properties:
+      id:
+        type: model.AbsoluteUri
+      displayName:
+        type: string
+        optional: true
+      roles:
+        type: array
+        items:
+          type: string
+        optional: true
+  Result:
+    typeParameters:
+      T: {}
+      E: {}
+    arms:
+      success:
+        properties:
+          value:
+            type: T
+      failure:
+        properties:
+          error:
+            type: E
+  Outcome:
+    $metadata:
+      jsonschema:
+        open: true
+    typeParameters:
+      T: {}
+      E: {}
+    anyOf:
+    - type: Result
+      arguments:
+      - type: T
+      - type: E
+    - properties:
+        kind:
+          const: fault
+        problem:
+          type: Problem
+    - properties:
+        kind:
+          const: canceled
+        reason:
+          type: string
+          optional: true
+  Page:
+    typeParameters:
+      T: {}
+    properties:
+      items:
+        type: array
+        items:
+          type: T
+      next:
+        type: string
+        optional: true
+  Reply:
+    properties:
+      outcome:
+        type: Outcome
+        arguments:
+        - type: any
+        - type: any
+      cause:
+        type: Cause
+      callId:
+        type: CallId
+      transaction:
+        type: Transaction
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  Cause:
+    type: string
+  CallId:
+    type: string
+  Transaction:
+    type: string
+  IdempotencyKey:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z0-9_-]{1,256}$
+    pattern: ^[A-Za-z0-9_-]{1,256}$
+    type: string
+  CallEnter:
+    refines: ChangeEnvelope
+    properties:
+      operation:
+        type: ref
+        arguments:
+        - type: model.Operation
+  CallLeave:
+    refines: ChangeEnvelope
+    properties:
+      streamed:
+        type: bool
+        optional: true
+      outcome:
+        type: Outcome
+        arguments:
+        - type: any
+        - type: any
+  ExportBegin:
+    properties:
+      kind:
+        const: export-begin
+      scope:
+        type: AbsoluteHttpUrl
+      cursor:
+        type: Cursor
+      history:
+        type: bool
+        optional: true
+      changeOrdinal:
+        type: Ordinal
+        optional: true
+  ExportRecord:
+    anyOf:
+    - type: ExportBegin
+    - type: Resource
+    - type: ExportEnd
+  ExportEnd:
+    properties:
+      kind:
+        const: export-end
+      count:
+        type: model.integer
+  ImportPolicy:
+    anyOf:
+    - const: fail
+    - const: skip
+    - const: replace
+  ImportConflict:
+    properties:
+      ordinal:
+        type: Ordinal
+      id:
+        type: ref
+        arguments:
+        - type: any
+        optional: true
+      revision:
+        type: model.Rev
+        optional: true
+      reason:
+        type: string
+  ImportReport:
+    properties:
+      imported:
+        type: model.integer
+      skipped:
+        type: model.integer
+      conflicts:
+        type: array
+        items:
+          type: ImportConflict
+      created:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      updated:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      unchanged:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      identities:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      revisions:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      acceptedThrough:
+        type: Ordinal
+        optional: true
+  Capabilities:
+    properties:
+      scope:
+        type: ScopeCapabilities
+      basis:
+        type: BasisCapabilities
+      requestMetadata:
+        type: array
+        items:
+          type: model.ParameterDeclaration
+        optional: true
+      replyMetadata:
+        type: array
+        items:
+          type: model.ParameterDeclaration
+        optional: true
+  ScopeCapabilities:
+    properties:
+      storageClasses:
+        type: array
+        items:
+          type: StorageClass
+      revisionModel:
+        type: RevisionModel
+      idModel:
+        type: IdModel
+      aliases:
+        type: AliasCaps
+        optional: true
+  ReadLimits:
+    properties:
+      maxLimit:
+        type: model.integer
+        optional: true
+  BasisCapabilities:
+    properties:
+      show:
+        properties: {}
+      list:
+        type: ReadLimits
+      revisions:
+        type: ReadLimits
+        optional: true
+      changes:
+        properties:
+          sse:
+            type: bool
+          tracing:
+            type: bool
+            optional: true
+        optional: true
+      types:
+        properties: {}
+      operations:
+        properties: {}
+      export:
+        properties:
+          history:
+            type: bool
+          continuation:
+            type: bool
+            optional: true
+        optional: true
+      import:
+        properties:
+          history:
+            type: bool
+          atomic:
+            type: bool
+            optional: true
+        optional: true
+      call:
+        properties: {}
+        optional: true
+operations:
+  show:
+    parameters:
+      target:
+        type: ref
+        arguments:
+        - type: any
+      select:
+        type: selector
+        optional: true
+        $metadata:
+          extern.cli:
+            flag: select
+    success:
+      type: ProjectedResource
+    safe: true
+    idempotent: true
+  list:
+    parameters:
+      where:
+        type: Filter
+        optional: true
+      sort:
+        type: array
+        items:
+          type: SortKey
+        optional: true
+      limit:
+        type: model.integer
+        optional: true
+      select:
+        type: selector
+        optional: true
+        $metadata:
+          extern.cli:
+            flag: select
+    success:
+      type: sequence
+      items:
+        type: ProjectedResource
+    safe: true
+    idempotent: true
+    limits:
+      type: ListLimits
+  export:
+    parameters:
+      history:
+        type: bool
+        optional: true
+    success:
+      type: sequence
+      items:
+        type: ExportRecord
+    safe: true
+    idempotent: true
+  import:
+    parameters:
+      records:
+        type: sequence
+        items:
+          type: ExportRecord
+      dryRun:
+        type: bool
+        optional: true
+      conflict:
+        type: ImportPolicy
+        optional: true
+    success:
+      type: ImportReport
+  create:
+    parameters:
+      type:
+        type: model.PathString
+      authority:
+        anyOf:
+        - type: model.Authority
+        - type: 'null'
+        optional: true
+      body:
+        type: any
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+      requestedId:
+        type: RequestedId
+        optional: true
+    success:
+      type: rep
+      arguments:
+      - type: any
+  update:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+      type:
+        anyOf:
+        - type: model.PathString
+        - type: 'null'
+        optional: true
+      authority:
+        anyOf:
+        - type: model.Authority
+        - type: 'null'
+        optional: true
+      body:
+        type: Edit
+        arguments:
+        - type: any
+        optional: true
+      metadata:
+        type: Edit
+        arguments:
+        - type: model.Metadata
+        optional: true
+      ifRevision:
+        type: model.Rev
+        optional: true
+        $metadata:
+          extern.cli:
+            flag: if-revision
+      precondition:
+        type: Filter
+        optional: true
+      upsert:
+        type: bool
+        optional: true
+      ifAbsent:
+        type: bool
+        optional: true
+    success:
+      type: rep
+      arguments:
+      - type: any
+    limits:
+      type: UpdateLimits
+  delete:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+      ifRevision:
+        type: model.Rev
+        optional: true
+        $metadata:
+          extern.cli:
+            flag: if-revision
+      precondition:
+        type: Filter
+        optional: true
+      cascade:
+        type: bool
+        optional: true
+      dryRun:
+        type: bool
+        optional: true
+    success:
+      type: DeleteResult
+    limits:
+      type: DeleteLimits

@@ -2644,6 +2644,9 @@
         },
         "changeOrdinal": {
           "$ref": "#/$defs/core.Ordinal"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
         }
       },
       "additionalProperties": false,
@@ -2674,6 +2677,9 @@
         },
         "count": {
           "$ref": "#/$defs/model.integer"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
         }
       },
       "additionalProperties": false,

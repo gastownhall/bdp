@@ -55,6 +55,10 @@ def project(doc):
     }
 
 
+def framed(lines):
+    return b"".join(encode(line).encode() + b"\n" for line in lines)
+
+
 def history(directory, name, schemas):
     src, dst = directory / "source.db", directory / "destination.db"
     initialize(src)
@@ -80,7 +84,26 @@ def history(directory, name, schemas):
                 schemas["ExportRecord"].validate(line)
             start, *records, end = lines
             check(start["kind"], "export-begin", "header")
-            check(end, {"kind": "export-end", "count": len(records)}, "footer")
+            check(end["kind"], "export-end", "footer")
+            check(end["count"], len(records), "resource count")
+            # A relay can tag each boundary independently. Reuse the existing
+            # pin, conflict, count and destination comparisons without changes.
+            if name == "981.extend":
+                for frame in (start, end):
+                    for bad in (None, [], 0, False, "tag"):
+                        frame["metadata"] = bad
+                        check(schemas["ExportRecord"].is_valid(frame), False, "invalid bag")
+                        before = inspect(dst)
+                        status, problem = request(port, "/dst/-/import", framed(lines))
+                        check(status, 400, "malformed framing")
+                        schemas["Problem"].validate(problem)
+                        check(inspect(dst), before, "unchanged destination")
+                        del frame["metadata"]
+                start["metadata"] = {"trace": [None, False, 0], "history": False}
+                end["metadata"] = {"trace": {"ms": 7}, "count": -1}
+                for frame in (start, end):
+                    schemas["ExportRecord"].validate(frame)
+                raw = framed(lines)
             result = {
                 "history": start["history"],
                 "complete": True,
@@ -91,7 +114,7 @@ def history(directory, name, schemas):
             }
             if replace:
                 lines[3]["body"] = {"value": "changed"}
-                raw = b"".join(encode(line).encode() + b"\n" for line in lines)
+                raw = framed(lines)
             path = "/dst/-/import" + ("?conflict=replace" if replace else "")
             status, reply = request(port, path, raw)
             schemas["ImportReport" if status == 200 else "Problem"].validate(reply)

@@ -14,7 +14,7 @@ from cases import corpus
 from core_edits import core_edits
 from dependency_inputs import dependency_cases
 from grade import loads, need
-from identities import ROOT, reviewed_index, verified
+from identities import C0, reviewed_index, verified
 from queue_views import queue_cases
 from run import inputs, pin, steps
 
@@ -60,8 +60,8 @@ def translate(row):
 def selection():
     need(INDEX == TARGET, "review changed identity index")
     owners, _ = profile()
-    index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", TARGET)
-    base = ROOT / "specs/generated/combined"
+    index, _ = reviewed_index(C0 / "combined-identities.json", TARGET)
+    base = C0 / "generated/combined"
     manifest = loads(verified(base / "manifest.json", index["manifest"]))
     need(owners == manifest["authorities"], "authority drift")
     operations = {}

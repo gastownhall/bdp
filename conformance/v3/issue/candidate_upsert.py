@@ -14,7 +14,7 @@ from beads import Intrinsic, asserted_actor, connect_http, handle_termination
 from candidate_admission import INDEX, SET1, VERSION, profile
 from grade import grade, loads, need
 from graph_profile import read, resolve_members
-from identities import ROOT, reviewed_index
+from identities import C0, ROOT, reviewed_index
 from run import digest
 
 OPS = {f"core/{v}": v for v in ("create", "update", "delete")}
@@ -430,7 +430,7 @@ def main():
         return 0
     if binary:
         if args.bd:
-            index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+            index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
             need(
                 os.environ.get("V3_ISSUE_SHA256") == index["manifest"]
                 and os.environ.get("V3_ISSUE_SNAPSHOT"),

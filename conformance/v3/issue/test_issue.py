@@ -1432,7 +1432,7 @@ class RelationshipRefControls(unittest.TestCase):
 
 class IdentityControls(unittest.TestCase):
     def test_public_reference(self):
-        from identities import ROOT, REPLAY_INPUTS, replay_gaps, reviewed_index, source_gaps
+        from identities import C0, ROOT, REPLAY_INPUTS, replay_gaps, reviewed_index, source_gaps
 
         path = ROOT / "conformance/v3/qualification/identities.json"
         digest = "917ea0eb85f0cc941aafb776109b98ec0eb3863bf5425a4df222ad5d02d434a6"
@@ -1440,7 +1440,7 @@ class IdentityControls(unittest.TestCase):
         self.assertEqual(len(members), 73)
         self.assertEqual(sum(k[0] == "Operation" for k in members), 50)
         sources = index["sources"]
-        self.assertEqual(source_gaps(sources)["changed"], sorted(REPLAY_INPUTS))
+        self.assertEqual(source_gaps(sources, C0)["changed"], sorted(REPLAY_INPUTS))
         self.assertFalse(any(replay_gaps(sources).values()))
         for key in REPLAY_INPUTS:
             changed = dict(sources)
@@ -2739,9 +2739,9 @@ class EntryPinControls(unittest.TestCase):
         from candidate_admission import INDEX, VERSION
         from candidate_cases import selection
         from entry_pins import candidate
-        from identities import ROOT, reviewed_index
+        from identities import C0, reviewed_index
 
-        index, _ = reviewed_index(ROOT / "conformance/v3/combined-identities.json", INDEX)
+        index, _ = reviewed_index(C0 / "combined-identities.json", INDEX)
         rows = selection()["suites"]["views"]
         capture = dict(
             pin(rows), specHashes=index["sources"], suite="views", candidateIndex=INDEX,
