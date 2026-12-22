@@ -306,6 +306,27 @@ Computed fields participate in filtering and ordering like stored fields,
 subject to the same installed limits. Use the caller's visible point-read
 values before projection and limiting, even for keys absent from the result.
 
+Compare strings, including timestamps, in Unicode code point order
+in filters and sort keys. Do not implicitly parse dates, convert offsets or pad
+fractional seconds. Equal instants with distinct string spellings still
+compare unequal.
+
+For example, a provider can preserve the written offset in `published`
+and expose a computed `publishedUtc` for chronological comparisons.
+Use `["body","publishedUtc"]` to address the key. Choose
+fixed-width UTC strings with the same precision for the key and the
+comparison operand. These example values have millisecond precision.
+
+| Post | published | publishedUtc |
+| --- | --- | --- |
+| A | 2026-12-21T08:30:00.000-08:00 | 2026-12-21T16:30:00.000Z |
+| B | 2026-12-21T10:00:00.000+01:00 | 2026-12-21T09:00:00.000Z |
+
+With a cutoff of `2026-12-21T09:30:00.000Z`, `le` on `published`
+selects A and ascending sort puts A first. Both results are wrong for
+a publication schedule. On `publishedUtc`, the same filter selects B
+and ascending sort puts B first.
+
 #### [core-list-limits] Enforce the installed restrictions
 
 Use the installed operation’s `ListLimits` under the Package rules.

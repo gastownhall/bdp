@@ -9,6 +9,55 @@ import yaml
 from rc7 import ROOT, build, selectors, sources
 
 
+class ProviderExamples(unittest.TestCase):
+    def test_publication_schedule(self):
+        from datetime import datetime, timezone
+
+        core = (ROOT / "specs/src/packages/core/core.lumen.md").read_text()
+        table = core.split("| Post | published | publishedUtc |\n")[1].split("\n\n")[0]
+        posts = {}
+        for row in table.splitlines()[1:]:
+            name, written, key = row.strip("| ").split(" | ")
+            utc = datetime.fromisoformat(written).astimezone(timezone.utc)
+            self.assertEqual(key, utc.isoformat(timespec="milliseconds").replace("+00:00", "Z"))
+            self.assertNotEqual(written, key)
+            posts[name] = (written, key)
+        cutoff = core.split("With a cutoff of `")[1].split("`")[0]
+        for field, expected in [(0, ["A", "B"]), (1, ["B", "A"])]:
+            result = sorted(posts, key=lambda name: posts[name][field])
+            self.assertEqual(result, expected)
+            self.assertEqual([name for name in result if posts[name][field] <= cutoff], expected[:1])
+
+    def test_export_scope_and_continuation(self):
+        protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+        table = protocol.split("| Readable current states | Readable retained history | Request | Result |\n")[1]
+        cases = table.split("\n\n")[0].splitlines()[1:]
+        self.assertEqual(len(cases), 5)
+        scope = {"published", "draft"}
+        views = {"both": scope, "published": {"published"}, "none": set()}
+
+        def deliver(mode, current, history, records):
+            required = {"current": scope}
+            if mode == "history":
+                required["history"] = scope
+            available = {"current": views[current], "history": views[history]}
+            if any(ids - available[kind] for kind, ids in required.items()):
+                return "refuse", []
+            return "complete", records
+
+        for case in cases:
+            current, history, mode, expected = case.strip("| ").split(" | ")
+            for records in (["export-begin", "published"], ["draft", "export-end"]):
+                result, data = deliver(mode, current, history, records)
+                self.assertEqual(result, expected)
+                self.assertEqual(data, records if expected == "complete" else [])
+        # A previously readable opening segment grants no rights on retry or resume.
+        start = ["export-begin", "published"]
+        self.assertEqual(deliver("current", "both", "none", start)[1], start)
+        for segment in (start, ["draft", "export-end"]):
+            self.assertEqual(deliver("current", "published", "none", segment), ("refuse", []))
+
+
 class AccessSchema(unittest.TestCase):
     def test_bead_type(self):
         from projection import Projection

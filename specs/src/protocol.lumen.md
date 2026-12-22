@@ -429,8 +429,11 @@ Authenticate the caller at the scope boundary. A request without
 required credentials receives 401 and a challenge. Refuse unauthorized
 access with 403 or conceal an inaccessible resource with 404. Check
 permission again on each continuation. Do not disclose hidden resources
-through counts, descriptors or event payloads. A scope cannot claim a
-complete backup when it silently omits inaccessible durable resources.
+through counts, descriptors or event payloads. For [Export](#s6-2), require
+permission to back up the entire durable scope in the requested mode.
+A caller allowed to read only published posts can list those posts
+but MUST be refused an export when drafts are hidden from that caller.
+This applies equally to anonymous and authenticated callers.
 
 ### 3.9  Cross-origin access <a id="s3-9"></a>
 
@@ -1548,7 +1551,36 @@ because successive windows see different states.
 ###### [export-snapshot] Hold one cut for the entire file
 
 Without pagination the service MUST return one complete file at one
-commit boundary. Export always covers the entire scope. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
+commit boundary. Export always covers the entire scope. Omit retired
+heads from the current-state export. Include retained tombstones with
+history. Reject an unsupported history request with 400 and an
+unacceptable encoding with 406.
+
+Before sending any backup data, including the opening record, the service
+MUST establish that the caller may export the complete durable snapshot
+in the requested mode. Otherwise refuse under [§3.8](#s3-8). Never
+substitute a visibility-filtered backup, even an empty one. Do not
+disclose hidden IDs, counts or other details in the refusal.
+
+Repeat this check for the original snapshot before sending each
+segment or [Page](#pages), including retries. If permission is lost,
+refuse that request without sending backup data. If the snapshot
+cannot be completed after delivery begins, terminate without a successful
+closing record. A partial file cannot satisfy [§6.1](#s6-1).
+
+For example, assume the snapshot contains a published post and a draft.
+
+| Readable current states | Readable retained history | Request | Result |
+| --- | --- | --- | --- |
+| published | none | current | refuse |
+| none | none | current | refuse |
+| both | none | current | complete |
+| both | published | history | refuse |
+| both | both | history | complete |
+
+These examples assume both modes are supported and export is otherwise
+permitted. A segment containing only the published post still requires
+authorization for the full snapshot.
 
 ###### [export-continuation] Resume only within the original snapshot
 
