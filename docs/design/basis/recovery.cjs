@@ -90,6 +90,28 @@ module.exports = (schema, protocol) => {
   assert.throws(() => restore(prefix));
   const complete = [...prefix, b, newer, end];
   const lookup = restore(complete);
+  const example = protocol.split("###### [export-frame-metadata]")[1].split("```jsonl")[1];
+  const frames = example
+    .split("```")[0]
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  restore(frames);
+  for (const frame of frames) {
+    valid("ExportRecord", { ...frame, metadata: {} });
+    for (const metadata of [null, false, 0, "tag", []])
+      assert.ok(!schema("ExportRecord")({ ...frame, metadata }));
+    assert.ok(!schema("ExportRecord")({ ...frame, unknown: true }));
+  }
+  const header = { ...begin, metadata: { trace: [null, false, 0], history: false } };
+  const footer = { ...end, metadata: { trace: { elapsed: 1 }, count: 2 } };
+  for (const start of [begin, header]) {
+    for (const finish of [end, footer]) {
+      const read = restore([start, a, b, newer, finish]);
+      for (const record of [a, b, newer]) assert.deepEqual(read(record.id), record);
+    }
+  }
+  assert.throws(() => restore([header, a, b, newer, { ...footer, count: 2 }]));
   assert.equal(lookup({ id: "A" }).body.title, "later");
   assert.equal(lookup({ id: "A", rev: "r1" }).body.title, "first");
   assert.equal(lookup(lookup({ id: "B" }).body.pointer), a);

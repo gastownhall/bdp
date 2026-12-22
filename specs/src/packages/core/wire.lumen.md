@@ -631,6 +631,7 @@ type CallLeave is ChangeEnvelope {
 ### ExportBegin
 
 The first record identifies the source scope and snapshot position.
+Both boundary records can carry independent [transfer metadata](../../protocol.lumen.md#export-frame-metadata).
 
 ```lumen!
 type ExportBegin {
@@ -638,7 +639,8 @@ type ExportBegin {
   scope: AbsoluteHttpUrl,
   cursor: Cursor,
   history?: bool,
-  changeOrdinal?: Ordinal
+  changeOrdinal?: Ordinal,
+  metadata?: Metadata
 }
 ```
 
@@ -657,7 +659,8 @@ The final record reports the number of resource records in the backup.
 ```lumen!
 type ExportEnd {
   kind:  "export-end",
-  count: integer
+  count: integer,
+  metadata?: Metadata
 }
 ```
 

@@ -1511,6 +1511,30 @@ a missing or duplicate boundary, a count mismatch, a record after the
 end or a truncated HTTP body. Completion requires both the closing record
 and a clean transport end.
 
+###### [export-frame-metadata] Carry optional transfer annotations <a id="export-frame-metadata"></a>
+
+For both current and historical backups, `export-begin` and `export-end`
+MAY each carry a `metadata` JSON object. Its keys are open and its values
+may be any JSON values, including null. Omit the field when unused.
+An empty object is valid. A non-object bag is malformed framing.
+The two bags are independent, even when a key occurs in both.
+
+A relay forwarding the same backup MUST preserve both bags, including
+unknown keys and nested values. JSON spelling and object order may change.
+An importer MUST accept unfamiliar keys and ignore the contents for BDP
+processing. Removing both bags MUST leave authorization, snapshot and
+continuation selection, validation, conflict handling, counts and restored
+state unchanged. Never copy these values into resource metadata or
+provenance. A later export need not reproduce them.
+
+For example, a sender can identify a transfer before reading the first
+resource and report elapsed time only after reading the last one.
+
+```jsonl
+{"kind":"export-begin","scope":"https://example.org/stores/a/","cursor":"cut-a","metadata":{"example.org":{"transferId":"t7"}}}
+{"kind":"export-end","count":0,"metadata":{"example.org":{"elapsedMs":42}}}
+```
+
 ###### [export-change-position] Identify the same commit boundary
 
 The export cursor identifies the snapshot. When the scope exposes

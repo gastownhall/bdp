@@ -230,6 +230,8 @@ try {
     shape.required.splice(shape.required.indexOf("subject"), 0, "lastInTransaction");
   }
   original.CallLeave.properties.streamed = { type: "boolean" };
+  for (const name of ["ExportBegin", "ExportEnd"])
+    original[name].properties.metadata = { $ref: "#/$defs/Metadata" };
   original.ExportBegin.properties.history = { type: "boolean" };
   for (const name of ["created", "updated", "unchanged", "identities", "revisions"])
     original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
