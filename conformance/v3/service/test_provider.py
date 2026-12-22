@@ -524,7 +524,8 @@ class CandidateCheck(unittest.TestCase):
                 "id": {"id": "custom/post"},
                 "type": "BeadType",
                 "body": {
-                    "memberName": "Post",
+                    "packageAuthority": "urn:example:editorial",
+                    "memberName": "article/Post",
                     "bodySchema": {"kind": "scalar", "of": "string"},
                     "supertypes": [],
                 },
@@ -534,7 +535,11 @@ class CandidateCheck(unittest.TestCase):
             {
                 "id": {"id": "custom/read"},
                 "type": "Operation",
-                "body": {"memberName": "Read", "signature": {}},
+                "body": {
+                    "packageAuthority": "https://example.org/catalog/v1",
+                    "memberName": "Read",
+                    "signature": {},
+                },
             }
         ]
 
@@ -640,6 +645,7 @@ class CandidateCheck(unittest.TestCase):
         self.assertEqual(report["profile"], "c0")
         self.assertFalse(report["readCalls"])
         self.assertEqual(report["exit"], code)
+        self.details = {r["case"]: r["detail"] for r in report["results"]}
         return {r["case"]: r["status"] for r in report["results"]}
 
     def test_custom_types_both_mounts(self):
@@ -658,6 +664,64 @@ class CandidateCheck(unittest.TestCase):
                 "articles/hello%20world",
             ):
                 self.assertIn(mount + key, paths)
+
+    def test_consistently_missing_authority(self):
+        # Equality across formats cannot detect a field absent everywhere.
+        for kind in ("types", "operations"):
+            del self.rows[kind][0]["body"]["packageAuthority"]
+        result = self.run_cli(1)
+        for kind in ("types", "operations"):
+            label = f"GET /-/{kind} JSON"
+            self.assertEqual(result[label], "fail")
+            self.assertIn("/body/packageAuthority", self.details[label])
+
+    def test_member_address(self):
+        # Keep the envelope authority available as a decoy. The installed
+        # member's defining authority must be explicit in its own body.
+        for kind in ("types", "operations"):
+            self.rows[kind][0]["authority"] = "urn:example:model"
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            for field in ("packageAuthority", "memberName"):
+                for surface in ("index", "variants", "point wildcard"):
+                    with self.subTest(mount=mount, field=field, surface=surface):
+                        self.peer.seen.clear()
+                        self.overrides.clear()
+                        wanted = []
+                        for kind in ("types", "operations"):
+                            row = self.rows[kind][0]
+                            bad = dict(row, body=dict(row["body"]))
+                            del bad["body"][field]
+                            index = "-/" + kind
+                            point = row["id"]["id"]
+                            headers = {
+                                "Vary": "Accept",
+                                "Link": f'<{self.root}>; rel="service"',
+                            }
+
+                            def override(path, accept, doc, label):
+                                media = LINES if accept == LINES else JSON
+                                raw = (json.dumps(doc) + "\n").encode()
+                                self.overrides[path, accept] = 200, media, raw, headers
+                                wanted.append(f"GET /{index} {label}")
+
+                            if surface == "index":
+                                override(index, JSON, [bad], "JSON")
+                            elif surface == "variants":
+                                override(index, LINES, bad, LINES)
+                                override(index, "*/*", [bad], "*/*")
+                                override(
+                                    index + "?pageSize=1", JSON, {"items": [bad]}, "pages"
+                                )
+                                override(point, JSON, bad, "item 0 point GET")
+                            else:
+                                override(point, "*/*", bad, "item 0 point GET")
+                        result = self.run_cli(1)
+                        self.assertCountEqual(
+                            [k for k, v in result.items() if v == "fail"], wanted
+                        )
+                        for label in wanted:
+                            self.assertIn("/body/" + field, self.details[label])
 
     def test_empty(self):
         self.rows = {k: [] for k in self.rows}

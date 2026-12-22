@@ -29,6 +29,13 @@ envelopes and descriptor bodies with the bundled Set 1 schema. Bring your
 own visible types and operations. Empty discovery collections are valid.
 No Issue, Memory, named operation, installer or expected roster is needed.
 
+Under [Model member-address](https://github.com/gastownhall/bdp/blob/674abd7983e4d7d422cd6ab0d672c7c174ae4ec3/specs/src/packages/model/model.lumen.md#member-address),
+whole installed type and operation descriptors must supply both
+`body.packageAuthority` and `body.memberName` in discovery and sampled
+point reads. The checker accepts custom package URIs and hierarchical names.
+It never derives either field from an installed ID or the envelope authority.
+A missing field is a failure even when the declaration schema allows omission.
+
 If the service requires request metadata without a default, the checker
 still samples the root, capabilities, Types and Operations, including
 their initial pages. It marks List, individual resources and continuation

@@ -207,6 +207,15 @@ class Candidate(Check):
             if kind in MEMBERS:
                 name = MEMBERS[kind]
                 require(row["type"] == name, f"/{i} expected Model {name}")
+                # Model [member-address] applies to installed representations.
+                # A declaration may omit its authority before installation.
+                body = row["body"]
+                require(isinstance(body, dict), f"/{i}/body expected descriptor")
+                for field in ("packageAuthority", "memberName"):
+                    require(
+                        isinstance(body.get(field), str) and body[field].strip(),
+                        f"/{i}/body/{field} required on installed {name}",
+                    )
                 # Reuse validation only for byte-equivalent parsed bodies in this run.
                 token = (
                     name,
@@ -268,15 +277,17 @@ class Candidate(Check):
                 return
         self.record("untested", kind + " remaining pages", "three-page budget reached")
 
-    def point(self, key, row):
+    def point(self, kind, key, row):
         path = point_path(key)
-        actual = self.get(path, point=True)
-        same(actual, row)
-        if self.versioned:
-            require(
-                actual["id"].get("rev"), "missing resolved revision on versioned Show"
-            )
-        same(self.get(path, "*/*", JSON, True), row)
+        for accept in (JSON, "*/*"):
+            actual = self.get(path, accept, JSON, True)
+            if kind in MEMBERS:
+                self.rows(kind, [actual])
+            same(actual, row)
+            if self.versioned:
+                require(
+                    actual["id"].get("rev"), "missing resolved revision on versioned Show"
+                )
 
     def after(self, rows):
         key = next(iter(rows))
@@ -356,7 +367,9 @@ class Candidate(Check):
             if not rows:
                 self.record("untested", kind + " point", "no visible entries")
             for i, (key, row) in enumerate(list(rows.items())[:2]):
-                self.sample(f"{label} item {i} point GET", self.point, key, row)
+                self.sample(
+                    f"{label} item {i} point GET", self.point, kind, key, row
+                )
         self.record(
             "untested",
             "outside sample",
