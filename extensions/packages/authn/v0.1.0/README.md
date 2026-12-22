@@ -2,6 +2,20 @@
 
 [Source](src/authn.lumen.md) · [Manifest](manifest.json) · [Pilot cases](conformance/index.json)
 
+## Two discovery exchanges
+
+For example, a protected BDP service can advertise RC7 candidate 0
+(`0.2.3-rc.7.0`) at its root and link to its mounted `/-/capabilities`.
+The same client can use a locally selected `authn@0.1.0` child with that
+service. The two versions are independent.
+
+On the private HTTP/2 pipe or stdio connection, start with
+`GET /sys/capabilities` for operations and unkeyed Call, then
+`GET /-/operations` for the [required inventory](generated/child-inventory.json).
+Verify the child authority and ordered signatures before calling `describe`.
+Keep these paths and private calls on the child connection. The service
+continues to use its own discovery rules. See the [child profile](src/authn.lumen.md).
+
 ## Synthetic provider replay
 
 From the BDP root, use a Python 3.11+ environment with h2 4.4.1 and an

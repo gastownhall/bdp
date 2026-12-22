@@ -42,6 +42,15 @@ for HTTP/2 frames. Use the [local channel authorities](../../../../local-transpo
 only for framing. Bound every exchange and response size. Close and reap the
 child on success, refusal, interruption, timeout and malformed input.
 
+Discover the protected service using its own protocol, following its
+capabilities link where applicable. Discover the child independently on its local
+connection. Its profile version comes from the required operation rows
+with `packageAuthority` equal to `{"id":"authn","rev":"0.1.0"}`.
+The child profile requires no service root descriptor. Neither the service
+protocol version nor the extension manifest's `bdpTarget` selects or
+overrides the child revision. A child discovery failure must not trigger
+a service protocol change or a retry against the protected service.
+
 Before private input, GET `/sys/capabilities` and require operations and
 unkeyed Call support. GET `/-/operations` on the same stream connection.
 For this profile require exactly one matching row per entry in the
