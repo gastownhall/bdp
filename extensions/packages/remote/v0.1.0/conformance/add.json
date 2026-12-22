@@ -1,0 +1,4 @@
+{
+  "scenario": "add work https://example.invalid/tasks with directory default",
+  "expected": "register and select work together"
+}

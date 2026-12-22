@@ -2,6 +2,8 @@
 
 **Proposed target 0.1.0 · Unreleased**
 
+The examples and implementation notes before [Channel contract](#channel-contract) are informative.
+
 Use `--scope` to select a private provider or attach to a Unix socket. Quote the entire scope so the CLI receives a single argument.
 
 | Scope | Action | Wire |
@@ -45,7 +47,7 @@ To use a separately managed service, supply its socket path directly.
 
 ## Activation and trust
 
-Only explicit scope selection or a trusted personal registration activates a local transport. They conflict with `--store`. Executable specifications use shell-style quoting for individual words. The launcher performs no shell expansion, substitution, pipeline processing or PATH lookup. It clears the child's environment and inherits the working directory. Run only trusted executables. The program runs with the caller's privileges. Keep secrets out of arguments. A named remote saves a trusted launch specification, never an inherited descriptor.
+Only explicit scope selection or a trusted personal registration activates a local transport. They conflict with `--store`. Executable specifications use shell-style quoting for individual words. The launcher performs no shell expansion, substitution, pipeline processing or PATH lookup. It clears the child's environment and inherits the working directory. Run only trusted executables. The program runs with the caller's privileges. Keep secrets out of arguments. Never accept an inherited descriptor as a named destination.
 
 On Unix the `pipe:` launcher creates a fresh connected socket pair, makes the child endpoint inheritable only in the forked child and tells it the descriptor number through `BDP_USP_FD`. There is no listening socket or rendezvous. The reference `serve` command automatically detects this variable, rejects conflicting listener flags and checks the descriptor. Other implementations should adopt the connected stream and mark it close-on-exec before spawning descendants. There is no user-facing FD option.
 
@@ -91,6 +93,8 @@ HTTP/1.1 over the selected socket. Use the logical HTTP origins above for
 the request authority (Host on HTTP/1.1) and scheme. Preserve the mount
 when resolving relative links. Only follow links inside the selected origin
 and mount on the same channel. Reject a change of channel or authority.
+
+Channel selection alone grants no provider trust. The [authn private Call rules](../../../packages/authn/v0.1.0/src/authn.lumen.md#destination-and-private-values) exclude attached sockets and require isolation of private input and diagnostics.
 
 End of stream before a complete response fails the affected request.
 Never reconnect or retry implicitly. Bound startup and shutdown, close owned

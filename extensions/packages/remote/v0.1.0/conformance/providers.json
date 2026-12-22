@@ -1,0 +1,4 @@
+{
+  "scenario": "enumerate without name with registry unavailable",
+  "expected": "trusted public catalog, no credential read or provider activation"
+}

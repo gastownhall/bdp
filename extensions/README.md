@@ -5,9 +5,9 @@ All three extensions provisionally target 0.1.0. Each evolves independently unde
 | Draft | Proposed conformance unit |
 | --- | --- |
 | [Local transports](local-transports/v0.1.0/src/transports.lumen.md) | One channel, platform and role at a time |
-| [Remotes](packages/remotes/v0.1.0/src/remotes.lumen.md) | Personal registry provider |
+| [Remote](packages/remote/v0.1.0/src/remote.lumen.md) | Client-owned personal registry |
 | [Client authentication](packages/authn/v0.1.0/src/authn.lumen.md) | Authentication provider and each advertised method |
-| [CLI bindings](packages/remotes/v0.1.0/src/cli.md) | Informative client design and examples |
+| [CLI bindings](packages/remote/v0.1.0/src/cli.md) | Informative client design and examples |
 
 ## Governance and provenance
 
@@ -85,9 +85,9 @@ Sources govern meaning. Never edit derivatives by hand. A prose-only transport
 has no generated directory. An operation index is a finding aid, not an
 installed package or evidence of interoperability.
 
-Run `python3 scripts/check-extensions.py --write` to refresh operation indexes.
+Run `python3 scripts/check-extensions.py --write` to refresh operation indexes, callable catalogs and the [CLI appendix](packages/remote/v0.1.0/generated/cli.md).
 Review the diff, then run `python3 scripts/check-extensions.py` as CI does.
-Pin both scripts at the exact tested repository commit and record the Python
+The checker uses `lumen-md-extract.py --lower` and `lumen-to-callables.py`. Pin all scripts at the exact tested repository commit and record the Python
 version. Keep the generator used for a stable target available at that pin.
 Use a new version directory for later changes. Case digests require explicit
 review when fixtures change. The pilot indexes describe scenarios, without

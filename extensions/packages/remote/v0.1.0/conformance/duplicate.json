@@ -1,0 +1,4 @@
+{
+  "scenario": "add work again with a different URI",
+  "expected": "duplicate, original and defaults unchanged"
+}

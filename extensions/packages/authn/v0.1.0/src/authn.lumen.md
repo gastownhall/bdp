@@ -2,11 +2,11 @@
 
 **Proposed target 0.1.0 · Unreleased**
 
-One trusted provider instance per local provider ID. Rust invokes only separate executables over private child transports. Go may additionally link a provider implementing the same operations. This package authenticates a caller to a protected resource. It does not grant permission to operate on the resource. See [selection and CLI bindings](../../../remotes/v0.1.0/src/cli.md).
+One trusted provider instance per local provider ID. The client chooses trusted providers independently of the target service. This package authenticates a caller to a protected resource. It does not grant permission to operate on the resource. See [selection and CLI bindings](../../../remote/v0.1.0/src/cli.md).
 
 ## What a provider offers
 
-The client enumerates locally installed providers from approved installation manifests and, in Go only, registered built-ins. The configured ID selects one installation. Only after selection does the client activate it and check its offer against the manifest. A provider may narrow its offer for a particular resource. It cannot expand its trust beyond local policy.
+The client enumerates locally installed providers by trusted local policy. The selected ID selects one installation. Only after selection does the client activate it and check its offer against that policy. A provider may narrow its offer for a particular resource. It cannot expand its trust beyond local policy.
 
 ```lumen!
 type Method is "browser" | "device" | "provision" | "environment" | "machine"
@@ -18,6 +18,7 @@ type Offer {
   acceptsNonce: bool
 }
 
+---: Report public methods and capabilities for a protected resource.
 ---bdp.path: authn/describe
 readonly operation describe(resource: string) -> Offer
 ```
@@ -37,7 +38,7 @@ type Secret is string
 
 The resource is the canonical protected base URI including its mount path. The account is an opaque stable handle scoped by provider and resource. The provider maps it to issuer, tenant and subject when available. Never key by email, alias or advertised scope alone. For opaque provisioned tokens assign independent handles unless the provider can establish the same account. Never derive a public handle from a secret.
 
-Secret is a nominal string. Syntax alone offers no protection. Require private handling of the entire invocation when its signature can carry a Secret, including nested arguments, results and errors. Reject before dispatch on an unsupported path. Only a trusted linked Go call, `pipe:` or dedicated private child stdio is eligible. Never use a network or attached UDS binding for these Calls. The final HTTPS request to the intended resource is a separate operation.
+Secret is a nominal string. Syntax alone offers no protection. Require private handling of the entire invocation when its signature can carry a Secret, including nested arguments, results and errors. Reject before dispatch on an unsupported path. A child transport binding must use a dedicated private child channel over `pipe:` or `stdio:` under [local transports 0.1.0](../../../../local-transports/v0.1.0/src/transports.lumen.md#channel-contract). Reserve the channel for the selected provider. Keep diagnostics and inherited streams free of private values. Never let the child consume the caller’s token input directly. Never use a network or attached UDS binding for these Calls. The final HTTPS request to the intended resource is a separate operation.
 
 Private Calls must bypass generic CLI rendering, body logging, telemetry payloads, synchronization, persisted results and generic replay caches. Do not store private data in idempotency records. Until a runtime enforces these properties and compatible retry semantics, exercise this contract with synthetic secrets only. Use one channel. A provider never exports a signing key or refresh credential.
 
@@ -65,6 +66,7 @@ type LoginStep is union {
   }
 }
 
+---: Start a login and report completion or a pending challenge.
 ---bdp.path: authn/login
 operation login(
   resource: string,
@@ -73,6 +75,7 @@ operation login(
   previousAccount?: string
 ) -> LoginStep
 
+---: Advance one pending login within the same session.
 ---bdp.path: authn/continueLogin
 operation continueLogin(flow: Secret) -> LoginStep
 
@@ -80,6 +83,7 @@ type Receipt {
   accepted: bool
 }
 
+---: Cancel a pending login.
 ---bdp.path: authn/cancelLogin
 operation cancelLogin(flow: Secret) -> Receipt
 ```
@@ -88,11 +92,11 @@ Previous account is a hint only for the same provider and resource. Never silent
 
 Reference behaviors
 
-- **bearer** supports provisioning from one private stdin value or a named caller environment source. In Go, a linked implementation can retain only the variable name and resolve it afresh on each use. Never pass the parent environment wholesale to a child. External providers omit environment mode pending a private source binding design. Rust refuses --token-env and supports explicit provisioning via --with-token once private handling is available.
-- **oauth** supports browser authorization code with PKCE and device authorization. The provider owns callback, polling, token acquisition and renewal. Bind issuer selection to trusted configuration and verified resource metadata.
-- **machine** obtains an application credential from a separately configured workload identity. Never prompt, borrow human credentials or fall back to a human session.
+- **bearer** supports provisioning from one private stdin value or a named caller environment source. Never pass the parent environment wholesale to a child. Reject environment mode unless a private caller binding is available.
+- **oauth** supports browser authorization code with PKCE and device authorization. The provider owns callback, polling, token acquisition and renewal. Bind issuer selection to trusted policy and verified resource metadata.
+- **machine** obtains an application credential from a trusted workload identity. Never prompt, borrow human credentials or fall back to a human session.
 
-Store long-lived material under the provider, resource and account in the OS credential store or explicitly configured external store. Missing, locked and unavailable are distinct failures. Never silently downgrade to plaintext. Serialize renewal per target. Keep provider bootstrap credentials independent and reject cycles.
+Isolate credentials by provider, resource and account. Missing, locked and unavailable are distinct failures. Never silently downgrade to plaintext. Serialize renewal per target. Keep provider bootstrap credentials independent and reject cycles.
 
 ## Authorize one transmission
 
@@ -113,6 +117,7 @@ type Authorization {
   expiresAt?: string
 }
 
+---: Issue a presentation for one transmission.
 ---bdp.path: authn/authorize
 operation authorize(
   target: Target,
@@ -121,6 +126,7 @@ operation authorize(
   rejection?: Rejection
 ) -> Authorization
 
+---: Correlate a nonce with one authorization attempt.
 ---bdp.path: authn/feedback
 operation feedback(attempt: string, nonce: Secret) -> Receipt
 ```
@@ -142,6 +148,7 @@ type Identity is union {
   }
 }
 
+---: Report verified identity evidence when available.
 ---bdp.path: authn/identity
 readonly operation identity(target: Target) -> Identity
 
@@ -152,10 +159,11 @@ type LogoutResult {
   revocation: Revocation
 }
 
+---: Remove a credential and report requested issuer revocation separately.
 ---bdp.path: authn/logout
 operation logout(target: Target, revoke: bool = false) -> LogoutResult
 ```
 
 Identity reports evidence with its timestamp. Return unknown when the credential has no demonstrable subject. Never treat a local label or actor as proof. Logout forgets the selected credential or environment reference without editing the caller's environment. If requested, attempt issuer revocation before local removal. Report unsupported or failed revocation separately even when removal succeeds. An already absent credential counts as locally removed. Never revoke an unrelated issuer session as a substitute.
 
-Report unavailable store, interaction required, unsupported method, rejected credential, cancellation and provider failure as distinct sanitized faults. Never include an issuer response body, token, nonce or login URL in a diagnostic. Precise wire fault registration and private Call replay rules remain package integration work.
+Report unavailable credential access, interaction required, unsupported method, rejected credential, cancellation and provider failure as distinct sanitized faults. Never include an issuer response body, token, nonce or login URL in a diagnostic. Precise wire fault registration and private Call replay rules remain package integration work.

@@ -1,0 +1,4 @@
+{
+  "scenario": "show work without network",
+  "expected": "public pins and label only"
+}

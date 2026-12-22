@@ -1,0 +1,4 @@
+{
+  "scenario": "show absent with user default work",
+  "expected": "missing, no fallback"
+}

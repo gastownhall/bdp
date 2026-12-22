@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "remote@0.1.0/add",
+      "clause": "src/remote.lumen.md#add",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "add.json",
+      "sha256": "bdca8c1c2cc52f67edccad33585697531f04d651f09e27fd122c326bfb178fff"
+    },
+    {
+      "id": "remote@0.1.0/duplicate",
+      "clause": "src/remote.lumen.md#add",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "duplicate.json",
+      "sha256": "d67da7a23f0da4989b9ba1031d1ad4cf7e9e7f8d63727771cad01838bb7612f9"
+    },
+    {
+      "id": "remote@0.1.0/list",
+      "clause": "src/remote.lumen.md#list",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "list.json",
+      "sha256": "d6cbc0b1f953db39f311da338a8ccbf1cac6b23c93d3af373225da63472d4596"
+    },
+    {
+      "id": "remote@0.1.0/show",
+      "clause": "src/remote.lumen.md#show",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "show.json",
+      "sha256": "cf7d9457d0fcf342e80bf56848e33cfce7bb24a6322dc7b76591de96df50f94f"
+    },
+    {
+      "id": "remote@0.1.0/missing",
+      "clause": "src/remote.lumen.md#show",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "missing.json",
+      "sha256": "84ce1cdd7dd8d76a603acaac34b717eea374752a56ec77a587fa8fe2d60ebee7"
+    },
+    {
+      "id": "remote@0.1.0/referenced",
+      "clause": "src/remote.lumen.md#remove",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "referenced.json",
+      "sha256": "4bf2e0f0f9b979614c6d989d40b8ed09cdc304474d8b79b780b1d92f1aa27474"
+    },
+    {
+      "id": "remote@0.1.0/force",
+      "clause": "src/remote.lumen.md#remove",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "force.json",
+      "sha256": "08d06cbf81f2fa0a1e9a3d580cb41ecc14e4b5764df578492cda7f4e2099276e"
+    },
+    {
+      "id": "remote@0.1.0/default",
+      "clause": "src/remote.lumen.md#default",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "default.json",
+      "sha256": "a444de00a405aaa2a8a338dbf87910e1e309747993e8771676fad08697278262"
+    },
+    {
+      "id": "remote@0.1.0/clear",
+      "clause": "src/remote.lumen.md#default",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "clear.json",
+      "sha256": "c5795d4cffb412cb8100260b063ffccbc0aadde3244527343e6adde49c280a35"
+    },
+    {
+      "id": "remote@0.1.0/collision",
+      "clause": "src/remote.lumen.md#default",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "collision.json",
+      "sha256": "bf7475ec2e2ca955c26a6aba723f93d5c65f703279b633bac8b7ce29ecba0c9b"
+    },
+    {
+      "id": "remote@0.1.0/providers",
+      "clause": "src/remote.lumen.md#providers",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "providers.json",
+      "sha256": "9aef472f23b73938f37288e4203aadf31c78802db7118d7ffb750aac600132f0"
+    },
+    {
+      "id": "remote@0.1.0/discovery",
+      "clause": "src/remote.lumen.md#providers",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "discovery.json",
+      "sha256": "378b28afdbcc66d0bcc7182b7c48cbe2824ef9f9c7dcb01638c7b3edc84efaf2"
+    },
+    {
+      "id": "remote@0.1.0/login",
+      "clause": "src/remote.lumen.md#login",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "login.json",
+      "sha256": "abfed92ee851dfdaf43b47b7eae54aeebc0c8fe4330bed271326fda364aacc2b"
+    },
+    {
+      "id": "remote@0.1.0/ambiguous",
+      "clause": "src/remote.lumen.md#login",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "ambiguous.json",
+      "sha256": "0285baa0e3c3cc050e19e7aaf04c379d8ab33e2beef546e7f5a73d1b0e2d609f"
+    },
+    {
+      "id": "remote@0.1.0/mixed",
+      "clause": "src/remote.lumen.md#target-selection",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "mixed.json",
+      "sha256": "f0afce6b37e095aac13c2d9965662937809af31f9c3eab23bef082999e0aaef2"
+    },
+    {
+      "id": "remote@0.1.0/methods",
+      "clause": "src/remote.lumen.md#login",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "methods.json",
+      "sha256": "ffdba8a2d3261983f8bde0c4c3d10ca0049087dbd8a23468c867a5507dbc103e"
+    },
+    {
+      "id": "remote@0.1.0/changed",
+      "clause": "src/remote.lumen.md#login",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "changed.json",
+      "sha256": "126c6c648b817e274cf35313fde47c959868491c65b2a95173873df45de74d60"
+    },
+    {
+      "id": "remote@0.1.0/logout",
+      "clause": "src/remote.lumen.md#logout",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "logout.json",
+      "sha256": "4ded922479da752c5f94763e6f3034ea153d26f977c93e1abb0babe5e3f15dad"
+    },
+    {
+      "id": "remote@0.1.0/revoke",
+      "clause": "src/remote.lumen.md#logout",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "revoke.json",
+      "sha256": "9a1ff7155d178b6cb5132aaa3079feffaf248413b085b94862c1f93b2e90d0bd"
+    },
+    {
+      "id": "remote@0.1.0/whoami",
+      "clause": "src/remote.lumen.md#whoami",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "whoami.json",
+      "sha256": "b68bdfe7264d9dd7314eb1192f67f711f78912ff782c629775dcfd29b426668a"
+    },
+    {
+      "id": "remote@0.1.0/label",
+      "clause": "src/remote.lumen.md#whoami",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "label.json",
+      "sha256": "18942a528e370bbaf8f6c71f6874fdb9fba07e227fa1c7c6c28e56a546e81211"
+    },
+    {
+      "id": "remote@0.1.0/failure",
+      "clause": "src/remote.lumen.md#whoami",
+      "fixture": "remote-isolated",
+      "requires": ["client"],
+      "wireProfile": "client",
+      "path": "failure.json",
+      "sha256": "5593fc5d0b525280a3c976e20ba6dd80c98b06fb0de6fd6410543a23843021c4"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "scenario": "filter work with unavailable discovery",
+  "expected": "unavailable, distinguish from empty match"
+}

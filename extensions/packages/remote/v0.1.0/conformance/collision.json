@@ -1,0 +1,4 @@
+{
+  "scenario": "select work with clear",
+  "expected": "invalid, no change"
+}

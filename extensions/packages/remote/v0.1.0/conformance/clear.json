@@ -1,0 +1,4 @@
+{
+  "scenario": "clear absent directory default",
+  "expected": "success without changing user default"
+}

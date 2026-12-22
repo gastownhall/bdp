@@ -5,11 +5,12 @@
   "owner": "Extension maintainers",
   "editor": "Sally",
   "roles": ["provider", "client"],
+  "optionalDependencies": { "local-transports": "0.1.0" },
   "bdpTarget": "0.2.3",
-  "activation": "explicit local configuration",
+  "activation": "explicit client selection",
   "fallback": "fail closed",
   "sources": ["src/authn.lumen.md"],
   "informative": [],
-  "generated": ["generated/operations.json"],
+  "generated": ["generated/operations.json", "generated/callables.json"],
   "corpus": "conformance/index.json"
 }
