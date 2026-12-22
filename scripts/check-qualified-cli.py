@@ -28,7 +28,13 @@ class V0(BaseHTTPRequestHandler):
             self.server.unexpected.append("route")
             self.send_error(404)
             return
-        if path == "v0/beads/context":
+        pin = self.headers.get("Bd-Project-Id")
+        status = 200
+        if pin and pin != group:
+            self.server.unexpected.append("project_mismatch")
+            status = 400
+            doc = dict(code="invalid_argument", reason="project_mismatch", message="project changed")
+        elif path == "v0/beads/context":
             doc = dict(api_version="v0", wire_revision=2, project_id=group)
         elif path == "v0/beads/issues/docs-42":
             self.server.reads.append(group)
@@ -37,7 +43,7 @@ class V0(BaseHTTPRequestHandler):
             self.server.unexpected.append("path")
             self.send_error(404)
             return
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(json.dumps(doc).encode())
