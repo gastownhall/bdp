@@ -370,44 +370,91 @@ class Model(unittest.TestCase):
                     build(root)
 
     def test_markdown_body_property(self):
-        """Reconstruct the published examples without consulting the type schema."""
-        import re
+        """Exercise the successor Model examples as both human and machine input."""
+        class UniqueKeys(yaml.SafeLoader):
+            def construct_mapping(self, node, deep=False):
+                result = super().construct_mapping(node, deep)
+                if len(result) != len(node.value):
+                    raise ValueError("duplicate key")
+                return result
 
-        def read(document):
+        def read(document, *, resource=True):
             self.assertTrue(document.startswith("---\n"))
-            front, body = document[4:].split("\n---\n", 1)
-            value = yaml.safe_load(front)
-            if not isinstance(value, dict) or "bdp.body-property" not in value:
-                return value
-            pointer = value.pop("bdp.body-property")
-            if not isinstance(pointer, str) or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
-                raise ValueError("invalid pointer")
-            path = [part.replace("~1", "/").replace("~0", "~") for part in pointer[1:].split("/")]
-            parent = value
-            for part in path[:-1]:
-                parent = parent.get(part) if isinstance(parent, dict) else None
-            if not isinstance(parent, dict) or path[-1] in parent:
-                raise ValueError("invalid target")
-            parent[path[-1]] = body
-            return value
+            front, tail = document[4:].split("\n---\n", 1)
+            data = yaml.load(front, Loader=UniqueKeys)
+            envelope = data.pop("$bdp", {})
+            if not isinstance(envelope, dict) or "projection" in envelope:
+                raise ValueError("unsupported projection")
+            if resource:
+                envelope["type"] = data.pop("type")
+            fields = envelope.pop("fields", {})
+            if not isinstance(fields, dict) or fields.keys() - {"type", "$bdp"}:
+                raise ValueError("invalid escaped fields")
+            if fields.keys() & data.keys():
+                raise ValueError("duplicate property")
+            data.update(fields)
+            if "bodyProperty" in envelope:
+                name = envelope.pop("bodyProperty")
+                if not isinstance(name, str) or name in data:
+                    raise ValueError("invalid body marker")
+                data[name] = tail
+            if not resource:
+                if envelope:
+                    raise ValueError("unexpected envelope")
+                return data
+            if "bodyOmitted" in envelope:
+                if envelope.pop("bodyOmitted") is not True or "body" in envelope or data:
+                    raise ValueError("contradictory omitted body")
+            elif "body" in envelope:
+                if isinstance(envelope["body"], dict) or data:
+                    raise ValueError("contradictory literal body")
+            else:
+                envelope["body"] = data
+            return envelope
 
         model = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
         examples = model.split("## Markdown Projection")[1].split("```markdown\n")
-        hit, task = [read(example.split("\n```")[0]) for example in examples[1:3]]
-        self.assertEqual(hit["description"], "Keep the original.")
-        self.assertEqual(hit["score"], 0.9)
-        self.assertEqual(task["id"], {"id": "issues/42", "rev": "r7"})
-        self.assertEqual(task["body"]["author"], {"id": "people/7"})
-        self.assertIs(task["body"]["blocked"], False)
-        self.assertEqual(task["body"]["description"], "The login dialog fails when using a **passkey**.")
-        header = "---\nbdp.body-property: /body/a~1b~0c\nbody: {}\n---\n"
+        # The fence newline belongs to the example only when it ends the delimiter.
+        hit, task, note, tomb = [x.split("```")[0] for x in examples[1:5]]
+        self.assertEqual(read(hit[:-1], resource=False), {
+            "description": "Keep the original.", "title": "Migration policy",
+            "status": "ratified", "priority": 1, "score": 0.9,
+        })
+        self.assertEqual(read(task[:-1]), {
+            "id": {"id": "issues/42", "rev": "r7"}, "type": "Task",
+            "authority": "urn:example:tasks",
+            "body": {"title": "Fix login", "author": {"id": "people/7"}, "priority": 0,
+                     "blocked": False, "description": "The login dialog fails when using a **passkey**."},
+        })
+        self.assertEqual(read(note), {"type": "note", "id": {"id": "notes/7"},
+                                      "body": {"color": "red", "id": 42}})
+        self.assertEqual(read(tomb), {"type": "Task", "id": {"id": "issues/42", "rev": "r8"},
+                                      "authority": "urn:example:tasks", "retired": True, "body": None})
+        ident = {"id": "x", "rev": "r1"}
+        def document(control, **properties):
+            value = {"type": "Task", "$bdp": {"id": ident, **control}, **properties}
+            return "---\n" + json.dumps(value) + "\n---\n"
+
+        header = document({"bodyProperty": "a/b~c"})
         for raw in ("", "  x", "x\n", "\r\n---\n\n", "# Title\n\nRésumé\n\n"):
-            self.assertEqual(read(header + raw), {"body": {"a/b~c": raw}})
-        for pointer in ("bad", "/ghost/body", "/body", "/body/~2"):
-            with self.assertRaises(ValueError):
-                read(header.replace("/body/a~1b~0c", pointer))
-        self.assertEqual(read("---\ndescription: null\n---\n# Summary"), {"description": None})
-        self.assertEqual(read("---\nitems: []\n---\nEnd of results."), {"items": []})
+            self.assertEqual(read(header + raw)["body"], {"a/b~c": raw})
+        escaped = {"type": "domain", "$bdp": {"projection": "ordinary data"}}
+        actual = read(document({"fields": escaped, "metadata": {"n": 9007199254740993}},
+                               id=2, metadata=False, provenance=None) + "Ignore this summary")
+        self.assertEqual(actual["body"], {**escaped, "id": 2, "metadata": False, "provenance": None})
+        self.assertEqual(actual["metadata"]["n"], 9007199254740993)
+        self.assertEqual(read(document({}))["body"], {})
+        self.assertNotIn("body", read(document({"bodyOmitted": True})))
+        for literal in (None, False, 0, "text", [1, 2]):
+            self.assertEqual(read(document({"body": literal}))["body"], literal)
+        for bad in (document({"projection": "future"}), document({"fields": {"x": 2}}),
+                    document({"bodyProperty": 1}), document({"bodyProperty": "title"}, title="old"),
+                    document({"fields": {"type": 1}, "bodyProperty": "type"}),
+                    document({"body": None, "bodyOmitted": True}), document({"body": {}}),
+                    document({"body": []}, value=1), document({"bodyOmitted": True}, value=1),
+                    "---\ntype: A\ntype: B\n---\n"):
+            with self.subTest(document=bad), self.assertRaises(ValueError):
+                read(bad)
 
     def test_record_example(self):
         with tempfile.TemporaryDirectory() as d:

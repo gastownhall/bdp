@@ -277,7 +277,8 @@ normal media negotiation. Error responses retain their usual encodings.
 The common control applies even where a GET has no route parameters.
 
 For discovery Markdown, put the complete authorized JSON value in
-YAML front matter between lines containing `---`. Preserve structure,
+front matter using [Model's JSON or block YAML rules](packages/model/model.lumen.md#markdown-projection).
+Keep the discovery structure inline. Preserve structure,
 order of arrays, scalar types, false, null and empty values. Never
 include hidden or unselected fields. The overview remains a discovery
 document. Its links work under the public mount. Read structured data
@@ -661,8 +662,9 @@ A client can use the JSON result’s `id` as a reference.
 
 ###### [show-media] Negotiate a projected representation
 
-For a successful GET of a current or pinned resource covered by
-[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection), offer `application/json`
+For a successful Show of a current or pinned resource covered by
+[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection),
+offer `application/json`
 and `text/markdown`, in that order. If the request omits `Accept`, the
 service MUST return `text/markdown`. For a present `Accept`, apply
 [§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
@@ -670,13 +672,16 @@ JSON on a tie, and excluding both offers yields 406.
 
 Resolve the requested state, enforce visibility and apply any supported
 `select` before rendering. Render the visible properties as UTF-8 using the installed type’s
-presentation metadata for the title, body and front matter. Rendering
+presentation metadata when available. Without it, preserve the structured
+front matter without inferring presentation selectors. A tombstone keeps
+its selected retirement fields, including `$bdp.body: null` for a selected
+null body, with neither a body marker nor a summary. Rendering
 MUST NOT restore excluded properties. Send `Vary: Accept` and keep
 validators specific to the selected representation ([§3.7](#s3-7)).
 
-This rule includes individual installed descriptors covered by that projection.
-Other resources retain
-their existing offers. [Discovery](#s4-1), Calls and Problem responses
+Coverage MUST include ad hoc resources without an installed type,
+exact retirement revisions and individual installed descriptors covered
+by the projection. Other resources retain their existing offers. [Discovery](#s4-1), Calls and Problem responses
 have their own media rules.
 
 For the same projected resource at `GET /issues/42?revision=r7` the following
@@ -993,7 +998,7 @@ remain open. Only a successful page without a successor ends the walk.
 {"items":[],"next":"https://example.org/blog/-/pages/abc123"}
 ```
 
-In Markdown serialize the entire page in YAML front matter, including
+In Markdown serialize the entire page in front matter under [§3.2](#s3-2), including
 the structured `items` array even when empty. Quote the absolute `next`
 URL and repeat it as the final navigable link. Escape for each context. Omit
 both on completion. Preserve existing discovery titles, descriptions

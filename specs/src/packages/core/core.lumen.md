@@ -160,7 +160,11 @@ installation path. An unrelated operation named `show` keeps its own binding.
 Clients MUST use GET for Core Show with every combination of arguments.
 To obtain the declared result, clients MUST send `Accept: application/json`.
 An HTTP reader can instead request the [Markdown projection](../../protocol.lumen.md#s4-2)
-directly from the same URL.
+directly from the same URL. This includes ad hoc beads and exact
+tombstone pins. Apply selectors to the JSON envelope before lifting
+properties into front matter. For example, `/body/color` still addresses
+the body property rendered as `color`. The Markdown layout never changes
+selector paths, the JSON result or the authority of a write.
 The service MUST refuse an attempted Call of Core Show before dispatch.
 
 Resolve the target scope at the client. Use `target.id` as the resource
