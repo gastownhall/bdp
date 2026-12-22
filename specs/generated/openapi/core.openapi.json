@@ -3118,6 +3118,9 @@
           },
           "partial": {
             "type": "boolean"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
           }
         },
         "required": [
@@ -3136,6 +3139,9 @@
           },
           "count": {
             "type": "integer"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
           }
         },
         "required": [

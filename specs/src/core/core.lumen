@@ -1534,6 +1534,7 @@ type ExportRecord = ExportBegin | Resource | ExportEnd
 ## ExportBegin
 /// description: The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed). Told apart from a Resource line by `kind`.
 /// normative: `partial: true` marks an export that is NOT a faithful backup — a current-state projection (the op's `where`/`select` applied), whose bodies may be narrowed and whose resource set may be filtered. A true backup omits `partial`: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads `partial` from this opening line before applying any record; [[core.lumen#import]] REFUSES a `partial` stream as a source (`400`), since a projected export cannot faithfully seed or restore a scope.
+/// normative: Both ExportBegin and ExportEnd MAY carry independent optional metadata objects on current and revision exports. Values may be any JSON, including null. A relay forwarding the same file MUST preserve both bags and unknown keys. An importer MUST reject a non-object bag (400) and otherwise ignore its contents for BDP processing. Annotations cannot change authorization, cut, partial status, validation, counts, conflict handling, resource metadata or provenance. A later export need not reproduce them.
 type ExportBegin = {
   /// description: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
@@ -1542,7 +1543,9 @@ type ExportBegin = {
   /// description: The cut the export was taken at — where a consumer resumes the changefeed.
   cursor: Cursor,
   /// description: Present and `true` only when this export is a projection, not a faithful backup (the op's `where`/`select` was applied to a current-state read). Omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without the field.
-  partial?: bool
+  partial?: bool,
+  /// description: Transfer annotations known at the opening of the export.
+  metadata?: Metadata
 }
 
 ## ExportEnd
@@ -1553,7 +1556,9 @@ type ExportEnd = {
   /// description: The discriminator that marks the closing line.
   kind:  "export-end",
   /// description: The number of resource records — lets a reader detect a truncated file.
-  count: integer
+  count: integer,
+  /// description: Transfer annotations known at completion, independent of the opening metadata.
+  metadata?: Metadata
 }
 
 ## export

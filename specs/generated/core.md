@@ -2245,12 +2245,15 @@ The opening line — the Scope and the cursor the export was cut at (where a con
 
 > **Normative.** `partial: true` marks an export that is NOT a faithful backup — a current-state projection (the op's `where`/`select` applied), whose bodies may be narrowed and whose resource set may be filtered. A true backup omits `partial`: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads `partial` from this opening line before applying any record; [import](#import) REFUSES a `partial` stream as a source (`400`), since a projected export cannot faithfully seed or restore a scope.
 
+> **Normative.** Both ExportBegin and ExportEnd MAY carry independent optional metadata objects on current and revision exports. Values may be any JSON, including null. A relay forwarding the same file MUST preserve both bags and unknown keys. An importer MUST reject a non-object bag (400) and otherwise ignore its contents for BDP processing. Annotations cannot change authorization, cut, partial status, validation, counts, conflict handling, resource metadata or provenance. A later export need not reproduce them.
+
 ```lumen
 type ExportBegin = {
   kind:   "export-begin",
   scope:  AbsoluteHttpUrl,
   cursor: Cursor,
-  partial?: bool
+  partial?: bool,
+  metadata?: Metadata
 }
 ```
 
@@ -2260,6 +2263,7 @@ type ExportBegin = {
 | `scope` | `AbsoluteHttpUrl` | The scope this export covers. |
 | `cursor` | `Cursor` | The cut the export was taken at — where a consumer resumes the changefeed. |
 | `partial?` | `bool` | Present and `true` only when this export is a projection, not a faithful backup (the op's `where`/`select` was applied to a current-state read). Omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without the field. |
+| `metadata?` | `Metadata` | Transfer annotations known at the opening of the export. |
 
 <a id="ExportEnd"></a>
 
@@ -2274,7 +2278,8 @@ The closing line — a count of the Resource records, so a truncated file (one e
 ```lumen
 type ExportEnd = {
   kind:  "export-end",
-  count: integer
+  count: integer,
+  metadata?: Metadata
 }
 ```
 
@@ -2282,6 +2287,7 @@ type ExportEnd = {
 |---|---|---|
 | `kind` | `"export-end"` | The discriminator that marks the closing line. |
 | `count` | `integer` | The number of resource records — lets a reader detect a truncated file. |
+| `metadata?` | `Metadata` | Transfer annotations known at completion, independent of the opening metadata. |
 
 <a id="export"></a>
 

@@ -787,6 +787,11 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#713 — the loopback / read-only subjects return a single-chunk export (ExportBegin, resource lines, ExportEnd in one response), so no case drives the first-chunk / intermediate-prefix / last-chunk frame placement or the `BDP-Cursor` carrier; discharging needs a case that forces >=2 chunks via a small `limit` and asserts begin-on-first-only, `BDP-Cursor`-on-every-non-final, end-on-last-only with the whole-export `count`, and that resuming each chunk by the prior `BDP-Cursor` reconstructs the export exactly",
     },
+    Registration {
+        text: "Both ExportBegin and ExportEnd MAY carry independent optional metadata objects on current and revision exports. Values may be any JSON, including null. A relay forwarding the same file MUST preserve both bags and unknown keys. An importer MUST reject a non-object bag (400) and otherwise ignore its contents for BDP processing. Annotations cannot change authorization, cut, partial status, validation, counts, conflict handling, resource metadata or provenance. A later export need not reproduce them.",
+        disposition: Disposition::Behavioural,
+        evidence: "import/frame metadata checks relay preservation, unchanged import reports and invalid bags on each frame",
+    },
 ];
 
 /// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
@@ -808,6 +813,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
 /// or a newly added obligation with no case bound all fail rather than pass quietly. A `Waived`
 /// obligation is an XFAIL with a tracking issue and binds to nothing.
 pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    ("Both ExportBegin and ExportEnd MAY carry independent", &["import/frame metadata"]),
     // "The revision changes exactly when the resource's state changes …"
     (
         "mints no new revision (and produces no event)",
@@ -2450,7 +2456,8 @@ mod tests {
         // authority context. One new `/// normative:` line on TypeRef (the adjacent line is
         // reworded, not added, so it does not move the count). Left UNREGISTERED (backlog); the
         // conformance lane dispositions.
-        const OBLIGATIONS: usize = 122;
+        // 122 -> 123: independent export frame metadata, exercised over HTTP.
+        const OBLIGATIONS: usize = 123;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
