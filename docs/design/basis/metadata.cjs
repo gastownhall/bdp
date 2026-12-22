@@ -314,12 +314,18 @@ module.exports = (wire, schema) => {
     }
     return bind(caps.replyMetadata, supplied);
   }
-  for (const [response, id] of [[initial, "t1"], [final, "t2"]]) {
+  for (const [response, id] of [
+    [initial, "t1"],
+    [final, "t2"],
+  ]) {
     const field = `BDP-Meta-traceId: "${id}"`;
     assert.deepEqual(pageMetadata(response), { traceId: id });
     assert.throws(() => pageMetadata(response.replace(field, "")), /missing/);
     for (const bad of ["7", "null"]) {
-      assert.throws(() => pageMetadata(response.replace(field, `BDP-Meta-traceId: ${bad}`)), /invalid/);
+      assert.throws(
+        () => pageMetadata(response.replace(field, `BDP-Meta-traceId: ${bad}`)),
+        /invalid/,
+      );
     }
     assert.throws(() => pageMetadata(response.replace(field, `${field}\n${field}`)), /duplicate/);
   }
