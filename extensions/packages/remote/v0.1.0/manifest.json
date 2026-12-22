@@ -5,7 +5,7 @@
   "owner": "Extension maintainers",
   "editor": "Sally",
   "roles": ["client"],
-  "dependencies": {"authn": "0.1.0"},
+  "dependencies": { "authn": "0.1.0" },
   "bdpTarget": "0.2.3",
   "activation": "explicit client selection",
   "fallback": "fail closed",

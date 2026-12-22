@@ -85,6 +85,10 @@ def appendix(ops, code):
     require([op["operation"] for op in ops] ==
             "add list show remove default providers login logout whoami".split(),
             "unexpected remote command surface")
+    # Literal unions supply the choices in the synopsis. Do not repeat them in help code.
+    choices = {}
+    for alias, body in re.findall(r'^type (\w+) is (".*")$', code, re.M):
+        choices[alias] = "|".join(json.loads(item.strip()) for item in body.split("|"))
     lines = ["# Remote CLI appendix", "",
              "Generated from the draft package. Use either `bd` or `bdp`.",
              "Brackets mark optional arguments. Output formatting and help are client options.",
@@ -106,9 +110,8 @@ def appendix(ops, code):
                 require(set(hint) <= {"flag", "default"}, name)
                 arg = "--" + hint["flag"]
                 if typ != "bool":
-                    arg += " " + {"placement": "user|directory", "makeDefault": "user|directory",
-                                  "provider": "ID",
-                                  "tokenEnv": "VARIABLE"}.get(name, typ.upper())
+                    metavar = {"provider": "ID", "tokenEnv": "VARIABLE"}.get(name, typ.upper())
+                    arg += " " + choices.get(typ, metavar)
             args.append(arg if p["required"] else "[" + arg + "]")
             help_text = f"- `{arg}` — {p['about']}"
             if "default" in hint:
