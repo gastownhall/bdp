@@ -24,6 +24,10 @@ class Peer(BaseHTTPRequestHandler):
 
     def do_GET(self):
         server = self.server
+        if hasattr(server, "metadata"):
+            server.metadata.extend(
+                key for key in self.headers if key.lower().startswith("bdp-meta-")
+            )
         accept = self.headers["Accept"]
         server.seen.append(
             (self.command, self.path, accept, self.headers.get("Authorization"))
@@ -508,6 +512,8 @@ class CandidateCheck(unittest.TestCase):
         PublicCheck.setUp(self)
         self.peer.mount = "/blog/"
         self.next_override = None
+        self.peer.metadata = []
+        self.request_metadata = []
         self.basis["list"] = {}
         self.rows["list"] = [
             {"id": {"id": key}, "type": "Post", "body": {"title": "private text"}}
@@ -555,6 +561,7 @@ class CandidateCheck(unittest.TestCase):
                         "idModel": "reusable",
                     },
                     "basis": self.basis,
+                    "requestMetadata": self.request_metadata,
                 }
             )
         elif route == "-/pages/opaque" and path.endswith("?a=%2B"):
@@ -746,6 +753,86 @@ class CandidateCheck(unittest.TestCase):
                 {"Vary": "Accept"},
             )
             self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+
+    def test_required_metadata(self):
+        required = dict(
+            name="workspaceId", type=dict(kind="scalar", of="string"), required=True
+        )
+        self.request_metadata = [dict(required, name="other", default="ok"), required]
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            self.peer.seen.clear()
+            self.overrides["-/types?pageSize=1", JSON] = (
+                200,
+                JSON,
+                json.dumps(
+                    {"items": [], "next": self.root + "-/pages/secret"}
+                ).encode(),
+                {"Vary": "Accept"},
+            )
+            result = self.run_cli()
+            paths = {path[len(mount) :] for _, path, _, _ in self.peer.seen}
+            self.assertEqual(
+                {path.partition("?")[0] for path in paths},
+                {"", "-/capabilities", "-/types", "-/operations"},
+            )
+            for kind in ("types", "operations"):
+                self.assertIn("-/" + kind + "?pageSize=1", paths)
+                self.assertEqual(result[f"GET /-/{kind} JSON"], "pass")
+                self.assertEqual(result[f"GET /-/{kind} item 0 point GET"], "untested")
+            self.assertEqual(result["types continuation"], "untested")
+            self.assertEqual(result["GET /-/list JSON"], "untested")
+            self.assertFalse(self.peer.metadata)
+
+    def test_metadata_defaults(self):
+        self.request_metadata = [
+            dict(name=name, type=dict(kind="scalar", of=kind), required=True, default=v)
+            for name, kind, v in (
+                ("workspaceId", "string", ""),
+                ("count", "integer", 0),
+                ("flag", "bool", False),
+            )
+        ] + [
+            dict(name="opt", type=dict(kind="scalar", of="string")),
+            dict(
+                name="nullable",
+                required=True,
+                default=None,
+                type=dict(
+                    kind="union",
+                    options=[
+                        dict(kind="literal", value=None),
+                        dict(kind="scalar", of="string"),
+                    ],
+                ),
+            ),
+        ]
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            self.peer.seen.clear()
+            result = self.run_cli()
+            self.assertEqual(result["GET /-/list JSON"], "pass")
+            self.assertEqual(result["GET /-/types item 0 point GET"], "pass")
+            self.assertEqual(result["GET /-/operations item 0 point GET"], "pass")
+            self.assertEqual(
+                sum(
+                    path == mount + "-/pages/opaque?a=%2B"
+                    for _, path, _, _ in self.peer.seen
+                ),
+                2,
+            )
+            self.assertFalse(self.peer.metadata)
+
+    def test_missing_metadata_does_not_hide_bootstrap_failure(self):
+        self.request_metadata = [
+            dict(
+                name="workspaceId", type=dict(kind="scalar", of="string"), required=True
+            )
+        ]
+        self.overrides["-/types", JSON] = problem(400, "invalid-parameter")
+        result = self.run_cli(1)
+        self.assertEqual(result["GET /-/types JSON"], "fail")
+        self.assertEqual(result["GET /-/list JSON"], "untested")
 
     def test_wrong_link_and_after(self):
         self.overrides["custom/post", JSON] = (

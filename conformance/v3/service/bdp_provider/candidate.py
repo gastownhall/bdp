@@ -85,12 +85,22 @@ class Candidate(Check):
         self.validators = {}
         self.limit = 2
         self.checked_bodies = set()
+        self.missing_input = False
         schema = Path(__file__).with_name("c0.schema.json").read_bytes()
         if hashlib.sha256(schema).hexdigest() != SHA:
             raise Incomplete("C0 schema digest mismatch, reinstall the checker")
         self.defs = decode(schema)["$defs"]
 
     def get(self, path, accept=JSON, media=JSON, point=False, refusal=None):
+        # Protocol §3.5 waives missing values only on the four bootstrap
+        # routes, including their first pages. A continuation is a new route.
+        if self.missing_input and path.partition("?")[0] not in (
+            "",
+            CAP,
+            "-/types",
+            "-/operations",
+        ):
+            raise Untested("required request metadata unavailable without a default")
         status, headers, raw = exchange(self.root, path, accept)
         if path and status in (401, 403):
             if path == CAP:
@@ -158,6 +168,11 @@ class Candidate(Check):
             )
         else:
             self.validate("core.Capabilities", doc)
+            # Defaults apply on the service. Never synthesize BDP-Meta headers.
+            self.missing_input = any(
+                param.get("required", False) and "default" not in param
+                for param in doc.get("requestMetadata", [])
+            )
             basis = doc["basis"]
             scope = doc["scope"]
             self.versioned = scope["revisionModel"] == "versioned"
@@ -244,6 +259,13 @@ class Candidate(Check):
                     self.record("untested", kind + " continuation", "no next link")
                 return
             path = continuation(self.root, page["next"])
+            if self.missing_input:
+                self.record(
+                    "untested",
+                    kind + " continuation",
+                    "required request metadata unavailable without a default",
+                )
+                return
         self.record("untested", kind + " remaining pages", "three-page budget reached")
 
     def point(self, key, row):

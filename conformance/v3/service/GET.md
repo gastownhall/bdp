@@ -29,6 +29,13 @@ envelopes and descriptor bodies with the bundled Set 1 schema. Bring your
 own visible types and operations. Empty discovery collections are valid.
 No Issue, Memory, named operation, installer or expected roster is needed.
 
+If the service requires request metadata without a default, the checker
+still samples the root, capabilities, Types and Operations, including
+their initial pages. It marks List, individual resources and continuation
+reads **untested** before sending them. It never guesses header values.
+The service applies declared defaults, including false, zero, empty string
+and permitted null, so those declarations alone do not block reads.
+
 - Check JSON, wildcard and default negotiation, explicit Markdown on
   discovery, JSONL parity for collections, refusals and Vary. Markdown
   checks cover media and nonempty UTF-8 only.
