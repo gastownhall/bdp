@@ -34,6 +34,49 @@ function bind(fields, supplied) {
   return effective;
 }
 
+function ascii(value) {
+  return JSON.stringify(value).replace(
+    /[^\x20-\x7e]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+
+// Parse syntax first, then check original object tokens before using the decoded object.
+// JSON.parse alone loses repeated keys, including escaped spellings.
+function objectInput(text) {
+  const value = JSON.parse(text);
+  assert.ok(value && typeof value === "object" && !Array.isArray(value), "expected object");
+  const stack = [];
+  for (const [token, key] of text.matchAll(/("(?:[^"\\]|\\.)*")\s*:?|[{}]/g)) {
+    if (token === "{") stack.push(new Set());
+    else if (token === "}") stack.pop();
+    else if (token.endsWith(":")) {
+      const name = JSON.parse(key);
+      assert.ok(!stack.at(-1).has(name), "duplicate key");
+      stack.at(-1).add(name);
+    }
+  }
+  return value;
+}
+
+function checkExtra(fields, key) {
+  const lower = key.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  assert.notEqual(lower, "outputmode", "reserved metadata");
+  assert.ok(!fields.some((f) => f.name === key), "declared key");
+}
+
+function getExtras(fields, entries) {
+  let extras;
+  for (const [header, text] of entries) {
+    if (header.toLowerCase() !== "bdp-request-metadata") continue;
+    assert.equal(extras, undefined, "repeated field");
+    assert.match(text, /^[\x20-\x7e]+$/, "ASCII JSON");
+    extras = objectInput(text);
+    for (const key of Object.keys(extras)) checkExtra(fields, key);
+  }
+  return extras ?? {};
+}
+
 function project(caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
@@ -62,8 +105,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
     if (name === "limit") inputs.limit = Number(value);
     else if (name === "output-mode") mode = value;
     else if (name === "request-metadata") {
-      const raw = JSON.parse(value);
-      assert.ok(raw && typeof raw === "object" && !Array.isArray(raw));
+      const raw = objectInput(value);
       for (const [key, item] of Object.entries(raw)) supply(key, item);
     } else {
       const field = flags.get(name);
@@ -87,14 +129,15 @@ function project(caps, argv, get = false, offers, terminal = true) {
     assert.ok(media.has(mode), "invalid mode");
     headers.Accept = media.get(mode);
   }
+  const extras = Object.create(null);
   for (const [key, value] of Object.entries(metadata)) {
-    if (fields.some((f) => f.name === key)) {
-      headers["BDP-Meta-" + key] = JSON.stringify(value).replace(
-        /[^\x20-\x7e]/g,
-        (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-      );
-    } else assert.ok(!get, "unbound GET metadata");
+    if (fields.some((f) => f.name === key)) headers["BDP-Meta-" + key] = ascii(value);
+    else if (get) {
+      checkExtra(fields, key);
+      extras[key] = value;
+    }
   }
+  if (Object.keys(extras).length) headers["BDP-Request-Metadata"] = ascii(extras);
   return {
     headers,
     effective,
@@ -106,6 +149,7 @@ function checkMirrors(fields, body, entries) {
   const names = new Map(fields.map(({ name }) => ["bdp-meta-" + name.toLowerCase(), name]));
   for (const [header, text] of entries) {
     const lower = header.toLowerCase();
+    assert.notEqual(lower, "bdp-request-metadata", "GET only");
     if (!lower.startsWith("bdp-meta-")) continue;
     const key = names.get(lower);
     assert.ok(key && Object.hasOwn(body, key), "unknown, repeated or absent mirror");
@@ -320,7 +364,61 @@ module.exports = (wire, schema) => {
   );
   const extra = ["--request-metadata", '{"other":[1,null]}'];
   valid("Request", project({}, extra).request);
-  assert.throws(() => project({}, extra, true), /unbound/);
+  assert.deepEqual(getExtras([], Object.entries(project({}, extra, true).headers)), {
+    other: [1, null],
+  });
+  const field = "BDP-Request-Metadata";
+  const pairs = (headers) => Object.entries(headers);
+  const mixed = { track: { tags: ["π", null] }, dry: false };
+  const argsMixed = ["--workspace", "engineering", "--request-metadata", JSON.stringify(mixed)];
+  const getHeaders = project(caps, argsMixed, true).headers;
+  assert.equal(getHeaders["BDP-Meta-workspaceId"], '"engineering"');
+  assert.equal(getHeaders[field], '{"track":{"tags":["\\u03c0",null]},"dry":false}');
+  assert.deepEqual(getExtras(caps.requestMetadata, pairs(getHeaders)), mixed);
+  const call = project(caps, argsMixed);
+  assert.ok(!Object.hasOwn(call.headers, field));
+  assert.deepEqual(call.request.metadata, { workspaceId: "engineering", ...mixed });
+  assert.throws(() => check(...pairs(getHeaders)), /GET only/);
+  assert.deepEqual(project({}, ["--request-metadata", "{}"], true).headers, {});
+  assert.deepEqual(project(caps, base, true).headers, { "BDP-Meta-workspaceId": '""' });
+  const distinct = project(
+    caps,
+    [...base, "--request-metadata", '{"WorkspaceId":"alternative"}'],
+    true,
+  );
+  assert.deepEqual(getExtras(caps.requestMetadata, pairs(distinct.headers)), {
+    WorkspaceId: "alternative",
+  });
+  const raw = '{"π":{"key":"a{}","n":0},"A":"","a":false}';
+  const unicode = project({}, ["--request-metadata", raw], true);
+  assert.deepEqual(getExtras([], pairs(unicode.headers)), JSON.parse(raw));
+  assert.deepEqual(getExtras([], [[field.toLowerCase(), '{"x":1}']]), { x: 1 });
+  assert.throws(
+    () =>
+      getExtras(
+        [],
+        [
+          [field, "{}"],
+          [field.toLowerCase(), "{}"],
+        ],
+      ),
+    /repeated/,
+  );
+  assert.throws(() => getExtras([], [[field, raw]]), /ASCII/);
+  for (const text of [
+    "null",
+    "[]",
+    "{",
+    "{},{}",
+    '{"outputMode":"json"}',
+    '{"workspaceId":""}',
+    '{"x":0,"x":0}',
+    '{"a":[{"k":1,"\\u006b":1}]}',
+  ]) {
+    assert.throws(() => getExtras(caps.requestMetadata, [[field, text]]));
+    assert.throws(() => project(caps, [...base, "--request-metadata", text], true));
+  }
+
   assert.throws(() => project({}, base), /Unknown option/);
   const hint = (flag) => ({ metadata: { "extern.cli": { flag } } });
   assert.equal(

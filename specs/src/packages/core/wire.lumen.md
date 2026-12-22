@@ -736,7 +736,8 @@ Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live 
 ##### [service-metadata] Describe the keys understood by this service
 
 Each list uses Model’s [ParameterDeclaration](../model/model.lumen.md#parameterdeclaration).
-An absent list is empty. Bind by exact name within each direction. Both
+Declarations are optional. An absent list is empty.
+Bind by exact name within each direction. Both
 records remain open. Preserve unfamiliar keys and values, including
 structured JSON, without treating them as arguments or credentials.
 These declarations do not describe stored resource metadata, caller
@@ -782,13 +783,17 @@ Expose it wherever global flags are legal. Ignore short aliases. Use
 over operation flags, which win over service flags. Suppress an invalid
 hint or every ambiguous service spelling. The underlying keys remain
 available through `--request-metadata`, which accepts one JSON object.
+It can also supply undeclared keys, including nested JSON, with or
+without request declarations. Retain them on GET and Call using
+[Protocol §3.5](../../protocol.lumen.md#s3-5).
 
 Parse values by the declared type. A bare boolean flag means true, and
 `--trace=true` and `--trace=false` set explicit values. Preserve zero
 and empty strings. Reject duplicate keys, including after JSON escape
 decoding, repeated flags and conflicts between producers even when the
 values agree. Check supplied values and missing required inputs without
-defaults before sending. Never fill in an omitted default on the client.
+defaults before sending, subject to the Protocol bootstrap exception.
+Never fill in an omitted default on the client.
 
 ##### [service-actor-hint] Treat actor as a service flag
 

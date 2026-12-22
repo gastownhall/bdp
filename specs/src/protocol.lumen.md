@@ -313,6 +313,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 | `Accept` | Request | Preferences for successful responses |
 | `Content-Type` | Both | Actual body encoding |
 | `BDP-Meta-*` | Both | One declared scalar value per field |
+| `BDP-Request-Metadata` | GET request | One JSON object for undeclared request keys |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
@@ -323,7 +324,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 
 Send `Vary: Accept` on negotiated responses. Include all other
 representation-selecting request headers in `Vary`, even when the request
-omits the field. Provenance and unrestricted metadata travel in documents.
+omits the field. Provenance travels in documents.
 
 ##### Requirements
 
@@ -336,6 +337,33 @@ name. For example, `BDP-Meta-workspaceId: "engineering"` carries a string.
 Map field names case-insensitively back to the exact declared key. Encode
 each value as one ASCII JSON scalar, escaping non-ASCII characters in
 strings with JSON Unicode escapes. Never join values with commas.
+
+For a GET with undeclared request keys, send them together in exactly
+one `BDP-Request-Metadata` field. Its value MUST be one ASCII JSON
+object. Escape non-ASCII characters in keys and values using JSON
+Unicode escapes. Preserve decoded key spelling, nested values and
+explicit nulls. Omit the field when there are no undeclared keys.
+Declarations are optional. With no request declarations all supplied
+keys use this field.
+
+For example, given only a `workspaceId` declaration, a mixed GET
+can carry both fields.
+
+```http
+BDP-Meta-workspaceId: "engineering"
+BDP-Request-Metadata: {"track":{"tags":["\u03c0",null]},"dry":false}
+```
+
+Reject a repeated field, malformed or non-object value, duplicate
+object keys at any depth after JSON escape decoding, reserved names
+or a top-level key exactly matching a request declaration. Reject
+that key even if the scalar field is absent or the values agree.
+Compare JSON names case-sensitively. Only HTTP field names use
+case-insensitive matching. Core's reserved names still apply.
+Use a bare 400 `invalid-parameter` before executing the read.
+Combine the two sets of keys without overwriting either. Include
+`BDP-Request-Metadata` in `Vary` whenever it can select a representation,
+including on responses to GETs that omit it.
 
 Apply the same request defaults and checks on GET as on Call, with one
 exception for bootstrap. On `GET /`, `GET /-/capabilities`,
@@ -350,14 +378,17 @@ does not change the representation body. Expose these response fields
 and allow request fields for permitted browser origins under [§3.9](#s3-9).
 
 On HTTP Call, send the complete supplied metadata in the Request and
-mirror explicitly supplied declared values in the same request fields.
+mirror explicitly supplied declared values in `BDP-Meta-*` fields.
+Keep undeclared Call metadata in the Request only. Reject
+`BDP-Request-Metadata` on a Call with a bare 400 `invalid-parameter`
+before dispatch.
 Services MUST accept body-only clients. A mirror MUST have a corresponding
 body value and agree by decoded JSON type and value. Reject unknown,
 malformed, duplicated or conflicting metadata fields with a bare
 400 `invalid-parameter` before executing the read or dispatching the Call.
-Reject duplicate JSON metadata keys after escape decoding. Keep undeclared
-metadata in the document only. A client MUST reject a GET that would
-drop such a supplied value. Use the bootstrap reads above to discover
+Reject duplicate JSON metadata keys after escape decoding. A client
+MUST refuse a read if it cannot carry all supplied metadata.
+Use the bootstrap reads above to discover
 flags without forwarding user values. When a discovery read is itself
 the user's target, send the explicitly supplied values on that read.
 Keep Call reply metadata in the Reply,
@@ -441,7 +472,8 @@ An origin policy cannot confer permission to read or invoke a resource.
 For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose every response header specified by this protocol when present,
 including on errors. In particular, expose `Link`, `ETag`, `Allow`,
 `Retry-After`, `WWW-Authenticate` and advertised metadata fields.
-Permit `Authorization` on preflight for supported authenticated reads and
+Allow `BDP-Request-Metadata` and declared request fields on preflight
+for GETs from permitted origins. Permit `Authorization` on preflight for supported authenticated reads and
 Calls. The exposure rule requires no new header on the underlying response. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
 
 ## 4  Read intrinsics <a id="s4"></a>
