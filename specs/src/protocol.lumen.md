@@ -1501,6 +1501,13 @@ contents. A frame is no substitute for a retry receipt.
 An export is an ordered JSON Lines file. `history: true` on the opening
 record denotes retained history. Omission or false denotes current state. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
 
+For current state, export one whole representation for each included
+logical ID. Keep the stored and computed properties together. Preserve
+any relative order required by the resource types. Where practical,
+place required dependencies before the records that refer to them.
+This is a convenience for readers, never a topological ordering
+requirement.
+
 ##### Requirements
 
 ###### [export-end-required] Verify a complete backup
@@ -1599,12 +1606,24 @@ never change what an existing pin means.
 
 Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
+A current-state file MUST NOT repeat a logical ID, even with identical
+content or different source revisions. Reject a second occurrence with
+400 `invalid-parameter` and identify both one-based resource positions.
+This is invalid input under every conflict policy, including in preview.
+Never skip or replace a duplicate. A preview or atomic import publishes
+nothing on this error. A non-atomic import stops on detection and may
+retain only an already committed valid prefix under the progress rules
+below. This restriction is per file. It permits replay of the entire
+file and does not apply to multiple revisions in a history file.
+
 ###### [import-current-counts] Count current-state outcomes <a id="import-current-counts"></a>
 
 For a current-state file the service MUST include `created`, `updated`
 and `unchanged` in every ImportReport, including zero counts. Classify
 each successfully applied resource record once against destination
-state immediately before that record.
+state immediately before that record. Compare the stored state that
+would result after the current-state restore rules below. A difference
+only in computed values cannot turn an unchanged replay into an edit.
 
 - `created` counts new resources.
 - `updated` counts existing resources whose stored state changes.
@@ -1614,8 +1633,9 @@ Exclude skipped conflicts, unresolved records and rolled-back work.
 For a partial result count only outcomes in the committed prefix.
 For `dryRun`, predict the same three counts under the selected conflict
 policy without publishing writes or reporting `acceptedThrough`.
-These counts supplement the existing totals and conflict positions.
-For a history file omit all three fields.
+For current state require `imported = created + updated + unchanged`,
+including predictions and partial reports. Count skipped conflicts
+separately. For a history file omit all three fields.
 
 ###### [import-history-counts] Count logical identities and revisions <a id="import-history-counts"></a>
 
@@ -1637,8 +1657,20 @@ do not replace conflict positions or the file position in `acceptedThrough`.
 
 ###### [import-inception] Separate ordinary writes from faithful restore
 
-For a current-state file, validate editable state under destination
-rules. Mint a destination revision where versioned for each actual
+For current state, resolve the destination type before interpreting
+properties. Disregard supplied computed values only where the effective
+schema, including inherited declarations, identifies them as computed.
+Recompute from destination state. Never infer this treatment by name.
+Validate unknown properties under the applicable schema. Do not
+silently discard them.
+
+Preserve authorized stored read-only values subject to explicit restore
+rules of the type. Refuse unauthorized attribution. Never assign the
+importer as a substitute author. Source attribution grants no authority
+at the destination. Apply the same rules in preview, commit and replay. Ordinary write restrictions still apply
+outside restore.
+
+Mint a destination revision where versioned for each actual
 change with `inception: "import"` and destination commit facts. Retain
 source provenance separately from the authenticated importing principal.
 Never present a source token as the destination revision by assignment.
@@ -1663,14 +1695,34 @@ source's change log, credentials or idempotency journal.
 
 ###### [import-progress] Recover at complete source commits
 
-Always validate and apply a source transaction as a unit. Stage through
-its final member before publishing anything in that transaction. A new
-transaction token or a verified closing record delimits the group.
-Never treat an interrupted upload as a boundary. Never
-split it on a conflict or transport break. For current state the unit
-is a single resource. With `import.atomic: true` validate the entire
-file before publishing all or none. Otherwise a failed import may leave
-a committed prefix. An interrupted upload cannot report success.
+For history, always validate and apply a source transaction as a unit.
+Stage through its final member before publishing anything in that
+transaction. A new transaction token or a verified closing record
+delimits the group. Never split it on a conflict or transport break.
+
+For current state, keep each resource record as the unit of conflict
+handling and reporting. Apply the conflict policy before checking
+integrity against the prospective destination. A skipped record
+contributes no change. Check required references against what will
+actually exist, including retained destination values. Support forward
+references and legal mutual references in arbitrary file order. Do not
+impose a liveness check on ordinary references that may dangle.
+
+With `import.atomic: true` validate the entire file before publishing
+all or none. For current state check the resulting snapshot, even if
+an intermediate record alone would violate integrity. A non-atomic
+import may instead leave a committed prefix. Each published prefix
+MUST independently satisfy integrity. Stage consecutive records together
+as needed and publish them as one change to visibility. Preserve file
+positions and required relative ordering. No particular staging
+algorithm or in-memory file buffer is required. Never treat an
+interrupted upload as a boundary or report it as a success.
+
+For example, start empty with four current records in order A, B, C, D.
+Only B requires a live C. A non-atomic importer may advance
+`acceptedThrough` from 1 to 3 to 4 by publishing B and C together.
+It MUST NOT expose the prefix ending at B. If C cannot be resolved,
+neither B nor later rows may become visible across that gap.
 
 In a non-atomic partial report include `acceptedThrough`, the number of
 leading resource records durably resolved, including explicit skips.
@@ -1693,7 +1745,9 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 For example, a current-state preview with one new resource, one changed
 resource and one identical replay predicts `created: 1`, `updated: 1` and
 `unchanged: 1`. A fourth record skipped because of a conflict contributes
-to none of those three counts.
+to none of those three counts. This gives `imported: 3` and `skipped: 1`.
+A completed replay of two unchanged records gives `imported: 2` and
+`unchanged: 2` with no new writes.
 
 A partial history restore that accepts two revisions of the same ID
 before stopping at the next transaction returns this report.

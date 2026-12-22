@@ -556,6 +556,16 @@ When the holder defers work, release the assignment and lease in the same
 write. Clear the heartbeat and granting node when ending the lease.
 Refusal preserves the issue, its claim and its revision.
 
+On [current-state import](../../../protocol.lumen.md#s6-3), retain the
+source assignment and workflow status but clear `leaseExpiresAt`,
+`heartbeatAt` and `leaseGrantedNode` from the restored Issue. Apply
+this rule before comparing stored state, whether the source lease was
+active, renewed, expired or already released. Preview predicts the
+same result. Replaying the file cannot revive a lease. Lease-dependent
+privileges require a new claim. The source assignment grants no right
+to displace an active destination claim. The faithful history rules
+for stored revision values remain unchanged.
+
 #### [issue-ready-view] Use one snapshot for readiness
 
 For the default workflow, ready requires open status, no closure, no

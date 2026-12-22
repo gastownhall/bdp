@@ -362,6 +362,13 @@ records. Both backup bindings follow Protocol availability and refusal
 rules. Neither uses Call framing or changes the binding of a same-named
 operation from another package.
 
+For a current-state backup follow the [restore rules](../../protocol.lumen.md#s6-3)
+on the effective schema. For example, a supplied inverse declared as
+computed on a supertype is ignored and computed again. A stored property
+of the same name on an unrelated type still participates in validation
+and comparison. Import permission does not relax the restrictions on
+setting computed or read-only fields through ordinary Core writes.
+
 ## Writes
 
 The following rules apply to [create](#create), [update](#update) and [delete](#delete).
