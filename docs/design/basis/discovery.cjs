@@ -10,6 +10,7 @@ const routes = {
   "/-/capabilities": [json, md],
   "/-/types": [json, lines, md],
   "/-/operations": [json, lines, md],
+  "/-/packages": [json, lines, md],
   "/-/list": [json, lines],
 };
 
@@ -175,7 +176,7 @@ module.exports = (protocol) => {
     );
   }
   const member = {
-    id: "actions/42",
+    id: "sys/packages/tools/rename",
     name: "rename",
     about: "Rename a ticket.",
     visible: true,
@@ -196,12 +197,12 @@ module.exports = (protocol) => {
   );
   assert.equal(
     index("Operations", publicRoot, [{ ...member, name: " ", about: "\n" }]),
-    "# Operations\n\n- [actions/42](https://example.org/stores/a/actions/42) — Installed operation",
+    "# Operations\n\n- [sys/packages/tools/rename](https://example.org/stores/a/sys/packages/tools/rename) — Installed operation",
   );
   const rich = { ...member, name: "go](other)\n# More", about: "*Now*\r\n[extra](here) <b>" };
   assert.equal(
     index("Operations", publicRoot, [rich]),
-    "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/actions/42) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
+    "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/sys/packages/tools/rename) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
   );
   const twin = { ...member, id: "sys/packages/team/-/rename" };
   assert.equal(

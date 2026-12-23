@@ -204,6 +204,37 @@ Return the resulting array in the same order, preserving duplicates,
 nulls and nested arrays. An empty array yields an empty array without
 invoking the body. Labels and item bindings never escape an iteration.
 
+## Published implementations
+
+The optional `operation.implementation` key on a published operation's
+`$metadata` associates a body with the declaration. Interpret it here,
+above Model, using the [LambdaBody](#transient-operations) value form. The
+installed signature and effect guarantees remain sufficient for a
+client to call the operation. A transient lambda ID cannot stand in for
+a published body. Storing or importing a definition never authorizes
+execution. No public evaluation endpoint is required.
+
+### Requirements
+
+#### [implementation-show] Evaluate the transformation on an authorized input
+
+This draft defines portable execution only for a [Core Show lens](../core/core.lumen.md#show-lenses).
+Accept the `expression` arm with only `literal`, `bindingRef` and `record`
+nodes recursively. Bind only `src` to the authorized whole source read
+by the host. The caller supplies the declared reference, never this
+binding. Evaluate `expr` once under the path and expression rules.
+The result is the target body. The host constructs and validates the
+whole representation under the lens contract. A missing path fails.
+A present null remains null and must satisfy the target schema.
+
+An external interpreter, native implementation or compiled plan may
+supply this behavior. Preserve authorization, effective imports,
+revision selection, values, limits and failures. Revalidate a plan
+when its inputs or implementation change. Reject unsupported required
+behavior before activation. An unconstrained `exec` block can write,
+including via a nested branch. Never accept one as a portable readonly
+implementation on the strength of its result signature.
+
 ## Transient operations
 
 ```lumen!

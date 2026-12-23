@@ -181,6 +181,61 @@ appropriate service. Preserve input order, duplicate positions, pins
 and each individual miss, including the distinction between 404 and 410.
 The reads share no snapshot guarantee.
 
+## Show lenses
+
+A lens presents the same bead under a different declared read contract.
+It is a separate readonly operation invoked by Call. It does not change
+Core Show, introduce a projection parameter or affect type tests.
+
+```lumen
+---bdp.lens.name: legacyComment
+---bdp.lens.from: legacy.IssueComment
+---bdp.lens.to: annotation.Comment
+---bdp.lens.operation: show
+readonly operation showLegacyComment(target: ref<legacy.IssueComment>)
+    -> rep<annotation.Comment>
+```
+
+### Requirements
+
+#### [lens-declaration] Bind both ends
+
+A Show declaration uses the four metadata keys above. Resolve both type
+names under the defining package's recorded imports. Reflect the exact
+`bdp.lens.from` and `bdp.lens.to` as fully qualified Model `TypeRef`
+values on the installed operation's metadata. Preserve the `LocalName`
+in `bdp.lens.name` and the literal `show` in `bdp.lens.operation`.
+Require a safe operation with one required reference parameter and a
+whole representation result agreeing with those endpoints. Reject
+incomplete declarations, unresolved endpoints, incompatible signatures
+or duplicate Show roles for one defining authority and lens name.
+
+Several named lenses may have identical endpoints. Select an explicit
+lens identity and invoke its visible installed operation ID. Never
+choose by catalog order or compose a route implicitly. A lens supplies
+no write, type adoption, query expansion or new storage identity.
+
+#### [lens-show] Preserve the source identity
+
+Authorize both invocation and source read. Require the exact source
+authority and member even if the ordinary reference schema checks
+only shape. Read the requested revision or fail, including for retired
+heads with retained live pins. Refuse a tombstone as a typed source.
+Use the current implementation and current permissions for all reads.
+Resolve pinned dependencies exactly and floating references at read time.
+
+Return the validated target representation with its declared type and
+authority. Preserve the source scope, ID, revision when present and
+applicable authorized envelope fields. Never invent authorship. A
+missing required input or invalid output fails the operation. Produce
+no write, new revision or resource change. Any validator must cover the
+returned representation, including effects of visible related data.
+Equal source pins need not yield equal representations over time.
+
+A provider can implement a lens natively. The optional [Operation
+convention](../operation/operation.lumen.md#published-implementations)
+allows sharing a transformation with an independent materializer.
+
 ## list
 
 Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
@@ -308,7 +363,7 @@ values before projection and limiting, even for keys absent from the result.
 
 #### [core-list-limits] Enforce the installed restrictions
 
-Use the installed operation’s `ListLimits` under the Package rules.
+Use the installed operation’s `ListLimits` under the Model rules.
 The limits on Protocol List do not apply. When present, `conditions`
 lists the allowed wire kinds, including those nested under `not`.
 An empty array allows no conditions. False `sort` or `selector`
@@ -428,17 +483,18 @@ that survives installation elsewhere. For example, a client can submit
 | Explicit null authority | Clear qualification. The resulting type is informal. |
 | Explicit null type | Clear the name. Validation fails because a live representation requires a name. |
 
-Each scope binds a root prefix to at most one installed Package at a time.
-For automatic resolution the service MUST look up the first segment in
-that map. Under a bound prefix, use the entire remaining path as the exact
-key in the Package's members, then read the descriptor at its local ID.
+For automatic resolution, take one installation snapshot. Resolve an
+exact installed address first. Otherwise look up the first segment as
+a `PackageBinding.bindingName`. Under a bound prefix resolve the entire
+remaining path as an exact relative member name and check its visible
+descriptor at the [installed address](../model/model.lumen.md#installation).
+
 Reject a missing member or a member other than a BeadType. Record the
 descriptor body's `memberName` and `packageAuthority` as the resolved
 pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
 registry types such as IANA `image/png`. For an unbound name apply Model shorthand lookup. Leave a name
 informal only when no visible candidate exists and informal creation is
-allowed. Resolve an exact installed type address before prefix lookup.
-Reject ambiguous resolution. A supplied authority cannot silently fall
+allowed. Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
 
 Compare an update name literally with the stored `type` before lookup.
@@ -449,13 +505,37 @@ To keep A across binding changes, omit the name or use the stored pair.
 
 Store the resolved pair with the revision. Reads MUST preserve it even if a
 binding changes. Installing a package over informal resources leaves them
-informal. Adoption requires an explicit mutation. A resource whose defining
-package is removed remains readable and deletable through generic Core.
+informal. Adoption requires an explicit mutation. If legacy data arrives with its definition already missing, the
+resource remains readable and deletable through generic Core. This
+recovery rule does not authorize removing a required registration.
 Never substitute a same-named type for a missing definition.
 Refuse ordinary edits under
 the missing definition. Permit an authorized
 change to an available type. A known external registry and an informal
 type do not require installed package code.
+
+#### [binding-admission] Preserve existing instances
+
+Registering, renaming or switching packages MUST NOT coerce a value,
+change a stored type or create a new application revision. Show, List
+and predicates use the stored pair and its applicable contract. A
+different representation requires an explicit operation. A durable
+type change requires a separately authorized write, including validation
+of the complete resulting body. Never source omitted fields from a lens.
+
+Refuse create, revival, an upsert that would create or revive, and
+retyping into an inactive registration. Keep ordinary edits, live
+upserts retaining the type, and deletion available subject to existing
+guards and required handlers. Withdrawal of public Calls MUST NOT
+bypass internal write dispatch. Validate and commit against a consistent
+catalog. A concurrent switch cannot admit a write using a stale check.
+
+A direct mutation of a registration, if offered, is subject to
+[installation and retirement](../model/model.lumen.md#installation).
+Apply these constraints to the entire result, including cascades,
+batch operations and imports. Restore of retained state under an inactive
+registration requires the validated restore path. It never enables new
+application writes into that registration.
 
 #### [write-dispatch] Choose behavior without changing the signature
 
@@ -736,8 +816,9 @@ These examples apply to higher-level adapters that combine several single-resour
    the original pinned result. Race two changes from one revision. Only
    one state-changing write can win.
 2. Install a package over an informal name. Read the old revision unchanged,
-   explicitly adopt the type and verify dispatch. Remove the package.
-   Refuse ordinary update and allow explicit retyping or deletion.
+   explicitly adopt the type and verify dispatch. Deactivate the package.
+   Permit a guarded title edit. Refuse removal while the value requires it,
+   and refuse an otherwise valid upsert of a missing instance.
 3. Merge a nested object and patch metadata in one call. A failing patch
    leaves both unchanged. Retype with an incompatible body and verify no change.
 4. Revive a tombstone by merge. Check fresh state, retained history and

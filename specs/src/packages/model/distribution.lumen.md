@@ -133,8 +133,10 @@ and bind by exact name.
 | `beadTypes` | BeadType declaration | One type descriptor |
 | `operations` | Operation including its Signature | One callable descriptor |
 
-Use `package` and `version` as the installed name and version.
-Bind an immutable authority URI at installation if the document omits it.
+Use `package` and `version` as the published name and exact version.
+The local binding name is chosen separately. If source omits an authority,
+the publisher MUST supply the canonical URI in the assembled definition
+before registration. Preserve it across mirrors and installations.
 On any record, including bead bodies, write `title`, `body`, `show` and
 `list` alongside `properties`. The first two contain property names and
 the other two contain ordered name arrays. These keys never occupy the
@@ -149,6 +151,10 @@ declaration boundaries. A reader MUST preserve unknown annotations, including
 nested arrays, objects and null values. Treat the contents as data.
 
 - A member's `$metadata` becomes the representation's `metadata`.
+  Publish resolved lens endpoints as specified by [Core](../core/core.lumen.md#show-lenses).
+  The optional `operation.implementation` is declaration-only. Preserve
+  it on the authorized definition and omit it from member discovery and
+  point reads. A caller may be allowed to invoke a hidden implementation.
 - On a property, parameter or return clause, it becomes that descriptor's
   inline `metadata`. Keep `returns.$metadata` distinct from the success schema.
 - On a reusable schema, retain it with the definition. References do not
@@ -235,12 +241,30 @@ and further includes only. Reject repeated documents, cycles and
 unresolved includes. Merge reopened modules by name and reject duplicate
 declarations across the assembled package.
 
-An import introduces a separate package. The proposed `imports` mapping
-binds a local alias to an authority and exact version. Resolve names in
-the current module and then enclosing modules. A qualified name such as
-`issue.Issue` selects a declaration within a module or imported package.
-Reject ambiguous qualifiers. The installed path spelling of nested members
-remains open.
+Store one assembled Markdown document in `PackageBinding.definition`.
+Preserve normative prose and module nesting in inclusion order. Emit
+one front matter block containing the merged declarations and no
+outstanding includes. Preserve authored import keys and constraints.
+Never inline a separate package or rewrite its requirement to the
+version selected by one installation.
+
+An `imports` key is a local alias. Its value identifies `package` and
+a SemVer `version` requirement, optionally constrained by an exact
+`authority`. Omission of `package` uses the import key. A version string alone uses the key as the package name.
+Accept exact versions (for example `=0.2.5`) and caret ranges. For a caret require at least
+the named version and less than the next increment of the leftmost
+nonzero major, minor or patch component, zeroing lesser components.
+For all-zero versions increment the last specified component. Fill
+omitted trailing components with zero for caret comparisons. Exclude
+prereleases unless explicitly requested for that version triple.
+Reject unsupported requirements. For example, `issue: "^0.2"` admits
+0.2.5 but excludes 0.3.0. See [registration](model.lumen.md#installation)
+for the separate exact selections.
+
+Resolve names in the current module and then enclosing modules. A
+qualified name such as `issue.Issue` selects a declaration within a
+module or imported package. Reject ambiguous qualifiers. Preserve the
+relative [member path](model.lumen.md#installation) across installation.
 
 #### [package-value-reference] Distinguish reuse from identity
 

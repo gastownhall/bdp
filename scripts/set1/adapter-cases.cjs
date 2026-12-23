@@ -68,20 +68,46 @@ function scopeCases(schema) {
   return cases;
 }
 
-function installation(schema, installedId) {
+function installation(schema, binding) {
   const source = {
-    name: "work",
+    packageName: "work",
     version: "1.0.0",
     packageAuthority: "urn:example:work:source-7",
   };
-  const binding = "team";
   const memberName = "archive";
-  const id = { id: installedId };
-  const pkg = { ...source, imports: {}, members: { archive: id } };
-  assert.ok(schema("Package")(pkg));
+  const id = { id: `sys/packages/${binding}/${memberName}` };
+  const definition = {
+    package: source.packageName,
+    version: source.version,
+    authority: source.packageAuthority,
+    operations: { archive: { parameters: { dryRun: { type: "bool", optional: true } } } },
+  };
+  const pkg = {
+    ...source,
+    imports: {},
+    state: "active",
+    bindingName: binding,
+    definition: `---\n${JSON.stringify(definition)}\n---\n# Work\n`,
+  };
+  const valid = schema("PackageBinding");
+  assert.ok(valid(pkg));
+  assert.ok(valid({ ...pkg, state: "inactive" }));
+  assert.ok(!valid({ ...pkg, state: "retired" }));
+  assert.ok(!valid({ ...pkg, definition: undefined }));
+  assert.ok(!valid({ ...pkg, members: { archive: id } }));
+  const resolved = {
+    packageAuthority: source.packageAuthority,
+    version: source.version,
+    binding: { id: "sys/packageBindings/pb-23", rev: "r7" },
+  };
+  assert.ok(valid({ ...pkg, imports: { work: resolved } }));
+  assert.ok(!valid({ ...pkg, imports: { work: resolved.binding } }));
+  assert.ok(schema("ResolvedImport")(resolved));
+  for (const key of Object.keys(resolved))
+    assert.ok(!schema("ResolvedImport")({ ...resolved, [key]: undefined }));
   const get = {
     id: { ...id, rev: "local-12" },
-    type: "package/Operation",
+    type: "Operation",
     authority: "urn:example:package:v3",
     body: {
       packageAuthority: source.packageAuthority,
@@ -99,7 +125,7 @@ function installation(schema, installedId) {
       schema("Operation")(rep.body) &&
       rep.type === get.type &&
       rep.body.memberName === memberName &&
-      rep.id.id === pkg.members[memberName].id &&
+      rep.id.id === id.id &&
       rep.id.rev === "local-12" &&
       rep.body.packageAuthority === source.packageAuthority
     );
@@ -116,6 +142,7 @@ function installation(schema, installedId) {
       ...get,
       body: { ...get.body, signature: { ...get.body.signature, async: false } },
     },
+    unrelated: { ...get, id: { ...get.id, id: "actions/42" } },
     doubled: { ...get, id: { ...get.id, id: "team/team/archive" } },
     qualified: { ...get, body: { ...get.body, memberName: "team/archive" } },
   };
@@ -200,8 +227,8 @@ module.exports = (schema, operations, packageAuthority) => ({
     localBase,
     installedListBodyFragment: listExample(schema, operations, packageAuthority),
     scope: scopeCases(schema),
-    installation: installation(schema, "team/archive"),
-    unrelated: installation(schema, "actions/42"),
+    installation: installation(schema, "team"),
+    renamed: installation(schema, "team-old"),
     dispatch: dispatch(schema, operations),
   },
   frozen334454a4: { "issue/update": frozenReceipts() },
@@ -212,20 +239,19 @@ module.exports = (schema, operations, packageAuthority) => ({
 function dispatch(schema, operations) {
   const authority = "urn:example:work:source-7";
   const descriptorAuthority = "urn:example:package:v3";
-  const members = { task: { id: "types/5" }, bug: { id: "types/9" } };
+  const address = (name) => ({ id: `sys/packages/team/${name}` });
   const registry = {};
   const declared = {
     task: { create: "new", update: "edit", delete: "remove" },
     bug: { update: "fix" },
   };
-  for (const [index, [name, verb]] of [
+  for (const [name, verb] of [
     ["new", "create"],
     ["edit", "update"],
     ["remove", "delete"],
     ["fix", "update"],
-  ].entries()) {
-    const id = { id: `handlers/${index + 1}` };
-    members[name] = id;
+  ]) {
+    const id = address(name);
     registry[id.id] = {
       memberName: name,
       packageAuthority: authority,
@@ -234,15 +260,13 @@ function dispatch(schema, operations) {
       signature: operations[`core/${verb}`],
     };
   }
-  const pkg = { name: "work", version: "1.0.0", packageAuthority: authority, imports: {}, members };
-  assert.ok(schema("Package")(pkg));
   const types = {};
   for (const name of ["task", "bug"]) {
     const body = { packageAuthority: authority, memberName: name, bodySchema: { kind: "any" } };
     if (name === "bug") body.refines = { type: "task", authority };
     types[name] = {
-      id: { ...members[name], rev: "type-1" },
-      type: "package/BeadType",
+      id: { ...address(name), rev: "type-1" },
+      type: "BeadType",
       authority: descriptorAuthority,
       body,
       metadata: {},
@@ -253,21 +277,21 @@ function dispatch(schema, operations) {
     let current = types[type];
     while (current) {
       const { memberName, refines } = current.body;
-      assert.deepEqual(current.body.packageAuthority, pkg.packageAuthority);
+      assert.deepEqual(current.body.packageAuthority, authority);
       const name = declared[memberName][verb];
       if (name) {
-        const ref = pkg.members[name];
+        const ref = address(name);
         const handler = installed[ref.id];
         assert.ok(handler, "missing handler");
         assert.equal(handler.memberName, name);
-        assert.deepEqual(handler.packageAuthority, pkg.packageAuthority);
+        assert.deepEqual(handler.packageAuthority, authority);
         assert.deepEqual(handler.signature, operations[`core/${verb}`]);
         assert.deepEqual(handler.signature.responseFormat, ["json", "markdown"]);
         assert.equal(handler.atomic, true);
         return ref;
       }
       if (!refines) return null;
-      assert.deepEqual(refines.authority, pkg.packageAuthority);
+      assert.deepEqual(refines.authority, authority);
       current = types[refines.type];
     }
     throw Error("missing parent");
@@ -277,19 +301,23 @@ function dispatch(schema, operations) {
       rep.metadata[`bdp.${verb}`] = resolve(name, verb);
     assert.ok(schema("rep")(rep));
   }
-  const expected = { create: "handlers/1", update: "handlers/4", delete: "handlers/3" };
+  const expected = {
+    create: "sys/packages/team/new",
+    update: "sys/packages/team/fix",
+    delete: "sys/packages/team/remove",
+  };
   for (const [verb, id] of Object.entries(expected)) assert.deepEqual(resolve("bug", verb), { id });
   const target = { id: "work/42" };
   const update = { target, ifRevision: "7", body: { kind: "merge", value: { done: true } } };
   assert.ok(schema("Args_update")(update));
   const direct = [
-    ["handlers/4", "selected"],
-    ["handlers/2", "reject"],
+    ["sys/packages/team/fix", "selected"],
+    ["sys/packages/team/edit", "reject"],
   ].map(([id, expect]) => {
     assert.equal(id === resolve("bug", "update").id, expect === "selected");
     return { id, arguments: update, expect };
   });
-  const replacement = structuredClone(registry["handlers/4"]);
+  const replacement = structuredClone(registry["sys/packages/team/fix"]);
   replacement.revision = "install-2";
   const incompatible = structuredClone(replacement);
   incompatible.signature.parameters.push({ name: "claim", type: "bool", required: false });
@@ -301,9 +329,9 @@ function dispatch(schema, operations) {
   };
   const replacements = [];
   for (const [name, handler] of Object.entries(candidates)) {
-    const proposed = { ...registry, "handlers/4": handler };
+    const proposed = { ...registry, "sys/packages/team/fix": handler };
     const check = () => resolve("bug", "update", proposed);
-    if (name === "compatible") assert.deepEqual(check(), members.fix);
+    if (name === "compatible") assert.deepEqual(check(), address("fix"));
     else assert.throws(check, assert.AssertionError);
     replacements.push({
       name,
@@ -313,7 +341,7 @@ function dispatch(schema, operations) {
   }
   return {
     binding: "team",
-    package: pkg,
+    packageAuthority: authority,
     types,
     declared,
     registry,
@@ -321,6 +349,9 @@ function dispatch(schema, operations) {
     live: { id: { ...target, rev: "7" }, type: "bug", authority, body: { done: false } },
     direct,
     replacements,
-    unavailable: { id: "handlers/4", expect: "refuse without parent or generic fallback" },
+    unavailable: {
+      id: "sys/packages/team/fix",
+      expect: "refuse without parent or generic fallback",
+    },
   };
 }

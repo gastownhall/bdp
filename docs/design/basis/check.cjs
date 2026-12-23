@@ -172,7 +172,11 @@ try {
     "login-device-binding",
   ])
     assert.ok(retained.has(id), id);
-  assert.doesNotMatch(protocol.replace(/\]\([^)]+\)/g, "]"), /```lumen!|\bbeads?\b|\bpackages?\b/i);
+  // The optional inventory introduces route and capability spellings only.
+  const prose = protocol
+    .replace(/\]\([^)]+\)/g, "]")
+    .replace(/(?:-\/|sys\/|basis\.)packages\b/g, "");
+  assert.doesNotMatch(prose, /```lumen!|\bbeads?\b|\bpackages?\b/i);
   const anchors = new Set([
     "contents",
     ...Array.from(protocol.matchAll(/<a id="([^"]+)">/g), (m) => m[1]),
@@ -243,6 +247,9 @@ try {
   ]) {
     original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
   }
+  // Installation now persists the definition and resolutions on a binding.
+  assert.ok(split.PackageBinding && split.ResolvedImport && !split.Package);
+  original.BasisCapabilities.properties.packages = original.BasisCapabilities.properties.types;
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -257,6 +264,8 @@ try {
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
   assert.ok(validate("BasisCapabilities")(inventory));
+  assert.ok(validate("BasisCapabilities")({ ...inventory, packages: {} }));
+  assert.ok(!validate("BasisCapabilities")({ ...inventory, packages: true }));
   for (const key of Object.keys(inventory)) {
     const partial = { ...inventory };
     delete partial[key];

@@ -21,10 +21,10 @@ their installed operation IDs.
 
 #### [stdlib-binding] Resolve the installed operation
 
-Resolve the installed package binding, then look
-up the complete member name in its members map. Call the returned operation
-ID. A missing member is unavailable. Never construct an address from a
-display name or skip a missing binding by guessing a default route.
+Match the visible installed descriptor by defining authority and exact
+relative member name. Call its returned operation ID. A missing member
+is unavailable. Never construct an address from a display name or skip
+a missing binding by guessing a default route.
 
 #### [stdlib-addressed-scope] Use the addressed store
 
