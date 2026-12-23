@@ -65,21 +65,26 @@ type Markdown is string
 
 Identify a declared type by its exact authority URI and package-relative
 member path. Compare both strings case-sensitively without URI rewriting.
-Two mounts of one definition give one type. A different URI gives a
+The same release in two scopes gives one declared type. A different URI gives a
 different type even when the schemas match. Keep an informal name
 unqualified until explicitly adopted.
 
-An authority MUST identify one immutable definition including its resolved
-imports. Verify the closure against trusted installation inputs. Reject
-conflicting definitions for one URI. Never fetch a URI merely to compare
-types. A legacy ResourceRef needs an explicit mapping for its complete
+An authority MUST identify one immutable published package definition,
+including the authored import requirements. Within a publisher, each
+package name and exact SemVer (including build identifiers) has one
+canonical authority URI. Mirrors retain it. Reject conflicting claims
+in either direction against trusted publication evidence. The publisher
+owns compatibility across permitted resolutions. Each installation
+records its [actual selections](#packagebinding). The same authority
+alone cannot prove identical inherited constraints in two scopes.
+Never fetch a URI merely to compare types. A legacy ResourceRef needs an explicit mapping for its complete
 identity including scope and revision. Dropping the pin is unsafe.
 
 #### [type-lookup] Resolve shorthand once
 
 For type arguments, take one visible installation snapshot. Resolve a
 supplied authority with its exact relative name only. Resolve an installed
-descriptor ID through the member map, including addresses such as
+descriptor ID through the current catalog, including addresses such as
 `/sys/packages/acme/review/Foo`. Never split an arbitrary ID to infer a type.
 For shorthand, match complete trailing segments of relative names, so
 `Foo` matches `review/Foo` and `oo` does not. Deduplicate by resolved pair.
@@ -667,12 +672,13 @@ service implements the limits rules for this member. A service that cannot
 honor them MUST refuse the installation. If undeclared, or for a transient
 operation without an installation, omit both `limitsFor` and `limits`.
 
-An installation MUST bind its effective `packageAuthority`, exact version and relative `memberName` to one immutable resolved
-contract. This includes the root, included documents, pinned imports and
+For each installation snapshot bind the effective `packageAuthority`,
+exact version and relative `memberName` together with the resolved
+import closure to one immutable effective contract. This includes the root, included documents, pinned imports and
 normative requirements. Verify immutable revisions or a trusted content
 manifest covering that closure. Reject mutable, ambiguous or conflicting
 bindings. A matching Signature or version string alone is insufficient.
-The installed ID comes from the binding map. It need not resemble the name.
+Use the [installed address](#member-target-resolve-the-installed-address) for that snapshot.
 
 The installer MUST understand every declared restriction and validate the
 effective record against the declaration and its requirements. Reject
@@ -702,7 +708,7 @@ unprojected whole read from the addressed service. Rendered prose alone
 cannot establish limits support. Validate the complete structured value. Verify the defining
 identity above, the matching declaration and signature, and the effective
 values. A trusted offline copy suffices. Clients need not read a hidden
-membership map or follow untrusted authority URLs. Reuse verified immutable
+registration or follow untrusted authority URLs. Reuse verified immutable
 definitions across installations, keeping effective values distinct.
 
 | Evidence | Meaning |
@@ -790,48 +796,61 @@ A module and a declaration cannot occupy the same local name. A reopened
 module contributes to the same namespace.
 
 Use the resulting string unchanged as the installed descriptor's
-`memberName` and the corresponding key of `Package.members`. A module
-introduces a namespace only. Type references retain their language's
+`memberName`. A module introduces a namespace only. Type references retain their language's
 qualified spelling. A producer carrying a legacy package-qualified
 `bdp.path` MUST check it equals the package name, a slash and this relative
 name. It cannot rename the member.
 
 #### [member-target] Resolve the installed address
 
-Read the exact key from the selected installation's complete binding map.
-Use the mapped local ID. Never derive an ID by joining a mount and a name.
-Reject duplicate target IDs for distinct members of the same installation.
-A missing or hidden binding gives no authority to guess an address.
-Check the descriptor's effective package authority and relative name.
-Keep import revisions separate from the current local invocation target.
+For a registered package the service MUST assign each intrinsic member
+the exact local ID `sys/packages/{bindingName}/{memberName}`. Preserve
+every segment. For example, `archive/read` in the `tools` binding has
+ID `sys/packages/tools/archive/read`. A rename moves the whole namespace.
+Reject collisions, including an unrelated occupant of a proposed path.
+There is no stored per-member address map or forwarding Alias.
 
-For example, a package may declare both `read` and `archive/read`.
-The module's operation has the relative name `archive/read`.
-A binding named `tools` may map the member to `actions/42`.
-
-In a JSON Pointer, escape each token independently, replacing `~` with
-`~0` and then `/` with `~1`. In an installed Package representation
-`/body/members/archive~1read/id` selects the ID. In the distribution
-`/modules/archive/operations/read` walks separate objects. The
-slash in the stored key remains literal.
+Callers use the visible installed descriptor ID. Verify the member kind,
+authority and relative name against one catalog snapshot. A guessed
+address conveys no rights. Do not apply this convention to transient
+operations or infer a CLI command from an ID. Keep the import revision
+separate from the current invocation target.
 
 ## Installation
 
-An installation answers two different questions. Which authority defined
-this member? Which local ID can I use to read or call it here? Two scopes
-can install the same definition at different IDs.
+A definition declares members and constraints. A package reference in
+that definition names an import requirement. A binding gives a release
+a local name and records which registration satisfied each requirement.
+See [distribution](distribution.lumen.md) for assembly and resolution.
 
-### Package
+### PackageBinding
 
-The installed bindings for one package version.
+One durable registration in this scope. Allocate a stable opaque ID under
+`sys/packageBindings/` independently of the binding name. Keep that ID
+attached to the same release throughout its lifetime. The assembled
+definition is part of this resource. There is no separate definition bead.
 
 ```lumen!
-type Package is Bead {
-  name: LocalName
+type PackageBinding is Bead {
+  packageName: LocalName
   version: SemVer
   packageAuthority: Authority
-  imports: { ...: ResourceRef }
-  members: { ...: { id: string } }
+  bindingName: LocalName
+  state: "active" | "inactive"
+  imports: { ...: ResolvedImport }
+  definition: string
+}
+```
+
+### ResolvedImport
+
+Each key is the package-local alias used by the importing definition.
+
+```lumen!
+type ResolvedImport {
+  packageAuthority: Authority
+  version: SemVer
+  binding: ResourceRef
 }
 ```
 
@@ -839,44 +858,77 @@ type Package is Bead {
 
 #### [package-install] Resolve before publishing
 
-1. Read the [distribution](distribution.lumen.md) and establish the
-   package authority. Reject conflicting explicit authorities. Bind each
-   import alias to one specific Package resource satisfying its declared
-   requirement. Preserve the selected revision when available.
-2. Index all member names before resolving references. Reject a duplicate
-   across member kinds, a missing import or an ambiguous or unknown target.
-   Resolve relative names in their defining package. Resolve value schemas,
-   check refinements and validate each signature before exposing a member.
-3. Allocate an installed resource ID per member. Publish the Package and
-   its complete set of bindings together. An unsuccessful installation
-   MUST leave the previous installation visible and unchanged.
+1. Verify the complete assembled Markdown `definition` against the trusted
+   publication. Its package name, version and authority MUST agree with
+   the registration. These three fields and the definition are immutable.
+   A changed declaration requires a new release and registration.
+2. Resolve exactly the declared import keys. Check each nominated local
+   registration against its declared package, authority when constrained,
+   supported version range and dependencies. If none was nominated,
+   require exactly one eligible choice. Reject missing, ambiguous, foreign
+   or mismatched inputs without revealing hidden candidates. Never pick
+   the latest version implicitly or fetch a dependency as a side effect.
+3. Record the selected authority, exact version and local binding ID.
+   Omit scope. Pin the selected binding revision on versioned stores.
+   On unversioned stores omit `rev` and retain equivalent resolution evidence
+   for promised reads. Reject cycles and unresolved or conflicting
+   transitive selections. A later rename or reuse of a name never redirects
+   an existing import. A pin preserves declarations, not executable code.
+4. Resolve all members, ancestors, signatures, limits and required handlers
+   before publication. Check dependents transitively when changing a
+   resolution. Reject any change that leaves a retained value uninterpretable
+   or a required behavior unavailable. Keep previous resolutions for
+   retained history and outstanding settlements. A registration change
+   MUST NOT redirect an unchanged import to another effective contract
+   of the same authority. Where two resolutions would be required for
+   one stored type in a scope, refuse the change or update all affected
+   selections together.
 
-The keys of `imports` are local aliases. A pinned import selects the
-Package revision used to resolve declarations. Imported members remain
-in their own package. A pin never selects executable code for a call.
+> **Open** — This draft allows at most one non-retired registration per
+> authority per scope, counting inactive bindings too. A stored authority
+> and member then identify one current interpretation. Different releases
+> may coexist. Test alternate resolutions of one release in separate scopes.
 
-The keys of `members` are exact member names, including any slash.
-Each value MUST contain only the full local `id` in the installing scope.
-Reject `scope` and `rev`, even when they describe the current installation.
-Reading an older Package revision recovers the addresses recorded then.
-It neither pins the referenced descriptors nor restores past behavior.
-[Call](../../protocol.lumen.md#s5-2) always targets the current operation
-at the supplied local ID. A retired permanent ID stays retired.
+#### [binding-lifecycle] Publish a complete namespace
+
+An active registration admits normal use. Staging may start inactive.
+Require a distinct available name on deactivation. The former name is
+free in the same transaction. Enforce unique case-sensitive binding
+names across active and inactive registrations in the final state.
+Reactivation is explicit. No registration change rewrites application data.
+
+Keep inactive types discoverable and existing values readable. Withdraw
+public operations of inactive packages while retaining required internal
+handlers. Apply [Core admission](../core/core.lumen.md#binding-admission-preserve-existing-instances)
+to every write. Block deactivation when another package still needs
+a public operation that would be withdrawn.
+
+Retire only an inactive registration. Refuse while required by dependents,
+retained reads, recovery obligations or retry settlements without a proven
+alternative. Never cascade retirement to application data. Preserve
+the registration history under ordinary scope rules.
+
+Apply the same validation to every path, including import. Publish the
+entire change, effective descriptors, handlers and discovery results
+atomically. An observer sees one consistent snapshot. A failed change
+leaves the previous state intact. An installation may restrict writes
+to [registration operations](../registration/registration.lumen.md).
+A fixed installation need not offer administration.
 
 ## Reflection
 
 ### Requirements
 
-#### [package-visibility] Protect the complete binding map
+#### [package-visibility] Protect the complete registration
 
-Installation grants no read or invocation rights. Before returning any
-Package revision, check whether the caller may see every binding in it,
-including import and member identities. If any binding is hidden, the
-service MUST withhold the whole Package from that caller. Apply
-[Protocol authorization](../../protocol.lumen.md#s3-8) to point reads
-and omit the Package from enumeration. Never remove entries from the
-stored map or return a partial map. Independently visible members remain
-readable and discoverable where offered.
+Installation grants no read or invocation rights. Check visibility of
+the entire definition, all declared member identities and import
+selections before returning any binding revision, including a projected
+read. If disclosure would reveal hidden facts, withhold the whole
+registration under [Protocol authorization](../../protocol.lumen.md#s3-8).
+Omit it from enumeration. Never present a redacted binding as complete.
+Independently visible descriptors remain discoverable. Complete backup
+requires authorization for all included records.
 
 #### [package-reflection] Read the whole member
 
@@ -897,24 +949,17 @@ Use the operation's installed ID for invocation.
 
 ### Acceptance examples
 
-- Install `ticket` and `rename` at unrelated IDs. Reading the bound
-  `rename` descriptor as JSON and finding it by JSON operation discovery yield the same
-  signature and metadata at the same revision. Omit the member authority
-  in the source and verify both responses carry the package authority.
-- Reject member addresses with a foreign scope or revision. Accept a
-  revision on an import pointing to a readable Package revision.
-- On a versioned scope, upgrade `rename` in place at `ops/r` from v1 to
-  v2. Read the v1 Package revision directly and through a pinned import.
-  Both maps give `{"id":"ops/r"}`. A fresh call to `/ops/r/-/call`
-  executes v2. After retiring that permanent ID and installing a replacement
-  elsewhere, a fresh call to the old path returns 410.
-- Give one caller Package read access and visibility of `ticket` but
-  hide `rename`. For that caller the Package and hidden operation point
-  reads return 403 or concealed 404, including historical reads. List
-  omits both. Type discovery includes `ticket` and operation discovery
-  omits `rename`. A fully authorized caller still reads both bindings.
-- Replace `rename` with a duplicate `ticket`. Installation fails and
-  the original `rename` remains callable under the previous binding.
+- Read `sys/packageBindings/pb-17` and the visible descriptor
+  `sys/packages/tools/archive/read`. Compare its identity and signature
+  with discovery. Rename the binding. Verify the same registration ID,
+  moved descriptor, unchanged definition and preserved import selection.
+- Switch `tools` to another release. A new invocation selects that
+  release. A retained pin reads the earlier binding. A keyed retry
+  follows the original [settlement](../../protocol.lumen.md#s5).
+- Hide one member. Withhold the binding on current and historical reads
+  and in enumeration. A different visible member remains readable.
+- Try a duplicate member or an import cycle. Verify no catalog change.
+
 - A parameter with an optional string schema accepts omission and
   rejects null. A required union of string and literal null does the reverse
   for those two inputs.

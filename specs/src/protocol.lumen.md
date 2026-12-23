@@ -26,6 +26,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/changes`](#s4-5) | `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
+| [`GET /-/packages`](#s4-9) | `pageSize` | Index or current PackageBinding representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation, page or item stream | JSON, Markdown, JSONL or SSE |
 | [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
@@ -68,6 +69,7 @@ the requirements. Blocks marked **Open** describe unsettled choices.
   - [4.6 Installed types · `GET /-/types`](#s4-6)
   - [4.7 Installed operations · `GET /-/operations`](#s4-7)
   - [4.8 Pages · `GET /-/pages/{token}`](#pages)
+  - [4.9 Registrations · `GET /-/packages`](#s4-9)
 - [5 Invocation](#s5)
   - [5.1 The invocation model](#s5-1)
   - [5.2 Call · `POST /{opPath}/-/call`](#s5-2)
@@ -233,7 +235,12 @@ The reserved `sys/` prefix holds system resources, including installed
 descriptors and aliases. The `bdp/` prefix is available for ordinary
 resource IDs. For example, `GET /bdp/notes` uses Show. Services MAY
 continue to advertise existing artifact URLs through discovery.
-An intrinsic has no resource ID, writable body or independent revision history.
+The fixed HTTP entry point itself has no resource ID or history.
+Keep durable `sys/packageBindings/` registrations separate from intrinsic
+`sys/packages/` descriptors. An intrinsic member path identifies a
+catalog slot. Its current descriptor can change or disappear on a
+namespace switch. This does not retire or reuse a permanent stored ID.
+Never satisfy an earlier descriptor pin with a replacement.
 
 Reject unknown actions with 404. An unsupported method on a known target returns 405 with `Allow`. Decode a query parameter exactly once. Reject malformed or repeated scalar controls with 400.
 
@@ -339,7 +346,7 @@ strings with JSON Unicode escapes. Never join values with commas.
 
 Apply the same request defaults and checks on GET as on Call, with one
 exception for bootstrap. On `GET /`, `GET /-/capabilities`,
-`GET /-/types` and `GET /-/operations`, apply defaults and validate
+`GET /-/types`, `GET /-/operations` and offered `GET /-/packages`, apply defaults and validate
 supplied values, but waive missing required request metadata. The
 exception applies whether the client is discovering flags or the user
 requested the inventory directly. It does not bypass authorization or change visibility.
@@ -481,9 +488,10 @@ The last column gives the result for an explicit wildcard alone.
 | `/-/capabilities` | Markdown | Capabilities | 406 | Capabilities |
 | `/-/types` | Markdown | Array | Lines | Array |
 | `/-/operations` | Markdown | Array | Lines | Array |
+| `/-/packages` | Markdown | Array | Lines | Array |
 | `/-/list` | Array | Array | Lines | Array |
 
-All four discovery reads MUST also accept explicit `text/markdown`.
+All offered discovery reads MUST also accept explicit `text/markdown`.
 Send `Vary: Accept` on negotiated responses, retaining other variation
 fields. Keep validators specific to the selected format and caller view.
 Use [§3.3](#s3-3) for JSON and JSONL. The discovery default does not
@@ -491,7 +499,7 @@ extend to List, revisions, changes, export or other collections.
 
 Clients can request JSON explicitly or read the structured Markdown front matter.
 For example, a CLI honoring `--output-mode json` requests JSON. A supported
-`--output-mode jsonl` requests JSONL on either index. A client must not
+`--output-mode jsonl` requests JSONL on any offered index. A client must not
 silently replace an explicit format with the Markdown default.
 
 ###### [discovery-overview] Describe the service at its public root
@@ -904,7 +912,7 @@ operation”. Escape inline text so content cannot add links or headings.
 Each link MUST resolve to the member’s current GET under the public
 mount. Encode its installed ID by segment ([§3.1](#s3-1)). Never
 synthesize it from a binding and name or point to the invocation URL.
-Two installations with the same name keep their separate links.
+Two releases exporting the same member name keep separate links.
 
 For an authorized Markdown read with no visible entries return 200 and
 an explicit empty message. See [§7.1](#s7-1) for machine encodings.
@@ -934,13 +942,13 @@ once per installed ID. Send whole representations in JSON and JSONL. For callabl
 
 #### Example
 
-For an operation named `rename` installed at `actions/42`, the default
+For an operation named `rename` installed at `sys/packages/tools/rename`, the default
 index under `https://example.org/stores/a/` could read
 
 ```markdown
 # Operations
 
-- [rename](https://example.org/stores/a/actions/42) — Rename a ticket.
+- [rename](https://example.org/stores/a/sys/packages/tools/rename) — Rename a ticket.
 ```
 
 An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5](#s5-5). Read the whole descriptor with `GET /demo/matches` and `Accept: application/json`. Omitting `Accept` returns its Markdown projection.
@@ -955,7 +963,7 @@ Follow **Next page**. No prior discovery, cursor construction or request body is
 ###### [page-transfer] Select a bounded transfer
 
 A single positive decimal `pageSize` requests pages on List, Types,
-Operations, Revisions, Changes, Export and Calls returning a sequence or
+Operations, Registrations, Revisions, Changes, Export and Calls returning a sequence or
 stream. For a Call append it to the POST URL, outside the arguments.
 Reject invalid sizes, duplicates and use on other result types with
 400 `invalid-parameter` before execution. Without this control use the ordinary route framing. Page rules override the ordinary response framing,
@@ -969,7 +977,7 @@ On a continuation offer the previous page's media first. An explicit
 an explicit `format` unchanged in the next URL. A bare continuation
 without a preference therefore preserves JSON after a JSON Call.
 
-Without `pageSize`, JSON on List, Types, Operations and Revisions
+Without `pageSize`, JSON on List, Types, Operations, Registrations and Revisions
 remains a bare array. With it, return the Page object directly, even
 for one page, an empty result or a Call. A paged Call uses its normal
 request body. Read later pages by GET alone. No channel is created.
@@ -1069,6 +1077,54 @@ Reject malformed, duplicate and unsupported predicates with 400
 > **Open** — Exercise scalar quoting, exact versus inherited type
 > selection and envelope field names separately. List retains full-ID
 > ordering. Use a query operation for a date sort.
+
+### 4.9  Registrations · `GET /-/packages` <a id="s4-9"></a>
+
+Discover stored definitions with their exact local resolutions. This
+optional collection needs no Call support. Registration and removal
+are separate administrative operations.
+
+##### Requirements
+
+###### [registrations-installed] Enumerate visible registrations
+
+Advertise support as `basis.packages: {}` and link the offered index
+from the mounted root when visible. An unsupported route returns 501 under [§7.3](#s7-3). Apply [discovery](#s4-1), including
+the distinction between denial and an authorized empty inventory.
+
+Return `seq<rep<PackageBinding>>` in full local ID order. Include each
+visible active or inactive registration once. Apply [Model visibility](packages/model/model.lumen.md#reflection)
+before ordering, paging or rendering. Never include a retired registration
+in this collection. Each structured item MUST agree with the whole
+point read for that caller and snapshot, including `body.definition`.
+The only collection parameter is [pageSize](#pages). Apply the common
+`format` control unchanged.
+
+Use the [index rules](#s4-6) for Markdown. Link the binding name to
+the registration's Show URL under the public mount. Give the declared
+name, version and state. Keep the link independent of the
+member namespace. For example a registration serving `cloud/CloudTask`
+can link to `/blog/sys/packageBindings/pb-23`. Its type descriptor lives
+at `/blog/sys/packages/cloud/CloudTask`. A page preserves whole items
+in front matter. A visible type does not imply a visible registration.
+
+###### [binding-persistence] Transfer registrations as durable state
+
+Each changed binding participates in the ordinary transaction, revision,
+Changes where offered, and export rules. No-op configuration emits no
+resource change. Intrinsic member descriptors have no separate change
+events or backup rows. Reconstruct them from the registrations.
+Complete export requires authorization for all included definitions.
+
+On import stage the registration set and resolve dependencies before
+publishing any affected catalog. A consumer may precede its dependencies
+in the file. Preserve exact selections and pins. Verify them against the
+resulting registrations, including any retained destination records.
+Refuse an unrecoverable selection or partial switch. Never silently
+resolve a newer release or execute instructions from the archive.
+Apply the same checks at each restored history boundary. Preserve
+[accepted key protection](#s5) across a live switch. Reauthorize and
+compare a retry under its saved contract before consulting a replacement.
 
 ## 5  Invocation <a id="s5"></a>
 
@@ -1782,10 +1838,10 @@ The document returned by `GET /-/capabilities` separates scope-wide traits from
 the intrinsics supported here. The presence of an optional intrinsic means the service offers
 it. Absence means unsupported. A supported intrinsic may still deny access.
 
-Every HTTP scope MUST support all four discovery GETs in [§4.1](#s4-1),
-Show and List. Each authorized inventory read returns 200, even when
+Every HTTP scope MUST support discovery at the root, Capabilities,
+Types, Operations, Show and List. Registration discovery is optional. Each authorized inventory read returns 200, even when
 empty. In that case return `[]` for JSON, zero lines for JSONL and the
-empty index for Markdown. Either inventory can be empty independently. A read-only service needs no invocation engine. Every implementation must support the default response for each offered route and both collection encodings where specified. Authentication cannot convert the absence of a capability into a successful empty result.
+empty index for Markdown. Each inventory can be empty independently. A read-only service needs no invocation engine. Every implementation must support the default response for each offered route and both collection encodings where specified. Authentication cannot convert the absence of a capability into a successful empty result.
 
 ##### Requirements
 

@@ -34,7 +34,8 @@ EXCLUDE = {"asbuilt", "batch"}
 # Draft manifests and all their listed sources stay outside the single-file
 # release pipeline until it can resolve package imports and file ownership.
 # stdlib-proposed stays source-only, including every file listed by its manifest.
-DRAFT_DIRECTORIES = {"core", "model", "operation", "stdlib-proposed", "beads-common"}
+# Registration imports the successor Model and Core. Bind it in test_rc7.py.
+DRAFT_DIRECTORIES = {"core", "model", "operation", "registration", "stdlib-proposed", "beads-common"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.

@@ -79,6 +79,44 @@ class AccessSchema(unittest.TestCase):
 
 
 class Model(unittest.TestCase):
+    def test_registration_package(self):
+        from lumen.bind import load_package
+
+        base = ROOT / "specs/src/packages"
+        allowed = {name: base / name / f"{name}.lumen.md" for name in ("model", "core")}
+        bound = load_package(base / "registration/registration.lumen.md",
+                             resolve=lambda _, key, req: allowed[req.package],
+                             ambient=("any", "bool", "null", "number", "string", "Result",
+                                      "Outcome", "seq", "stream"))
+        self.assertFalse(bound.diagnostics)
+        self.assertEqual(set(bound.root.exports), {"registerPackage", "configureBindings",
+                         "deregisterPackage", "BindingChange", "BindingState", "ImportChoices"})
+
+    def test_registration_example(self):
+        from jsonschema import Draft202012Validator
+
+        doc = (ROOT / "docs/design/BDP-package-evolution.md").read_text()
+        registration = yaml.safe_load(doc.split("````yaml\n")[1].split("\n````")[0])
+        definition = yaml.safe_load(registration["definition"].split("---\n")[1])
+        self.assertEqual(definition["package"], registration["packageName"])
+        self.assertEqual(definition["authority"], registration["packageAuthority"])
+        self.assertEqual(definition["version"], registration["version"])
+        self.assertEqual(definition["imports"]["issue"]["version"], "^0.2.0")
+        self.assertEqual(registration["imports"]["issue"]["version"], "0.2.5")
+        self.assertEqual(definition["beadTypes"]["CloudTask"]["refines"], "issue.Task")
+        move = yaml.safe_load(doc.split("```yaml\nchanges:")[1].split("```")[0])
+        self.assertEqual(move[0]["binding"], registration["imports"]["issue"]["binding"])
+        self.assertEqual(len({item["bindingName"] for item in move}), len(move))
+
+        schema = json.loads(build(ROOT)["set1.schema.json"])
+        check = Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/model.PackageBinding"})
+        check.validate(registration)
+        check.validate(dict(registration, state="inactive"))
+        for changes in ({"members": {}}, {"state": "retired"}, {"definition": None},
+                        {"imports": {"issue": {"id": "sys/packageBindings/pb-17"}}}):
+            with self.subTest(changes=changes):
+                self.assertFalse(check.is_valid(registration | changes))
+
     def test_native_reflection_examples(self):
         from memory import installed
 

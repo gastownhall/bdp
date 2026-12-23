@@ -900,6 +900,8 @@ type ReadLimits { maxLimit?: integer }
 ### BasisCapabilities
 
 Each entry describes an intrinsic offered by this service.
+`packages` advertises [registration discovery](../../protocol.lumen.md#s4-9)
+only. It grants neither administration nor access to hidden definitions.
 
 ```lumen!
 type BasisCapabilities {
@@ -909,6 +911,7 @@ type BasisCapabilities {
   changes?: { sse: bool, tracing?: bool },
   types: {},
   operations: {},
+  packages?: {},
   export?: { history: bool, continuation?: bool },
   import?: { history: bool, atomic?: bool },
   call?: {}

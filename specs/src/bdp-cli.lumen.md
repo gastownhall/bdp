@@ -651,11 +651,10 @@ Preserve the whole representation for JSON output.
 
 #### [cli-member-address] Preserve installation identity
 
-Take the target from the selected descriptor's `id.id`. When a Package
-is visible, its `members` map supplies exact relative member names and
-local IDs. A slash in a member name belongs to the key. A hidden Package
-can still have visible members. Do not reconstruct its full binding map
-from those members or infer CLI mounts from their resource paths.
+Take the target from the selected descriptor's `id.id`. Match the
+defining authority and complete relative member name. A hidden
+PackageBinding can still have visible members. Never infer a CLI mount
+from the path or use a guessed path in place of discovery.
 
 Package lifecycle commands and the carrier for package-wide CLI hints
 remain open (see §6.1). A service need not provide a package inventory to support

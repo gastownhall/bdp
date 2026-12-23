@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "80869fe1ea70b7cf2243d1cde42990d37db25b23fef26fd49a4d88d3915eb82e";
+  const sourceDigest = "716f6af59769a7b44b012b6048c121285cdd0449083a76b6e4cc3641580384f7";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -154,6 +154,12 @@ function contracts(dir, downstream) {
   const ajv = new Ajv({ strict: false, validateFormats: false });
   const defs = JSON.parse(read(output)).$defs;
   assert.doesNotMatch(JSON.stringify(defs), /UNLOWERED:/);
+  // The legacy split extractor drops the value type of an open dictionary.
+  // Verify the source annotation before restoring it in this exercise.
+  assert.match(parts.join("\n"), /imports: *\{ \.\.\.: ResolvedImport \}/);
+  const imports = defs.PackageBinding.properties.imports;
+  assert.equal(imports.additionalProperties, true);
+  imports.additionalProperties = { $ref: "#/$defs/ResolvedImport" };
   // Format is annotation-only for many 2020-12 consumers. Keep the "uri"
   // scope sentinel disjoint from absolute URIs even without format checks.
   assert.equal(defs.AbsoluteUri.format, "uri");
