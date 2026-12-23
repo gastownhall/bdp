@@ -91,7 +91,7 @@ class Peer(BaseHTTPRequestHandler):
                     "storageClasses": ["durable"],
                     "revisionModel": "versioned",
                     "idModel": "permanent",
-                    "provenance": False,
+                    "provenance": True,
                 },
                 "intrinsics": {
                     "show": {},

@@ -174,6 +174,12 @@ def tracing(folder, trace, schemas):
         equal([response["status"], response["media"]], [200, MEDIA["json"]], "capabilities")
         caps = decode(response["body"])
         schemas["Capabilities"].validate(caps)
+        scope = caps["scope"]
+        equal(
+            [scope["revisionModel"], scope["idModel"], scope["provenance"]],
+            ["versioned", "permanent", True],
+            "versioned scope capabilities",
+        )
         advertised = caps["intrinsics"]["changes"]
         equal(
             advertised,
