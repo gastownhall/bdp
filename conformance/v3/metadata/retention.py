@@ -170,13 +170,11 @@ def feed(port, schemas):
 
 def tracing(folder, trace, schemas):
     with peer(folder, trace) as port:
-        caps = decode(
-            exchange(port, target(path="sys/capabilities", accept=MEDIA["json"]))[
-                "body"
-            ]
-        )["body"]
+        response = exchange(port, target(path="-/capabilities", accept=MEDIA["json"]))
+        equal([response["status"], response["media"]], [200, MEDIA["json"]], "capabilities")
+        caps = decode(response["body"])
         schemas["Capabilities"].validate(caps)
-        advertised = caps["basis"]["changes"]
+        advertised = caps["intrinsics"]["changes"]
         equal(
             advertised,
             {"sse": False} if trace is None else {"sse": False, "tracing": trace},

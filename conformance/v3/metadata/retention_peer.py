@@ -82,7 +82,7 @@ class Peer(BaseHTTPRequestHandler):
         self.send(status, problem(status, code), PROBLEM)
 
     def do_GET(self):
-        if self.path == "/sys/capabilities":
+        if self.path == "/-/capabilities":
             changes = {"sse": False}
             if self.server.tracing is not None:
                 changes["tracing"] = self.server.tracing
@@ -91,8 +91,9 @@ class Peer(BaseHTTPRequestHandler):
                     "storageClasses": ["durable"],
                     "revisionModel": "versioned",
                     "idModel": "permanent",
+                    "provenance": False,
                 },
-                "basis": {
+                "intrinsics": {
                     "show": {},
                     "list": {},
                     "types": {},
@@ -101,14 +102,7 @@ class Peer(BaseHTTPRequestHandler):
                     "changes": changes,
                 },
             }
-            return self.send(
-                200,
-                {
-                    "id": {"id": "sys/capabilities"},
-                    "type": "Capabilities",
-                    "body": body,
-                },
-            )
+            return self.send(200, body)
         if self.path == "/-/changes":
             rows = self.server.db.execute("SELECT event FROM events ORDER BY rowid")
             return self.send(

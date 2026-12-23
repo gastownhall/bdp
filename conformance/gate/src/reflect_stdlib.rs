@@ -471,6 +471,7 @@ mod tests {
             "graph-selection",
             "graph-visible-neighborhood",
             "query-delivery",
+            "query-dynamic",
             "query-order",
             "queryexpr-conditions",
             "stdlib-addressed-scope",
