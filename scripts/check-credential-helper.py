@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 from urllib.parse import urlsplit
 
@@ -46,6 +47,10 @@ def request(doc):
     if ":" in host:
         host = "[" + host + "]"
     port = url.port if url.port is not None else (443 if url.scheme == "https" else 80)
+    prefix = f"{url.scheme}://{host}"
+    if port != (443 if url.scheme == "https" else 80):
+        prefix += f":{port}"
+    require(doc["resource"] == prefix + url.path)
     require(doc["origin"] == f"{url.scheme}://{host}:{port}")
     fields(doc["client"], "name version")
     require(all(isinstance(doc["client"][k], str) and doc["client"][k] for k in ("name", "version")))
@@ -128,6 +133,21 @@ def check_cases():
     print("PASS", count, "helper messages")
 
 
+def upstream(directory, suffix):
+    digest = hashlib.sha256()
+    for group, expected, count in [("invalid", False, 65), ("valid", True, 18)]:
+        paths = sorted((directory / group).glob("*.json" + suffix))
+        require(len(paths) == count)
+        for path in paths:
+            data = path.read_bytes()
+            name = path.relative_to(directory).as_posix().removesuffix(suffix)
+            digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+            if accepts(data, path.name.startswith("request-")) != expected:
+                raise SystemExit("FAIL " + name)
+    require(digest.hexdigest() == "f5e1d200979b52ad8c6c8722fd871f5d5f3d7c23ac1ea59f720d715b1c7d3b31")
+    print("PASS pinned helper fixtures (18 valid, 65 invalid)")
+
+
 def synthetic(action):
     """Run only as the disposable executable next to its synthetic inputs."""
     def reply(kind, **values):
@@ -155,9 +175,50 @@ def synthetic(action):
         reply("CredentialError", error="access_denied")
     with (root / "events").open("a") as events:
         print(account, action, file=events)
+    control = root / "control.json"
+    if control.exists():
+        mode = json.loads(control.read_text()).get(account, "")
+        if mode == "environment" and os.environ.get("FOO_PROFILE") != "fixture-profile":
+            reply("CredentialError", error="invalid_request")
+        # Store only synthetic identifiers, never a token or raw request.
+        with (root / "calls").open("a") as calls:
+            print(json.dumps([account, action, doc["resource"], doc["refresh"]]), file=calls)
+        if mode == "wait-" + action:
+            (root / "waiting").touch()
+            time.sleep(10)
+            reply("CredentialError", error="temporarily_unavailable")
+        if mode == "record":
+            reply("CredentialError", error="access_denied")
+        if mode == "interaction":
+            reply("CredentialError", error="interaction_required")
+        if mode == "diagnostics":
+            print("probe-diagnostic" + " test " * 800 + "discard-this-tail", file=sys.stderr)
+            raise SystemExit(1)
+        if mode == "bad-action":
+            reply("CredentialError", error="unsupported_action", supported=None)
+        if mode == "missing-version":
+            reply("CredentialError", error="unsupported_version")
+        if mode == "bad-version":
+            reply("CredentialError", error="unsupported_version", supported=["beads.credential/v2"])
+        if doc["refresh"]:
+            expected = json.loads((root / "refresh.json").read_text())
+            if (doc.get("challenge") != expected["challenge"] or
+                    doc["refused_token_sha256"] != hashlib.sha256(tokens[key].encode()).hexdigest()):
+                reply("CredentialError", error="invalid_request")
+            (root / "refresh-validated").touch()
+            reply("Credential", access_token=expected["token"], expires_in=5)
+        # A second mutating login overwrites the existing fixture session.
+        slot = root / hashlib.sha256(key.encode()).hexdigest()
+        if action == "login" and account != "robot":
+            slot.write_text("changed" if slot.exists() and slot.read_text() != "removed" else "active")
+        if action == "logout" and slot.exists():
+            slot.write_text("removed")
+        if action == "get" and account != "robot":
+            if not slot.exists() or slot.read_text() != "active":
+                reply("CredentialError", error="interaction_required")
     if account == "denied":
         reply("CredentialError", error="access_denied")
-    if account == "malformed":
+    if account == "malformed" or (control.exists() and mode == "malformed"):
         reply("Status", access_token=tokens[key])
     if action == "get":
         reply("Credential", access_token=tokens[key], subject=account)
@@ -220,14 +281,9 @@ elif __name__ == "__main__":
     parser.add_argument("--fixtures", type=Path, help="pinned #8839 credhelper directory")
     parser.add_argument("--exercise", action="store_true", help="run the synthetic helper directly")
     args = parser.parse_args()
+    upstream(CORPUS / "credhelper", ".fixture")
     if args.fixtures:
-        for group, expected, count in [("valid", True, 18), ("invalid", False, 65)]:
-            paths = sorted((args.fixtures / group).glob("*.json"))
-            require(len(paths) == count)
-            for path in paths:
-                if accepts(path.read_bytes(), path.name.startswith("request-")) != expected:
-                    raise SystemExit("FAIL " + path.name)
-            print("PASS", len(paths), group)
+        upstream(args.fixtures, "")
     check_cases()
     if args.exercise:
         exercise()

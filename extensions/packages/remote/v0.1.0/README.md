@@ -10,8 +10,9 @@ See the [normative binding and provenance](src/remote.lumen.md#credential-helper
 The command remains `bd remote login work --provider company` or its
 `bdp` equivalent. No separate authentication command group is required.
 
-The offline checker scores the local message cases independently from
-the remote CLI counts. To compare its decisions with the proposed Beads
+The offline checker scores 20 local message cases and the digest-pinned
+[83 upstream examples](conformance/credhelper/README.md) independently
+from the remote CLI counts. CI requires neither client binary. To compare its decisions with the proposed Beads
 [#8839 fixtures](https://github.com/gastownhall/beads/tree/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/internal/creds/testdata/credhelper),
 supply the directory from commit `fac8f9107897d8bd51cd23bc1197f2767b5c70a8`.
 The direct exercise uses Python 3.11+ on Unix and creates its own
@@ -26,6 +27,34 @@ python3 scripts/check-credential-helper.py --exercise
 These checks cover message examples and action selection. They do not
 certify client behavior, real consent, concurrent refresh, timeout handling
 or OAuth discovery. Never reuse a score from another provider protocol.
+
+## Shared client regressions
+
+On Unix, pass one or both absolute paths to trusted development binaries.
+Each case starts with a disposable home. No live issuer or database is needed.
+
+```sh
+python3 scripts/check-remote-accounts.py --bd /absolute/path/to/bd --bdp /absolute/path/to/bdp
+python3 scripts/check-remote-accounts.py --bdp /absolute/path/to/bdp --only login --only logout --only whoami
+```
+
+The same recording helper checks bd with v0 and BDP, and bdp with BDP.
+The canonical spelling probe rejects login locally before verification.
+The helper keeps synthetic session state and deliberately damages it on a
+second mutating login. Cases check selection, safe reuse across provider
+IDs, configuration conflicts, failed replacements, shared and repeated
+logout, environment filtering, stderr bounds and malformed negotiation.
+The cancellation probes interrupt the second helper in a three-row command
+with SIGINT and check the last registration and its continued access.
+These process tests use no terminal and simulate no human input.
+
+Loopback read probes require the exact five-second replacement on retry,
+the refused-token hash, challenge filtering and no additional get. They
+also check identical-token refusal, a second 401 and 403. They do not
+grade concurrent callers, write idempotency or real issuer behavior.
+The runner returns nonzero on any failed scenario. Report the binary
+digests alongside the case verdicts. Never transfer these results to
+other client revisions.
 
 ## Executable bd profile
 
