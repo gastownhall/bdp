@@ -76,6 +76,10 @@ Run interactive steps serially in argument order. Deduplicate repeated names. Us
 
 Follow the [helper cache and resource rules](remote.lumen.md#credential-helpers).
 Keep account configuration distinct for separate identities, even at one URL.
+To share work’s active account, explicitly select its helper and account
+for office. The client verifies access with get alone. If that session needs
+interaction, inspect the affected aliases before running `bd remote logout work`
+and signing in again. Repeating logout reports unavailable.
 
 For whoami report anonymous only with evidence of anonymous access. Report signed out for a known missing credential, expired for confirmed expiry and unavailable for provider failure. If no reliable evidence exists report unknown.
 

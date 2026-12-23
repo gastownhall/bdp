@@ -201,7 +201,11 @@ in the reason. Eligibility does not verify service support or identity.
 Never read credentials or start a helper to enumerate providers.
 Only trusted personal configuration can map an ID to an executable,
 permitted resource and nonsecret string configuration including account.
-Reject duplicate IDs. A service, project or remote registration cannot
+Use the same eligible set for enumeration and selection. Resolve an explicit
+ID, including an advertised built-in, before consuming any credential input.
+An omitted flag is not an explicit choice. Never favor an implicit built-in
+over an eligible saved choice or silently break a tie. Report all eligible
+IDs on ambiguity without activating any provider. Reject duplicate IDs. A service, project or remote registration cannot
 choose or override that mapping. Generic built-ins are optional in Go.
 Rust uses external helpers. Keep explicit account selection isolated
 from anonymous and legacy credential paths, including environment overrides.
@@ -232,23 +236,56 @@ is required. A service version never determines the helper version.
 
 Invoke the trusted executable directly with one action argument. Supply a
 nonsecret `CredentialRequest` via `BEADS_CREDENTIAL_REQUEST` after environment
-filtering. Use the exact selected endpoint including mount as `resource`,
-the normalized scheme, host and explicit port as `origin`, and the selected
-string mapping as `config`. Never pass a personal alias or token as an
+filtering. Remove all BD_* and BEADS_* variables, project-eligible and
+project-imported variables and all configured client secret variables.
+Preserve unrelated helper settings such as AWS_PROFILE. Set the request
+last. For get and logout, drain stderr, retain at most its first 4 KiB
+and surface sanitized, nonsecret failure diagnostics. Keep login prompts
+on the user's terminal.
+
+Use the canonical endpoint as `resource`. Lowercase scheme and host, apply
+IDNA to DNS names, omit the default port (HTTPS 443, HTTP 80), and retain
+other ports. Preserve the exact mount, including case and trailing slash.
+Use the same authority with an explicit effective port and no path as
+`origin`. Thus `HTTPS://Example.COM:443/M/` and `https://example.com/M/`
+both give `https://example.com/M/` and `https://example.com:443`.
+The mount `/M` remains distinct. Apply this rule to helper selection,
+all three actions and cache keys. Use the selected string mapping as
+`config`. Never pass a personal alias or token as an
 argument. Only explicit `login` may interact. Require noninteractive `get`
 for credentials. Optional `login` and `logout` return token-free `Status`.
 Never print raw helper output. Only a valid nonzero `CredentialError`
 with `unsupported_action` permits local-only handling of an optional action.
-Reject incompatible replies and never fall through to another account.
+Validate the complete envelope before interpreting an error. The member
+`supported` must be absent even as null except on `unsupported_version`,
+where it must be a nonempty array of nonempty version strings including
+the reply's apiVersion. Malformed errors permit neither fallback nor
+negotiation. Preserve interaction_required, cancellation and provider
+failure as distinct outcomes.
 
-Isolate helper state by resource and configured account. Distinct aliases
-alone provide no isolation. Share in-flight acquisition and cache only for
-the same executable, origin, resource and digest of the full configuration.
-On 401 follow the pinned single-refresh rules, including the refused token
-digest and filtered first Bearer challenge. Treat challenge values as
-untrusted data. Never use them to select an executable or widen grants.
-Retry at most once with a different credential. Never refresh on 403,
-forward credentials across mounts or follow redirects.
+### Challenges and replay
+
+Isolate helper state by resource and configured account. Share in-flight
+acquisition and cache only for the same resolved executable, origin,
+resource and digest of the full configuration. On a retryable 401 use the
+first Bearer challenge, comparing scheme and parameter names without case
+and respecting quoted commas. Send scheme and only realm, error, scope and
+resource_metadata. Omit every occurrence of a duplicated parameter.
+Drop individual values containing bytes outside printable ASCII or exceeding
+256 bytes before sanitization, without truncation. Preserve other valid
+parameters. Above 1024 total value bytes drop resource_metadata, scope,
+then realm until within budget. Omit challenge if no Bearer challenge
+exists. Never use these data to choose a helper, fetch a URL or widen grants.
+
+Apply the pinned single-flight rules. Share at most one refresh per refused
+token per cache key. Send refresh true with the lowercase SHA-256 hex
+digest of the refused token alone. A different credential already acquired
+for this key can satisfy the refresh. Carry that exact valid replacement
+directly into one eligible retry, even inside the cache safety window.
+Do not run another ordinary get between refresh and retry. A returned
+identical token or second 401 is a final authentication rejection, distinct
+from a helper failure. Never refresh on 403, replay a non-replayable
+operation, forward credentials across mounts or follow redirects.
 
 ```lumen!
 ---: Public provider capabilities and selection evidence.
@@ -361,7 +398,10 @@ only for an unnamed connection. Successful rows omit error. Failed rows
 include a structured RemoteError in error. Continue after ordinary failures.
 On cooperative cancellation preserve completed rows, cancel any pending flow,
 and mark the interrupted and every unstarted row cancelled. Start no further
-interaction. For unstarted logout rows return empty aliases and directories,
+interaction. Cancellation covers the entire batch, including helper calls,
+refresh, protected verification, identity checks and logout cleanup. Do not
+start another call or mutate an unstarted target after interruption.
+For unstarted logout rows return empty aliases and directories,
 removed false and revocation notRequested. For cancelled whoami rows use
 state unavailable. Never imply a transaction across targets. Return nonzero
 for any command or row failure, zero for complete success.
@@ -377,7 +417,19 @@ Method flags require a compatible local implementation. Never inject
 tokens into helper config or invent action arguments. Never prompt unattended.
 
 For `remote login NAME --provider ID`, resolve the local mapping and account.
-Use optional login for interactive sign-in. For a get-only helper, report
+Match a bound account by canonical resource, resolved helper executable
+path and exact nonempty account string, independently of aliases and
+provider IDs. Compare the remaining configuration as a string map.
+Any disagreement for this key is a conflict before helper activation.
+A repeated selection or intentional second alias for an active account
+must reuse it through noninteractive get and verified service access only.
+Never run mutating login or compensating logout for a bound account.
+If interaction is required and a separate account cannot be isolated,
+explain which active name to log out first with `remote logout NAME`,
+warn about shared aliases and require explicit user action. Do not
+invalidate live helper state during a failed or cancelled replacement.
+
+For an unbound account use optional login for interactive sign-in. For a get-only helper, report
 that login is unsupported and verify access with get before binding locally.
 A successful binding does not prove an interactive sign-in. Interrupting
 login stops further work. Bind only after verified access
@@ -435,11 +487,13 @@ operation login(
 ## Logout
 
 Identify affected aliases and directory bindings before removal. Invoke optional logout
-once per distinct helper, resource and configuration. Invalidate the matching
+at most once per active account key from the preflight snapshot. Report
+all affected references, including those under different provider IDs. Invalidate the matching
 cache and remove the local login while preserving account selection.
 Report unsupported logout as local removal only. A Status alone never
 proves revocation. An unbound name must never borrow another login at the same URL.
-When no login is selected, report unavailable with removed false, empty
+A retained signed-out selection is not an active binding. On repeated logout
+or when no login is selected, invoke no helper and report unavailable with removed false, empty
 reference arrays and revocation notRequested. Report wider issuer effects separately. Failed or unsupported
 requested revocation fails the command even if local removal succeeds.
 
