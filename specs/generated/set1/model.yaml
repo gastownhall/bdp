@@ -1,6 +1,6 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:model
+authority: urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model
 beadSchemas:
   LocalName:
     $metadata:
@@ -12,6 +12,15 @@ beadSchemas:
     properties:
       authority:
         type: Authority
+        optional: true
+      type:
+        type: PathString
+  TypeTest:
+    properties:
+      authority:
+        anyOf:
+        - type: Authority
+        - type: 'null'
         optional: true
       type:
         type: PathString
@@ -312,7 +321,7 @@ beadSchemas:
       isType:
         properties:
           type:
-            type: TypeRef
+            type: TypeTest
           match:
             anyOf:
             - const: exact

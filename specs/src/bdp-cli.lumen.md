@@ -82,6 +82,15 @@ commands (see §6).
 > principal to fill an absent role". A `--principal` on `create`/`put` is therefore a usage error
 > rather than a silently dropped argument.
 
+Accept `--request-metadata` even when the service declares no keys.
+Apply [Core flag binding](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)
+and [Protocol §3.5](protocol.lumen.md#s3-5) on the user's requested
+operation. Invalid input, including malformed JSON, duplicate keys
+and conflicting metadata sources, is a usage error (§10). Exit 1
+without dispatching the requested operation or emitting a Problem.
+Internal bootstrap reads omit user values. An empty object adds no
+request metadata headers.
+
 ## 3. Route selection
 
 Resolve the selected operation in the addressed service. Use its declared

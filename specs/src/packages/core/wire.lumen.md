@@ -151,8 +151,24 @@ type Provenance {
   inception:         "create" | "import" | "revive" | "unknown",
   committedAt:       Timestamp,
   previousRevision?: Rev,
+  creation?:         CreationEvidence,
   message?:          string,
   metadata?:         Metadata
+}
+```
+
+### CreationEvidence
+
+These service-recorded facts describe the start of the current period
+of existence. They survive later writes. Omit unavailable legacy facts.
+See [Protocol §2.4](../../protocol.lumen.md#s2-4).
+
+```lumen!
+type CreationEvidence {
+  principals:  [ Principal ],
+  committedAt?: Timestamp,
+  message?:    string,
+  metadata?:   Metadata
 }
 ```
 
@@ -724,7 +740,8 @@ The capabilities document combines scope properties with the supported Protocol 
 ```lumen!
 type Capabilities {
   scope:            ScopeCapabilities,
-  basis:            BasisCapabilities,
+  intrinsics:       IntrinsicCapabilities,
+  pages?:           PageCapabilities,
   requestMetadata?: [ParameterDeclaration],
   replyMetadata?:   [ParameterDeclaration]
 }
@@ -739,7 +756,8 @@ Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live 
 ##### [service-metadata] Describe the keys understood by this service
 
 Each list uses Model’s [ParameterDeclaration](../model/model.lumen.md#parameterdeclaration).
-An absent list is empty. Bind by exact name within each direction. Both
+Declarations are optional. An absent list is empty.
+Bind by exact name within each direction. Both
 records remain open. Preserve unfamiliar keys and values, including
 structured JSON, without treating them as arguments or credentials.
 These declarations do not describe stored resource metadata, caller
@@ -769,7 +787,9 @@ of a stream. Reply declarations cannot define defaults. Ignore their
 input hints. A bare Problem has no Reply obligations. Preserve metadata
 when exposing the full Reply without adding it to the operation result.
 [Protocol §3.5](../../protocol.lumen.md#s3-5) binds these values on HTTP,
-including for GETs that have no invocation envelope.
+including for GETs and the initial successful paged Call. Each successful
+Page carries declared reply values in HTTP headers. Validate those values
+against the same declarations before accepting any items or following `next`.
 
 ##### [service-metadata-cli] Project provider flags at the selected scope
 
@@ -785,13 +805,17 @@ Expose it wherever global flags are legal. Ignore short aliases. Use
 over operation flags, which win over service flags. Suppress an invalid
 hint or every ambiguous service spelling. The underlying keys remain
 available through `--request-metadata`, which accepts one JSON object.
+It can also supply undeclared keys, including nested JSON, with or
+without request declarations. Retain them on GET and Call using
+[Protocol §3.5](../../protocol.lumen.md#s3-5).
 
 Parse values by the declared type. A bare boolean flag means true, and
 `--trace=true` and `--trace=false` set explicit values. Preserve zero
 and empty strings. Reject duplicate keys, including after JSON escape
 decoding, repeated flags and conflicts between producers even when the
 values agree. Check supplied values and missing required inputs without
-defaults before sending. Never fill in an omitted default on the client.
+defaults before sending, subject to the Protocol bootstrap exception.
+Never fill in an omitted default on the client.
 
 ##### [service-actor-hint] Treat actor as a service flag
 
@@ -820,8 +844,8 @@ The following is the entire response document.
 
 ```json
 {
-  "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent"},
-  "basis": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
+  "scope": {"storageClasses":["durable"],"revisionModel":"versioned","idModel":"permanent","provenance":true},
+  "intrinsics": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
   "requestMetadata": [
     {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
      "about":"Select the workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
@@ -872,6 +896,46 @@ Accept: text/markdown
 BDP-Meta-workspaceId: "engineering"
 ```
 
+For the same POST with `?pageSize=1`, the first successful response
+can be an empty intermediate page. The required string travels in a
+response header.
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Vary: Accept
+BDP-Meta-traceId: "t1"
+
+{"items":[],"next":"https://example.org/-/pages/p2"}
+```
+
+The client follows that URL without repeating the Call.
+
+```http
+GET /-/pages/p2 HTTP/1.1
+Host: example.org
+Accept: text/markdown
+BDP-Meta-workspaceId: "engineering"
+BDP-Meta-trace: false
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown
+Vary: Accept
+BDP-Meta-traceId: "t2"
+
+---
+items: []
+---
+
+End of results.
+```
+
+In either response, a missing field, `BDP-Meta-traceId: 7` or
+`BDP-Meta-traceId: null` invalidates the page even though its body
+is well formed.
+
 ## Scope capabilities
 
 ### ScopeCapabilities
@@ -883,6 +947,7 @@ type ScopeCapabilities {
   storageClasses: [StorageClass],
   revisionModel:  RevisionModel,
   idModel:        IdModel,
+  provenance:     bool,
   aliases?:       AliasCaps
 }
 ```
@@ -897,12 +962,27 @@ An advertised limit bounds a read window.
 type ReadLimits { maxLimit?: integer }
 ```
 
-### BasisCapabilities
+### PageCapabilities
+
+The optional service-wide [page policy](../../protocol.lumen.md#pages)
+bounds each delivery and guarantees a minimum lifetime for each continuation.
+When present, supply both values as positive integers.
+
+```lumen!
+type PageCapabilities {
+  ---jsonschema: { minimum: 1 }
+  maxPageSize: integer,
+  ---jsonschema: { minimum: 1 }
+  minLifetimeSeconds: integer
+}
+```
+
+### IntrinsicCapabilities
 
 Each entry describes an intrinsic offered by this service.
 
 ```lumen!
-type BasisCapabilities {
+type IntrinsicCapabilities {
   show: {},
   list: ReadLimits,
   revisions?: ReadLimits,

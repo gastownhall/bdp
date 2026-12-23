@@ -186,6 +186,9 @@ try {
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
   original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown"] };
   original.ParameterDeclaration.properties.default = {};
+  original.ScopeCapabilities.properties.provenance = { type: "boolean" };
+  original.ScopeCapabilities.required.push("provenance");
+  original.Provenance.properties.creation = { $ref: "#/$defs/CreationEvidence" };
   original.Request.properties.metadata = { $ref: "#/$defs/RequestMetadata" };
   for (const name of ["requestMetadata", "replyMetadata"]) {
     original.Capabilities.properties[name] = {
@@ -243,6 +246,13 @@ try {
   ]) {
     original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
   }
+  original.IntrinsicCapabilities = original.BasisCapabilities;
+  delete original.BasisCapabilities;
+  const caps = original.Capabilities;
+  delete caps.properties.basis;
+  caps.properties.intrinsics = { $ref: "#/$defs/IntrinsicCapabilities" };
+  caps.required = caps.required.map((key) => (key === "basis" ? "intrinsics" : key));
+  caps.properties.pages = { $ref: "#/$defs/PageCapabilities" };
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -256,14 +266,14 @@ try {
   validator.addSchema({ $defs: split }, "urn:bdp:split");
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
-  assert.ok(validate("BasisCapabilities")(inventory));
+  assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const key of Object.keys(inventory)) {
     const partial = { ...inventory };
     delete partial[key];
-    assert.ok(!validate("BasisCapabilities")(partial));
+    assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3-rc.7.0",
+    version: "0.2.3-rc.8",
     links: { serviceMeta: "https://example.org/stores/a/-/capabilities" },
   };
   assert.ok(
@@ -278,6 +288,8 @@ try {
   ].map((match) => JSON.parse(match[1]));
   assert.equal(examples.length, 3);
   const [publicRoot, challenge, denied] = examples;
+  assert.equal(publicRoot.version, root.version);
+  assert.equal(publicRoot.links.serviceMeta, root.links.serviceMeta);
   assert.ok(validate("ServiceDescriptor")(publicRoot));
   assert.ok(
     validate("ServiceDescriptor")({ ...publicRoot, metadata: { "vendor.example/new": 0 } }),
@@ -392,6 +404,35 @@ try {
   assert.ok(request({ arguments: {}, idempotencyKey: "legacy-opaque" }));
   assert.ok(!request({ arguments: {}, idempotencyKey: null }));
   assert.ok(!request({ idempotencyKey: "missing-args" }));
+  // [call-input] Use the lowered envelope and a single required text parameter.
+  const input = protocol.split("###### [call-input]")[1].split("###### ")[0].replace(/\s+/g, " ");
+  assert.ok(
+    input.includes("Each supplied `calledBy`, `causedBy` or `idempotencyKey` MUST be a string"),
+  );
+  assert.ok(input.includes("a bare `400 malformed-request` before dispatch"));
+  assert.ok(input.includes("a bare `400 invalid-parameter`"));
+  const effects = [];
+  const submit = (envelope) => {
+    if (!request(envelope)) return "malformed-request";
+    if (typeof envelope.arguments.title !== "string") return "invalid-parameter";
+    effects.push(envelope.arguments.title);
+    return "success";
+  };
+  const validInput = { arguments: { title: "example" } };
+  for (const field of ["calledBy", "causedBy", "idempotencyKey"]) {
+    for (const value of [42, {}, [], false, null]) {
+      const before = effects.length;
+      assert.equal(submit({ ...validInput, [field]: value }), "malformed-request");
+      assert.equal(effects.length, before);
+    }
+    assert.equal(submit({ ...validInput, [field]: "parent" }), "success");
+  }
+  assert.equal(submit(validInput), "success");
+  for (const invalid of [{}, { arguments: null }, { arguments: [] }])
+    assert.equal(submit(invalid), "malformed-request");
+  for (const args of [{}, { title: 42 }])
+    assert.equal(submit({ arguments: args }), "invalid-parameter");
+  assert.deepEqual(effects, Array(4).fill("example"));
   for (const name of ["UpdateLimits", "DeleteLimits"]) {
     const guard = validator.getSchema(`urn:bdp:split#/$defs/${name}`);
     assert.ok(guard({}));
@@ -404,6 +445,7 @@ try {
   require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  require("./provenance.cjs")(validate);
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );

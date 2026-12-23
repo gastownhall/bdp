@@ -39,11 +39,11 @@ function inline(value, fallback) {
   return text.replace(/[\\`*_[\]()<>!#~|&]/gu, "\\$&");
 }
 
-function featureLines(basis) {
-  return Object.entries(basis).map(([name, options]) => {
+function featureLines(intrinsics) {
+  return Object.entries(intrinsics).map(([name, options]) => {
     const label = name[0].toUpperCase() + name.slice(1);
     const details = [];
-    if (Object.hasOwn(options, "maxLimit")) details.push(`up to ${options.maxLimit} per page`);
+    if (Object.hasOwn(options, "maxLimit")) details.push(`limit up to ${options.maxLimit}`);
     if (Object.hasOwn(options, "sse"))
       details.push(options.sse ? "SSE supported" : "SSE unsupported");
     return `- ${label}${details.length ? ` (${details.join(", ")})` : ""}`;
@@ -77,6 +77,10 @@ module.exports = (protocol) => {
   const root = JSON.parse(example("s4-1", "json"));
   assert.ok(!Object.hasOwn(root, "base"));
   const publicRoot = "https://example.org/stores/a/";
+  const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
+  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8");
+  assert.equal(root.version, "0.2.3-rc.8");
+  assert.equal(root.links.serviceMeta, publicRoot + "-/capabilities");
   const caps = JSON.parse(example("s7-3", "json"));
   const overview = example("s4-1");
   // The overview example uses the JSON subset of YAML for exact comparison.
@@ -130,13 +134,21 @@ module.exports = (protocol) => {
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
   assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
   for (const name of ["types", "operations"]) {
-    assert.ok(Object.hasOwn(caps.basis, name));
+    assert.ok(Object.hasOwn(caps.intrinsics, name));
     assert.ok(overview.includes(`](${publicRoot}-/${name})`));
   }
+  const size = Math.min(400, caps.pages.maxPageSize);
+  const deliveries = [];
+  assert.ok(size > 0 && caps.intrinsics.list.maxLimit >= 250);
+  for (let left = 250; left > 0; left -= size) deliveries.push(Math.min(left, size));
+  assert.deepEqual(deliveries, [100, 100, 50]);
   const features = example("s7-1");
   assert.deepEqual(
     features.split("\n").filter((s) => s.startsWith("- ")),
-    featureLines(caps.basis),
+    [
+      ...featureLines(caps.intrinsics),
+      `- Pages (up to ${caps.pages.maxPageSize} items, links valid for at least ${caps.pages.minLifetimeSeconds} seconds)`,
+    ],
   );
   assert.deepEqual(featureLines({ changes: { sse: false }, list: {} }), [
     "- Changes (SSE unsupported)",

@@ -151,12 +151,19 @@ class Controls(unittest.TestCase):
         self.assertEqual(len(inventory(self.rows)), 25)
         self.assertGreaterEqual(len(self.rows), 361)
         self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2779)
-        spec = (SPEC / "issue.lumen.md").read_text()
+        from identities import historical_input
+
+        spec = historical_input("specs/src/packages/issue/rc7/issue.lumen.md").decode()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
         self.assertEqual(
             requirements,
             {c["rule"] for c in self.rows if c["rule"].startswith("issue-")},
+        )
+        current = (SPEC / "issue.lumen.md").read_text()
+        self.assertEqual(
+            set(re.findall(r"^#### \[(issue-.*?)\]", current, re.MULTILINE)),
+            requirements | {"issue-creation-evidence"},
         )
         kinds = re.findall(
             r'"([\w-]+)"',

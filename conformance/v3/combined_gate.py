@@ -13,7 +13,7 @@ from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
 
-INDEX = "112f954cb2a92a81cd481dce619f68a326e49735d12df74b37ea2ad7f15d51c0"
+INDEX = "3df05f5e0cb2ede29783d0fd1489fa5b245a8cb39a72c8e99917e6f87ddf1b5e"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 

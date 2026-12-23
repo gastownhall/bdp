@@ -26,8 +26,8 @@ Accept: application/json
 
 ```json
 {
-  "version": "0.2.3",
-  "links": {"serviceMeta": "https://example.org/stores/a/sys/capabilities"},
+  "version": "0.2.3-rc.8",
+  "links": {"serviceMeta": "https://example.org/stores/a/-/capabilities"},
   "metadata": {"example.org/region": "west"},
   "authentication": {
     "methods": [
@@ -57,7 +57,11 @@ and reading the inventory again. Keep credential material out of public
 metadata, command arguments and URLs. A supplied actor or provenance
 claim never establishes who authenticated.
 
-## Read the capabilities resource
+## Read the capabilities document
+
+Check the exact Protocol version before using a login method or following
+a protected link. Stop on an unsupported version. Verify that
+`links.serviceMeta` points to `/-/capabilities` under the trusted mount.
 
 Use the in-scope `links.serviceMeta` target. A public inventory can return
 200 immediately. A protected inventory challenges an anonymous request.

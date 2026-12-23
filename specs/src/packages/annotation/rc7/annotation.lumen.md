@@ -71,7 +71,10 @@ retires its target. A reply's `inReplyTo` is distinct from its target.
 
 #### [annotation-rev-neutral] Keep histories separate
 
-Each annotation MUST have its own identity and provenance. Writing one
+Each annotation MUST have its own identity. When
+[provenance is supported](../../../protocol.lumen.md#s2-4), each Label
+and Comment MUST carry its own provenance even without revisions. A
+Comment's author alone cannot supply that evidence. Writing an annotation
 MUST leave the target's stored state and revision unchanged. On versioned
 scopes show the actual opaque revision IDs in history. Never substitute
 local ordinals or invent revisions on unversioned scopes.
@@ -125,9 +128,18 @@ type Comment is Annotation {
 
 The service MUST default attribution to the creating actor and accept a
 different author only with authorization. Reject unauthorized attribution
-before writing. Preserve the actual authenticated principal in provenance.
+before writing. Where provenance is supported, preserve the actual
+authenticated principal in it. Store the author independently even on
+a scope that has opted out of provenance.
 Neither the author nor advertised actor metadata changes authentication.
 A Core body cannot set the read-only author. Edits preserve attribution.
+
+On [current-state import](../../../protocol.lumen.md#s6-3), preserve
+the stored author when authorized. Check permission to restore a
+different attribution from the importing actor. Refuse unauthorized
+attribution without rewriting it. Keep the authenticated importing
+principal distinct in provenance. An edit cannot change the original
+author.
 
 #### [comment-order] Preserve insertion order
 
@@ -137,6 +149,13 @@ appends and preserve input order within a batch. Equal timestamps and
 identical bodies still yield separate entries. Editing or replying MUST
 NOT reorder existing entries. Timestamp and arbitrary ID alone cannot
 establish this order.
+
+Current-state export MUST preserve relative append order per target,
+including across segment and page boundaries. On import, append new
+comments for each target in file order, even when validation stages
+records in another order. Preserve the positions of existing comments
+on edits and replays. Interleaving comments for other targets has no
+effect on that order.
 
 #### [comment-reply-shares-target] Validate threads
 

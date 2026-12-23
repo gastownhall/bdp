@@ -126,6 +126,7 @@ module.exports = (schema, protocol) => {
   function accepts(header, report, dryRun = false) {
     return (
       schema("ImportReport")(report) &&
+      (header.history || report.imported === report.created + report.updated + report.unchanged) &&
       keys.every((key) => Object.hasOwn(report, key) === !header.history) &&
       ["identities", "revisions"].every((key) => Object.hasOwn(report, key) === !!header.history) &&
       (!header.history ||
@@ -170,7 +171,14 @@ module.exports = (schema, protocol) => {
       assert.ok(!accepts(current, { ...preview, [key]: bad }));
   }
 
-  // Compare editable state only. A skipped conflict has no successful outcome.
+  // Compare the resulting stored values. A skipped conflict has no successful outcome.
+  const replay = { ...preview, imported: 2, unchanged: 2 };
+  assert.ok(accepts(current, replay));
+  assert.ok(!accepts(current, { ...replay, imported: 0 }));
+  const mixed = { ...preview, imported: 3, created: 1, updated: 1, unchanged: 1, skipped: 1 };
+  assert.ok(accepts(current, mixed, true));
+  assert.ok(!accepts(current, { ...mixed, imported: 4 }, true));
+  assert.ok(accepts(current, { ...mixed, acceptedThrough: 4 }));
   const destination = new Map([
     ["a", "old"],
     ["b", "same"],
@@ -201,4 +209,139 @@ module.exports = (schema, protocol) => {
   assert.deepEqual(tally(false), predicted);
   assert.deepEqual(tally(false), { created: 0, updated: 0, unchanged: 3 });
   assert.ok(!destination.has("d"));
+  // File positions are independent of staging order and source pins.
+  function boundaries(
+    rows,
+    { atomic = true, dryRun = false, policy = "fail", retained = [] } = {},
+  ) {
+    const committed = [];
+    const seen = new Map();
+    const live = new Set(retained);
+    const required = new Set();
+    for (const [n, item] of rows.entries()) {
+      const pos = n + 1;
+      if (seen.has(item.id))
+        return { error: "invalid-parameter", positions: [seen.get(item.id), pos], committed };
+      seen.set(item.id, pos);
+      if (item.conflict && policy === "fail") return { error: "conflict", committed };
+      if (!(item.conflict && policy === "skip")) {
+        live.add(item.id);
+        if (item.requires) required.add(item.requires);
+      }
+      if (!dryRun && !atomic && [...required].every((id) => live.has(id))) committed.push(pos);
+    }
+    if (![...required].every((id) => live.has(id))) return { error: "integrity", committed };
+    if (!dryRun && atomic && rows.length) committed.push(rows.length);
+    return { committed };
+  }
+  const file = [{ id: "A" }, { id: "B", requires: "C" }, { id: "C" }, { id: "D" }];
+  const partial = { atomic: false };
+  assert.deepEqual(boundaries(file), { committed: [4] });
+  assert.deepEqual(boundaries(file, partial), { committed: [1, 3, 4] });
+  assert.deepEqual(
+    boundaries(
+      [
+        { id: "B", requires: "C" },
+        { id: "C", requires: "B" },
+      ],
+      partial,
+    ),
+    { committed: [2] },
+  );
+  const unresolved = file.map((r) => (r.id === "C" ? { ...r, conflict: true } : r));
+  const skip = { policy: "skip" };
+  assert.deepEqual(boundaries(unresolved, skip), { error: "integrity", committed: [] });
+  assert.deepEqual(boundaries(unresolved, { ...partial, ...skip }), {
+    error: "integrity",
+    committed: [1],
+  });
+  assert.deepEqual(boundaries(unresolved, { ...skip, retained: ["C"] }), { committed: [4] });
+  for (const policy of ["fail", "skip", "replace"]) {
+    for (const duplicate of [file[1], { id: "B", rev: "different" }]) {
+      const duplicates = [...file.slice(0, 3), duplicate];
+      for (const opts of [{}, partial, { ...partial, dryRun: true }, { dryRun: true }]) {
+        assert.deepEqual(boundaries(duplicates, { policy, ...opts }), {
+          error: "invalid-parameter",
+          positions: [2, 4],
+          committed: opts.atomic === false && !opts.dryRun ? [1, 3] : [],
+        });
+      }
+    }
+  }
+
+  // A Task inherits its inverse and its lease rules from Issue.
+  const lease = ["leaseExpiresAt", "heartbeatAt", "leaseGrantedNode"];
+  const issue = { computed: ["children"], stored: ["status", "assignee", ...lease], clear: lease };
+  const task = { ...issue, stored: [...issue.stored, "title"] };
+  function storedBody(body, shape) {
+    const stored = {};
+    for (const [k, v] of Object.entries(body)) {
+      if (shape.computed.includes(k)) continue;
+      assert.ok(shape.stored.includes(k), "undeclared field");
+      if (!shape.clear?.includes(k)) stored[k] = v;
+    }
+    return stored;
+  }
+  const assignment = { title: "Example", status: "in_progress", assignee: "alice" };
+  for (const expires of [
+    "2026-12-20T00:00:00Z",
+    "2026-12-21T00:00:00Z",
+    "2026-12-18T00:00:00Z",
+    null,
+  ]) {
+    const fields = expires
+      ? { leaseExpiresAt: expires, heartbeatAt: "2026-12-17T00:00:00Z", leaseGrantedNode: "x" }
+      : {};
+    const expected = expires ? assignment : { title: "Example", status: "open" };
+    const input = { ...expected, ...fields, children: [{ id: "stale" }] };
+    const destination = new Map([["child", { parent: "restored" }]]);
+    const apply = (dryRun) => {
+      const body = storedBody(input, task);
+      const prior = destination.get("restored");
+      if (prior) {
+        assert.deepEqual(prior, body);
+        return "unchanged";
+      }
+      if (!dryRun) destination.set("restored", body);
+      return "created";
+    };
+    assert.equal(apply(true), "created");
+    assert.equal(destination.has("restored"), false);
+    assert.equal(apply(false), "created");
+    assert.deepEqual(destination.get("restored"), expected);
+    const children = [...destination]
+      .filter(([, v]) => v.parent === "restored")
+      .map(([id]) => ({ id }));
+    assert.deepEqual(children, [{ id: "child" }]);
+    input.children = children;
+    assert.equal(apply(false), "unchanged");
+  }
+  assert.throws(() => storedBody({ unknown: 1 }, task), /undeclared/);
+  assert.deepEqual(storedBody({ children: 2 }, { computed: [], stored: ["children"] }), {
+    children: 2,
+  });
+
+  // File-order insertion within each target. Preserve existing positions.
+  const timeline = new Map();
+  function append({ id, target, author, body }, importer, delegated = false) {
+    assert.ok(author === importer || delegated, "unauthorized author");
+    const old = timeline.get(id);
+    if (old) assert.equal(old.author, author);
+    timeline.set(id, { target, author, body, at, importer });
+  }
+  const original = { id: "z", target: "post", author: "amy", body: "first" };
+  append(original, "amy");
+  const later = { ...original, id: "a", body: "second" };
+  assert.throws(() => append(later, "bob"), /unauthorized/);
+  assert.equal(timeline.size, 1);
+  append({ ...original, id: "x", target: "other" }, "amy");
+  append(later, "bob", true);
+  append({ ...original, body: "edit" }, "amy");
+  append(later, "bob", true);
+  assert.deepEqual(
+    [...timeline].filter(([, r]) => r.target === "post").map(([id]) => id),
+    ["z", "a"],
+  );
+  assert.equal(timeline.get("a").author, "amy");
+  assert.equal(timeline.get("a").importer, "bob");
 };

@@ -160,7 +160,11 @@ installation path. An unrelated operation named `show` keeps its own binding.
 Clients MUST use GET for Core Show with every combination of arguments.
 To obtain the declared result, clients MUST send `Accept: application/json`.
 An HTTP reader can instead request the [Markdown projection](../../protocol.lumen.md#s4-2)
-directly from the same URL.
+directly from the same URL. This includes ad hoc beads and exact
+tombstone pins. Apply selectors to the JSON envelope before lifting
+properties into front matter. For example, `/body/color` still addresses
+the body property rendered as `color`. The Markdown layout never changes
+selector paths, the JSON result or the authority of a write.
 The service MUST refuse an attempted Call of Core Show before dispatch.
 
 Resolve the target scope at the client. Use `target.id` as the resource
@@ -216,7 +220,7 @@ type listCondition is union {
   contains    { field: FieldPath, value: any }
   containsAny { field: FieldPath, values: [ any ] }
   excludes    { field: FieldPath, value: any }
-  isType      { type: TypeRef, match: "exact" | "is-a" = "is-a" }
+  isType      { type: TypeTest, match: "exact" | "is-a" = "is-a" }
   not         { condition: listCondition }
 }
 ```
@@ -284,6 +288,15 @@ and resolves ties. Take at most `limit` results and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
 
+#### [core-dynamic-filter] Check the whole predicate before matching rows
+
+Use Model [TypeTest](../model/model.lumen.md#typetest) for `is-type` and
+[dynamic field tests](../model/expressions.lumen.md#evaluation) for
+schema-free values. A present null satisfies `has`. A missing field fails
+even `ne` and `excludes`. A present value of the wrong kind for a pattern
+or collection test fails that test, including `excludes`. Never stringify
+an object to search it. Reject unsupported tests before matching any rows.
+
 #### [core-list-field-cost] Advertise cheap fields per operation
 
 On the installed operation, `filterFields` lists cheap predicate paths and
@@ -305,6 +318,27 @@ neither enables a disabled feature nor grants access.
 Computed fields participate in filtering and ordering like stored fields,
 subject to the same installed limits. Use the caller's visible point-read
 values before projection and limiting, even for keys absent from the result.
+
+Compare strings, including timestamps, in Unicode code point order
+in filters and sort keys. Do not implicitly parse dates, convert offsets or pad
+fractional seconds. Equal instants with distinct string spellings still
+compare unequal.
+
+For example, a provider can preserve the written offset in `published`
+and expose a computed `publishedUtc` for chronological comparisons.
+Use `["body","publishedUtc"]` to address the key. Choose
+fixed-width UTC strings with the same precision for the key and the
+comparison operand. These example values have millisecond precision.
+
+| Post | published | publishedUtc |
+| --- | --- | --- |
+| A | 2026-12-21T08:30:00.000-08:00 | 2026-12-21T16:30:00.000Z |
+| B | 2026-12-21T10:00:00.000+01:00 | 2026-12-21T09:00:00.000Z |
+
+With a cutoff of `2026-12-21T09:30:00.000Z`, `le` on `published`
+selects A and ascending sort puts A first. Both results are wrong for
+a publication schedule. On `publishedUtc`, the same filter selects B
+and ascending sort puts B first.
 
 #### [core-list-limits] Enforce the installed restrictions
 
@@ -362,6 +396,13 @@ records. Both backup bindings follow Protocol availability and refusal
 rules. Neither uses Call framing or changes the binding of a same-named
 operation from another package.
 
+For a current-state backup follow the [restore rules](../../protocol.lumen.md#s6-3)
+on the effective schema. For example, a supplied inverse declared as
+computed on a supertype is ignored and computed again. A stored property
+of the same name on an unrelated type still participates in validation
+and comparison. Import permission does not relax the restrictions on
+setting computed or read-only fields through ordinary Core writes.
+
 ## Writes
 
 The following rules apply to [create](#create), [update](#update) and [delete](#delete).
@@ -412,7 +453,7 @@ Never retry without the guard.
 ## Type resolution and dispatch
 
 A type name can be convenient locally while its definition has an identity
-that survives installation elsewhere. For example, a client can submit
+that survives installation elsewhere. See the [ad hoc bead examples](../../../guidance/ad-hoc-beads.md). For example, a client can submit
 `issue/bug` without looking up the defining authority.
 
 ### Requirements
@@ -425,7 +466,7 @@ that survives installation elsewhere. For example, a client can submit
 | Live update with type omitted or unchanged | Retain the current authority unless explicitly supplied. |
 | Live update with a different name | Resolve an omitted authority against the new name. |
 | Explicit authority | Use that authority with the supplied or retained name. |
-| Explicit null authority | Clear qualification. The resulting type is informal. |
+| Explicit null authority | Clear qualification. The resulting type is ad hoc. |
 | Explicit null type | Clear the name. Validation fails because a live representation requires a name. |
 
 Each scope binds a root prefix to at most one installed Package at a time.
@@ -436,10 +477,15 @@ Reject a missing member or a member other than a BeadType. Record the
 descriptor body's `memberName` and `packageAuthority` as the resolved
 pair. Prefix reservation applies only to automatic lookup. Outside reserved namespaces resolve recognized
 registry types such as IANA `image/png`. For an unbound name apply Model shorthand lookup. Leave a name
-informal only when no visible candidate exists and informal creation is
+ad hoc only when no visible candidate exists and ad hoc creation is
 allowed. Resolve an exact installed type address before prefix lookup.
 Reject ambiguous resolution. A supplied authority cannot silently fall
 back to another authority.
+
+When importing a new bead from Markdown, preserve the distinction between
+an omitted authority and explicit null. A bound prefix wins over an
+ad hoc interpretation when authority is absent. Never reinterpret a
+failed declared write as an ad hoc one.
 
 Compare an update name literally with the stored `type` before lookup.
 If `issue/bug` resolved to member `bug` under authority A, resubmitting
@@ -448,14 +494,29 @@ If the prefix now binds B, authorize the transition to B before dispatch.
 To keep A across binding changes, omit the name or use the stored pair.
 
 Store the resolved pair with the revision. Reads MUST preserve it even if a
-binding changes. Installing a package over informal resources leaves them
-informal. Adoption requires an explicit mutation. A resource whose defining
+binding changes. Installing a package over ad hoc resources leaves them
+ad hoc. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
 Never substitute a same-named type for a missing definition.
 Refuse ordinary edits under
 the missing definition. Permit an authorized
-change to an available type. A known external registry and an informal
+change to an available type. A known external registry and an ad hoc
 type do not require installed package code.
+
+#### [ad-hoc-write] Preserve ad hoc identity across edits
+
+A scope MAY admit ad hoc beads. Refuse unsupported creation, revival
+or conversion to an ad hoc type before committing any change. Never
+manufacture a declaration. Omit `authority` from the ad hoc representation.
+Store the JSON body under the ordinary Core rules. Generic authorization,
+write guards and revision checks still apply. An edit that retains the
+name and omits authority preserves ad hoc identity. To adopt an installed
+definition, explicitly request the resolved pair and validate the entire
+resulting body. Failure leaves the old revision intact.
+
+> **Open** — Advertise ad hoc admission separately on create and update
+> through operation limits. Specify the disabled-write diagnostic before
+> relying on a portable capability probe.
 
 #### [write-dispatch] Choose behavior without changing the signature
 
@@ -735,7 +796,7 @@ These examples apply to higher-level adapters that combine several single-resour
    resource and retry the same keyed call. After reauthorization recover
    the original pinned result. Race two changes from one revision. Only
    one state-changing write can win.
-2. Install a package over an informal name. Read the old revision unchanged,
+2. Install a package over an ad hoc name. Read the old revision unchanged,
    explicitly adopt the type and verify dispatch. Remove the package.
    Refuse ordinary update and allow explicit retyping or deletion.
 3. Merge a nested object and patch metadata in one call. A failing patch

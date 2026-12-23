@@ -9,6 +9,10 @@
   ],
   "model.AbsoluteUri": [],
   "model.PathString": [],
+  "model.TypeTest": [
+    "model.Authority",
+    "model.PathString"
+  ],
   "model.Markdown": [],
   "model.Relationship": [],
   "model.Content": [],
@@ -58,7 +62,7 @@
   ],
   "model.LocalNode__model.BeadExpression": [
     "model.BeadExpression",
-    "model.TypeRef"
+    "model.TypeTest"
   ],
   "model.GraphExpression": [
     "model.GraphExpression",
@@ -67,7 +71,7 @@
   ],
   "model.LocalNode__model.GraphExpression": [
     "model.GraphExpression",
-    "model.TypeRef"
+    "model.TypeTest"
   ],
   "model.Traversal__model.GraphExpression": [
     "model.GraphExpression",
@@ -113,6 +117,7 @@
     "model.ResourceId"
   ],
   "core.Provenance": [
+    "core.CreationEvidence",
     "core.Principal",
     "core.Timestamp",
     "model.Metadata",
@@ -124,6 +129,11 @@
   ],
   "core.IdentityBasis": [],
   "core.Timestamp": [],
+  "core.CreationEvidence": [
+    "core.Principal",
+    "core.Timestamp",
+    "model.Metadata"
+  ],
   "core.StorageClass": [],
   "core.Filter": [
     "core.listCondition"
@@ -131,7 +141,7 @@
   "core.listCondition": [
     "core.FieldPath",
     "core.listCondition",
-    "model.TypeRef"
+    "model.TypeTest"
   ],
   "core.FieldPath": [],
   "core.SortKey": [
@@ -318,7 +328,8 @@
     "model.integer"
   ],
   "core.Capabilities": [
-    "core.BasisCapabilities",
+    "core.IntrinsicCapabilities",
+    "core.PageCapabilities",
     "core.ScopeCapabilities",
     "model.ParameterDeclaration"
   ],
@@ -328,10 +339,13 @@
     "core.RevisionModel",
     "core.StorageClass"
   ],
-  "core.BasisCapabilities": [
+  "core.IntrinsicCapabilities": [
     "core.ReadLimits"
   ],
   "core.ReadLimits": [
+    "model.integer"
+  ],
+  "core.PageCapabilities": [
     "model.integer"
   ],
   "core.Alias": [

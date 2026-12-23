@@ -31,6 +31,28 @@
     "model.PathString": {
       "type": "string"
     },
+    "model.TypeTest": {
+      "type": "object",
+      "properties": {
+        "authority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/model.Authority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "$ref": "#/$defs/model.PathString"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
     "model.Markdown": {
       "type": "string"
     },
@@ -630,7 +652,7 @@
           "type": "object",
           "properties": {
             "type": {
-              "$ref": "#/$defs/model.TypeRef"
+              "$ref": "#/$defs/model.TypeTest"
             },
             "match": {
               "anyOf": [
@@ -820,7 +842,7 @@
           "type": "object",
           "properties": {
             "type": {
-              "$ref": "#/$defs/model.TypeRef"
+              "$ref": "#/$defs/model.TypeTest"
             },
             "match": {
               "anyOf": [
@@ -1229,6 +1251,9 @@
         "previousRevision": {
           "$ref": "#/$defs/model.Rev"
         },
+        "creation": {
+          "$ref": "#/$defs/core.CreationEvidence"
+        },
         "message": {
           "type": "string"
         },
@@ -1287,6 +1312,30 @@
     "core.Timestamp": {
       "type": "string",
       "format": "date-time"
+    },
+    "core.CreationEvidence": {
+      "type": "object",
+      "properties": {
+        "principals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/core.Principal"
+          }
+        },
+        "committedAt": {
+          "$ref": "#/$defs/core.Timestamp"
+        },
+        "message": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "principals"
+      ]
     },
     "core.StorageClass": {
       "anyOf": [
@@ -1480,7 +1529,7 @@
           "type": "object",
           "properties": {
             "type": {
-              "$ref": "#/$defs/model.TypeRef"
+              "$ref": "#/$defs/model.TypeTest"
             },
             "match": {
               "anyOf": [
@@ -2775,8 +2824,11 @@
         "scope": {
           "$ref": "#/$defs/core.ScopeCapabilities"
         },
-        "basis": {
-          "$ref": "#/$defs/core.BasisCapabilities"
+        "intrinsics": {
+          "$ref": "#/$defs/core.IntrinsicCapabilities"
+        },
+        "pages": {
+          "$ref": "#/$defs/core.PageCapabilities"
         },
         "requestMetadata": {
           "type": "array",
@@ -2794,7 +2846,7 @@
       "additionalProperties": false,
       "required": [
         "scope",
-        "basis"
+        "intrinsics"
       ]
     },
     "core.ScopeCapabilities": {
@@ -2812,6 +2864,9 @@
         "idModel": {
           "$ref": "#/$defs/core.IdModel"
         },
+        "provenance": {
+          "type": "boolean"
+        },
         "aliases": {
           "$ref": "#/$defs/core.AliasCaps"
         }
@@ -2820,10 +2875,11 @@
       "required": [
         "storageClasses",
         "revisionModel",
-        "idModel"
+        "idModel",
+        "provenance"
       ]
     },
-    "core.BasisCapabilities": {
+    "core.IntrinsicCapabilities": {
       "type": "object",
       "properties": {
         "show": {
@@ -2914,6 +2970,24 @@
         }
       },
       "additionalProperties": false
+    },
+    "core.PageCapabilities": {
+      "type": "object",
+      "properties": {
+        "maxPageSize": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "minLifetimeSeconds": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "maxPageSize",
+        "minLifetimeSeconds"
+      ]
     },
     "core.Alias": {
       "type": "object",

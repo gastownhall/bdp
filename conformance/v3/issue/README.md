@@ -11,7 +11,7 @@ The original 25-path corpus below remains a historical replay. Four
 operations moved to other owners and one read changed name. Use the
 matching checkout for older live providers and captures. Do not submit
 old requests against the new members or transfer their grades. The
-opt-in candidate admission check uses the current combined identity index.
+opt-in C0 admission check uses the frozen C0 identity index.
 
 ## Export the RC7 candidate 0 selection
 

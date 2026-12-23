@@ -13,9 +13,10 @@ C0 = ROOT / "conformance/v3/frozen/c0"
 
 
 def historical_input(key):
-    # Only the two framing documents diverge from the C0 replay inputs.
-    if key in ("specs/src/protocol.lumen.md", "specs/src/packages/core/wire.lumen.md"):
-        return (C0 / (key + ".txt")).read_bytes()
+    # Use archived C0 bytes for every source that has since diverged.
+    stored = C0 / (key + ".txt")
+    if stored.is_file():
+        return stored.read_bytes()
     return (ROOT / key).read_bytes()
 
 

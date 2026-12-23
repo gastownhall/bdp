@@ -51,6 +51,19 @@ type TypeRef {
 }
 ```
 
+### TypeTest
+
+The operand of a type predicate. Only the test admits an explicit null
+authority. Keep schema references such as `refines`, `Ref.to` and
+`Link.relationship` on TypeRef.
+
+```lumen!
+type TypeTest {
+  authority?: Authority | null
+  type:       PathString
+}
+```
+
 ### Markdown
 
 A string containing Markdown prose.
@@ -66,7 +79,7 @@ type Markdown is string
 Identify a declared type by its exact authority URI and package-relative
 member path. Compare both strings case-sensitively without URI rewriting.
 Two mounts of one definition give one type. A different URI gives a
-different type even when the schemas match. Keep an informal name
+different type even when the schemas match. Keep an ad hoc name
 unqualified until explicitly adopted.
 
 An authority MUST identify one immutable definition including its resolved
@@ -89,7 +102,32 @@ Persist the resolved pair. A retry of a bound request MUST retain that pair.
 Compile one parent per declared type across pinned imports. Reject missing
 parents, conflicting parents and cycles before activating the snapshot.
 Use self plus the declared ancestor chain for every `is` test, including
-filters and write guards. Never infer ancestry from a path prefix.
+filters and write guards. Never infer declared ancestry from a path prefix.
+
+#### [ad-hoc-type-test] Bind the operand once before scanning
+
+An ad hoc bead has a name and no defining authority. Its name consists
+of nonempty slash-separated segments. It has no schema, inherited members,
+computed fields or type-specific handlers. A declared open record keeps
+all its declared behavior even when every property is optional.
+
+| Test authority | Meaning |
+| --- | --- |
+| URI | Use the exact declared pair. Never fall back to a name. |
+| null | Compare only ad hoc names, even under a bound prefix. |
+| omitted | Apply Core automatic name resolution once. Only an unbound name with no candidate selects the ad hoc namespace. |
+
+Reject ambiguous shorthand and unknown members under reserved bindings.
+Registry names retain their registry semantics. Never infer an ad hoc
+type from a projected or hidden authority. Evaluate against stored identity.
+Admission of new ad hoc writes does not control reads.
+
+For ad hoc names, `exact` compares all segments. `is-a` matches the same
+name or a descendant at a slash boundary. Compare case-sensitively.
+An ad hoc `game/character/wizard` satisfies ad hoc `game/character`
+under `is-a`. Neither `game/characteristic` nor an installed type with
+the same spelling matches. No prefix creates a descriptor or a reference
+target declaration.
 
 ## Type descriptions
 
@@ -365,7 +403,8 @@ retains the score even though the presentation omits it.
 
 ```markdown
 ---
-bdp.body-property: /description
+$bdp:
+  bodyProperty: description
 title: Migration policy
 status: ratified
 priority: 1
@@ -374,22 +413,51 @@ score: 0.9
 Keep the original.
 ```
 
-For a whole resource, preserve the envelope. The pointer starts at the
-root of the JSON representation. The following example reconstructs
-`body.description` while keeping the author reference structured.
+The same projection works for a Show response. Here the Markdown text
+supplies the Task's description. The author is still a structured reference.
 
 ```markdown
 ---
-bdp.body-property: /body/description
-id: {id: issues/42, rev: r7}
 type: Task
-body:
-  title: Fix login
-  author: {id: people/7}
-  priority: 0
-  blocked: false
+title: Fix login
+author: {id: people/7}
+priority: 0
+blocked: false
+$bdp:
+  id: {id: issues/42, rev: r7}
+  authority: "urn:example:tasks"
+  bodyProperty: description
 ---
 The login dialog fails when using a **passkey**.
+```
+
+Here is the JSON spelling of front matter for an ad hoc note. The
+property `id` belongs to the note. Its resource ID is in `$bdp.id`.
+No presentation selector is inferred.
+
+```markdown
+---
+{
+  "type": "note",
+  "color": "red",
+  "id": 42,
+  "$bdp": {"id": {"id": "notes/7"}}
+}
+---
+```
+
+The retirement revision of a Task retains its last type and authority.
+It carries a null body and has no rendered summary.
+
+```markdown
+---
+type: Task
+$bdp:
+  id: {id: issues/42, rev: r8}
+  authority: "urn:example:tasks"
+  retired: true
+  body: null
+---
 ```
 
 For a list, the rendered section below the structured front matter
@@ -430,41 +498,89 @@ properties before rendering. Omit absent or hidden fields throughout,
 including headings, labels and links. Selectors never grant access.
 Do not fetch missing fields. Projection never changes the typed value.
 
-For an HTTP Markdown document, preserve the full authorized, selected
-JSON value in YAML front matter, subject only to the body extraction
-below. For a successful Call project its value. Keep the envelope for
-a resource, including its ID and any selected revision. Preserve object
-structure, reference objects, array order, empty containers, scalar
-types, nulls and exact numbers. Quote ambiguous strings and keys. Use
-JSON-compatible YAML without tags, aliases or duplicate keys between
-two lines consisting of `---`. The closing delimiter ends in LF.
+For HTTP Markdown preserve the entire authorized, selected JSON value.
+Use front matter between two lines consisting of `---`. The closing
+delimiter ends in LF. Readers MUST accept JSON and JSON-compatible
+block YAML. Writers MUST support at least one form and SHOULD support
+block YAML.
+Writers MUST use line breaks for readability. Place each top-level
+mapping entry on its own line and put the outer braces of a nonempty
+JSON object on separate lines. Readers MUST also accept compact input.
+Preserve structure, references, array order, empty containers, scalar
+types, nulls and exact numbers. Quote ambiguous strings and keys.
+Reject tags, anchors, aliases and duplicate keys.
+
+For discovery, indexes, Pages and collections keep the JSON value inline,
+including all nested strings and envelopes. For a successful Call project
+its value. Use the declared result shape to distinguish a single resource
+representation from a single ordinary record. Never guess from property
+names. Keep other values inline.
+
+**Single resource.** Apply the same mapping to installed and ad hoc
+beads, including selected and pinned reads. Read a nested `$bdp` mapping
+as envelope information and projection controls. Only `type` and `$bdp`
+are reserved at the top level.
+
+- Keep the selected resource type in `type`. Put every other selected
+  envelope field except `body` under `$bdp` using its original name.
+  Preserve `$bdp.id` as a complete ResourceId, including any scope and
+  revision. Keep provenance and metadata structured when present.
+- Lift direct properties of an object body into front matter. A top-level
+  `metadata`, `id` or `provenance` is therefore body data. Put body keys
+  named `type` or `$bdp` verbatim in `$bdp.fields`. Reject other entries in
+  that escape mapping. For instance, a body containing `{"type":"bug"}`
+  contributes `fields: {type: bug}` inside `$bdp`.
+- For a non-object body use `$bdp.body` with the literal value, including
+  null. For a body excluded by selection use `$bdp.bodyOmitted: true`.
+  Without either, reconstruct an object, even when empty. Reject
+  contradictory forms, including object properties alongside either
+  control. A tombstone has no extraction or rendered summary.
+- For an ad hoc bead keep all selected data inline. Never infer a title
+  or body selector. With no presentation metadata the front matter
+  alone suffices.
+
+**Single ordinary record.** Keep its properties at the top level.
+Apply the same two-key escape through `$bdp.fields` and the same
+extraction rule. Omit an empty control mapping. A projection is a
+read view and grants no authority to write fields or assert provenance.
 
 #### [markdown-body-property] Extract one verbatim body
 
-For a single record with a designated, visible string body, move that
-string out of the mapping. Add the literal top-level key
-`bdp.body-property` with a JSON Pointer to the removed property. Escape
-`~` as `~0` and `/` as `~1` in each pointer segment. Retain the containing
-object even when empty. Write the string verbatim immediately after the
-closing delimiter's LF. Preserve leading and trailing whitespace, line
-endings and any later delimiters. Add no heading, link or trailing LF.
-An empty string still has a pointer. A missing, excluded or null body
-has no pointer. Preserve a selected null in the mapping.
+For a single record or bead with a designated visible string body,
+move that string out of the structured data. Put its original direct
+property name in `$bdp.bodyProperty`. Treat it as one literal key,
+including any slashes or tildes. Keep the title inline. Write the string
+verbatim immediately after the closing delimiter's LF. Preserve leading
+and trailing whitespace, line endings and later delimiters. Add no
+heading, link or trailing LF. Extract even an empty string. Omit the
+marker for a missing, excluded or null property. Preserve selected nulls.
 
-To reconstruct the value, remove the marker and insert the entire
-remaining document text at that pointer. Require an existing object
-parent and an absent final key. Reject malformed escapes, invalid paths,
-duplicates and overwrites. The marker is reserved only at the top level
-of Markdown front matter. Never overwrite a colliding data key. Use JSON
-for a value that cannot be represented without a collision.
+On read restore the entire remaining document text at that key in
+the reconstructed record or object body. Reject non-string markers,
+duplicate destinations (including escaped properties) and overwrites.
+Without this marker all data is in front matter. Never infer data from
+the rendered section.
 
-Without a marker the front matter is complete. Never infer data from
-the rendered section. Discovery documents, indexes, pages and collection
-items keep all selected data inline, including nested body strings.
-For a record without an extracted body, render a useful summary using
+**Extension point.** Reserve `$bdp.projection` for additional projections
+which MAY be specified independently of a BDP version change. Baseline
+writers MUST omit it. Each future projection must define a distinct
+identifier in `$bdp.projection` and explicit selection. A service MUST retain the baseline
+offer and MUST NOT select an extension without explicit opt-in.
+Absent `Accept`, wildcards, ordinary `text/markdown` and
+`format=markdown` alone never opt in. Readers MAY display an unknown
+projection as text but MUST NOT decode or import it as a baseline value.
+No additional projection is defined here.
+
+For a record with presentation metadata and no extracted body,
+unless it is a tombstone, render a useful summary using
 the visible title and `show` fields. Escape inline punctuation and
 collapse line breaks in headings. Presentation choices never discard
 selected data from the structured value.
+
+> **Open** — For an ad hoc object, return the complete authorized,
+> selected envelope in front matter with no heading or summary. Never
+> infer a title or body selector from the keys. Honor explicit Accept.
+> See [#1169](https://github.com/gastownhall/bdp/issues/1169).
 
 For an array or finite sequence, emit one Markdown bullet per item in
 order, preserving duplicates. An empty collection yields no bullets.

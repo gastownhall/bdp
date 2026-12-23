@@ -200,7 +200,7 @@ A service MUST include durable state in a complete backup and exclude ephemeral 
 
 ### 2.4  Metadata and provenance <a id="s2-4"></a>
 
-Revision provenance records principals, inception, commit time and,
+Stored-state provenance records principals, inception, commit time and,
 when available, the previous revision, message and metadata. Inception
 describes the start of the current period of existence. An ordinary
 update preserves it. A caller can supply attestations, a message and
@@ -213,7 +213,26 @@ Metadata is an open object. A principal’s roles describe participation in a ch
 
 ###### [provenance-authority] Separate assertions from authenticated facts
 
-Only the service may assign `committedAt`, `previousRevision` and authenticated principal evidence. A service MUST distinguish caller-supplied identity from authenticated identity. Preserve inception across ordinary updates.
+When [`scope.provenance`](#s7-2) is true, the service MUST record
+provenance for each committed stored state, including unversioned writes.
+Return it on authorized whole representations. The top-level
+`provenance.principals`, `committedAt`, `message` and `metadata` describe
+the write that produced that state. An anonymous write with no participant
+evidence has an empty principals array. Only the service may assign
+commit time, previous revision and authenticated principal evidence.
+Unversioned stores MUST NOT invent revisions or predecessor tokens.
+
+On creation, also record those facts in `provenance.creation`. On ordinary
+edits preserve that evidence and `inception` independently of the latest
+write. On revival record fresh creation evidence for the new period, even
+when the identity retains its original `createdAt`. Earlier revisions
+retain their own provenance. Do not infer a creator from inception alone,
+a later editor or an importing principal. Omit unavailable legacy evidence
+rather than inventing attribution or timestamps.
+
+When `scope.provenance` is false, omit unavailable provenance and any
+values that depend on it. This does not authorize dropping stored domain
+fields or bypassing the [restore rules](#s6-3).
 
 ## 3  The HTTP binding <a id="s3"></a>
 
@@ -277,7 +296,8 @@ normal media negotiation. Error responses retain their usual encodings.
 The common control applies even where a GET has no route parameters.
 
 For discovery Markdown, put the complete authorized JSON value in
-YAML front matter between lines containing `---`. Preserve structure,
+front matter using [Model's JSON or block YAML rules](packages/model/model.lumen.md#markdown-projection).
+Keep the discovery structure inline. Preserve structure,
 order of arrays, scalar types, false, null and empty values. Never
 include hidden or unselected fields. The overview remains a discovery
 document. Its links work under the public mount. Read structured data
@@ -313,6 +333,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 | `Accept` | Request | Preferences for successful responses |
 | `Content-Type` | Both | Actual body encoding |
 | `BDP-Meta-*` | Both | One declared scalar value per field |
+| `BDP-Request-Metadata` | GET request | One JSON object for undeclared request keys |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
@@ -323,7 +344,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 
 Send `Vary: Accept` on negotiated responses. Include all other
 representation-selecting request headers in `Vary`, even when the request
-omits the field. Provenance and unrestricted metadata travel in documents.
+omits the field. Provenance travels in documents.
 
 ##### Requirements
 
@@ -336,6 +357,33 @@ name. For example, `BDP-Meta-workspaceId: "engineering"` carries a string.
 Map field names case-insensitively back to the exact declared key. Encode
 each value as one ASCII JSON scalar, escaping non-ASCII characters in
 strings with JSON Unicode escapes. Never join values with commas.
+
+For a GET with undeclared request keys, send them together in exactly
+one `BDP-Request-Metadata` field. Its value MUST be one ASCII JSON
+object. Escape non-ASCII characters in keys and values using JSON
+Unicode escapes. Preserve decoded key spelling, nested values and
+explicit nulls. Omit the field when there are no undeclared keys.
+Declarations are optional. With no request declarations all supplied
+keys use this field.
+
+For example, given only a `workspaceId` declaration, a mixed GET
+can carry both fields.
+
+```http
+BDP-Meta-workspaceId: "engineering"
+BDP-Request-Metadata: {"track":{"tags":["\u03c0",null]},"dry":false}
+```
+
+Reject a repeated field, malformed or non-object value, duplicate
+object keys at any depth after JSON escape decoding, reserved names
+or a top-level key exactly matching a request declaration. Reject
+that key even if the scalar field is absent or the values agree.
+Compare JSON names case-sensitively. Only HTTP field names use
+case-insensitive matching. Core's reserved names still apply.
+Use a bare 400 `invalid-parameter` before executing the read.
+Combine the two sets of keys without overwriting either. Include
+`BDP-Request-Metadata` in `Vary` whenever it can select a representation,
+including on responses to GETs that omit it.
 
 Apply the same request defaults and checks on GET as on Call, with one
 exception for bootstrap. On `GET /`, `GET /-/capabilities`,
@@ -350,18 +398,28 @@ does not change the representation body. Expose these response fields
 and allow request fields for permitted browser origins under [§3.9](#s3-9).
 
 On HTTP Call, send the complete supplied metadata in the Request and
-mirror explicitly supplied declared values in the same request fields.
+mirror explicitly supplied declared values in `BDP-Meta-*` fields.
+Keep undeclared Call metadata in the Request only. Reject
+`BDP-Request-Metadata` on a Call with a bare 400 `invalid-parameter`
+before dispatch.
 Services MUST accept body-only clients. A mirror MUST have a corresponding
 body value and agree by decoded JSON type and value. Reject unknown,
 malformed, duplicated or conflicting metadata fields with a bare
 400 `invalid-parameter` before executing the read or dispatching the Call.
-Reject duplicate JSON metadata keys after escape decoding. Keep undeclared
-metadata in the document only. A client MUST reject a GET that would
-drop such a supplied value. Use the bootstrap reads above to discover
+Reject duplicate JSON metadata keys after escape decoding. A client
+MUST refuse a read if it cannot carry all supplied metadata.
+Use the bootstrap reads above to discover
 flags without forwarding user values. When a discovery read is itself
 the user's target, send the explicitly supplied values on that read.
-Keep Call reply metadata in the Reply,
+When a Call returns a Reply, keep reply metadata in that Reply,
 including the terminal Reply when headers have already been sent.
+On **every successful Page**, including the initial Call POST and each
+continuation GET, services MUST send declared reply values using the GET
+response fields above. Clients MUST check requiredness, uniqueness and
+the declared scalar type before accepting the page. This applies to JSON
+and Markdown, including empty and final pages. Never add metadata to
+`items` or the Page object. An unsuccessful Call retains its ordinary
+Reply obligations. A bare Problem has none.
 
 Never transmit service values to an unrelated scope or reuse them for
 another account. Metadata cannot replace credentials. Respect HTTP field
@@ -429,8 +487,11 @@ Authenticate the caller at the scope boundary. A request without
 required credentials receives 401 and a challenge. Refuse unauthorized
 access with 403 or conceal an inaccessible resource with 404. Check
 permission again on each continuation. Do not disclose hidden resources
-through counts, descriptors or event payloads. A scope cannot claim a
-complete backup when it silently omits inaccessible durable resources.
+through counts, descriptors or event payloads. For [Export](#s6-2), require
+permission to back up the entire durable scope in the requested mode.
+A caller allowed to read only published posts can list those posts
+but MUST be refused an export when drafts are hidden from that caller.
+This applies equally to anonymous and authenticated callers.
 
 ### 3.9  Cross-origin access <a id="s3-9"></a>
 
@@ -441,7 +502,8 @@ An origin policy cannot confer permission to read or invoke a resource.
 For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose every response header specified by this protocol when present,
 including on errors. In particular, expose `Link`, `ETag`, `Allow`,
 `Retry-After`, `WWW-Authenticate` and advertised metadata fields.
-Permit `Authorization` on preflight for supported authenticated reads and
+Allow `BDP-Request-Metadata` and declared request fields on preflight
+for GETs from permitted origins. Permit `Authorization` on preflight for supported authenticated reads and
 Calls. The exposure rule requires no new header on the underlying response. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
 
 ## 4  Read intrinsics <a id="s4"></a>
@@ -520,8 +582,8 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [discovery-version] Identify the wire contract before use
 
-For RC7 candidate 0 the root `ServiceDescriptor.version` MUST be
-`0.2.3-rc.7.0`. Each incompatible candidate MUST use a distinct SemVer
+For RC8 the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.8`. Each incompatible candidate MUST use a distinct SemVer
 prerelease. This value identifies the Protocol contract independently
 of declaration versions, operation limits and implementation builds.
 Read this string before applying a version-specific closed schema.
@@ -614,7 +676,7 @@ Vary: Origin, Accept
 ```markdown
 ---
 {
-  "version": "0.2.3-rc.7.0",
+  "version": "0.2.3-rc.8",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
   "links": {
@@ -626,7 +688,7 @@ Vary: Origin, Accept
 
 # Service overview
 
-BDP 0.2.3-rc.7.0
+BDP 0.2.3-rc.8
 
 Issue tracking and project coordination for the Gas Town repository.
 
@@ -639,7 +701,7 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "0.2.3-rc.7.0",
+  "version": "0.2.3-rc.8",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "Issue tracking and project coordination for the Gas Town repository.",
   "links": {
@@ -661,8 +723,9 @@ A client can use the JSON result’s `id` as a reference.
 
 ###### [show-media] Negotiate a projected representation
 
-For a successful GET of a current or pinned resource covered by
-[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection), offer `application/json`
+For a successful Show of a current or pinned resource covered by
+[Model Markdown Projection](packages/model/model.lumen.md#markdown-projection),
+offer `application/json`
 and `text/markdown`, in that order. If the request omits `Accept`, the
 service MUST return `text/markdown`. For a present `Accept`, apply
 [§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
@@ -670,13 +733,16 @@ JSON on a tie, and excluding both offers yields 406.
 
 Resolve the requested state, enforce visibility and apply any supported
 `select` before rendering. Render the visible properties as UTF-8 using the installed type’s
-presentation metadata for the title, body and front matter. Rendering
+presentation metadata when available. Without it, preserve the structured
+front matter without inferring presentation selectors. A tombstone keeps
+its selected retirement fields, including `$bdp.body: null` for a selected
+null body, with neither a body marker nor a summary. Rendering
 MUST NOT restore excluded properties. Send `Vary: Accept` and keep
 validators specific to the selected representation ([§3.7](#s3-7)).
 
-This rule includes individual installed descriptors covered by that projection.
-Other resources retain
-their existing offers. [Discovery](#s4-1), Calls and Problem responses
+Coverage MUST include ad hoc resources without an installed type,
+exact retirement revisions and individual installed descriptors covered
+by the projection. Other resources retain their existing offers. [Discovery](#s4-1), Calls and Problem responses
 have their own media rules.
 
 For the same projected resource at `GET /issues/42?revision=r7` the following
@@ -736,6 +802,16 @@ fold case, or order path segments separately. The bound need not exist.
 ##### Requirements
 
 ###### [list-live] Advance by full ID
+
+Every HTTP scope MUST implement List. A service MAY require permission
+to enumerate even when the caller can read individual IDs. Enforce
+[authorization](#s3-8) before returning results. Apply caller visibility
+before predicates and limits. Recheck it on every continuation.
+
+An authorized walk with no eligible resources succeeds with an empty
+result. A service MUST NOT report denial or lack of List support as a
+successful empty walk. A gateway limited to lookup by ID cannot claim
+scope conformance.
 
 Return only IDs strictly greater than `after`, in ascending unsigned UTF-8 byte order. The bound need not exist. The server MUST return at least one item if any eligible ID remains. Each request sees live state. No cross-request snapshot is promised.
 
@@ -963,6 +1039,13 @@ window and offer tables only for this transfer. Keep input media checks
 first. Offer JSON and Markdown, vary on Accept and reject incompatible
 offers with 406 before dispatch. A page is finite even for an open stream.
 
+When [Capabilities.pages](#s7-3) is present, the service MUST clamp
+each positive `pageSize` to at most `maxPageSize`. A larger decimal is
+valid even when it exceeds the implementation's integer range. Compare
+before narrowing. The effective page size bounds one delivery only.
+For example, a List with a logical limit of 250, `pageSize=400` and a
+ceiling of 100 can deliver 100, 100 and 50 matches in successive pages.
+
 Offer Markdown first on initial page GETs and JSON first on Calls.
 On a continuation offer the previous page's media first. An explicit
 `format` or negotiated preference can select the other offer. Carry
@@ -982,7 +1065,7 @@ request body. Read later pages by GET alone. No channel is created.
 | `GET /blog/-/operations?pageSize=8&format=markdown` | Markdown page |
 | `GET /blog/-/list?type=Post&body.published=true&pageSize=8&format=markdown` | Markdown page |
 
-A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to `pageSize` whole ordered
+A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to the effective page size in whole ordered
 elements and an optional absolute URL `next`. Omit the link
 on completion. Never use null. A short or empty page can have a successor.
 A service can bound work independently of output size. Advance the scan
@@ -993,7 +1076,7 @@ remain open. Only a successful page without a successor ends the walk.
 {"items":[],"next":"https://example.org/blog/-/pages/abc123"}
 ```
 
-In Markdown serialize the entire page in YAML front matter, including
+In Markdown serialize the entire page in front matter under [§3.2](#s3-2), including
 the structured `items` array even when empty. Quote the absolute `next`
 URL and repeat it as the final navigable link. Escape for each context. Omit
 both on completion. Preserve existing discovery titles, descriptions
@@ -1040,7 +1123,12 @@ read and bind continuation to the caller and original result including
 selection, projection, order, bounds and visibility. Never dispatch a
 second invocation. Retrying a continuation with unchanged authorization
 while valid MUST resume the same page without consuming a later one.
-Expiry gives 410 `cursor-expired`. Do not restart
+When `pages` is advertised, each continuation MUST remain usable under
+unchanged authorization for at least `minLifetimeSeconds` from first
+issuance of that URL. Repeating the URL need not restart its lifetime.
+Each new successor has its own minimum. The service may retain a position
+or use another strategy that satisfies these guarantees without
+materializing the entire result. Expiry gives 410 `cursor-expired`. Do not restart
 silently. A failed read never proves completion.
 
 Apply filters before logical limits. Page size bounds each delivery
@@ -1163,17 +1251,21 @@ identity or service-set commit facts.
 ###### [call-input] Bind the Request
 
 The caller MUST supply an `arguments` object. Omit `idempotencyKey`
-when retry protection is unnecessary. Reject an explicit null or any
-other non-string key with `400 malformed-request` before dispatch.
-Reject missing or non-object `arguments`, including the former array of
-name/value pairs, with `400 malformed-request`. Detect duplicate argument
+when retry protection is unnecessary. Each supplied `calledBy`,
+`causedBy` or `idempotencyKey` MUST be a string. An explicit null or
+any other non-string value in these envelope fields requires a bare
+`400 malformed-request` before dispatch. Apply the same refusal to
+missing or non-object `arguments`, including the former array of
+name/value pairs. Detect duplicate argument
 names after decoding JSON escapes and before a decoder can overwrite a
 binding. Reject them with the same fault. Property order has no significance.
 Bind names exactly against the declared parameters. For a new invocation,
 apply declared [defaults](packages/model/model.lumen.md#parameterdeclaration)
 to omitted names before checking requiredness. Reject unknown names,
 missing required parameters and values outside their declared types with
-`400 invalid-parameter`. An omitted optional parameter without a default remains absent.
+a bare `400 invalid-parameter`. These checks apply inside `arguments`.
+[Metadata rules](#s3-5) still govern explicit metadata.
+An omitted optional parameter without a default remains absent.
 An explicit `null` supplies a value and is valid only if the type allows it.
 Return all these faults before dispatch.
 
@@ -1209,7 +1301,19 @@ The intrinsic [import route](#s6-3) takes the backup alone.
 
 ###### [caller-provenance-closed-input] Keep caller evidence distinct
 
-Reject service-only facts in caller provenance. A service MUST NOT accept caller assertions as proof of authentication. A message and open metadata can travel with the request independently of the operation parameters.
+Reject service-only facts in caller provenance. A service MUST NOT
+accept caller assertions as proof of authentication. If the scope has
+opted out, refuse supplied `Request.provenance` before effects. A service
+unable to retain supplied evidence MUST refuse before effects.
+
+For both keyed and unkeyed writes, preserve accepted caller principals,
+message and metadata on each resulting committed state. Copy supplied
+principal IDs, display names and roles with `basis: "writer-supplied"`.
+Record authenticated participants separately with
+`basis: "channel-authenticated"`, even for the same ID. Preserve the
+message and metadata values independently of operation arguments,
+`Request.metadata` and resource metadata. A replay of a settled write
+does not create new provenance.
 
 ### 5.4  Results, outcomes and replies <a id="s5-4"></a>
 
@@ -1501,6 +1605,13 @@ contents. A frame is no substitute for a retry receipt.
 An export is an ordered JSON Lines file. `history: true` on the opening
 record denotes retained history. Omission or false denotes current state. The opening record identifies the source and snapshot. Each interior line is a whole Resource. The closing count makes truncation detectable.
 
+For current state, export one whole representation for each included
+logical ID. Keep the stored and computed properties together. Preserve
+any relative order required by the resource types. Where practical,
+place required dependencies before the records that refer to them.
+This is a convenience for readers, never a topological ordering
+requirement.
+
 ##### Requirements
 
 ###### [export-end-required] Verify a complete backup
@@ -1572,11 +1683,40 @@ because successive windows see different states.
 ###### [export-snapshot] Hold one cut for the entire file
 
 Without pagination the service MUST return one complete file at one
-commit boundary. Export always covers the entire scope. Omit retired heads from the current-state export. Include retained tombstones with history. Reject an unsupported history request with 400 and an unacceptable encoding with 406. If the snapshot cannot be completed after delivery begins, terminate without a successful closing record.
+commit boundary. Export always covers the entire scope. Omit retired
+heads from the current-state export. Include retained tombstones with
+history. Reject an unsupported history request with 400 and an
+unacceptable encoding with 406.
+
+Before sending any backup data, including the opening record, the service
+MUST establish that the caller may export the complete durable snapshot
+in the requested mode. Otherwise refuse under [§3.8](#s3-8). Never
+substitute a visibility-filtered backup, even an empty one. Do not
+disclose hidden IDs, counts or other details in the refusal.
+
+Repeat this check for the original snapshot before sending each
+segment or [Page](#pages), including retries. If permission is lost,
+refuse that request without sending backup data. If the snapshot
+cannot be completed after delivery begins, terminate without a successful
+closing record. A partial file cannot satisfy [§6.1](#s6-1).
+
+For example, assume the snapshot contains a published post and a draft.
+
+| Readable current states | Readable retained history | Request | Result |
+| --- | --- | --- | --- |
+| published | none | current | refuse |
+| none | none | current | refuse |
+| both | none | current | complete |
+| both | published | history | refuse |
+| both | both | history | complete |
+
+These examples assume both modes are supported and export is otherwise
+permitted. A segment containing only the published post still requires
+authorization for the full snapshot.
 
 ###### [export-continuation] Resume only within the original snapshot
 
-When `basis.export.continuation` is true, a positive integer `limit` requests
+When `intrinsics.export.continuation` is true, a positive integer `limit` requests
 at most that many resource records per segment. Otherwise reject
 pagination controls with 400 `invalid-parameter`. Only the first segment
 contains the opening record. Each nonfinal segment MUST contain at least
@@ -1623,12 +1763,24 @@ never change what an existing pin means.
 
 Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
+A current-state file MUST NOT repeat a logical ID, even with identical
+content or different source revisions. Reject a second occurrence with
+400 `invalid-parameter` and identify both one-based resource positions.
+This is invalid input under every conflict policy, including in preview.
+Never skip or replace a duplicate. A preview or atomic import publishes
+nothing on this error. A non-atomic import stops on detection and may
+retain only an already committed valid prefix under the progress rules
+below. This restriction is per file. It permits replay of the entire
+file and does not apply to multiple revisions in a history file.
+
 ###### [import-current-counts] Count current-state outcomes <a id="import-current-counts"></a>
 
 For a current-state file the service MUST include `created`, `updated`
 and `unchanged` in every ImportReport, including zero counts. Classify
 each successfully applied resource record once against destination
-state immediately before that record.
+state immediately before that record. Compare the stored state that
+would result after the current-state restore rules below. A difference
+only in computed values cannot turn an unchanged replay into an edit.
 
 - `created` counts new resources.
 - `updated` counts existing resources whose stored state changes.
@@ -1638,8 +1790,9 @@ Exclude skipped conflicts, unresolved records and rolled-back work.
 For a partial result count only outcomes in the committed prefix.
 For `dryRun`, predict the same three counts under the selected conflict
 policy without publishing writes or reporting `acceptedThrough`.
-These counts supplement the existing totals and conflict positions.
-For a history file omit all three fields.
+For current state require `imported = created + updated + unchanged`,
+including predictions and partial reports. Count skipped conflicts
+separately. For a history file omit all three fields.
 
 ###### [import-history-counts] Count logical identities and revisions <a id="import-history-counts"></a>
 
@@ -1661,11 +1814,28 @@ do not replace conflict positions or the file position in `acceptedThrough`.
 
 ###### [import-inception] Separate ordinary writes from faithful restore
 
-For a current-state file, validate editable state under destination
-rules. Mint a destination revision where versioned for each actual
+For current state, resolve the destination type before interpreting
+properties. Disregard supplied computed values only where the effective
+schema, including inherited declarations, identifies them as computed.
+Recompute from destination state. Never infer this treatment by name.
+Validate unknown properties under the applicable schema. Do not
+silently discard them.
+
+Preserve authorized stored read-only values subject to explicit restore
+rules of the type. Refuse unauthorized attribution. Never assign the
+importer as a substitute author. Source attribution grants no authority
+at the destination. Apply the same rules in preview, commit and replay. Ordinary write restrictions still apply
+outside restore.
+
+Mint a destination revision where versioned for each actual
 change with `inception: "import"` and destination commit facts. Retain
 source provenance separately from the authenticated importing principal.
-Never present a source token as the destination revision by assignment.
+When creation evidence is available from the source, preserve it across
+current-state restore independently of the destination write. When
+unavailable, do not manufacture it from the last source writer, import
+request or importing principal. Source evidence grants no authentication
+at the destination. Never present a source token as the destination
+revision by assignment.
 
 ###### [import-faithful] Preserve the meaning of every restored pin
 
@@ -1687,14 +1857,34 @@ source's change log, credentials or idempotency journal.
 
 ###### [import-progress] Recover at complete source commits
 
-Always validate and apply a source transaction as a unit. Stage through
-its final member before publishing anything in that transaction. A new
-transaction token or a verified closing record delimits the group.
-Never treat an interrupted upload as a boundary. Never
-split it on a conflict or transport break. For current state the unit
-is a single resource. With `import.atomic: true` validate the entire
-file before publishing all or none. Otherwise a failed import may leave
-a committed prefix. An interrupted upload cannot report success.
+For history, always validate and apply a source transaction as a unit.
+Stage through its final member before publishing anything in that
+transaction. A new transaction token or a verified closing record
+delimits the group. Never split it on a conflict or transport break.
+
+For current state, keep each resource record as the unit of conflict
+handling and reporting. Apply the conflict policy before checking
+integrity against the prospective destination. A skipped record
+contributes no change. Check required references against what will
+actually exist, including retained destination values. Support forward
+references and legal mutual references in arbitrary file order. Do not
+impose a liveness check on ordinary references that may dangle.
+
+With `import.atomic: true` validate the entire file before publishing
+all or none. For current state check the resulting snapshot, even if
+an intermediate record alone would violate integrity. A non-atomic
+import may instead leave a committed prefix. Each published prefix
+MUST independently satisfy integrity. Stage consecutive records together
+as needed and publish them as one change to visibility. Preserve file
+positions and required relative ordering. No particular staging
+algorithm or in-memory file buffer is required. Never treat an
+interrupted upload as a boundary or report it as a success.
+
+For example, start empty with four current records in order A, B, C, D.
+Only B requires a live C. A non-atomic importer may advance
+`acceptedThrough` from 1 to 3 to 4 by publishing B and C together.
+It MUST NOT expose the prefix ending at B. If C cannot be resolved,
+neither B nor later rows may become visible across that gap.
 
 In a non-atomic partial report include `acceptedThrough`, the number of
 leading resource records durably resolved, including explicit skips.
@@ -1717,7 +1907,9 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 For example, a current-state preview with one new resource, one changed
 resource and one identical replay predicts `created: 1`, `updated: 1` and
 `unchanged: 1`. A fourth record skipped because of a conflict contributes
-to none of those three counts.
+to none of those three counts. This gives `imported: 3` and `skipped: 1`.
+A completed replay of two unchanged records gives `imported: 2` and
+`unchanged: 2` with no new writes.
 
 A partial history restore that accepts two revisions of the same ID
 before stopping at the next transaction returns this report.
@@ -1806,31 +1998,38 @@ Render a readable Markdown summary of the visible scope traits, offered
 intrinsics and their declared limits. Preserve explicit values, including
 false. An absent maximum supplies no bound to print. Do not infer limits
 for individual Calls. For example, the [document below](#s7-3) advertises a List maximum of 500
-and a revisions maximum of 100.
+and a revisions maximum of 100, with a separate page ceiling of 100.
 
 ```markdown
 # Capabilities
 
-Durable storage, versioned revisions, permanent IDs.
+Durable storage, versioned revisions, permanent IDs, provenance supported.
 
 - Show
-- List (up to 500 per page)
-- Revisions (up to 100 per page)
+- List (limit up to 500)
+- Revisions (limit up to 100)
 - Changes (SSE supported)
 - Types
 - Operations
 - Call
+- Pages (up to 100 items, links valid for at least 300 seconds)
 ```
 
 ### 7.2  Scope capabilities <a id="s7-2"></a>
 
-Persistence, revision policy and ID reuse apply to the scope as a whole.
+Persistence, revision policy, ID reuse and provenance support apply to
+the scope as a whole.
 
 ##### Requirements
 
 ###### [scope-capabilities-versioned-requires-permanent] Keep versioned IDs permanent
 
 A versioned scope MUST advertise permanent IDs. A reusable scope MUST be unversioned. List only supported stored classes in `storageClasses`. Every scope supports intrinsic resources.
+
+Every scope MUST declare the boolean `scope.provenance`. A versioned
+scope MUST set it to true. An unversioned scope MUST explicitly declare
+true for [stored-state provenance](#s2-4) or false to opt out. Recording
+provenance does not require offering revision history.
 
 ### 7.3  Intrinsic capabilities <a id="s7-3"></a>
 
@@ -1839,6 +2038,11 @@ An empty capability record declares support without additional options. A limit 
 ##### Requirements
 
 ###### [capabilities-presence-means-support] Make discovery reliable
+
+Declare the offered routes in `intrinsics`. Its optional sibling `pages`
+applies uniformly to all [paged transfers](#pages), including Calls.
+Supply both positive integer fields when advertising this policy. Omission
+advertises neither a ceiling nor a minimum lifetime. It does not disable paging.
 
 Always include `show`, `list`, `types` and `operations`. Offer each optional intrinsic exactly when its member is present. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
 
@@ -1852,9 +2056,11 @@ changes. It offers no backup transfer capability.
   "scope": {
     "storageClasses": ["durable"],
     "revisionModel": "versioned",
-    "idModel": "permanent"
+    "idModel": "permanent",
+    "provenance": true
   },
-  "basis": {
+  "pages": { "maxPageSize": 100, "minLifetimeSeconds": 300 },
+  "intrinsics": {
     "show": {},
     "list": { "maxLimit": 500 },
     "revisions": { "maxLimit": 100 },

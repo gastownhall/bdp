@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -25,6 +25,7 @@
     ],
     "success": "#/$defs/core.show.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -55,6 +56,7 @@
       "model.Scope"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -73,7 +75,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -101,11 +103,12 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer"
     ],
     "success": "#/$defs/core.list.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -124,6 +127,7 @@
     ],
     "responseItem": "#/$defs/core.list.responseItem",
     "responseItemClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -160,10 +164,11 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -188,6 +193,7 @@
       "model.integer"
     ],
     "responseItemSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -206,7 +212,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -222,6 +228,7 @@
     "success": "#/$defs/core.export.success",
     "successClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -249,6 +256,7 @@
     "responseItem": "#/$defs/core.export.responseItem",
     "responseItemClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -278,6 +286,7 @@
     ],
     "successSchemaClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -304,6 +313,7 @@
     ],
     "responseItemSchemaClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -330,7 +340,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -345,6 +355,7 @@
     "arguments": "#/$defs/core.import.arguments",
     "argumentsClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -388,6 +399,7 @@
     "requestItem": "#/$defs/core.import.requestItem",
     "requestItemClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -414,6 +426,7 @@
     ],
     "argumentsSchemaClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -455,6 +468,7 @@
     ],
     "requestItemSchemaClosure": [
       "core.AbsoluteHttpUrl",
+      "core.CreationEvidence",
       "core.Cursor",
       "core.ExportBegin",
       "core.ExportEnd",
@@ -481,7 +495,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -504,6 +518,7 @@
     ],
     "success": "#/$defs/core.create.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.Provenance",
@@ -530,6 +545,7 @@
       "model.PathString"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.Provenance",
@@ -549,7 +565,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -582,10 +598,11 @@
       "model.ResourceRef",
       "model.Rev",
       "model.Scope",
-      "model.TypeRef"
+      "model.TypeTest"
     ],
     "success": "#/$defs/core.update.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.Provenance",
@@ -625,9 +642,10 @@
       "model.PathString",
       "model.Rev",
       "model.Scope",
-      "model.TypeRef"
+      "model.TypeTest"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.Provenance",
@@ -651,7 +669,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -679,7 +697,7 @@
       "model.ResourceRef",
       "model.Rev",
       "model.Scope",
-      "model.TypeRef"
+      "model.TypeTest"
     ],
     "success": "#/$defs/core.delete.success",
     "successClosure": [
@@ -710,7 +728,7 @@
       "model.PathString",
       "model.Rev",
       "model.Scope",
-      "model.TypeRef"
+      "model.TypeTest"
     ],
     "successSchemaClosure": [
       "core.DeleteResult",
@@ -729,7 +747,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -755,13 +773,14 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer",
       "stdlib.QueryExpr",
       "stdlib.query.arguments"
     ],
     "success": "#/$defs/stdlib.query.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -780,6 +799,7 @@
     ],
     "responseItem": "#/$defs/stdlib.query.responseItem",
     "responseItemClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -815,12 +835,13 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer",
       "stdlib.QueryExpr",
       "stdlib.query.arguments"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -846,6 +867,7 @@
       "stdlib.query.limits"
     ],
     "responseItemSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -864,7 +886,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -886,7 +908,7 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer",
       "stdlib.QueryExpr",
       "stdlib.SearchMode",
@@ -894,6 +916,7 @@
     ],
     "success": "#/$defs/stdlib.search.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.Provenance",
@@ -934,7 +957,7 @@
       "model.Authority",
       "model.LocalName",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "model.integer",
       "stdlib.QueryExpr",
       "stdlib.SearchMode",
@@ -962,7 +985,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -976,6 +999,7 @@
     ],
     "arguments": "#/$defs/stdlib.graph.arguments",
     "argumentsClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.JsonPointer",
       "core.Principal",
@@ -1002,6 +1026,7 @@
     ],
     "success": "#/$defs/stdlib.graph.success",
     "successClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -1049,6 +1074,7 @@
       "stdlib.graph.arguments"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
       "core.ProjectedResource",
@@ -1078,7 +1104,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1097,7 +1123,7 @@
       "model.AbsoluteUri",
       "model.Authority",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "stdlib.QueryExpr",
       "stdlib.count.arguments"
     ],
@@ -1120,7 +1146,7 @@
       "model.AbsoluteUri",
       "model.Authority",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "stdlib.QueryExpr",
       "stdlib.count.arguments"
     ],
@@ -1137,7 +1163,7 @@
     ]
   },
   "stdlib/groupCount": {
-    "packageAuthority": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
     "memberName": "groupCount",
     "transport": "Call",
     "memberPointer": "/body/members/groupCount",
@@ -1156,7 +1182,7 @@
       "model.AbsoluteUri",
       "model.Authority",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "stdlib.QueryExpr",
       "stdlib.groupCount.arguments"
     ],
@@ -1180,7 +1206,7 @@
       "model.AbsoluteUri",
       "model.Authority",
       "model.PathString",
-      "model.TypeRef",
+      "model.TypeTest",
       "stdlib.QueryExpr",
       "stdlib.groupCount.arguments"
     ],
