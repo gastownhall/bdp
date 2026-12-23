@@ -1,4 +1,4 @@
 {
-  "scenario": "sign out two aliases sharing provider resource and account",
-  "expected": "one provider logout, report affected aliases and retain selections"
+  "scenario": "two aliases share helper, account, full config and resource",
+  "expected": "one logout, report affected aliases and retain selections, do not claim issuer revocation"
 }

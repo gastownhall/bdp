@@ -1,4 +1,26 @@
 {
-  "scenario": "login work with all and with-token",
-  "expected": "invalid before stdin read"
+  "scenario": ["add", "mixed"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": false,
+      "json": {
+        "error": {
+          "code": "invalid",
+          "message": "$message"
+        }
+      }
+    }
+  ]
 }

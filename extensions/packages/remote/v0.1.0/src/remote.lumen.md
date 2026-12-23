@@ -9,9 +9,8 @@ extern.cli.mount: /remote
 The personal registry belongs to the calling client. Never dispatch these
 operations to the selected service or allow its reflection to replace them.
 The service may supply public discovery and identity evidence. Only the
-client chooses trusted providers. See the [projected commands](../generated/cli.md)
-and [client examples](cli.md). Provider operations belong to
-[authn 0.1.0](../../../authn/v0.1.0/src/authn.lumen.md).
+client chooses trusted providers. See the [projected commands](../generated/cli.md),
+[client examples](cli.md) and [credential helpers](#credential-helpers).
 
 ## Registrations
 
@@ -20,7 +19,7 @@ different accounts at the same URI. Never return secrets, private arguments
 or credential sources. Match the canonical base including scheme, host,
 effective port and full mount path. Reject userinfo, query, fragment and
 ambiguous path separators. Preserve significant trailing slashes and path
-case. A synthetic local transport authority is never a credential audience.
+case. Only a real service endpoint can be a credential audience.
 
 ```lumen!
 ---: A personal registration as seen from the caller's current directory.
@@ -196,14 +195,97 @@ operation default(
 
 ## Providers
 
-Enumerate trusted IDs offline without a name. For a name, local eligibility
-for explicit bearer provisioning can be evaluated offline against the exact
-resource and local policy. Identify that basis in the reason. Eligibility
-does not establish service support, verified identity or issuer discovery.
-For methods requiring public discovery, use anonymous metadata and exact
-resource and issuer policy. If required discovery fails, report unavailable
-instead of an empty match or a claim of compatibility. Never activate a
-provider or read credentials during enumeration.
+Enumerate trusted IDs offline without a name. With a name, report local
+eligibility against the exact resource and policy. Identify this basis
+in the reason. Eligibility does not verify service support or identity.
+Never read credentials or start a helper to enumerate providers.
+Only trusted personal configuration can map an ID to an executable,
+permitted resource and nonsecret string configuration including account.
+Use the same eligible set for enumeration and selection. Resolve an explicit
+ID, including an advertised built-in, before consuming any credential input.
+An omitted flag is not an explicit choice. Never favor an implicit built-in
+over an eligible saved choice or silently break a tie. Report all eligible
+IDs on ambiguity without activating any provider. Reject duplicate IDs. A service, project or remote registration cannot
+choose or override that mapping. Generic built-ins are optional in Go.
+Rust uses external helpers. Keep explicit account selection isolated
+from anonymous and legacy credential paths, including environment overrides.
+
+### Discovery stages
+
+In 1.5 use explicit configuration. Manual credentials and configured
+helpers work without public metadata or a capabilities probe. In 1.6
+OAuth discovery uses [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)
+protected resource metadata and [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)
+authorization server metadata. Validate the exact resource and issuer
+against local policy. Cloud advertises only its STS as authorization server.
+There is no custom exchange metadata or second login issuer. Report an
+unavailable required lookup separately from an empty provider match.
+Service capabilities may themselves require credentials.
+
+## Credential helpers
+
+The sole external protocol is `beads.credential/v1`. Adopt Julian’s
+[helper specification](https://github.com/gastownhall/beads/blob/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/engdocs/design/credential-helper-v1.md)
+and [fixtures](https://github.com/gastownhall/beads/tree/fac8f9107897d8bd51cd23bc1197f2767b5c70a8/internal/creds/testdata/credhelper)
+from [Beads #8839](https://github.com/gastownhall/beads/pull/8839)
+for executable resolution, invocation, environment filtering, limits,
+framing, validation, versioning, errors, caching, refresh and host safety.
+The personal selection and commands here replace that document’s product
+configuration and command examples. No service protocol negotiation
+is required. A service version never determines the helper version.
+
+Invoke the trusted executable directly with one action argument. Supply a
+nonsecret `CredentialRequest` via `BEADS_CREDENTIAL_REQUEST` after environment
+filtering. Remove all BD_* and BEADS_* variables, project-eligible and
+project-imported variables and all configured client secret variables.
+Preserve unrelated helper settings such as AWS_PROFILE. Set the request
+last. For get and logout, drain stderr, retain at most its first 4 KiB
+and surface sanitized, nonsecret failure diagnostics. Keep login prompts
+on the user's terminal.
+
+Use the canonical endpoint as `resource`. Lowercase scheme and host, apply
+IDNA to DNS names, omit the default port (HTTPS 443, HTTP 80), and retain
+other ports. Preserve the exact mount, including case and trailing slash.
+Use the same authority with an explicit effective port and no path as
+`origin`. Thus `HTTPS://Example.COM:443/M/` and `https://example.com/M/`
+both give `https://example.com/M/` and `https://example.com:443`.
+The mount `/M` remains distinct. Apply this rule to helper selection,
+all three actions and cache keys. Use the selected string mapping as
+`config`. Never pass a personal alias or token as an
+argument. Only explicit `login` may interact. Require noninteractive `get`
+for credentials. Optional `login` and `logout` return token-free `Status`.
+Never print raw helper output. Only a valid nonzero `CredentialError`
+with `unsupported_action` permits local-only handling of an optional action.
+Validate the complete envelope before interpreting an error. The member
+`supported` must be absent even as null except on `unsupported_version`,
+where it must be a nonempty array of nonempty version strings including
+the reply's apiVersion. Malformed errors permit neither fallback nor
+negotiation. Preserve interaction_required, cancellation and provider
+failure as distinct outcomes.
+
+### Challenges and replay
+
+Isolate helper state by resource and configured account. Share in-flight
+acquisition and cache only for the same resolved executable, origin,
+resource and digest of the full configuration. On a retryable 401 use the
+first Bearer challenge, comparing scheme and parameter names without case
+and respecting quoted commas. Send scheme and only realm, error, scope and
+resource_metadata. Omit every occurrence of a duplicated parameter.
+Drop individual values containing bytes outside printable ASCII or exceeding
+256 bytes before sanitization, without truncation. Preserve other valid
+parameters. Above 1024 total value bytes drop resource_metadata, scope,
+then realm until within budget. Omit challenge if no Bearer challenge
+exists. Never use these data to choose a helper, fetch a URL or widen grants.
+
+Apply the pinned single-flight rules. Share at most one refresh per refused
+token per cache key. Send refresh true with the lowercase SHA-256 hex
+digest of the refused token alone. A different credential already acquired
+for this key can satisfy the refresh. Carry that exact valid replacement
+directly into one eligible retry, even inside the cache safety window.
+Do not run another ordinary get between refresh and retry. A returned
+identical token or second 401 is a final authentication rejection, distinct
+from a helper failure. Never refresh on 403, replay a non-replayable
+operation, forward credentials across mounts or follow redirects.
 
 ```lumen!
 ---: Public provider capabilities and selection evidence.
@@ -212,7 +294,7 @@ type Provider {
   id: string,
   ---: Public implementation kind without launch details.
   implementation: string,
-  ---: Supported authn methods.
+  ---: Locally configured methods.
   methods: [Method],
   ---: Eligibility for the requested name, absent for an unfiltered listing.
   eligible?: bool,
@@ -220,8 +302,8 @@ type Provider {
   reason: string
 }
 
----: Method vocabulary shared with authn 0.1.0.
-type Method is "browser" | "device" | "provision" | "environment" | "machine"
+---: Client selection hints. Helpers own their interaction.
+type Method is "browser" | "device" | "provision" | "environment" | "machine" | "helper"
 
 ---: List trusted providers, optionally filtered for one destination.
 ---extern.cli.name: "providers"
@@ -234,6 +316,66 @@ readonly operation providers(
   ---: Public offers or missing, untrusted or unavailable.
   -> Result<[Provider], RemoteError>
 ```
+
+## Qualified operands
+
+These client bindings do not add operations to the remote mount. A command
+declares which operands target resources and which values are references.
+A personal name exists only in the client. A qualified target has the form
+`//NAME/PATH` or `//NAME/PATH@REV`. Match the registration exactly. Split
+at the first slash after NAME and keep all remaining path segments. Reject
+empty names, empty segments, dot segments, a missing revision after `@`,
+multiple delimiters and ambiguous encoded separators. An explicit literal
+ID facility, if available, bypasses shorthand. Never guess which of two
+syntaxes the caller intended. Support for the special unpinned selectors
+`@current` and `@unpinned` is optional. Neither can satisfy a required pin.
+
+```lumen!
+---: Parsed client input, never transmitted as a record.
+type ClientOperand {
+  ---: Personal registration for a qualified target or reference.
+  name?: string,
+  ---: Resource path without the qualifier or revision suffix.
+  id: string,
+  ---: Exact requested revision, absent for a head request.
+  rev?: string
+}
+```
+
+Resolve qualified operands before consulting ambient selection. A fully
+qualified read must succeed independently of a missing ambient default when
+its explicit targets are available. Resolve relative operands at the selected
+destination. Use the account and identity pins of each destination separately.
+Never transmit the qualifier, reuse an account by URL or follow a redirect
+to resolve a name. Preserve read order and duplicates. Report an unknown
+name, an unsupported revision selector and a missing requested revision
+distinctly. Never retry a missing revision at head. Check the returned ID
+and any requested revision before accepting a read.
+
+For update and delete, collect all target positions, including explicit
+selectors and flags, before any write. Reject contradictory explicit targets,
+different registrations even at one URL, cross-service writes, invalid
+operands and unsupported revisions before effects. An ambient default cannot
+override a qualified target. A revision in a reference value is independent
+of a write guard. No cross-service atomicity is implied.
+
+## Typed reference lowering
+
+After CLI binding, interpret shorthand only in declared `ref<T>` or
+ResourceRef positions, including positional, named and repeated inputs.
+Apply it element by element to declared arrays or sets of references.
+Preserve array order and apply declared set uniqueness. For a qualified
+reference, lower to the base [ResourceRef](../../../../../specs/src/packages/model/values.lumen.md#resourceref)
+with `scope` equal to the registration's canonical public HTTP(S) base URI
+including its mount, `id` equal to the path and `rev` present only for a pin.
+The advertised logical identity, alias, account and launch specification
+are never the scope of this shorthand. Keep relative references local to
+the operation with no scope. Reject nonpublic endpoints, unknown names,
+conflicting pre-supplied components and qualified references in local-only
+positions. Require a revision in pinned positions. Reject unsupported
+reference shapes explicitly before dispatch. Do not recursively search
+arbitrary JSON, rewrite strings, contact the referenced service, initiate
+login or change the operation's destination because of a reference value.
 
 ## Target selection
 
@@ -256,7 +398,10 @@ only for an unnamed connection. Successful rows omit error. Failed rows
 include a structured RemoteError in error. Continue after ordinary failures.
 On cooperative cancellation preserve completed rows, cancel any pending flow,
 and mark the interrupted and every unstarted row cancelled. Start no further
-interaction. For unstarted logout rows return empty aliases and directories,
+interaction. Cancellation covers the entire batch, including helper calls,
+refresh, protected verification, identity checks and logout cleanup. Do not
+start another call or mutate an unstarted target after interruption.
+For unstarted logout rows return empty aliases and directories,
 removed false and revocation notRequested. For cancelled whoami rows use
 state unavailable. Never imply a transaction across targets. Return nonzero
 for any command or row failure, zero for complete success.
@@ -267,12 +412,27 @@ Method flags are mutually exclusive. Provisioning and environment input require
 one target and exclude all. Never accept a token value as an argument.
 Select explicit provider, then prior selection, then sole compatible provider.
 Fail closed on a missing or incompatible choice. For ambiguity report eligible
-IDs and suggest an explicit choice. Prefer browser on interactive desktops,
-device on headless terminals and machine only for an explicit or previously
-selected workload provider. Never initiate human interaction unattended.
+IDs and suggest an explicit choice. Never infer an interactive method from a helper ID.
+Method flags require a compatible local implementation. Never inject
+tokens into helper config or invent action arguments. Never prompt unattended.
 
-Verify authority, signatures and live offer before private input. Complete
-pending flows through authn and cancel on interruption. Bind only on success
+For `remote login NAME --provider ID`, resolve the local mapping and account.
+Match a bound account by canonical resource, resolved helper executable
+path and exact nonempty account string, independently of aliases and
+provider IDs. Compare the remaining configuration as a string map.
+Any disagreement for this key is a conflict before helper activation.
+A repeated selection or intentional second alias for an active account
+must reuse it through noninteractive get and verified service access only.
+Never run mutating login or compensating logout for a bound account.
+If interaction is required and a separate account cannot be isolated,
+explain which active name to log out first with `remote logout NAME`,
+warn about shared aliases and require explicit user action. Do not
+invalidate live helper state during a failed or cancelled replacement.
+
+For an unbound account use optional login for interactive sign-in. For a get-only helper, report
+that login is unsupported and verify access with get before binding locally.
+A successful binding does not prove an interactive sign-in. Interrupting
+login stops further work. Bind only after verified access
 and only if destination, pins and previous selection still match. On conflict
 return a conflict row. Preserve the previous login and any shared credentials.
 Do not expose a candidate as selected or automatically repeat the login.
@@ -301,14 +461,14 @@ operation login(
   ---extern.cli.flag: all
   ---extern.cli.default: false
   all: bool = false,
-  ---: Choose a trusted provider by ID.
+  ---: Choose a trusted local provider ID and its configured account.
   ---extern.cli.flag: provider
   provider?: string,
-  ---: Request browser authorization. Excludes device, with-token and token-env.
+  ---: Request browser authorization when supported. Excludes device, with-token and token-env.
   ---extern.cli.flag: browser
   ---extern.cli.default: false
   browser: bool = false,
-  ---: Request device authorization.
+  ---: Request device authorization when supported.
   ---extern.cli.flag: device
   ---extern.cli.default: false
   device: bool = false,
@@ -326,10 +486,14 @@ operation login(
 
 ## Logout
 
-Identify affected aliases and directory bindings before removal. Call authn
-once per distinct provider, canonical resource and account. Preserve account
-selection. An unbound name must never borrow another login at the same URL.
-When no login is selected, report unavailable with removed false, empty
+Identify affected aliases and directory bindings before removal. Invoke optional logout
+at most once per active account key from the preflight snapshot. Report
+all affected references, including those under different provider IDs. Invalidate the matching
+cache and remove the local login while preserving account selection.
+Report unsupported logout as local removal only. A Status alone never
+proves revocation. An unbound name must never borrow another login at the same URL.
+A retained signed-out selection is not an active binding. On repeated logout
+or when no login is selected, invoke no helper and report unavailable with removed false, empty
 reference arrays and revocation notRequested. Report wider issuer effects separately. Failed or unsupported
 requested revocation fails the command even if local removal succeeds.
 
@@ -374,7 +538,9 @@ operation logout(
 
 Report anonymous only with positive evidence, signed out for a known absent
 credential, expired for confirmed expiry and unavailable with an error on
-provider failure. Without reliable evidence report unknown. Never prompt.
+provider failure. A sanitized optional helper subject is provider-reported
+display evidence only. Never infer a verified principal from a label, alias
+or helper response. Without reliable evidence report unknown. Never prompt.
 
 ```lumen!
 ---: Identity evidence for one destination.

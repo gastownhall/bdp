@@ -5,7 +5,6 @@ Use one directory per package. Start with a literate Lumen manifest, a named own
 | Package | Responsibility |
 | --- | --- |
 | [remote](remote/v0.1.0/src/remote.lumen.md) | Personal destinations, defaults and sign-in |
-| [authn](authn/v0.1.0/src/authn.lumen.md) | Client credential acquisition and presentation |
 
 The package owner proposes compatibility and review policy. Consumers pin the exact reviewed version and source. Changes do not require a BDP version bump. Before a conformance claim, publish traceability from each requirement to its evidence and identify any gaps. Approval and evidence procedures remain under review.
 

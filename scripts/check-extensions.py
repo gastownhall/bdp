@@ -49,7 +49,10 @@ def check(file, ids, write):
         payload = json.loads(raw)
         require(set(payload) == {"scenario", "expected"}, key)
         steps, results = payload["scenario"], payload["expected"]
-        if case["wireProfile"] == "bd-v0-loopback":
+        if case["wireProfile"] == "beads.credential/v1":
+            require(name == "remote" and isinstance(steps, dict) and set(steps) == {"direction", "message"}
+                    and isinstance(steps["message"], str) and isinstance(results, bool), key)
+        elif case["wireProfile"] == "bd-v0-loopback":
             require(name == "remote" and isinstance(steps, list) and steps and
                     all(isinstance(step, str) and step.isalpha() for step in steps) and
                     isinstance(results, list) and len(steps) == len(results), key)
@@ -103,6 +106,7 @@ def appendix(ops, code):
     lines = ["# Remote CLI appendix", "",
              "Generated from the draft package. Use either `bd` or `bdp`.",
              "Brackets mark optional arguments. Output formatting and help are client options.",
+             "See [qualified targets and typed references](../src/remote.lumen.md#qualified-operands) outside this mount.",
              "See [selection and failure rules](../src/remote.lumen.md#target-selection).", ""]
     for op in ops:
         cli = op["metadata"]["extern"]["cli"]
@@ -150,6 +154,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for file in sorted((ROOT / "extensions").rglob("manifest.json")):
         check(file, ids, args.write)
-    for extension in ("remote", "authn", "local-transports"):
+    for extension in ("remote", "local-transports"):
         require(any(key.startswith(extension + "@0.1.0/") for key in ids), extension)
+    subprocess.run([sys.executable, ROOT / "scripts/check-credential-helper.py"], check=True)
     print(f"Checked {len(ids)} pilot cases")
