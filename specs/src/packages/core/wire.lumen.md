@@ -461,7 +461,7 @@ type JsonPatch is [ JsonPatchOp ]
 
 ### Request
 
-A Call request separates named operation arguments from caller context and retry information.
+A POST Call request separates named operation arguments from caller context and retry information.
 
 ```lumen!
 type Request {
@@ -542,6 +542,9 @@ type Result<T, E> is union {
 ### Outcome
 
 The final outcome includes domain results, protocol faults and cancellation.
+For whole JSON [GET Call](../../protocol.lumen.md#s5-4), this is the
+response body. Carry `BDP-Call-Id`, `BDP-Cause` and declared reply
+metadata in HTTP fields, including on unsuccessful settlement.
 
 ```lumen!
 ---jsonschema: { open: true }
@@ -555,7 +558,7 @@ type Outcome<T, E> is union {
 ### Page
 
 A [page](../../protocol.lumen.md#pages) is a bounded transfer of a
-sequence or stream. Its optional next link is a URI reference.
+sequence or stream. Its optional next link is an absolute URL under the public mount.
 
 ```lumen!
 type Page<T> {
@@ -567,6 +570,7 @@ type Page<T> {
 ### Reply
 
 A reply identifies the invocation and its cause alongside the final outcome.
+Use it for whole JSON POST Call and for terminal stream errors on either method.
 
 ```lumen!
 type Reply {
@@ -785,8 +789,9 @@ publishing them. A metadata default must be a conforming scalar literal.
 ##### [service-metadata-binding] Apply the same policy to every Call
 
 Apply request declarations to every operation in the scope. Operations
-cannot opt out or override them. Start with the supplied `Request.metadata`
-or an empty object. For a new Call the service applies
+cannot opt out or override them. Start with the supplied `Request.metadata` on POST,
+the decoded [GET metadata fields](../../protocol.lumen.md#s3-5) on GET,
+or an empty object when absent. For a new Call the service applies
 [parameter defaults](../model/model.lumen.md#parameterdeclaration) to
 omitted keys, then checks requiredness and types. Reject a missing
 required key or invalid supplied value before dispatch with a bare
@@ -842,15 +847,14 @@ authenticated principal or grant authority.
 
 The global `--output-format` on `bd` and `bdp` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
 Set the corresponding `Accept` header on the addressed BDP request.
-On a Call mirror the explicit choice in `Request.outputFormat`. GET
+On a POST Call mirror the explicit choice in `Request.outputFormat`. GET
 has no Request body. Internal discovery still requests JSON.
 Local-only commands send no request. Never put
 the preference into metadata or change the input encoding to match it.
 Reserve `outputMode` and reject it through the metadata escape hatch.
 If an explicit choice is unavailable, report the conflict before sending
 when known. Never silently substitute another representation. A client
-that needs a Reply for further processing should request JSON or a
-supported streaming encoding.
+that needs a Reply for further processing should request JSON over POST.
 
 #### Example
 
@@ -911,19 +915,20 @@ Accept: text/markdown
 BDP-Meta-workspaceId: "engineering"
 ```
 
-For the same POST with `?pageSize=1`, change the preference to
+For the same POST with `?bdp-page-size=1`, change the preference to
 `"outputFormat":"page"`, recompute the body length and send
-`Accept: application/json;bdp=page`. The first successful response
-can be an empty intermediate page. The required string travels in a
+`Accept: application/json;bdp=page`. For two matches the first successful response
+contains one representation and a continuation. The required string travels in a
 response header.
 
 ```http
 HTTP/1.1 200 OK
 Content-Type: application/json;bdp=page
-Vary: Accept
+Vary: Accept, BDP-Version, BDP-Meta-workspaceId, BDP-Meta-trace, BDP-Meta-budget, BDP-Request-Metadata
+Cache-Control: no-store
 BDP-Meta-traceId: "t1"
 
-{"items":[],"next":"https://example.org/-/pages/p2"}
+{"items":[{"id":{"id":"z","rev":"r1"},"type":"Post","body":{"title":"First"}}],"next":"https://example.org/-/pages/p2"}
 ```
 
 The client follows that URL without repeating the Call.
@@ -939,14 +944,15 @@ BDP-Meta-trace: false
 ```http
 HTTP/1.1 200 OK
 Content-Type: text/markdown
-Vary: Accept
+Vary: Accept, BDP-Version, BDP-Meta-workspaceId, BDP-Meta-trace, BDP-Meta-budget, BDP-Request-Metadata
+Cache-Control: no-store
 BDP-Meta-traceId: "t2"
 
 ---
-items: []
+items: [{"id":{"id":"a","rev":"r2"},"type":"Post","body":{"title":"Second"}}]
 ---
 
-End of results.
+[Second](https://example.org/a)
 ```
 
 In either response, a missing field, `BDP-Meta-traceId: 7` or
@@ -973,7 +979,9 @@ type ScopeCapabilities {
 
 ### ReadLimits
 
-An advertised limit bounds a read window.
+For Revisions, `maxLimit` bounds a history window. For List it bounds
+explicit positive `limit` inputs only. Omitted and zero limits both ask
+for all matches. Use `pages.maxPageSize` to bound one delivery.
 
 ```lumen!
 type ReadLimits { maxLimit?: integer }

@@ -381,9 +381,14 @@ module.exports = (wire, schema) => {
   const [, , initial, resume, final] = blocks("http");
   assert.ok(initial.includes("Content-Type: application/json;bdp=page\n"));
   const first = JSON.parse(initial.split("\n\n")[1]);
-  assert.deepEqual(first, { items: [], next: "https://example.org/-/pages/p2" });
+  assert.deepEqual(first, {
+    items: [{ id: { id: "z", rev: "r1" }, type: "Post", body: { title: "First" } }],
+    next: "https://example.org/-/pages/p2",
+  });
   assert.ok(resume.startsWith(`GET ${new URL(first.next).pathname} HTTP/1.1\n`));
-  assert.equal(final.split("---")[1].trim(), "items: []");
+  assert.deepEqual(JSON.parse(final.split("---")[1].trim().slice("items: ".length)), [
+    { id: { id: "a", rev: "r2" }, type: "Post", body: { title: "Second" } },
+  ]);
   function pageMetadata(response) {
     const supplied = {};
     for (const line of response.split("\n\n")[0].split("\n")) {

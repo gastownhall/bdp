@@ -74,7 +74,8 @@ def check(schema, operations, authorities):
     }
     require(cases.keys() == operations.keys(), "review operation coverage")
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    transport = {"core/show": "GET", "core/export": "GET", "core/import": "POST"}
+    # Show prefers direct GET. Only the backups have exclusive special routes.
+    backups = {"core/export": "GET", "core/import": "POST"}
     for path, (args, result) in cases.items():
         op = operations[path]
         package, member = path.split("/")
@@ -82,7 +83,13 @@ def check(schema, operations, authorities):
         require(op["packageAuthority"] == authorities[package] and
                 op["memberName"] == member and op["memberPointer"] == f"/body/members/{member}" and
                 op["declaration"] == f"{package}.yaml#/operations/{member}", f"wrong binding {path}")
-        require(op["transport"] == transport.get(path, "Call"), f"wrong transport {path}")
+        if path in backups:
+            require(op["transport"] == backups[path], f"wrong backup binding {path}")
+        elif path == "core/show":
+            require(op["transport"] == "GET" and op["responseFormat"] == ["markdown", "json"],
+                    "wrong direct Show binding")
+        else:
+            require(op["transport"] == "Call", f"wrong transport {path}")
         if path in ("core/list", "stdlib/query"):
             require(op["responseItemField"] is None and
                     op["responseFormat"] == ["json", "markdown", "jsonl", "sse"],

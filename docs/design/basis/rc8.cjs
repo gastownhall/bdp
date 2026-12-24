@@ -107,7 +107,7 @@ module.exports = (validate) => {
         : slot === "array"
           ? [json, md]
           : [json, md, media.jsonl, media.sse];
-    if (optIn && slot !== "array" && (slot !== "stream" || boundedStream)) offers.push(machine);
+    if (optIn && slot !== "array" && (slot !== "stream" || boundedStream)) offers.unshift(machine);
     if (slot === "stream" && boundedStream && size !== undefined) offers.push(md);
     const picked = accepted === undefined ? offers[0] : choose(offers, accepted);
     if (!wanted && picked === 406) return 406;
@@ -324,6 +324,7 @@ module.exports = (validate) => {
     [undefined, "application/*", "json"],
     [undefined, machine + ";q=0, " + json, "json"],
     [undefined, json + ";q=0.1, " + machine, "page"],
+    [undefined, json + ", " + machine, "page"],
     [undefined, json + ";q=0.1, " + md, "markdown"],
   ]) {
     const count = dispatches.length;

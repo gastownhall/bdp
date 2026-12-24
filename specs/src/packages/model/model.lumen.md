@@ -647,7 +647,6 @@ type Operation is PackageMember {
   signature:       Signature
   limitsFor?:      SemVer
   limits?:         { ...: any } | null
-  pure?:           bool
   safe?:           bool
   idempotent?:     bool
   idempotency?:    bool
@@ -705,12 +704,21 @@ Every callable, including a transient operation, MUST have a readable `rep<Opera
 An operation marked `idempotent` has the same intended effect if repeated.
 The independent `idempotency` field on the served Operation declares support
 for [keyed retries](../../protocol.lumen.md#s5-8). True covers every valid
-invocation of that binding, across all dispatched types. False declares
+POST invocation of that binding, across all dispatched types. False declares
 that keys are unsupported. Absence means unknown. A client requiring
 protection must never fall back to an unkeyed Call. This applies equally
 to transient operations and operations without a limits declaration.
 
-An absent effect marker means unknown. Pure implies safe. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
+A `safe: true` operation obeys [Protocol safety](../../protocol.lumen.md#s5-7),
+including external effects and nested work. Lumen `readonly operation`
+lowers to both `safe: true` and `idempotent: true`. Only explicit safety
+permits [GET Call](../../protocol.lumen.md#s5-2) for compatible inputs.
+Neither idempotence, support for retry keys, atomicity nor legacy cache
+annotations establish safety. HTTP cache policy is independent of these
+guarantees and of journaled outcomes. Reject `pure` on an RC8 Operation.
+Never infer safety from a legacy `pure` marker alone.
+
+An absent effect marker means unknown. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
 #### [parameter-default] Apply literal defaults at the service
 
