@@ -281,12 +281,9 @@ operation's existing rules. Never infer edges from arbitrary JSON.
 
 #### [query-order] Apply the requested sort keys
 
-Apply [[core.lumen#SortKey]] entries in order, primary key first. An omitted
-`direction` means `asc`. In ascending order, missing fields and structured
-values precede all scalars. Order scalars as `null` < `false` < `true` <
-numbers < strings. Compare numbers numerically and strings by Unicode code
-point. Reverse the order for `desc`. Apply this same string comparison to
-timestamps in filters and sort keys.
+Apply [[core.lumen#SortKey]] entries using
+[Model's explicit key order](../model/values.lumen.md#sort-key-order-compare-keys-in-sequence).
+Use the same Unicode scalar comparison for timestamps in filters.
 For chronological order, sort on a normalized key as in the
 [publication example](../core/core.lumen.md#list).
 

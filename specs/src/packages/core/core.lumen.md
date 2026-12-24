@@ -239,24 +239,58 @@ ID (410) or pin on an unversioned service (400). Preserve readable
 historical revisions, including exact tombstone pins. Never drop a pin
 or substitute current state. A fault after dispatch uses Call settlement.
 
-Resolve every `include` and `omit` JSON Pointer against the same
-authorized representation before selection. Mark the included locations,
-then subtract omissions. Repeated pointers have no additional effect.
-Ignore absent locations. Preserve `id` and `type`. At every array depth
-use the original indices for both steps. Compact once in original order
-after subtraction. Apply this rule to each resource whenever an operation
-uses this selector, including installed Core List. A renderer MUST NOT
-apply the selector again.
+For Show and each installed Core List result, start with the whole
+authorized representation. Apply `expand`, then `include`, then `omit`.
+These steps describe the result. A service need not fetch values the
+caller will never see.
+
+Each `expand` name selects one direct body property. Use its declaration
+in the effective schema for the resource being read. Expand a reference
+or each reference in a collection one hop, inline at its original
+position. Preserve order and duplicates. Never infer a reference from
+an object with an `id`, walk arbitrary nested paths or follow inverses.
+Only local references are eligible.
+
+For a [relationship](../model/model.lumen.md#relationship-definition-bind-a-relationship-by-name),
+follow only the declared target. For a compact link, replace the reference
+itself. For a record link, replace only `target`, keeping the discriminator
+and payload intact. Never add `source` or expand other references in the
+payload.
+
+For each eligible occurrence substitute the whole target representation
+authorized for this caller, respecting the exact pin if present. Do not
+expand references inside that representation, even on a self-reference.
+If a target cannot be resolved or read, keep the original authorized
+reference at that position. Never substitute a current target for an
+unavailable pin. Apply inclusion and omission normally in either case.
+Expansion produces no side collection and changes neither stored
+references nor revisions.
+
+Resolve every `include` and `omit` JSON Pointer against that same expanded
+representation. With `include` absent, start with every location.
+Otherwise mark just the requested locations and their contents. Then
+subtract omissions. Repeated pointers have no additional effect.
+Ignore absent locations. Always preserve the result's own `id` and
+`type`. Thus `{}` returns the whole authorized representation,
+`{"include":[]}` returns only identity and type, and `{"omit":["/body"]}`
+excludes the body while retaining other authorized fields.
+
+At every array depth use the original indices for both steps. Compact
+once in original order after subtraction. A renderer MUST NOT expand
+references or apply the selector again. For example, with
+`{"expand":["owner"],"include":["/body/owner/body/name"]}`, an accessible
+owner contributes just its name under `body.owner.body`. If the owner
+remains a reference, that pointer is absent.
 
 For example, suppose `metadata.bag` contains `[0,1,2,3,4]`. Including
 `/metadata/bag/4`, `/metadata/bag/1` and `/metadata/bag/3`, then omitting
 `/metadata/bag/1`, yields `[3,4]`. Omitting `/metadata/bag/0` instead
 yields `[1,3,4]`.
 
-Expand only authorized local references. For Show use the
-[Protocol selector rules](../../protocol.lumen.md#s4-2). A malformed
-selector is distinct from a valid request for unsupported expansion.
-An installed List enforces its own [limits](#core-list-limits-enforce-the-installed-restrictions).
+Distinguish unsupported expansion from an individual target that cannot
+be read. Reject an unsupported option even if `include` is empty. For
+Show use the [Protocol selector rules](../../protocol.lumen.md#s4-2).
+Installed List enforces its own [limits](#core-list-limits-enforce-the-installed-restrictions).
 A projected result may be incomplete and cannot establish the full
 replacement state.
 
@@ -359,18 +393,18 @@ type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "
 #### [core-list-selection] Select before limiting
 
 Start with visible current resources in the addressed scope. Exclude
-retired resources. Apply all `where` conditions to each whole resource.
+retired resources. Evaluate `where` and sort keys against the original
+whole authorized representation, before expansion or projection.
 An absent or empty filter matches every candidate. Field paths start at
 the envelope, for example `["body","status"]`. The same conditions apply
 to write guards. An absent field satisfies `missing` and fails other
 field tests. Evaluate `not` by negating its nested condition.
 
-Order all matches by the supplied keys, primary first, using ascending
-order for an omitted direction. The service chooses the default order
-and resolves all ties deterministically to give a total order. Preserve
-the same default order across bindings. Apply a positive `limit` to
-the ordered sequence and only then apply
-`select` as for [Show](#show). Omitted or zero `limit` requests all
+Order all matches using [Model's explicit key order](../model/values.lumen.md#sort-key-order-compare-keys-in-sequence),
+including its rules for default direction and deterministic ties.
+Preserve the same default order across bindings. Apply a positive `limit` to
+the ordered sequence and only then apply `select`, including expansion,
+as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
 
 #### [core-dynamic-filter] Check the whole predicate before matching rows
@@ -396,6 +430,35 @@ schema-free values. A present null satisfies `has`. A missing field fails
 even `ne` and `excludes`. A present value of the wrong kind for a pattern
 or collection test fails that test, including `excludes`. Never stringify
 an object to search it. Reject unsupported tests before matching any rows.
+
+#### [core-patterns] Match text consistently
+
+Apply these rules to `matches` in List and in Update and Delete guards.
+Packages reusing the condition use the same semantics within their
+advertised limits. Match the decoded strings case-sensitively, by
+Unicode scalar value, without normalization. A missing or non-string
+field fails the condition even for an empty pattern.
+
+- `substring` searches for a literal contiguous sequence. The empty
+  pattern occurs in every string. There are no metacharacters.
+- `glob` matches the entire string. `?` consumes one scalar and `*`
+  consumes zero or more, including slashes and line breaks. A backslash
+  quotes the next scalar. A trailing unpaired backslash is invalid.
+  All remaining characters, including brackets, are literal.
+- `regex` matches the entire string as an [I-Regexp](https://www.rfc-editor.org/rfc/rfc9485.html)
+  using the matching rule of [RFC 9535 §2.4.6](https://www.rfc-editor.org/rfc/rfc9535.html#section-2.4.6)
+  for valid inputs. In particular, `^` and `$` outside character classes
+  are literals. Do not accept engine extensions.
+
+For example, `cat` as a substring matches `catalog`. As a regex it
+matches only `cat`. The glob `a/*` matches `a/b/c`, and the JSON
+pattern string `"a/\\*"` matches only the three characters `a/*`.
+
+Validate every pattern before dispatch, including inside `not`, even
+if there are no candidates or an earlier condition would fail.
+Reject invalid syntax with a bare 400 `invalid-parameter` Problem
+before scanning or evaluating guards. Never treat malformed input as
+a failed match that negation could turn into permission to write.
 
 #### [core-list-field-cost] Advertise cheap fields per operation
 
@@ -511,6 +574,11 @@ computed on a supertype is ignored and computed again. A stored property
 of the same name on an unrelated type still participates in validation
 and comparison. Import permission does not relax the restrictions on
 setting computed or read-only fields through ordinary Core writes.
+
+Keep an existing ad hoc identity ad hoc on backup restore. Never run
+authoring shorthand lookup to adopt a namesake installed at the
+destination. If the destination cannot preserve that identity, refuse
+the restore of that record.
 
 For current-state assignments with an explicit ordinary reference
 constraint, [check membership](../model/model.lumen.md#relationship-occurrence-traverse-stored-references-once)
@@ -650,18 +718,24 @@ type do not require installed package code.
 
 #### [ad-hoc-write] Preserve ad hoc identity across edits
 
-A scope MAY admit ad hoc beads. Refuse unsupported creation, revival
-or conversion to an ad hoc type before committing any change. Never
-manufacture a declaration. Omit `authority` from the ad hoc representation.
+A scope MAY admit ad hoc beads. Only [`scope.adHoc`](../../protocol.lumen.md#s7-2)
+set to true advertises support. Use the same installed-first resolution
+and admission check for Markdown authoring and direct create. Explicit
+null authority requests ad hoc admission. It never bypasses reserved
+namespaces or authorization. When disabled, refuse new ad hoc creation,
+revival or conversion with 501 `capability-not-supported` before effects.
+Disabling admission alone does not prevent reading, editing or deleting
+an existing ad hoc bead. Never manufacture a declaration. Omit `authority` from the ad hoc representation.
 Store the JSON body under the ordinary Core rules. Generic authorization,
 write guards and revision checks still apply. An edit that retains the
 name and omits authority preserves ad hoc identity. To adopt an installed
 definition, explicitly request the resolved pair and validate the entire
 resulting body. Failure leaves the old revision intact.
 
-> **Open** — Advertise ad hoc admission separately on create and update
-> through operation limits. Specify the disabled-write diagnostic before
-> relying on a portable capability probe.
+A live bead body MUST be a JSON object, including for an ad hoc
+bead. Reject an explicit null, scalar or array. The shared `body?: any`
+argument also serves non-bead resources whose type permits other JSON
+values. The tombstone representation is unchanged.
 
 #### [write-dispatch] Choose behavior without changing the signature
 

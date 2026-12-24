@@ -981,7 +981,7 @@ is well formed.
 
 ### ScopeCapabilities
 
-Scope properties describe storage, revision and identity behavior and optional alias support.
+Scope properties describe storage, revision and identity behavior and optional alias support and ad hoc admission.
 
 ```lumen!
 type ScopeCapabilities {
@@ -989,6 +989,7 @@ type ScopeCapabilities {
   revisionModel:  RevisionModel,
   idModel:        IdModel,
   provenance:     bool,
+  adHoc?:         bool,
   aliases?:       AliasCaps
 }
 ```

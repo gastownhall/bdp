@@ -300,3 +300,6 @@ module.exports = (schema) => {
   assert.ok(Object.hasOwn(resource.body, "color"));
   assert.equal(resource.body.color, null);
 };
+
+// Share the pointer walk with the one-hop expansion examples.
+module.exports.project = project;

@@ -15,7 +15,7 @@ from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls
 
-INDEX = "40e29e7763f49a030bb5f2d6bc79662f3fe7b765166edf167c6236836adbc84d"
+INDEX = "bbe8efb6cce72555ab25f4d35573fff38ca7815e16db31812992997e8f30fceb"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 

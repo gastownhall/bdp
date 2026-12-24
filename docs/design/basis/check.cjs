@@ -189,6 +189,7 @@ try {
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
   original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown", "page"] };
   original.ParameterDeclaration.properties.default = {};
+  original.ScopeCapabilities.properties.adHoc = { type: "boolean" };
   original.ScopeCapabilities.properties.provenance = { type: "boolean" };
   original.ScopeCapabilities.required.push("provenance");
   original.Provenance.properties.creation = { $ref: "#/$defs/CreationEvidence" };
@@ -387,6 +388,7 @@ try {
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
   const login = (methods) =>
     validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  require("./filter-values.cjs")(validate);
   require("./stored-defaults.cjs")(
     validate("BeadSchema"),
     read("specs/src/packages/model/distribution.lumen.md"),
@@ -577,6 +579,7 @@ try {
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
   require("./provenance.cjs")(validate);
+  require("./admission.cjs")(validate);
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
@@ -642,6 +645,7 @@ try {
   assert.ok(validate("Problem")(portable));
   assert.ok(!validate("Problem")({ ...portable, code: "already-held" }));
   require("./recovery.cjs")(validate, protocol);
+  require("./selection.cjs")(validate);
   checkWrites(validator);
   for (const name of Object.keys(split))
     assert.ok(validator.getSchema(`urn:bdp:split#/$defs/${name}`));

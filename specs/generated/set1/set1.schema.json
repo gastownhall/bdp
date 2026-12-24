@@ -2969,6 +2969,9 @@
         "provenance": {
           "type": "boolean"
         },
+        "adHoc": {
+          "type": "boolean"
+        },
         "aliases": {
           "$ref": "#/$defs/core.AliasCaps"
         }

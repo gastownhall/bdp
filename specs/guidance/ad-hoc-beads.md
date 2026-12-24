@@ -6,7 +6,10 @@ need a stable type, inherited behavior or constraints on even one field.
 
 ## From a document to a stored bead
 
-An importer might take this front matter as Core create arguments.
+Check `scope.adHoc` on the service's Capabilities. True permits new
+ad hoc beads subject to authorization. Omission or false leaves existing
+values readable but disables admission. The following authoring example
+uses front matter shaped like Core create arguments.
 
 ```yaml
 ---
@@ -16,6 +19,12 @@ body:
   level: 11
   mentor: null
 ---
+```
+
+The corresponding projected create is
+
+```sh
+bdp create --type game/character/wizard --properties '{"name":"Ada","level":11,"mentor":null}'
 ```
 
 With authority omitted, resolve installed names first. If `game` is a
@@ -40,7 +49,7 @@ a read, potentially projected. Never replay it as a create by default.
 | Delete | Apply ordinary Core authorization, guards, dry run and incident-link rules. JSON that resembles a reference adds no incident link. |
 
 Install a package binding `game` after writing Ada. The old bead still has
-no authority. A new automatic import resolves to the installed member. To
+no authority. A newly authored Markdown note with omitted authority resolves to the installed member. To
 migrate Ada, submit that member's authority and relative name explicitly.
 An invalid body must leave the prior revision readable and unchanged.
 Use an exact ad hoc guard when an intervening adoption must stop a write.
