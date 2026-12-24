@@ -4,11 +4,11 @@
       "id": "sys/packages/memory"
     },
     "type": "Package",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
       "name": "memory",
       "version": "0.1.0-draft.1",
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "imports": {
         "model": {
           "id": "sys/packages/model"
@@ -95,7 +95,7 @@
         }
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -109,18 +109,18 @@
       "id": "sys/packages/memory/Memory"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Memory",
       "about": "Durable Markdown content with an optional replacement.",
       "refines": {
-        "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+        "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
         "type": "Bead"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -184,7 +184,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -249,7 +249,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -265,7 +265,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -274,22 +274,22 @@
       "id": "sys/packages/memory/Constraint"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Constraint",
       "about": "An obligation. Only concrete refinements can be instantiated.",
       "refines": {
-        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
         "type": "Memory"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Memory"
         },
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -354,7 +354,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -419,7 +419,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -437,7 +437,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Requires"
                 }
               }
@@ -453,7 +453,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Containment"
               }
             },
@@ -490,7 +490,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -499,25 +499,25 @@
       "id": "sys/packages/memory/Policy"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Policy",
       "refines": {
-        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
         "type": "Constraint"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Constraint"
         },
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Memory"
         },
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -581,7 +581,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -646,7 +646,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -664,7 +664,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Requires"
                 }
               }
@@ -680,7 +680,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Containment"
               }
             },
@@ -717,7 +717,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -726,25 +726,25 @@
       "id": "sys/packages/memory/Requirement"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Requirement",
       "refines": {
-        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
         "type": "Constraint"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Constraint"
         },
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Memory"
         },
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -808,7 +808,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -873,7 +873,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -891,7 +891,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Requires"
                 }
               }
@@ -907,7 +907,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Containment"
               }
             },
@@ -944,7 +944,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -953,25 +953,25 @@
       "id": "sys/packages/memory/Scenario"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Scenario",
       "refines": {
-        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
         "type": "Constraint"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Constraint"
         },
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Memory"
         },
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -1035,7 +1035,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -1100,7 +1100,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -1118,7 +1118,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Requires"
                 }
               }
@@ -1134,7 +1134,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Containment"
               }
             },
@@ -1171,7 +1171,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -1180,25 +1180,25 @@
       "id": "sys/packages/memory/Specification"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "Specification",
       "refines": {
-        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
         "type": "Constraint"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Constraint"
         },
         {
-          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
           "type": "Memory"
         },
         {
-          "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+          "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
           "type": "Bead"
         }
       ],
@@ -1262,7 +1262,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Supersession"
               }
             },
@@ -1327,7 +1327,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Governance"
                 }
               }
@@ -1345,7 +1345,7 @@
                 "kind": "link",
                 "compact": true,
                 "relationship": {
-                  "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                  "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                   "type": "Requires"
                 }
               }
@@ -1361,7 +1361,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                 "type": "Containment"
               }
             },
@@ -1398,7 +1398,7 @@
         "body": "body"
       },
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     }
   },
@@ -1407,9 +1407,9 @@
       "id": "sys/packages/memory/reference"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "createReference",
       "signature": {
         "parameters": [
@@ -1558,7 +1558,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Supersession"
                           }
                         },
@@ -1620,7 +1620,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Governance"
                             }
                           }
@@ -1669,7 +1669,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Supersession"
                           }
                         },
@@ -1731,7 +1731,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Governance"
                             }
                           }
@@ -1746,7 +1746,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Requires"
                             }
                           }
@@ -1759,7 +1759,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Containment"
                           }
                         },
@@ -2141,7 +2141,7 @@
       },
       "about": "Record a context reference and return the Memory that stores it.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -2155,9 +2155,9 @@
       "id": "sys/packages/memory/supersede"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "supersedeMemory",
       "signature": {
         "parameters": [
@@ -2306,7 +2306,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Supersession"
                           }
                         },
@@ -2368,7 +2368,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Governance"
                             }
                           }
@@ -2417,7 +2417,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Supersession"
                           }
                         },
@@ -2479,7 +2479,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Governance"
                             }
                           }
@@ -2494,7 +2494,7 @@
                             "kind": "link",
                             "compact": true,
                             "relationship": {
-                              "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                              "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                               "type": "Requires"
                             }
                           }
@@ -2507,7 +2507,7 @@
                           "kind": "link",
                           "compact": true,
                           "relationship": {
-                            "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                            "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                             "type": "Containment"
                           }
                         },
@@ -2893,7 +2893,7 @@
       },
       "about": "Set the successor and return the Memory being replaced.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -2907,9 +2907,9 @@
       "id": "sys/packages/memory/requires"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "createRequires",
       "signature": {
         "parameters": [
@@ -3055,7 +3055,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                         "type": "Supersession"
                       }
                     },
@@ -3117,7 +3117,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                           "type": "Governance"
                         }
                       }
@@ -3132,7 +3132,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                           "type": "Requires"
                         }
                       }
@@ -3145,7 +3145,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                         "type": "Containment"
                       }
                     },
@@ -3525,7 +3525,7 @@
       },
       "about": "Add an obligation and return the dependent Constraint.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -3539,9 +3539,9 @@
       "id": "sys/packages/memory/subrequirement"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "createSubrequirement",
       "signature": {
         "parameters": [
@@ -3687,7 +3687,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                         "type": "Supersession"
                       }
                     },
@@ -3749,7 +3749,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                           "type": "Governance"
                         }
                       }
@@ -3764,7 +3764,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                          "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                           "type": "Requires"
                         }
                       }
@@ -3777,7 +3777,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+                        "authority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
                         "type": "Containment"
                       }
                     },
@@ -4161,7 +4161,7 @@
       },
       "about": "Set the parent and return the child Constraint.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -4175,9 +4175,9 @@
       "id": "sys/packages/memory/subject-to"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "createSubjectTo",
       "signature": {
         "parameters": [
@@ -4642,7 +4642,7 @@
       },
       "about": "Attach a governing constraint and return the governed bead.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -4656,9 +4656,9 @@
       "id": "sys/packages/memory/references"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listReferences",
       "signature": {
         "parameters": [
@@ -5116,7 +5116,7 @@
       "idempotent": true,
       "about": "Follow outgoing context references.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5130,9 +5130,9 @@
       "id": "sys/packages/memory/referenced-by"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listReferencedBy",
       "signature": {
         "parameters": [
@@ -5573,7 +5573,7 @@
       "idempotent": true,
       "about": "List sources that refer to the requested resource.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5587,9 +5587,9 @@
       "id": "sys/packages/memory/successor"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "getSuccessorChain",
       "signature": {
         "parameters": [
@@ -5664,7 +5664,7 @@
       "idempotent": true,
       "about": "Follow replacements in order, excluding the starting Memory.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5678,9 +5678,9 @@
       "id": "sys/packages/memory/supersedes"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listSupersedes",
       "signature": {
         "parameters": [
@@ -5738,7 +5738,7 @@
       "idempotent": true,
       "about": "List immediate predecessors of a Memory.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5752,9 +5752,9 @@
       "id": "sys/packages/memory/requirements"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listRequirements",
       "signature": {
         "parameters": [
@@ -5829,7 +5829,7 @@
       "idempotent": true,
       "about": "Expand explicit and nested requirements.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5843,9 +5843,9 @@
       "id": "sys/packages/memory/required-by"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listRequiredBy",
       "signature": {
         "parameters": [
@@ -5903,7 +5903,7 @@
       "idempotent": true,
       "about": "Expand dependents and enclosing constraints.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -5917,9 +5917,9 @@
       "id": "sys/packages/memory/subrequirements"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "getSubrequirements",
       "signature": {
         "parameters": [
@@ -5994,7 +5994,7 @@
       "idempotent": true,
       "about": "List nested constraints through containment alone.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6008,9 +6008,9 @@
       "id": "sys/packages/memory/parent"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "getParent",
       "signature": {
         "parameters": [
@@ -6068,7 +6068,7 @@
       "idempotent": true,
       "about": "Return the immediate parent if present.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6082,9 +6082,9 @@
       "id": "sys/packages/memory/constraints"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listConstraints",
       "signature": {
         "parameters": [
@@ -6142,7 +6142,7 @@
       "idempotent": true,
       "about": "List the obligations of a subject and their requirements.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6156,9 +6156,9 @@
       "id": "sys/packages/memory/subjects"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "listSubjects",
       "signature": {
         "parameters": [
@@ -6601,7 +6601,7 @@
       "idempotent": true,
       "about": "List direct subjects of a constraint.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6615,9 +6615,9 @@
       "id": "sys/packages/memory/remember"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "remember",
       "signature": {
         "parameters": [
@@ -6699,7 +6699,7 @@
       },
       "about": "Create or update a Memory by key.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6716,9 +6716,9 @@
       "id": "sys/packages/memory/recall"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "recall",
       "signature": {
         "parameters": [
@@ -6774,7 +6774,7 @@
       "idempotent": true,
       "about": "Read a Memory by key without following replacements.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6791,9 +6791,9 @@
       "id": "sys/packages/memory/forget"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "forget",
       "signature": {
         "parameters": [
@@ -6822,7 +6822,7 @@
       "idempotent": true,
       "about": "Retire a Memory and return its tombstone revision.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6839,9 +6839,9 @@
       "id": "sys/packages/memory/memories"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
       "memberName": "memories",
       "signature": {
         "parameters": [
@@ -6900,7 +6900,7 @@
       "idempotent": true,
       "about": "List matching Memory summaries.",
       "definition": {
-        "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+        "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
       }
     },
     "metadata": {
@@ -6914,13 +6914,13 @@
   },
   {
     "id": {
-      "id": "sys/definitions/1ad80b46d6bcffd126195eaad10951bd1e68842c275549e5d9b23825a8cbae0b"
+      "id": "sys/definitions/c87095eddeee570463a2f347e64580f82aa6ff3c063c984d22aaff7cb86347dd"
     },
     "type": "PackageDefinition",
-    "authority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "authority": "urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
-      "document": "---\npackage: memory\nversion: 0.1.0-draft.1\nauthority: urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory\nimports:\n  model:\n    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model\n    version: 0.2.3\n  core:\n    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core\n    version: 0.2.3\n$metadata:\n  extern.cli:\n    mount: /memory\nbeadSchemas:\n  Supersession:\n    $metadata:\n      extern.bdp.acyclic: true\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Memory\n  Containment:\n    $metadata:\n      extern.bdp.acyclic: true\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  Governance:\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  Requires:\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  MemorySummary:\n    properties:\n      ref:\n        type: model.ResourceRef\n      title:\n        type: string\n        optional: true\n      status:\n        type: string\n        optional: true\n  MemoryView:\n    properties:\n      title:\n        type: string\n        optional: true\n      status:\n        type: string\n        optional: true\n      body:\n        type: model.Markdown\n  ReferenceError:\n    $metadata:\n      description: Domain refusals of `createReference`.\n    anyOf:\n    - const: ineligible-endpoints\n      $metadata:\n        description: Neither end is a Memory.\n    - const: self-link\n      $metadata:\n        description: Both ends are the same resource.\n  SupersedeError:\n    $metadata:\n      description: Domain refusals of `supersedeMemory`.\n    anyOf:\n    - const: existing-successor\n      $metadata:\n        description: '`old` already has a successor.'\n    - const: would-cycle\n      $metadata:\n        description: The link would close a cycle in the replacement graph.\n    - const: ineligible-endpoint\n      $metadata:\n        description: An endpoint is not an eligible Memory.\n  RequiresError:\n    $metadata:\n      description: Domain refusals of `createRequires`.\n    anyOf:\n    - const: ineligible-endpoints\n      $metadata:\n        description: An endpoint is not a Constraint.\n    - const: self-link\n      $metadata:\n        description: Both ends are the same Constraint.\n  SubrequirementError:\n    $metadata:\n      description: Domain refusals of `createSubrequirement` for an existing parent\n        or containment cycle.\n    anyOf:\n    - const: existing-parent\n      $metadata:\n        description: '`child` already has a parent.'\n    - const: would-cycle\n      $metadata:\n        description: The link would close a cycle in the Subrequirement graph.\n    - const: ineligible-endpoints\n      $metadata:\n        description: An endpoint is not a Constraint.\n  SubjectToError:\n    $metadata:\n      description: Domain refusals of `createSubjectTo`.\n    anyOf:\n    - const: ineligible-target\n      $metadata:\n        description: '`constraint` is not a Constraint.'\n    - const: self-link\n      $metadata:\n        description: Both ends are the same resource.\n    - const: ownership-unsupported\n      $metadata:\n        description: '`subject`''s installed type does not support owning this link.'\nbeadTypes:\n  Memory:\n    $metadata:\n      description: Durable Markdown content with an optional replacement.\n    refines: model.Bead\n    properties:\n      title:\n        type: string\n        optional: true\n        $metadata:\n          extern.cli:\n            flag: title\n          jsonschema:\n            minLength: 1\n        minLength: 1\n      body:\n        type: model.Markdown\n        $metadata:\n          extern.cli:\n            flag: body\n      status:\n        type: string\n        optional: true\n        $metadata:\n          extern.cli:\n            flag: status\n          jsonschema:\n            minLength: 1\n        minLength: 1\n      supersededBy:\n        type: core.ref\n        arguments:\n        - type: Memory\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Supersession\n      supersedes:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Memory\n        access: computed\n      isSuperseded:\n        type: bool\n        access: computed\n      current:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      references:\n        type: set\n        items:\n          type: model.ResourceRef\n        optional: true\n      externalSources:\n        type: set\n        items:\n          type: model.ResourceRef\n        optional: true\n      subjectTo:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Governance\n    title: title\n    body: body\n  Constraint:\n    $metadata:\n      description: An obligation. Only concrete refinements can be instantiated.\n    refines: Memory\n    properties:\n      requirements:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Requires\n      subrequirementOf:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Containment\n      requiredBy:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        access: computed\n      subrequirements:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        access: computed\n    abstract: true\n  Policy:\n    refines: Constraint\n    properties: {}\n  Requirement:\n    refines: Constraint\n    properties: {}\n  Scenario:\n    refines: Constraint\n    properties: {}\n  Specification:\n    refines: Constraint\n    properties: {}\noperations:\n  createReference:\n    parameters:\n      source:\n        type: model.ResourceRef\n        $metadata:\n          description: One end of the link (positional 0).\n          extern.cli:\n            positional: 0\n      referent:\n        type: model.ResourceRef\n        $metadata:\n          description: The other end (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Memory\n    about: Record a context reference and return the Memory that stores it.\n    $metadata:\n      extern.cli:\n        name: reference\n    failure:\n      type: ReferenceError\n  supersedeMemory:\n    parameters:\n      old:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory being replaced (positional 0).\n          extern.cli:\n            positional: 0\n      new:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: Its replacement (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Memory\n    about: Set the successor and return the Memory being replaced.\n    $metadata:\n      extern.cli:\n        name: supersede\n    failure:\n      type: SupersedeError\n  createRequires:\n    parameters:\n      dependent:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint that requires (positional 0).\n          extern.cli:\n            positional: 0\n      dependency:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint it requires (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Constraint\n    about: Add an obligation and return the dependent Constraint.\n    $metadata:\n      extern.cli:\n        name: requires\n    failure:\n      type: RequiresError\n  createSubrequirement:\n    parameters:\n      parent:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The enclosing Constraint (positional 0).\n          extern.cli:\n            positional: 0\n      child:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint nested under it (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Constraint\n    about: Set the parent and return the child Constraint.\n    $metadata:\n      extern.cli:\n        name: subrequirement\n    failure:\n      type: SubrequirementError\n  createSubjectTo:\n    parameters:\n      subject:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The governed Bead (positional 0).\n          extern.cli:\n            positional: 0\n      constraint:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint that governs it (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: model.Bead\n    about: Attach a governing constraint and return the governed bead.\n    $metadata:\n      extern.cli:\n        name: subject-to\n    failure:\n      type: SubjectToError\n  listReferences:\n    parameters:\n      root:\n        type: model.ResourceRef\n        $metadata:\n          description: Where to start (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many hops to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: core.Resource\n    safe: true\n    idempotent: true\n    about: Follow outgoing context references.\n    $metadata:\n      extern.cli:\n        name: references\n    returns:\n      $metadata:\n        description: 'The resources reached, as full representations: they can be\n          of any type, so there is no lean summary for them.'\n  listReferencedBy:\n    parameters:\n      root:\n        type: model.ResourceRef\n        $metadata:\n          description: The resource whose referrers to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.Resource\n    safe: true\n    idempotent: true\n    about: List sources that refer to the requested resource.\n    $metadata:\n      extern.cli:\n        name: referenced-by\n    returns:\n      $metadata:\n        description: The referring resources, as full representations.\n  getSuccessorChain:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory to start from (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many successors to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Follow replacements in order, excluding the starting Memory.\n    $metadata:\n      extern.cli:\n        name: successor\n    returns:\n      $metadata:\n        description: The successors in chain order, as `MemorySummary` rows.\n  listSupersedes:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory whose predecessors to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List immediate predecessors of a Memory.\n    $metadata:\n      extern.cli:\n        name: supersedes\n    returns:\n      $metadata:\n        description: The superseded Memories, as `MemorySummary` rows.\n  listRequirements:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint to start from (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many hops to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Expand explicit and nested requirements.\n    $metadata:\n      extern.cli:\n        name: requirements\n    returns:\n      $metadata:\n        description: The required Constraints, as `MemorySummary` rows.\n  listRequiredBy:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose dependents to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Expand dependents and enclosing constraints.\n    $metadata:\n      extern.cli:\n        name: required-by\n    returns:\n      $metadata:\n        description: The requiring Constraints, as `MemorySummary` rows.\n  getSubrequirements:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The parent Constraint (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many levels to descend (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List nested constraints through containment alone.\n    $metadata:\n      extern.cli:\n        name: subrequirements\n    returns:\n      $metadata:\n        description: The subrequirements, as `MemorySummary` rows.\n  getParent:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose parent to find (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Return the immediate parent if present.\n    $metadata:\n      extern.cli:\n        name: parent\n    returns:\n      $metadata:\n        description: The parent as a one-row list, or an empty list when there is\n          none.\n  listConstraints:\n    parameters:\n      subject:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The governed Bead (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List the obligations of a subject and their requirements.\n    $metadata:\n      extern.cli:\n        name: constraints\n    returns:\n      $metadata:\n        description: The governing Constraints, as `MemorySummary` rows.\n  listSubjects:\n    parameters:\n      constraint:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose subjects to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: model.Bead\n    safe: true\n    idempotent: true\n    about: List direct subjects of a constraint.\n    $metadata:\n      extern.cli:\n        name: subjects\n    returns:\n      $metadata:\n        description: The governed Beads, as full representations.\n  remember:\n    parameters:\n      title:\n        type: string\n        $metadata:\n          description: The Memory's title (positional 0).\n          extern.cli:\n            positional: 0\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        optional: true\n        $metadata:\n          description: Upsert onto this id instead of creating (`--key`).\n          extern.cli:\n            flag: key\n      body:\n        type: model.Markdown\n        optional: true\n        $metadata:\n          description: The Markdown content (`--body`).\n          extern.cli:\n            flag: body\n    success:\n      type: MemoryView\n    about: Create or update a Memory by key.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /remember\n        name: remember\n    returns:\n      $metadata:\n        description: The stored content as a MemoryView.\n  recall:\n    parameters:\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory's id (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: MemoryView\n    safe: true\n    idempotent: true\n    about: Read a Memory by key without following replacements.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /recall\n        name: recall\n    returns:\n      $metadata:\n        description: Its content as a `MemoryView`, without the provenance envelope.\n  forget:\n    parameters:\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory's id (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: model.Rev\n    about: Retire a Memory and return its tombstone revision.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /forget\n        name: forget\n    returns:\n      $metadata:\n        description: The tombstone `Rev`.\n    idempotent: true\n  memories:\n    parameters:\n      searchText:\n        type: string\n        optional: true\n        $metadata:\n          description: Narrows the list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List matching Memory summaries.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /memories\n        name: memories\n    returns:\n      $metadata:\n        description: The matching Memories, as `MemorySummary` rows.\n---\n\n# Memory\n\nA Memory owns its content and its immediate replacement, if any.\nConstraints add obligations and a parent. See the [operations](operations.lumen.md)\nfor command names and signatures.\n\n```lumen\nusing model\nusing core\n```\n\n## Managed links\n\nKeep the existing reference values in storage and on the wire. Each\nannotated field binds one [compact relationship](../../model/model.lumen.md#relationship).\nSuccession links an older Memory to its replacement. Containment links\na narrower Constraint to its parent. Governance records direct obligations.\nRequires connects peer constraints and permits mutual obligations.\n\n```lumen\n---extern.bdp.acyclic: true\ntype Supersession is Relationship {\n  computed source: ref<Memory>,\n  target: ref<Memory>\n}\n\n---extern.bdp.acyclic: true\ntype Containment is Relationship {\n  computed source: ref<Constraint>,\n  target: ref<Constraint>\n}\n\ntype Governance is Relationship {\n  computed source: ref<Memory>,\n  target: ref<Constraint>\n}\n\ntype Requires is Relationship {\n  computed source: ref<Constraint>,\n  target: ref<Constraint>\n}\n```\n\n## Memory\n\n```lumen\n---: Durable Markdown content with an optional replacement.\n---extern.bdp.title: title\n---extern.bdp.body: body\ntype Memory is Bead {\n  ---extern.cli.flag: title\n  ---jsonschema: { minLength: 1 }\n  title?: string,\n  ---extern.cli.flag: body\n  body: Markdown,\n  ---extern.cli.flag: status\n  ---jsonschema: { minLength: 1 }\n  status?: string,\n\n  ---extern.bdp.relationship: Supersession\n  supersededBy?: ref<Memory>,\n  computed supersedes { inverse(Memory.supersededBy) },\n  computed isSuperseded { value.supersededBy != null },\n  computed current: ref<Memory>,\n\n  references?: set<ResourceRef>,\n  externalSources?: set<ResourceRef>,\n  ---extern.bdp.relationship: Governance\n  subjectTo?: set<ref<Constraint>>\n}\n```\n\n### Requirements\n\n#### [memory-content] Keep status descriptive\n\nInstantiate a Constraint only through a concrete subtype.\nThe body is required and may be empty. A title or status, when supplied,\nmust be nonempty. Neither label selects a successor. Remember defaults a\nnew omitted body to empty Markdown. Updating an existing key preserves\nomitted fields. Recall reads the requested identity without redirecting\nto its replacement. Forget retires the requested Memory.\n\n#### [superseded-by-one-successor] Replace the old Memory\n\n`supersedeMemory(old, new)` writes `old.supersededBy` and returns the\nupdated old Memory. Refuse a second successor even if identical. Reject\ncycles, including self-replacement. Several old Memories can name the\nsame replacement. Its `supersedes` contains only immediate predecessors.\n\n#### [memory-current] Return the terminal reference\n\nFollow successors until one has none. Return that Memory's reference,\nincluding the original when it has no successor. For A → B → C,\n`A.current` and `C.current` both name C. `C.supersedes` contains B.\nThe successor-chain command returns B then C for A, excluding A.\nA cycle, unavailable hop or exhausted budget must fail the terminal read.\nNever report a partial chain's last visible node as current.\n\nRead the owner and compute its links from the same snapshot. For\nexample, if A gains a successor during a read, return A and its\n`current` from one side of that change. A concurrent edit cannot\njustify omitting `current` or silently dropping A from a filtered list.\n\n## Constraint\n\n```lumen\n---: An obligation. Only concrete refinements can be instantiated.\nabstract type Constraint is Memory {\n  ---extern.bdp.relationship: Requires\n  requirements?: set<ref<Constraint>>,\n  ---extern.bdp.relationship: Containment\n  subrequirementOf?: ref<Constraint>,\n  computed requiredBy { inverse(Constraint.requirements) },\n  computed subrequirements { inverse(Constraint.subrequirementOf) }\n}\n\ntype Policy is Constraint {}\ntype Requirement is Constraint {}\ntype Scenario is Constraint {}\ntype Specification is Constraint {}\n```\n\n### Requirements\n\n#### [requires-cycles] Allow mutual obligations\n\n`createRequires(dependent, dependency)` adds the dependency to\n`dependent.requirements` and returns the dependent. Missing sets read\nas empty. Reject self-reference and duplicate elements in a supplied\nset. Repeating a set insertion is a no-op. Distinct constraints may\nrequire each other. `requiredBy` is the direct inverse of this set.\n\n#### [subrequirement-one-parent] Nest by editing the child\n\n`createSubrequirement(parent, child)` sets `child.subrequirementOf`\nand returns the child. Refuse an existing parent, even the same one.\nCheck containment cycles independently from supersession. Ordinary\nrequirement cycles do not participate in either check.\n\n#### [subrequirement-is-requires] Preserve family reads\n\nDirect properties keep nesting separate from explicit requirements.\nFor each step, `listRequirements` follows the union of `requirements`\nand `subrequirements`. Its reverse `listRequiredBy` combines `requiredBy`\nwith the optional parent. Deduplicate by identity. `getSubrequirements`\nfollows containment only. `getParent` returns zero or one summary.\n\n## Ownership and visibility\n\n### Requirements\n\n#### [memory-reference-owner] Preserve direction for context pointers\n\nAt least one endpoint of `createReference` must be a Memory. If the\nsource is a Memory, insert the referent in its `references`. Otherwise\ninsert the source in the referent Memory's `externalSources`. Never\nwrite both. Return the changed Memory. Reject a self-reference.\nForward and reverse reads combine both representations while preserving\nthe original source-to-referent direction.\n\nApply the same checks to Core edits. For A and B both of type Memory,\nonly A may store A → B, in `A.references`. Reject an edit placing A in\n`B.externalSources` even when A has no stored reference to B yet.\nValidate each new endpoint before committing. A foreign ID cannot\nresolve to a local resource with the same name.\n\n#### [memory-governance-owner] Require subject support\n\n`createSubjectTo` adds a constraint to the subject's `subjectTo` and\nreturns the changed subject. Other bead types must explicitly support\nthat field and its writer or refuse with `ownership-unsupported`. Reject\nself-subjection. Declaring governance neither runs an obligation nor\nchanges readiness. `listSubjects` reads the direct inverse.\n`listConstraints` starts exclusively from the subject's `subjectTo`\nset. From each obligation follow `requirements` and `subrequirements`\nrecursively. Do not follow another `subjectTo` during expansion.\n\nFor example, B is a subrequirement of A. If A has no direct obligation,\n`listConstraints(A)` is empty. If A is subject only to C and C has no\nrequirements or children, the result contains only C. If a separate\nsubject S is subject to A, its result includes both A and B.\n\n#### [memory-acyclic-fields] Check each declared reference graph\n\nThe `extern.bdp.acyclic` constraint belongs to Supersession and\nContainment separately. Resolve each by defining authority and nominal\ntype. Include inherited occurrences in the same graph. Each present\nfield adds an arc from its owner to its target. An absent field adds none.\nReject self-links and cycles of any length. For example, a Policy and\na Scenario cannot supersede each other. A supersession from A to B and\na containment link from B to A are legal together. Keep these graphs\nseparate, even if their endpoint sets coincide.\n\nA service that cannot enforce this constraint MUST refuse writes that\ncould violate it. Check the complete final graph inside the write's\nserialization boundary, including multiple edits in one transaction.\nTwo concurrent writes that jointly close a cycle cannot both commit.\nA visibility filter or traversal budget cannot establish acyclicity.\n\n#### [memory-owner-atomicity] Version stored changes only\n\nValidate the final graph atomically for operations and generic writes.\nRequire live local, floating references for these edits. Never discard\na pin or map a foreign ID to a local namesake. A pin on the owner\nargument guards its current revision. A successful change advances\nonly the storing owner's revision. No-op writes, refusals and recomputed\ninverses leave every revision unchanged. Reject retirement that would\nbreak a surviving managed link. Context citations in `references` and\n`externalSources` are ordinary references. Validate their endpoints on\ninsertion, but allow later retirement without a cascade or a rewrite.\nA dangling citation does not identify a live result. Preserve access\nchecks on every hop.\n\n#### [memory-traversal-depth] Bound and deduplicate expansion\n\nUse one visible snapshot. Traverse breadth first, excluding the root and\nemitting each identity once at its minimum depth. Reject negative depths. A depth of zero yields\nno rows. The default maximum is 1000 hops for operations with a\n`depth` parameter. Single-hop inverse reads stop at one.\n`listConstraints` has no depth parameter and returns the full reachable\nset. A service budget that leaves a reachable identity unseen requires\na refusal. Reaching an already visited identity at the boundary does\nnot by itself make the answer incomplete. Successor chains follow\nchain order. Collection order otherwise carries no extra meaning.\n\n## Read views\n\n```lumen\ntype MemorySummary { ref: ResourceRef, title?: string, status?: string }\ntype MemoryView { title?: string, status?: string, body: Markdown }\n```\n\n# Memory operations\n\nSee [memory](memory.lumen.md) for field ownership, atomicity and read semantics.\n\n```lumen\nusing model\nusing core\n```\n\n## createReference\n\n```lumen\n---: Record a context reference and return the Memory that stores it.\n---extern.cli.name: \"reference\"\n---bdp.path: memory/reference\noperation createReference(\n    ---: One end of the link (positional 0).\n    ---extern.cli.positional: 0\n    source: ResourceRef,\n\n    ---: The other end (positional 1).\n    ---extern.cli.positional: 1\n    referent: ResourceRef\n  )\n  -> Result<rep<Memory>, ReferenceError>\n```\n\n## supersedeMemory\n\n```lumen\n---: Set the successor and return the Memory being replaced.\n---extern.cli.name: \"supersede\"\n---bdp.path: memory/supersede\noperation supersedeMemory(\n    ---: The Memory being replaced (positional 0).\n    ---extern.cli.positional: 0\n    old: ref<Memory>,\n\n    ---: Its replacement (positional 1).\n    ---extern.cli.positional: 1\n    new: ref<Memory>\n  )\n  -> Result<rep<Memory>, SupersedeError>\n```\n\n## createRequires\n\n```lumen\n---: Add an obligation and return the dependent Constraint.\n---extern.cli.name: \"requires\"\n---bdp.path: memory/requires\noperation createRequires(\n    ---: The Constraint that requires (positional 0).\n    ---extern.cli.positional: 0\n    dependent: ref<Constraint>,\n\n    ---: The Constraint it requires (positional 1).\n    ---extern.cli.positional: 1\n    dependency: ref<Constraint>\n  )\n  -> Result<rep<Constraint>, RequiresError>\n```\n\n## createSubrequirement\n\n```lumen\n---: Set the parent and return the child Constraint.\n---extern.cli.name: \"subrequirement\"\n---bdp.path: memory/subrequirement\noperation createSubrequirement(\n    ---: The enclosing Constraint (positional 0).\n    ---extern.cli.positional: 0\n    parent: ref<Constraint>,\n\n    ---: The Constraint nested under it (positional 1).\n    ---extern.cli.positional: 1\n    child: ref<Constraint>\n  )\n  -> Result<rep<Constraint>, SubrequirementError>\n```\n\n## createSubjectTo\n\n```lumen\n---: Attach a governing constraint and return the governed bead.\n---extern.cli.name: \"subject-to\"\n---bdp.path: memory/subject-to\noperation createSubjectTo(\n    ---: The governed Bead (positional 0).\n    ---extern.cli.positional: 0\n    subject: ref<Bead>,\n\n    ---: The Constraint that governs it (positional 1).\n    ---extern.cli.positional: 1\n    constraint: ref<Constraint>\n  )\n  -> Result<rep<Bead>, SubjectToError>\n```\n\n## listReferences\n\n```lumen\n---: Follow outgoing context references.\n---extern.cli.name: \"references\"\n---bdp.path: memory/references\nreadonly operation listReferences(\n    ---: Where to start (positional 0).\n    ---extern.cli.positional: 0\n    root:   ResourceRef,\n\n    ---: How many hops to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: |\n    The resources reached, as full representations: they can be of any type, so there is no lean\n    summary for them.\n  -> [ Resource ]\n```\n\n## listReferencedBy\n\n```lumen\n---: List sources that refer to the requested resource.\n---extern.cli.name: \"referenced-by\"\n---bdp.path: memory/referenced-by\nreadonly operation listReferencedBy(\n    ---: The resource whose referrers to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ResourceRef\n  )\n  ---: The referring resources, as full representations.\n  -> [ Resource ]\n```\n\n## getSuccessorChain\n\n```lumen\n---: Follow replacements in order, excluding the starting Memory.\n---extern.cli.name: \"successor\"\n---bdp.path: memory/successor\nreadonly operation getSuccessorChain(\n    ---: The Memory to start from (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Memory>,\n\n    ---: How many successors to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The successors in chain order, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listSupersedes\n\n```lumen\n---: List immediate predecessors of a Memory.\n---extern.cli.name: \"supersedes\"\n---bdp.path: memory/supersedes\nreadonly operation listSupersedes(\n    ---: The Memory whose predecessors to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Memory>\n  )\n  ---: The superseded Memories, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listRequirements\n\n```lumen\n---: Expand explicit and nested requirements.\n---extern.cli.name: \"requirements\"\n---bdp.path: memory/requirements\nreadonly operation listRequirements(\n    ---: The Constraint to start from (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Constraint>,\n\n    ---: How many hops to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The required Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listRequiredBy\n\n```lumen\n---: Expand dependents and enclosing constraints.\n---extern.cli.name: \"required-by\"\n---bdp.path: memory/required-by\nreadonly operation listRequiredBy(\n    ---: The Constraint whose dependents to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Constraint>\n  )\n  ---: The requiring Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## getSubrequirements\n\n```lumen\n---: List nested constraints through containment alone.\n---extern.cli.name: \"subrequirements\"\n---bdp.path: memory/subrequirements\nreadonly operation getSubrequirements(\n    ---: The parent Constraint (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Constraint>,\n\n    ---: How many levels to descend (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The subrequirements, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## getParent\n\n```lumen\n---: Return the immediate parent if present.\n---extern.cli.name: \"parent\"\n---bdp.path: memory/parent\nreadonly operation getParent(\n    ---: The Constraint whose parent to find (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Constraint>\n  )\n  ---: The parent as a one-row list, or an empty list when there is none.\n  -> [ MemorySummary ]\n```\n\n## listConstraints\n\n```lumen\n---: List the obligations of a subject and their requirements.\n---extern.cli.name: \"constraints\"\n---bdp.path: memory/constraints\nreadonly operation listConstraints(\n    ---: The governed Bead (positional 0).\n    ---extern.cli.positional: 0\n    subject: ref<Bead>\n  )\n  ---: The governing Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listSubjects\n\n```lumen\n---: List direct subjects of a constraint.\n---extern.cli.name: \"subjects\"\n---bdp.path: memory/subjects\nreadonly operation listSubjects(\n    ---: The Constraint whose subjects to list (positional 0).\n    ---extern.cli.positional: 0\n    constraint: ref<Constraint>\n  )\n  ---: The governed Beads, as full representations.\n  -> [ rep<Bead> ]\n```\n\n## remember\n\n```lumen\n---: Create or update a Memory by key.\n---extern.cli.name: \"remember\"\n---extern.cli.aliases: [/remember]\n---bdp.path: memory/remember\noperation remember(\n    ---: The Memory's title (positional 0).\n    ---extern.cli.positional: 0\n    title: string,\n\n    ---: Upsert onto this id instead of creating (`--key`).\n    ---extern.cli.flag: key\n    key?:  ref<Memory>,\n\n    ---: The Markdown content (`--body`).\n    ---extern.cli.flag: body\n    body?: Markdown\n  )\n  ---: The stored content as a MemoryView.\n  -> MemoryView\n```\n\n## recall\n\n```lumen\n---: Read a Memory by key without following replacements.\n---extern.cli.name: \"recall\"\n---extern.cli.aliases: [/recall]\n---bdp.path: memory/recall\nreadonly operation recall(\n    ---: The Memory's id (positional 0).\n    ---extern.cli.positional: 0\n    key: ref<Memory>\n  )\n  ---: Its content as a `MemoryView`, without the provenance envelope.\n  -> MemoryView\n```\n\n## forget\n\n```lumen\n---: Retire a Memory and return its tombstone revision.\n---extern.cli.name: \"forget\"\n---extern.cli.aliases: [/forget]\n---bdp.path: memory/forget\nidempotent operation forget(\n    ---: The Memory's id (positional 0).\n    ---extern.cli.positional: 0\n    key: ref<Memory>\n  )\n  ---: The tombstone `Rev`.\n  -> Rev\n```\n\n## memories\n\n```lumen\n---: List matching Memory summaries.\n---extern.cli.name: \"memories\"\n---extern.cli.aliases: [/memories]\n---bdp.path: memory/memories\nreadonly operation memories(\n    ---: Narrows the list (positional 0).\n    ---extern.cli.positional: 0\n    searchText?: string\n  )\n  ---: The matching Memories, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## ReferenceError\n\n```lumen\n---: Domain refusals of `createReference`.\ntype ReferenceError is\n  ---: Neither end is a Memory.\n  \"ineligible-endpoints\"\n  ---: Both ends are the same resource.\n  | \"self-link\"\n```\n\n## SupersedeError\n\n```lumen\n---: Domain refusals of `supersedeMemory`.\ntype SupersedeError is\n  ---: |\n    `old` already has a successor.\n  \"existing-successor\"\n  ---: The link would close a cycle in the replacement graph.\n  | \"would-cycle\"\n  ---: An endpoint is not an eligible Memory.\n  | \"ineligible-endpoint\"\n```\n\n## RequiresError\n\n```lumen\n---: Domain refusals of `createRequires`.\ntype RequiresError is\n  ---: An endpoint is not a Constraint.\n  \"ineligible-endpoints\"\n  ---: Both ends are the same Constraint.\n  | \"self-link\"\n```\n\n## SubrequirementError\n\n```lumen\n---: Domain refusals of `createSubrequirement` for an existing parent or containment cycle.\ntype SubrequirementError is\n  ---: |\n    `child` already has a parent.\n  \"existing-parent\"\n  ---: The link would close a cycle in the Subrequirement graph.\n  | \"would-cycle\"\n  ---: An endpoint is not a Constraint.\n  | \"ineligible-endpoints\"\n```\n\n## SubjectToError\n\n```lumen\n---: Domain refusals of `createSubjectTo`.\ntype SubjectToError is\n  ---: |\n    `constraint` is not a Constraint.\n  \"ineligible-target\"\n  ---: Both ends are the same resource.\n  | \"self-link\"\n  ---: |\n    `subject`'s installed type does not support owning this link.\n  | \"ownership-unsupported\"\n```\n"
+      "packageAuthority": "urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory",
+      "document": "---\npackage: memory\nversion: 0.1.0-draft.1\nauthority: urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory\nimports:\n  model:\n    authority: urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model\n    version: 0.2.3\n  core:\n    authority: urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:core\n    version: 0.2.3\n$metadata:\n  extern.cli:\n    mount: /memory\nbeadSchemas:\n  Supersession:\n    $metadata:\n      extern.bdp.acyclic: true\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Memory\n  Containment:\n    $metadata:\n      extern.bdp.acyclic: true\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  Governance:\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  Requires:\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: Constraint\n  MemorySummary:\n    properties:\n      ref:\n        type: model.ResourceRef\n      title:\n        type: string\n        optional: true\n      status:\n        type: string\n        optional: true\n  MemoryView:\n    properties:\n      title:\n        type: string\n        optional: true\n      status:\n        type: string\n        optional: true\n      body:\n        type: model.Markdown\n  ReferenceError:\n    $metadata:\n      description: Domain refusals of `createReference`.\n    anyOf:\n    - const: ineligible-endpoints\n      $metadata:\n        description: Neither end is a Memory.\n    - const: self-link\n      $metadata:\n        description: Both ends are the same resource.\n  SupersedeError:\n    $metadata:\n      description: Domain refusals of `supersedeMemory`.\n    anyOf:\n    - const: existing-successor\n      $metadata:\n        description: '`old` already has a successor.'\n    - const: would-cycle\n      $metadata:\n        description: The link would close a cycle in the replacement graph.\n    - const: ineligible-endpoint\n      $metadata:\n        description: An endpoint is not an eligible Memory.\n  RequiresError:\n    $metadata:\n      description: Domain refusals of `createRequires`.\n    anyOf:\n    - const: ineligible-endpoints\n      $metadata:\n        description: An endpoint is not a Constraint.\n    - const: self-link\n      $metadata:\n        description: Both ends are the same Constraint.\n  SubrequirementError:\n    $metadata:\n      description: Domain refusals of `createSubrequirement` for an existing parent\n        or containment cycle.\n    anyOf:\n    - const: existing-parent\n      $metadata:\n        description: '`child` already has a parent.'\n    - const: would-cycle\n      $metadata:\n        description: The link would close a cycle in the Subrequirement graph.\n    - const: ineligible-endpoints\n      $metadata:\n        description: An endpoint is not a Constraint.\n  SubjectToError:\n    $metadata:\n      description: Domain refusals of `createSubjectTo`.\n    anyOf:\n    - const: ineligible-target\n      $metadata:\n        description: '`constraint` is not a Constraint.'\n    - const: self-link\n      $metadata:\n        description: Both ends are the same resource.\n    - const: ownership-unsupported\n      $metadata:\n        description: '`subject`''s installed type does not support owning this link.'\nbeadTypes:\n  Memory:\n    $metadata:\n      description: Durable Markdown content with an optional replacement.\n    refines: model.Bead\n    properties:\n      title:\n        type: string\n        optional: true\n        $metadata:\n          extern.cli:\n            flag: title\n          jsonschema:\n            minLength: 1\n        minLength: 1\n      body:\n        type: model.Markdown\n        $metadata:\n          extern.cli:\n            flag: body\n      status:\n        type: string\n        optional: true\n        $metadata:\n          extern.cli:\n            flag: status\n          jsonschema:\n            minLength: 1\n        minLength: 1\n      supersededBy:\n        type: core.ref\n        arguments:\n        - type: Memory\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Supersession\n      supersedes:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Memory\n        access: computed\n      isSuperseded:\n        type: bool\n        access: computed\n      current:\n        type: core.ref\n        arguments:\n        - type: Memory\n        access: computed\n      references:\n        type: set\n        items:\n          type: model.ResourceRef\n        optional: true\n      externalSources:\n        type: set\n        items:\n          type: model.ResourceRef\n        optional: true\n      subjectTo:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Governance\n    title: title\n    body: body\n  Constraint:\n    $metadata:\n      description: An obligation. Only concrete refinements can be instantiated.\n    refines: Memory\n    properties:\n      requirements:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Requires\n      subrequirementOf:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        optional: true\n        $metadata:\n          extern.bdp.relationship: Containment\n      requiredBy:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        access: computed\n      subrequirements:\n        type: set\n        items:\n          type: core.ref\n          arguments:\n          - type: Constraint\n        access: computed\n    abstract: true\n  Policy:\n    refines: Constraint\n    properties: {}\n  Requirement:\n    refines: Constraint\n    properties: {}\n  Scenario:\n    refines: Constraint\n    properties: {}\n  Specification:\n    refines: Constraint\n    properties: {}\noperations:\n  createReference:\n    parameters:\n      source:\n        type: model.ResourceRef\n        $metadata:\n          description: One end of the link (positional 0).\n          extern.cli:\n            positional: 0\n      referent:\n        type: model.ResourceRef\n        $metadata:\n          description: The other end (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Memory\n    about: Record a context reference and return the Memory that stores it.\n    $metadata:\n      extern.cli:\n        name: reference\n    failure:\n      type: ReferenceError\n  supersedeMemory:\n    parameters:\n      old:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory being replaced (positional 0).\n          extern.cli:\n            positional: 0\n      new:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: Its replacement (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Memory\n    about: Set the successor and return the Memory being replaced.\n    $metadata:\n      extern.cli:\n        name: supersede\n    failure:\n      type: SupersedeError\n  createRequires:\n    parameters:\n      dependent:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint that requires (positional 0).\n          extern.cli:\n            positional: 0\n      dependency:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint it requires (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Constraint\n    about: Add an obligation and return the dependent Constraint.\n    $metadata:\n      extern.cli:\n        name: requires\n    failure:\n      type: RequiresError\n  createSubrequirement:\n    parameters:\n      parent:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The enclosing Constraint (positional 0).\n          extern.cli:\n            positional: 0\n      child:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint nested under it (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: Constraint\n    about: Set the parent and return the child Constraint.\n    $metadata:\n      extern.cli:\n        name: subrequirement\n    failure:\n      type: SubrequirementError\n  createSubjectTo:\n    parameters:\n      subject:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The governed Bead (positional 0).\n          extern.cli:\n            positional: 0\n      constraint:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint that governs it (positional 1).\n          extern.cli:\n            positional: 1\n    success:\n      type: core.rep\n      arguments:\n      - type: model.Bead\n    about: Attach a governing constraint and return the governed bead.\n    $metadata:\n      extern.cli:\n        name: subject-to\n    failure:\n      type: SubjectToError\n  listReferences:\n    parameters:\n      root:\n        type: model.ResourceRef\n        $metadata:\n          description: Where to start (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many hops to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: core.Resource\n    safe: true\n    idempotent: true\n    about: Follow outgoing context references.\n    $metadata:\n      extern.cli:\n        name: references\n    returns:\n      $metadata:\n        description: 'The resources reached, as full representations: they can be\n          of any type, so there is no lean summary for them.'\n  listReferencedBy:\n    parameters:\n      root:\n        type: model.ResourceRef\n        $metadata:\n          description: The resource whose referrers to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.Resource\n    safe: true\n    idempotent: true\n    about: List sources that refer to the requested resource.\n    $metadata:\n      extern.cli:\n        name: referenced-by\n    returns:\n      $metadata:\n        description: The referring resources, as full representations.\n  getSuccessorChain:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory to start from (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many successors to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Follow replacements in order, excluding the starting Memory.\n    $metadata:\n      extern.cli:\n        name: successor\n    returns:\n      $metadata:\n        description: The successors in chain order, as `MemorySummary` rows.\n  listSupersedes:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory whose predecessors to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List immediate predecessors of a Memory.\n    $metadata:\n      extern.cli:\n        name: supersedes\n    returns:\n      $metadata:\n        description: The superseded Memories, as `MemorySummary` rows.\n  listRequirements:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint to start from (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many hops to follow (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Expand explicit and nested requirements.\n    $metadata:\n      extern.cli:\n        name: requirements\n    returns:\n      $metadata:\n        description: The required Constraints, as `MemorySummary` rows.\n  listRequiredBy:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose dependents to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Expand dependents and enclosing constraints.\n    $metadata:\n      extern.cli:\n        name: required-by\n    returns:\n      $metadata:\n        description: The requiring Constraints, as `MemorySummary` rows.\n  getSubrequirements:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The parent Constraint (positional 0).\n          extern.cli:\n            positional: 0\n      depth:\n        type: model.integer\n        optional: true\n        $metadata:\n          description: How many levels to descend (`--depth`).\n          extern.cli:\n            flag: depth\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List nested constraints through containment alone.\n    $metadata:\n      extern.cli:\n        name: subrequirements\n    returns:\n      $metadata:\n        description: The subrequirements, as `MemorySummary` rows.\n  getParent:\n    parameters:\n      root:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose parent to find (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: Return the immediate parent if present.\n    $metadata:\n      extern.cli:\n        name: parent\n    returns:\n      $metadata:\n        description: The parent as a one-row list, or an empty list when there is\n          none.\n  listConstraints:\n    parameters:\n      subject:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The governed Bead (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List the obligations of a subject and their requirements.\n    $metadata:\n      extern.cli:\n        name: constraints\n    returns:\n      $metadata:\n        description: The governing Constraints, as `MemorySummary` rows.\n  listSubjects:\n    parameters:\n      constraint:\n        type: core.ref\n        arguments:\n        - type: Constraint\n        $metadata:\n          description: The Constraint whose subjects to list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: model.Bead\n    safe: true\n    idempotent: true\n    about: List direct subjects of a constraint.\n    $metadata:\n      extern.cli:\n        name: subjects\n    returns:\n      $metadata:\n        description: The governed Beads, as full representations.\n  remember:\n    parameters:\n      title:\n        type: string\n        $metadata:\n          description: The Memory's title (positional 0).\n          extern.cli:\n            positional: 0\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        optional: true\n        $metadata:\n          description: Upsert onto this id instead of creating (`--key`).\n          extern.cli:\n            flag: key\n      body:\n        type: model.Markdown\n        optional: true\n        $metadata:\n          description: The Markdown content (`--body`).\n          extern.cli:\n            flag: body\n    success:\n      type: MemoryView\n    about: Create or update a Memory by key.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /remember\n        name: remember\n    returns:\n      $metadata:\n        description: The stored content as a MemoryView.\n  recall:\n    parameters:\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory's id (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: MemoryView\n    safe: true\n    idempotent: true\n    about: Read a Memory by key without following replacements.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /recall\n        name: recall\n    returns:\n      $metadata:\n        description: Its content as a `MemoryView`, without the provenance envelope.\n  forget:\n    parameters:\n      key:\n        type: core.ref\n        arguments:\n        - type: Memory\n        $metadata:\n          description: The Memory's id (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: model.Rev\n    about: Retire a Memory and return its tombstone revision.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /forget\n        name: forget\n    returns:\n      $metadata:\n        description: The tombstone `Rev`.\n    idempotent: true\n  memories:\n    parameters:\n      searchText:\n        type: string\n        optional: true\n        $metadata:\n          description: Narrows the list (positional 0).\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: MemorySummary\n    safe: true\n    idempotent: true\n    about: List matching Memory summaries.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /memories\n        name: memories\n    returns:\n      $metadata:\n        description: The matching Memories, as `MemorySummary` rows.\n---\n\n# Memory\n\nA Memory owns its content and its immediate replacement, if any.\nConstraints add obligations and a parent. See the [operations](operations.lumen.md)\nfor command names and signatures.\n\n```lumen\nusing model\nusing core\n```\n\n## Managed links\n\nKeep the existing reference values in storage and on the wire. Each\nannotated field binds one [compact relationship](../../model/model.lumen.md#relationship).\nSuccession links an older Memory to its replacement. Containment links\na narrower Constraint to its parent. Governance records direct obligations.\nRequires connects peer constraints and permits mutual obligations.\n\n```lumen\n---extern.bdp.acyclic: true\ntype Supersession is Relationship {\n  computed source: ref<Memory>,\n  target: ref<Memory>\n}\n\n---extern.bdp.acyclic: true\ntype Containment is Relationship {\n  computed source: ref<Constraint>,\n  target: ref<Constraint>\n}\n\ntype Governance is Relationship {\n  computed source: ref<Memory>,\n  target: ref<Constraint>\n}\n\ntype Requires is Relationship {\n  computed source: ref<Constraint>,\n  target: ref<Constraint>\n}\n```\n\n## Memory\n\n```lumen\n---: Durable Markdown content with an optional replacement.\n---extern.bdp.title: title\n---extern.bdp.body: body\ntype Memory is Bead {\n  ---extern.cli.flag: title\n  ---jsonschema: { minLength: 1 }\n  title?: string,\n  ---extern.cli.flag: body\n  body: Markdown,\n  ---extern.cli.flag: status\n  ---jsonschema: { minLength: 1 }\n  status?: string,\n\n  ---extern.bdp.relationship: Supersession\n  supersededBy?: ref<Memory>,\n  computed supersedes { inverse(Memory.supersededBy) },\n  computed isSuperseded { value.supersededBy != null },\n  computed current: ref<Memory>,\n\n  references?: set<ResourceRef>,\n  externalSources?: set<ResourceRef>,\n  ---extern.bdp.relationship: Governance\n  subjectTo?: set<ref<Constraint>>\n}\n```\n\n### Requirements\n\n#### [memory-content] Keep status descriptive\n\nInstantiate a Constraint only through a concrete subtype.\nThe body is required and may be empty. A title or status, when supplied,\nmust be nonempty. Neither label selects a successor. Remember defaults a\nnew omitted body to empty Markdown. Updating an existing key preserves\nomitted fields. Recall reads the requested identity without redirecting\nto its replacement. Forget retires the requested Memory.\n\n#### [superseded-by-one-successor] Replace the old Memory\n\n`supersedeMemory(old, new)` writes `old.supersededBy` and returns the\nupdated old Memory. Refuse a second successor even if identical. Reject\ncycles, including self-replacement. Several old Memories can name the\nsame replacement. Its `supersedes` contains only immediate predecessors.\n\n#### [memory-current] Return the terminal reference\n\nFollow successors until one has none. Return that Memory's reference,\nincluding the original when it has no successor. For A → B → C,\n`A.current` and `C.current` both name C. `C.supersedes` contains B.\nThe successor-chain command returns B then C for A, excluding A.\nA cycle, unavailable hop or exhausted budget must fail the terminal read.\nNever report a partial chain's last visible node as current.\n\nRead the owner and compute its links from the same snapshot. For\nexample, if A gains a successor during a read, return A and its\n`current` from one side of that change. A concurrent edit cannot\njustify omitting `current` or silently dropping A from a filtered list.\n\n## Constraint\n\n```lumen\n---: An obligation. Only concrete refinements can be instantiated.\nabstract type Constraint is Memory {\n  ---extern.bdp.relationship: Requires\n  requirements?: set<ref<Constraint>>,\n  ---extern.bdp.relationship: Containment\n  subrequirementOf?: ref<Constraint>,\n  computed requiredBy { inverse(Constraint.requirements) },\n  computed subrequirements { inverse(Constraint.subrequirementOf) }\n}\n\ntype Policy is Constraint {}\ntype Requirement is Constraint {}\ntype Scenario is Constraint {}\ntype Specification is Constraint {}\n```\n\n### Requirements\n\n#### [requires-cycles] Allow mutual obligations\n\n`createRequires(dependent, dependency)` adds the dependency to\n`dependent.requirements` and returns the dependent. Missing sets read\nas empty. Reject self-reference and duplicate elements in a supplied\nset. Repeating a set insertion is a no-op. Distinct constraints may\nrequire each other. `requiredBy` is the direct inverse of this set.\n\n#### [subrequirement-one-parent] Nest by editing the child\n\n`createSubrequirement(parent, child)` sets `child.subrequirementOf`\nand returns the child. Refuse an existing parent, even the same one.\nCheck containment cycles independently from supersession. Ordinary\nrequirement cycles do not participate in either check.\n\n#### [subrequirement-is-requires] Preserve family reads\n\nDirect properties keep nesting separate from explicit requirements.\nFor each step, `listRequirements` follows the union of `requirements`\nand `subrequirements`. Its reverse `listRequiredBy` combines `requiredBy`\nwith the optional parent. Deduplicate by identity. `getSubrequirements`\nfollows containment only. `getParent` returns zero or one summary.\n\n## Ownership and visibility\n\n### Requirements\n\n#### [memory-reference-owner] Preserve direction for context pointers\n\nAt least one endpoint of `createReference` must be a Memory. If the\nsource is a Memory, insert the referent in its `references`. Otherwise\ninsert the source in the referent Memory's `externalSources`. Never\nwrite both. Return the changed Memory. Reject a self-reference.\nForward and reverse reads combine both representations while preserving\nthe original source-to-referent direction.\n\nApply the same checks to Core edits. For A and B both of type Memory,\nonly A may store A → B, in `A.references`. Reject an edit placing A in\n`B.externalSources` even when A has no stored reference to B yet.\nValidate each new endpoint before committing. A foreign ID cannot\nresolve to a local resource with the same name.\n\n#### [memory-governance-owner] Require subject support\n\n`createSubjectTo` adds a constraint to the subject's `subjectTo` and\nreturns the changed subject. Other bead types must explicitly support\nthat field and its writer or refuse with `ownership-unsupported`. Reject\nself-subjection. Declaring governance neither runs an obligation nor\nchanges readiness. `listSubjects` reads the direct inverse.\n`listConstraints` starts exclusively from the subject's `subjectTo`\nset. From each obligation follow `requirements` and `subrequirements`\nrecursively. Do not follow another `subjectTo` during expansion.\n\nFor example, B is a subrequirement of A. If A has no direct obligation,\n`listConstraints(A)` is empty. If A is subject only to C and C has no\nrequirements or children, the result contains only C. If a separate\nsubject S is subject to A, its result includes both A and B.\n\n#### [memory-acyclic-fields] Check each declared reference graph\n\nThe `extern.bdp.acyclic` constraint belongs to Supersession and\nContainment separately. Resolve each by defining authority and nominal\ntype. Include inherited occurrences in the same graph. Each present\nfield adds an arc from its owner to its target. An absent field adds none.\nReject self-links and cycles of any length. For example, a Policy and\na Scenario cannot supersede each other. A supersession from A to B and\na containment link from B to A are legal together. Keep these graphs\nseparate, even if their endpoint sets coincide.\n\nA service that cannot enforce this constraint MUST refuse writes that\ncould violate it. Check the complete final graph inside the write's\nserialization boundary, including multiple edits in one transaction.\nTwo concurrent writes that jointly close a cycle cannot both commit.\nA visibility filter or traversal budget cannot establish acyclicity.\n\n#### [memory-owner-atomicity] Version stored changes only\n\nValidate the final graph atomically for operations and generic writes.\nRequire live local, floating references for these edits. Never discard\na pin or map a foreign ID to a local namesake. A pin on the owner\nargument guards its current revision. A successful change advances\nonly the storing owner's revision. No-op writes, refusals and recomputed\ninverses leave every revision unchanged. Reject retirement that would\nbreak a surviving managed link. Context citations in `references` and\n`externalSources` are ordinary references. Validate their endpoints on\ninsertion, but allow later retirement without a cascade or a rewrite.\nA dangling citation does not identify a live result. Preserve access\nchecks on every hop.\n\n#### [memory-traversal-depth] Bound and deduplicate expansion\n\nUse one visible snapshot. Traverse breadth first, excluding the root and\nemitting each identity once at its minimum depth. Reject negative depths. A depth of zero yields\nno rows. The default maximum is 1000 hops for operations with a\n`depth` parameter. Single-hop inverse reads stop at one.\n`listConstraints` has no depth parameter and returns the full reachable\nset. A service budget that leaves a reachable identity unseen requires\na refusal. Reaching an already visited identity at the boundary does\nnot by itself make the answer incomplete. Successor chains follow\nchain order. Collection order otherwise carries no extra meaning.\n\n## Read views\n\n```lumen\ntype MemorySummary { ref: ResourceRef, title?: string, status?: string }\ntype MemoryView { title?: string, status?: string, body: Markdown }\n```\n\n# Memory operations\n\nSee [memory](memory.lumen.md) for field ownership, atomicity and read semantics.\n\n```lumen\nusing model\nusing core\n```\n\n## createReference\n\n```lumen\n---: Record a context reference and return the Memory that stores it.\n---extern.cli.name: \"reference\"\n---bdp.path: memory/reference\noperation createReference(\n    ---: One end of the link (positional 0).\n    ---extern.cli.positional: 0\n    source: ResourceRef,\n\n    ---: The other end (positional 1).\n    ---extern.cli.positional: 1\n    referent: ResourceRef\n  )\n  -> Result<rep<Memory>, ReferenceError>\n```\n\n## supersedeMemory\n\n```lumen\n---: Set the successor and return the Memory being replaced.\n---extern.cli.name: \"supersede\"\n---bdp.path: memory/supersede\noperation supersedeMemory(\n    ---: The Memory being replaced (positional 0).\n    ---extern.cli.positional: 0\n    old: ref<Memory>,\n\n    ---: Its replacement (positional 1).\n    ---extern.cli.positional: 1\n    new: ref<Memory>\n  )\n  -> Result<rep<Memory>, SupersedeError>\n```\n\n## createRequires\n\n```lumen\n---: Add an obligation and return the dependent Constraint.\n---extern.cli.name: \"requires\"\n---bdp.path: memory/requires\noperation createRequires(\n    ---: The Constraint that requires (positional 0).\n    ---extern.cli.positional: 0\n    dependent: ref<Constraint>,\n\n    ---: The Constraint it requires (positional 1).\n    ---extern.cli.positional: 1\n    dependency: ref<Constraint>\n  )\n  -> Result<rep<Constraint>, RequiresError>\n```\n\n## createSubrequirement\n\n```lumen\n---: Set the parent and return the child Constraint.\n---extern.cli.name: \"subrequirement\"\n---bdp.path: memory/subrequirement\noperation createSubrequirement(\n    ---: The enclosing Constraint (positional 0).\n    ---extern.cli.positional: 0\n    parent: ref<Constraint>,\n\n    ---: The Constraint nested under it (positional 1).\n    ---extern.cli.positional: 1\n    child: ref<Constraint>\n  )\n  -> Result<rep<Constraint>, SubrequirementError>\n```\n\n## createSubjectTo\n\n```lumen\n---: Attach a governing constraint and return the governed bead.\n---extern.cli.name: \"subject-to\"\n---bdp.path: memory/subject-to\noperation createSubjectTo(\n    ---: The governed Bead (positional 0).\n    ---extern.cli.positional: 0\n    subject: ref<Bead>,\n\n    ---: The Constraint that governs it (positional 1).\n    ---extern.cli.positional: 1\n    constraint: ref<Constraint>\n  )\n  -> Result<rep<Bead>, SubjectToError>\n```\n\n## listReferences\n\n```lumen\n---: Follow outgoing context references.\n---extern.cli.name: \"references\"\n---bdp.path: memory/references\nreadonly operation listReferences(\n    ---: Where to start (positional 0).\n    ---extern.cli.positional: 0\n    root:   ResourceRef,\n\n    ---: How many hops to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: |\n    The resources reached, as full representations: they can be of any type, so there is no lean\n    summary for them.\n  -> [ Resource ]\n```\n\n## listReferencedBy\n\n```lumen\n---: List sources that refer to the requested resource.\n---extern.cli.name: \"referenced-by\"\n---bdp.path: memory/referenced-by\nreadonly operation listReferencedBy(\n    ---: The resource whose referrers to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ResourceRef\n  )\n  ---: The referring resources, as full representations.\n  -> [ Resource ]\n```\n\n## getSuccessorChain\n\n```lumen\n---: Follow replacements in order, excluding the starting Memory.\n---extern.cli.name: \"successor\"\n---bdp.path: memory/successor\nreadonly operation getSuccessorChain(\n    ---: The Memory to start from (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Memory>,\n\n    ---: How many successors to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The successors in chain order, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listSupersedes\n\n```lumen\n---: List immediate predecessors of a Memory.\n---extern.cli.name: \"supersedes\"\n---bdp.path: memory/supersedes\nreadonly operation listSupersedes(\n    ---: The Memory whose predecessors to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Memory>\n  )\n  ---: The superseded Memories, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listRequirements\n\n```lumen\n---: Expand explicit and nested requirements.\n---extern.cli.name: \"requirements\"\n---bdp.path: memory/requirements\nreadonly operation listRequirements(\n    ---: The Constraint to start from (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Constraint>,\n\n    ---: How many hops to follow (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The required Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listRequiredBy\n\n```lumen\n---: Expand dependents and enclosing constraints.\n---extern.cli.name: \"required-by\"\n---bdp.path: memory/required-by\nreadonly operation listRequiredBy(\n    ---: The Constraint whose dependents to list (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Constraint>\n  )\n  ---: The requiring Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## getSubrequirements\n\n```lumen\n---: List nested constraints through containment alone.\n---extern.cli.name: \"subrequirements\"\n---bdp.path: memory/subrequirements\nreadonly operation getSubrequirements(\n    ---: The parent Constraint (positional 0).\n    ---extern.cli.positional: 0\n    root:   ref<Constraint>,\n\n    ---: How many levels to descend (`--depth`).\n    ---extern.cli.flag: depth\n    depth?: integer\n  )\n  ---: The subrequirements, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## getParent\n\n```lumen\n---: Return the immediate parent if present.\n---extern.cli.name: \"parent\"\n---bdp.path: memory/parent\nreadonly operation getParent(\n    ---: The Constraint whose parent to find (positional 0).\n    ---extern.cli.positional: 0\n    root: ref<Constraint>\n  )\n  ---: The parent as a one-row list, or an empty list when there is none.\n  -> [ MemorySummary ]\n```\n\n## listConstraints\n\n```lumen\n---: List the obligations of a subject and their requirements.\n---extern.cli.name: \"constraints\"\n---bdp.path: memory/constraints\nreadonly operation listConstraints(\n    ---: The governed Bead (positional 0).\n    ---extern.cli.positional: 0\n    subject: ref<Bead>\n  )\n  ---: The governing Constraints, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## listSubjects\n\n```lumen\n---: List direct subjects of a constraint.\n---extern.cli.name: \"subjects\"\n---bdp.path: memory/subjects\nreadonly operation listSubjects(\n    ---: The Constraint whose subjects to list (positional 0).\n    ---extern.cli.positional: 0\n    constraint: ref<Constraint>\n  )\n  ---: The governed Beads, as full representations.\n  -> [ rep<Bead> ]\n```\n\n## remember\n\n```lumen\n---: Create or update a Memory by key.\n---extern.cli.name: \"remember\"\n---extern.cli.aliases: [/remember]\n---bdp.path: memory/remember\noperation remember(\n    ---: The Memory's title (positional 0).\n    ---extern.cli.positional: 0\n    title: string,\n\n    ---: Upsert onto this id instead of creating (`--key`).\n    ---extern.cli.flag: key\n    key?:  ref<Memory>,\n\n    ---: The Markdown content (`--body`).\n    ---extern.cli.flag: body\n    body?: Markdown\n  )\n  ---: The stored content as a MemoryView.\n  -> MemoryView\n```\n\n## recall\n\n```lumen\n---: Read a Memory by key without following replacements.\n---extern.cli.name: \"recall\"\n---extern.cli.aliases: [/recall]\n---bdp.path: memory/recall\nreadonly operation recall(\n    ---: The Memory's id (positional 0).\n    ---extern.cli.positional: 0\n    key: ref<Memory>\n  )\n  ---: Its content as a `MemoryView`, without the provenance envelope.\n  -> MemoryView\n```\n\n## forget\n\n```lumen\n---: Retire a Memory and return its tombstone revision.\n---extern.cli.name: \"forget\"\n---extern.cli.aliases: [/forget]\n---bdp.path: memory/forget\nidempotent operation forget(\n    ---: The Memory's id (positional 0).\n    ---extern.cli.positional: 0\n    key: ref<Memory>\n  )\n  ---: The tombstone `Rev`.\n  -> Rev\n```\n\n## memories\n\n```lumen\n---: List matching Memory summaries.\n---extern.cli.name: \"memories\"\n---extern.cli.aliases: [/memories]\n---bdp.path: memory/memories\nreadonly operation memories(\n    ---: Narrows the list (positional 0).\n    ---extern.cli.positional: 0\n    searchText?: string\n  )\n  ---: The matching Memories, as `MemorySummary` rows.\n  -> [ MemorySummary ]\n```\n\n## ReferenceError\n\n```lumen\n---: Domain refusals of `createReference`.\ntype ReferenceError is\n  ---: Neither end is a Memory.\n  \"ineligible-endpoints\"\n  ---: Both ends are the same resource.\n  | \"self-link\"\n```\n\n## SupersedeError\n\n```lumen\n---: Domain refusals of `supersedeMemory`.\ntype SupersedeError is\n  ---: |\n    `old` already has a successor.\n  \"existing-successor\"\n  ---: The link would close a cycle in the replacement graph.\n  | \"would-cycle\"\n  ---: An endpoint is not an eligible Memory.\n  | \"ineligible-endpoint\"\n```\n\n## RequiresError\n\n```lumen\n---: Domain refusals of `createRequires`.\ntype RequiresError is\n  ---: An endpoint is not a Constraint.\n  \"ineligible-endpoints\"\n  ---: Both ends are the same Constraint.\n  | \"self-link\"\n```\n\n## SubrequirementError\n\n```lumen\n---: Domain refusals of `createSubrequirement` for an existing parent or containment cycle.\ntype SubrequirementError is\n  ---: |\n    `child` already has a parent.\n  \"existing-parent\"\n  ---: The link would close a cycle in the Subrequirement graph.\n  | \"would-cycle\"\n  ---: An endpoint is not a Constraint.\n  | \"ineligible-endpoints\"\n```\n\n## SubjectToError\n\n```lumen\n---: Domain refusals of `createSubjectTo`.\ntype SubjectToError is\n  ---: |\n    `constraint` is not a Constraint.\n  \"ineligible-target\"\n  ---: Both ends are the same resource.\n  | \"self-link\"\n  ---: |\n    `subject`'s installed type does not support owning this link.\n  | \"ownership-unsupported\"\n```\n"
     }
   }
 ]

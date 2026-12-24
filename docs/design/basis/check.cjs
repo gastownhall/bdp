@@ -460,6 +460,7 @@ try {
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
   require("./package-definition.cjs")(validate);
+  require("./alias.cjs")(validate);
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
   const aware = { ...base, limitsFor: "1.2.0" };

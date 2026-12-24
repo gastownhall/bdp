@@ -1,12 +1,12 @@
 package: memory
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory
+authority: urn:bdp:rc7:ca936813e96a6a33a9eee821841d18f9d2f04f8d9c5cab6c0fe1f40f39922c5b:memory
 imports:
   model:
-    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model
+    authority: urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core
+    authority: urn:bdp:rc7:96ad60fd734c431e93fbf20e63edf2ef49b5bc4ad5a23fb66a4eb61434112cac:core
     version: 0.2.3
 $metadata:
   extern.cli:

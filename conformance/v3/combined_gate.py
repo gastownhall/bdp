@@ -14,9 +14,24 @@ from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 
-INDEX = "6229d1c4b8eec5438877655f7092860e1a064a14effca89cbc579f7b7fe90f39"
+INDEX = "fffbf55e03b518f0f20d4c3a9c47467c1f9dc07aac19af1d089fe6597336c88e"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
+
+
+def check_type_tests(schema):
+    """Shorthand and explicit ad hoc operands share the same read and write filters."""
+    validator = Draft202012Validator(schema)
+    for verb, field in (("list", "where"), ("update", "precondition"), ("delete", "precondition")):
+        rule = schema["$defs"][f"core.{verb}.arguments"]["properties"][field]
+        accepts = validator.evolve(schema=rule).is_valid
+        for authority, valid in (({}, True), ({"authority": None}, True),
+                                 ({"authority": "urn:example:tools"}, True),
+                                 ({"authority": False}, False)):
+            operand = {"type": "Bug", **authority}
+            for match in ({}, {"match": "exact"}, {"match": "is-a"}):
+                condition = {"kind": "is-type", "type": operand, **match}
+                need(accepts([condition]) == valid, f"{verb}.{field} TypeTest {condition}")
 
 
 def check(directory):
@@ -54,6 +69,8 @@ def check(directory):
         combined = loads(payload[file])
         if file == "set1.schema.json":
             Draft202012Validator.check_schema(combined)
+            check_type_tests(subset)
+            check_type_tests(combined)
             subset, combined = subset["$defs"], combined["$defs"]
             # Only the standalone projection adds these non-asserting transfer hints.
             for operation in ("core.list", "core.export", "stdlib.query"):
