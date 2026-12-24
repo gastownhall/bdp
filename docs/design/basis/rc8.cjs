@@ -214,6 +214,7 @@ module.exports = (validate) => {
     [undefined, 2],
     ["1", 1],
     ["9".repeat(50), 3],
+    ["18446744073709551616", 3],
   ]) {
     const items = [1, 2, 3, 4];
     assert.equal(call({ accepted: machine, items, size }), 200);

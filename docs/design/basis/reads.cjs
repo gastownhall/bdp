@@ -42,32 +42,47 @@ module.exports = (schema, choose) => {
     );
     const offersByPath = new Map([
       ["", [md, json]],
-      ["-/types", [md, json, "application/jsonl"]],
-      ["-/changes", ["text/event-stream"]],
+      ["-/types", [md, json, "application/jsonl", machine]],
+      ["-/operations", [md, json, "application/jsonl", machine]],
+      ["-/list", [json, "application/jsonl", machine]],
+      ["-/changes", ["application/jsonl", "text/event-stream"]],
       ["-/pages/live", [machine, md]],
     ]);
     // HEAD runs the access, negotiation and validator checks only.
     const request = (method, url, { allowed = true, accept, tag } = {}) => {
       assert.ok(url.startsWith(root));
-      const path = url.slice(root.length);
+      const parsed = new URL(url);
+      const path = parsed.pathname.slice(mount.length);
       if (!["GET", "HEAD"].includes(method)) return { status: 405, allow: "GET, HEAD" };
       if (!allowed) return { status: 403 };
       if (path === "-/pages/expired") return { status: 410 };
-      const params = new URL(url).searchParams;
+      const params = parsed.searchParams;
       const rev = params.get("revision");
-      const resource = new URL(url).pathname === `${mount}x`;
+      const resource = path === "x";
       if (resource && rev === null) return { status: 410 };
       const offers = resource ? [json, md] : offersByPath.get(path);
       if (!offers || (resource && !pins.has(rev))) return { status: 404 };
       const formats = params.getAll("format");
       if (formats.length > 1 || formats[0] === "") return { status: 400 };
-      const override = new Map([
+      const names = new Map([
         ["markdown", md],
         ["json", json],
-      ]).get(formats[0]);
-      if (formats.length && !offers.includes(override)) return { status: 406 };
-      const media =
-        override ?? (path === "-/pages/live" && !accept ? machine : choose(offers, accept));
+        ["page", machine],
+        ["jsonl", "application/jsonl"],
+        ["sse", "text/event-stream"],
+      ]);
+      const override = names.get(formats[0]);
+      const sizes = params.getAll("pageSize");
+      if (sizes.length > 1 || (sizes.length && !/^[1-9][0-9]*$/.test(sizes[0])))
+        return { status: 400 };
+      const bounded = sizes.length && ["-/list", "-/types", "-/operations"].includes(path);
+      if (sizes.length && !bounded) return { status: 400 };
+      const candidates = bounded && path === "-/list" ? [...offers, md] : offers;
+      if (formats.length && !candidates.includes(override)) return { status: 406 };
+      const previous = path === "-/pages/live";
+      const fallback = previous ? machine : bounded ? md : undefined;
+      const media = override ?? (!accept && fallback ? fallback : choose(candidates, accept));
+      if (bounded && media === json) return { status: 400 };
       if (media === 406) return { status: 406 };
       const headers = { media, version, vary: "Accept, BDP-Version" };
       if (resource) {
@@ -81,7 +96,11 @@ module.exports = (schema, choose) => {
     for (const rev of ["old", "end", "pruned", "never-issued"]) {
       const url = `${root}x?revision=${rev}`;
       assert.deepEqual(request("GET", url, { allowed: false }), { status: 403 });
-      assert.equal(request("GET", url).status, ["old", "end"].includes(rev) ? 200 : 404);
+      const result = request("GET", url);
+      if (rev === "old" || rev === "end") {
+        assert.equal(result.status, 200);
+        assert.deepEqual(result.body, rev === "old" ? old : tomb);
+      } else assert.deepEqual(result, { status: 404 });
     }
     const pin = `${root}x?revision=end`;
     for (const [format, expected, accept] of [
@@ -115,11 +134,43 @@ module.exports = (schema, choose) => {
       const before = actions.slice();
       assert.deepEqual(request("HEAD", pin, { accept }), headers);
       const hit = { accept, tag: headers.tag };
-      assert.equal(request("HEAD", pin, hit).status, 304);
-      assert.equal(request("HEAD", pin, { accept, tag: '"other"' }).status, 200);
-      for (const method of ["GET", "HEAD"])
+      assert.equal(headers.status, 200);
+      assert.equal(headers.version, version);
+      assert.deepEqual(request("HEAD", pin, { accept, tag: '"other"' }), headers);
+      for (const method of ["GET", "HEAD"]) {
+        assert.deepEqual(request(method, pin, hit), { ...headers, status: 304 });
         assert.deepEqual(request(method, pin, { ...hit, allowed: false }), { status: 403 });
+      }
+      const other = media === json ? md : json;
+      const cross = request("HEAD", pin, { ...hit, accept: other });
+      assert.equal(cross.status, 200);
+      assert.equal(cross.media, other);
+      assert.notEqual(cross.tag, headers.tag);
+      assert.ok(!Object.hasOwn(cross, "body"));
       assert.deepEqual(actions, before);
+    }
+    for (const [path, accept, status, media] of [
+      ["?format=json", md, 200, json],
+      ["-/types?format=json", md, 200, json],
+      ["-/types?pageSize=8&format=page", md, 200, machine],
+      ["-/operations?pageSize=8&format=markdown", json, 200, md],
+      ["-/list?type=Post&body.published=true&pageSize=8&format=markdown", json, 200, md],
+      ["-/list?pageSize=8", undefined, 200, md],
+      ["-/types?pageSize=8&format=json", md, 400],
+      ["-/types?format=json&format=json", md, 400],
+      ["-/pages/live?format=page", md, 200, machine],
+      ["-/pages/live?format=markdown", json, 200, md],
+      ["-/pages/live?format=jsonl", json, 406],
+      ["-/changes?format=sse", json, 200, "text/event-stream"],
+    ]) {
+      const before = actions.slice();
+      const probe = request("HEAD", root + path, { accept });
+      assert.equal(probe.status, status);
+      assert.equal(probe.media, media);
+      assert.ok(!Object.hasOwn(probe, "body"));
+      assert.deepEqual(actions, before);
+      const { body, ...headers } = request("GET", root + path, { accept });
+      assert.deepEqual(headers, probe);
     }
     const page = `${root}-/pages/live`;
     const before = actions.slice();
@@ -148,11 +199,16 @@ module.exports = (schema, choose) => {
     const data = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((id, i) =>
       row(id, `r${i}`, { hit: i >= 5 }),
     );
+    const original = structuredClone(data);
     const visible = new Set(["a", "b", "c", "d", "e", "f", "h", "k"]);
     const pages = new Map();
     const tokens = new Map();
     const checked = [];
-    const list = (url, { enumerate = true, supported = true, match = (v) => v.body.hit } = {}) => {
+    const predicate = (v) => {
+      assert.ok(visible.has(v.id.id));
+      return v.body.hit;
+    };
+    const list = (url, { enumerate = true, supported = true, match = predicate } = {}) => {
       if (!supported) return 501;
       if (!enumerate) return 403;
       const after = url === start ? "" : pages.get(url);
@@ -192,14 +248,22 @@ module.exports = (schema, choose) => {
       assert.equal(result.items.length, 1);
       received.push(...result.items);
       assert.ok(received.length <= 3);
+      if (result.next !== undefined) {
+        const next = new URL(result.next);
+        assert.equal(next.origin, new URL(root).origin);
+        assert.ok(next.pathname.startsWith(mount + "-/pages/"));
+        assert.match(next.pathname.slice((mount + "-/pages/").length), /^[^/]+$/);
+        assert.equal(next.username + next.password + next.hash, "");
+      }
       url = result.next;
     }
-    assert.deepEqual(received, [data[5], data[7], data[10]]);
+    assert.deepEqual(received, [original[5], original[7], original[10]]);
     assert.ok(checked.every((id) => visible.has(id)));
     const resume = list(start).next;
     assert.ok(resume);
     visible.delete("h");
     assert.deepEqual(list(resume), { items: [data[10]] });
+    assert.deepEqual(data, original);
     visible.clear();
     assert.deepEqual(list(start), { items: [] });
   }
