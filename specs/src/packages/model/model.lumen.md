@@ -131,11 +131,13 @@ target declaration.
 
 ## Type descriptions
 
-A Bead has an open record body. Its descriptor is itself a Bead. BeadType describes these records.
+A Bead has a record body. Its descriptor is itself a Bead. BeadType
+describes these records.
 
 ### Bead
 
-The root of the bead type hierarchy.
+The nominal root is closed and declares no properties. Its only valid
+body is `{}`.
 
 ```lumen!
 type Bead {}
@@ -371,11 +373,45 @@ that limitation. It MUST NOT silently substitute `any`.
 
 #### [type-refinement] Resolve the effective record
 
-A concrete bead body MUST be a record. An open parent admits additional
-properties. A refinement may narrow accepted values and make optional
-properties required. It MUST preserve every inherited requirement and
-access restriction. Reject instantiation of an abstract type. Report
-supertypes nearest parent first, excluding self.
+A concrete bead body MUST be a record. Inheritance follows declared
+parents. Matching a record's fields alone establishes no ancestry.
+Reject instantiation of an abstract type. Report supertypes nearest
+parent first, excluding self.
+
+A subtype MAY add declared properties to an open or closed parent.
+A refinement MAY narrow values or make optional properties required.
+It MUST preserve inherited requirements and access restrictions.
+The service MUST resolve the parent chain and publish each concrete
+type's effective record, including inherited properties, constraints,
+requiredness, access, defaults and presentation roles. Validate the body
+against this record once. Checking it again against a closed parent
+would incorrectly reject the additions.
+
+The concrete declaration controls extra keys. Without a rest declaration
+the record is closed, even below a parent that admits arbitrary extras.
+An explicit `...: any` admits arbitrary extras only where inherited
+constraints permit it. Preserve inherited typed restrictions or reject
+the refinement if preservation cannot be established.
+
+For example, each subtype declares only its additions.
+
+```lumen
+type Station is Bead { label: string }
+type Depot is Station { aisle: string, ...: any }
+```
+
+Station admits `{"label":"A"}` and rejects an extra key. Depot requires
+both `label` and `aisle` and admits extra keys. A further subtype declared
+as `type Bin is Depot { slot: integer }` requires all three fields and
+rejects extra keys.
+
+A reader unfamiliar with the concrete type MUST interpret it through
+the nearest recognized ancestor if one exists. When editing through
+that ancestor, preserve the actual type, authority and unfamiliar
+properties. For example, a Station reader changing a Depot's label
+must preserve its aisle and extras. Use a preserving edit or refuse
+the write if a replacement would lose information. A partial read
+does not authorize removal of omitted fields.
 
 ## Markdown Projection
 

@@ -265,6 +265,24 @@ try {
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  // Lower the illustrative descendants separately from the installed Model.
+  const model = read("specs/src/packages/model/model.lumen.md");
+  const sample = model.split("#### [type-refinement]")[1].split("```lumen\n")[1].split("```")[0];
+  const fixture = join(dir, "refinement.lumen.md");
+  writeFileSync(fixture, `\`\`\`lumen!\ntype Bead {}\n${sample}\`\`\`\n`);
+  const example = lower([fixture]);
+  assert.deepEqual(example.Bead, split.Bead);
+  assert.ok(validate("Bead")({}));
+  assert.ok(!validate("Bead")({ label: "A" }));
+  const station = validator.compile(example.Station);
+  const depot = validator.compile(example.Depot);
+  const body = { label: "A", aisle: "B", extra: 1 };
+  assert.ok(station({ label: "A" }));
+  assert.ok(!station({ label: "A", aisle: "B" }));
+  assert.ok(depot(body));
+  assert.ok(!depot({ aisle: "B" }));
+  assert.ok(!depot({ label: "A" }));
+  assert.ok(!depot({ ...body, label: 3 }));
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
   assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const key of Object.keys(inventory)) {
