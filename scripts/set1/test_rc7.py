@@ -57,6 +57,34 @@ class ProviderExamples(unittest.TestCase):
         for segment in (start, ["draft", "export-end"]):
             self.assertEqual(deliver("current", "published", "none", segment), ("refuse", []))
 
+    def test_declared_type_examples(self):
+        text = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        table = text.split("| Authority | Name | exact | is-a |\n")[1].split("\n\n")[0]
+        rows = [line.strip("| ").split(" | ") for line in table.splitlines()[1:]]
+        self.assertEqual(len(rows), 5)
+        child = ("A", "Bug")
+        parent = ("A", "Ticket")
+        package = [child, parent, ("A", "TicketNote")]
+        installed = package + package + [("B", "Bug")]
+        for allowed in (set(package), set(installed)):
+            for authority, name, exact, isa in rows:
+                with self.subTest(allowed=allowed, authority=authority, name=name):
+                    if authority == "null":
+                        # The example subject is declared, never ad hoc.
+                        result = ("false", "false")
+                    else:
+                        matches = {(a, path) for a, path in installed
+                                   if (authority == "omitted" and
+                                       (path == name or path.endswith("/" + name)))
+                                   or (a == authority and path == name)}
+                        if len(matches) != 1 or not matches <= allowed:
+                            result = ("reject", "reject")
+                        else:
+                            operand, = matches
+                            result = (str(operand == child).lower(),
+                                      str(operand in (child, parent)).lower())
+                    self.assertEqual(result, (exact, isa))
+
 
 class AccessSchema(unittest.TestCase):
     def test_bead_type(self):

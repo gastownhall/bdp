@@ -90,19 +90,51 @@ identity including scope and revision. Dropping the pin is unsafe.
 
 #### [type-lookup] Resolve shorthand once
 
-For type arguments, take one visible installation snapshot. Resolve a
-supplied authority with its exact relative name only. Resolve an installed
-descriptor ID through the member map, including addresses such as
-`/sys/packages/acme/review/Foo`. Never split an arbitrary ID to infer a type.
-For shorthand, match complete trailing segments of relative names, so
-`Foo` matches `review/Foo` and `oo` does not. Deduplicate by resolved pair.
-Require exactly one match. Fail without revealing hidden alternatives.
-Persist the resolved pair. A retry of a bound request MUST retain that pair.
+For each request, resolve type operands against one snapshot of **all**
+installed types in the addressed scope. Apply the same lookup to reads,
+filters, write guards and writes that require resolution. Bind operands
+before scanning resources or applying mutations.
+
+1. A supplied authority URI requires its exact package-relative member
+   path. Explicit null selects the ad hoc namespace only where permitted.
+2. With authority omitted, look up an exact installed type descriptor ID
+   through the binding map first. Never split an arbitrary ID to infer a type.
+3. Under a bound package prefix, use the complete remaining path as the
+   exact member key. Reject a missing member or a member of the wrong kind.
+4. Outside reserved prefixes, retain registry semantics. For shorthand
+   match complete trailing segments of relative names, case-sensitively.
+   Thus `Foo` matches `review/Foo` and `oo` does not.
+
+Deduplicate matches by authority and member path. Reject multiple distinct
+matches even when only one is visible. Authorize the resolved identity
+before use. Do not disclose hidden alternatives, retry against a visible
+namesake or treat denial as absence. Discovery still lists only visible
+members. For a genuine miss apply the operand's existing unmatched-name
+rules. Report and store the full resolved identity for a declared type.
+A retry of a bound request MUST retain that pair.
 
 Compile one parent per declared type across pinned imports. Reject missing
-parents, conflicting parents and cycles before activating the snapshot.
-Use self plus the declared ancestor chain for every `is` test, including
-filters and write guards. Never infer declared ancestry from a path prefix.
+parents, conflicting parents and cycles before activation. For a declared
+type, `exact` compares only the concrete authority and member path.
+`is-a` also accepts a match in the declared ancestor chain. Never infer
+declared ancestry from a path prefix. A declared type and an ad hoc name
+never match one another.
+
+For example, mount authority A twice. A declares `Ticket`, its child
+`Bug` and an unrelated `TicketNote`. Authority B declares a second
+`Bug` hidden from the caller. Both mounts of A count once. Bare `Bug`
+is ambiguous for every caller, including an administrator. An authorized
+caller can still select A's `Bug` explicitly. The following results hold
+for filters and guards on a bead of that type. The first row tests the
+same ambiguous lookup before any comparison.
+
+| Authority | Name | exact | is-a |
+| --- | --- | --- | --- |
+| omitted | Bug | reject | reject |
+| A | Bug | true | true |
+| omitted | Ticket | false | true |
+| A | TicketNote | false | false |
+| null | Bug | false | false |
 
 #### [ad-hoc-type-test] Bind the operand once before scanning
 
@@ -115,7 +147,7 @@ all its declared behavior even when every property is optional.
 | --- | --- |
 | URI | Use the exact declared pair. Never fall back to a name. |
 | null | Compare only ad hoc names, even under a bound prefix. |
-| omitted | Apply Core automatic name resolution once. Only an unbound name with no candidate selects the ad hoc namespace. |
+| omitted | Apply the type lookup above once. Only an unbound name with no candidate selects the ad hoc namespace. |
 
 Reject ambiguous shorthand and unknown members under reserved bindings.
 Registry names retain their registry semantics. Never infer an ad hoc

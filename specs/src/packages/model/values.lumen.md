@@ -66,6 +66,72 @@ A reference expressed as a ResourceId.
 type ResourceRef is ResourceId
 ```
 
+## Value equality
+
+### Requirements
+
+#### [value-equality] Compare values in their declared context
+
+Use these rules for [schema values](model.lumen.md#schema-values-check-the-declared-value),
+including literals and defaults, stored state comparisons, guards and
+predicates. Validate both inputs before comparing values. Missing is
+absence, distinct from null. For absent expression operands follow
+[expression presence](expressions.lumen.md#expression-presence-preserve-missing-values).
+
+**JSON.** Require the same JSON kind. Compare numbers by exact mathematical
+value. Refuse unsupported precision before evaluation rather than rounding.
+Compare strings by Unicode scalar sequence without normalization. Compare
+objects by identical key sets and recursively equal corresponding values.
+Compare arrays by length and corresponding elements in order. Use these
+rules for dynamic JSON even if a value resembles a reference or set.
+
+**Declared sets.** Compare by membership regardless of order, applying
+the element schema recursively. Reject duplicate elements or, with `on`,
+duplicate tuples of the declared key properties. For equal keys compare
+the entire associated elements when deciding equality. A permutation alone
+MUST NOT advance the stored revision or emit a resource change.
+
+**Declared references.** Compare resolved scope, canonical ID and revision
+presence and value. Omitted scope, permitted null and the exact local scope
+denote the same scope. Do not guess URL aliases. Compare revisions as opaque
+values. A floating reference differs from a pin even at the current head.
+
+**Managed links.** For [relationship uniqueness](model.lumen.md#relationship-policy-validate-each-declaring-family-atomically)
+compare the ordered local endpoint identities within the resolved declaring
+family. Reject unsupported pins before comparison. Neither revision nor
+payload distinguishes pairs. A payload edit can still change stored state.
+
+### Examples
+
+Each row gives the context, two inputs and the expected result. Here
+`rows` is a set keyed by `k`, and the local scope is `https://local.example`.
+The `pair` rows compare two occurrences in one family for uniqueness alone.
+Run `python3 docs/design/basis/equality.py` to check the examples.
+
+```json
+[
+  ["json", 1, 1.0, true],
+  ["json", -0, 0, true],
+  ["json", true, 1, false],
+  ["json", 9007199254740993, 9007199254740992, false],
+  ["json", "é", "e\u0301", false],
+  ["json", {"a":1,"b":2}, {"b":2,"a":1.0}, true],
+  ["json", {}, {"x":null}, false],
+  ["json", [1,2], [2,1], false],
+  ["set", [1,2], [2,1], true],
+  ["set", [1,1.0], [], "invalid"],
+  ["rows", [{"k":1,"x":0}], [{"k":1,"x":1}], false],
+  ["rows", [], [{"k":1,"x":0},{"k":1.0,"x":1}], "invalid"],
+  ["json", {"id":"A"}, {"id":"A","scope":null}, false],
+  ["ref", {"id":"A"}, {"id":"A","scope":null}, true],
+  ["ref", {"id":"A"}, {"id":"A","scope":"https://local.example"}, true],
+  ["ref", {"id":"A"}, {"id":"A","scope":"https://remote.example"}, false],
+  ["ref", {"id":"A"}, {"id":"A","rev":"r1"}, false],
+  ["pair", {"from":"A","to":"B","weight":1}, {"from":"A","to":"B","weight":2}, true],
+  ["pair", {"from":"A","to":"B"}, {"from":"B","to":"A"}, false]
+]
+```
+
 ## State and revisions
 
 ### Rev
