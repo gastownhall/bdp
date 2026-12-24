@@ -413,6 +413,11 @@ module.exports = (wire, schema) => {
     }
     assert.throws(() => pageMetadata(response.replace(field, `${field}\n${field}`)), /duplicate/);
   }
+  const canceled = { ...reply, outcome: { kind: "canceled" } };
+  valid("Reply", canceled);
+  assert.equal(bind(caps.replyMetadata, canceled.metadata).traceId, "t1");
+  for (const metadata of [{}, { traceId: null }, { traceId: 2 }])
+    assert.throws(() => bind(caps.replyMetadata, metadata), /missing|invalid/);
   for (const outcome of [
     { kind: "canceled" },
     { kind: "failure", error: "conflict" },

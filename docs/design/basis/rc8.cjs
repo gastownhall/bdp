@@ -91,7 +91,7 @@ module.exports = (validate) => {
     dispatches.push(request);
     // Safe calls emit no frames. The other examples use unspecified
     // operations with an explicit page offer, independent of Core List.
-    const status = outcome === "success" || opened ? 200 : 409;
+    const status = outcome === "failure" && !opened ? 409 : 200;
     if (safe) return status;
     const common = {
       epoch: "e7",
@@ -117,7 +117,9 @@ module.exports = (validate) => {
       outcome:
         outcome === "success"
           ? { kind: "success", value: streamed ? null : items }
-          : { kind: "failure", error: "declined" },
+          : outcome === "canceled"
+            ? { kind: "canceled" }
+            : { kind: "failure", error: "declined" },
     };
     for (const event of [enter, leave]) {
       assert.ok(validate("ChangeEvent")(event), JSON.stringify(validate("ChangeEvent").errors));
@@ -192,6 +194,22 @@ module.exports = (validate) => {
   assert.deepEqual(frames[5].outcome, { kind: "failure", error: "declined" });
   assert.equal(call({ safe: true, accepted: machine }), 200);
   assert.deepEqual(frames, before);
+
+  for (const [wanted, opened, actual] of [
+    ["page", false, "json"],
+    ["jsonl", true, "jsonl"],
+    ["sse", true, "sse"],
+  ]) {
+    assert.equal(call({ wanted, accepted: media[wanted], outcome: "canceled", opened }), 200);
+    assert.equal(frames.at(-2).outputFormat, wanted);
+    const leave = frames.at(-1);
+    assert.equal(leave.outputFormat, actual);
+    assert.equal(frames.at(-2).cause, "caller");
+    assert.equal(leave.cause, frames.at(-2).cause);
+    assert.equal(leave.callId, frames.at(-2).callId);
+    assert.equal(leave.streamed, opened || undefined);
+    assert.deepEqual(leave.outcome, { kind: "canceled" });
+  }
 
   // A stream with an explicit bounded delivery offer can return an
   // empty or nonempty Page. Its unpaged offers remain JSONL and SSE.

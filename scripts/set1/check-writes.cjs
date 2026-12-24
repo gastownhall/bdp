@@ -280,7 +280,70 @@ function command(verb, args) {
   return project(verb, change, "retry-1");
 }
 
+function checkResourceIds(validate) {
+  // Validate decoded IDs at each ingestion boundary. No second URL
+  // decode here. Ordinary JSON data and opaque revisions keep their text.
+  function admit({ id, scope }) {
+    if (scope === "uri") return;
+    if (id.includes("@") || id.split("/").some((part) => ["", ".", "..", "-"].includes(part))) {
+      throw new Error("invalid-parameter");
+    }
+  }
+  const used = [];
+  const examples = (id) => [
+    ["RequestedId", { kind: "exact", value: id }, (v) => ({ id: v.value })],
+    ["ResourceId", { id }, (v) => v],
+    ["ResourceRef", { scope: "https://example.org/blog/", id, rev: "v@2" }, (v) => v],
+    ["Resource", { id: { id }, type: "Operation", body: {} }, (r) => r.id],
+    [
+      "ExportRecord",
+      { id: { id, rev: "v@2" }, type: "note", body: { text: "alice@example.org" } },
+      (r) => r.id,
+    ],
+  ];
+  function bind([name, record, extract]) {
+    assert.ok(validate(name)(record), name);
+    const ref = extract(record);
+    admit(ref);
+    used.push(ref);
+  }
+  for (const id of [
+    "",
+    "x/",
+    "/x",
+    "a//b",
+    ".",
+    "..",
+    "x/.",
+    "x/..",
+    "./x",
+    "../x",
+    "-",
+    "-/call",
+    "x/-",
+    "x/-/y",
+    "x@y",
+  ]) {
+    for (const input of examples(id)) assert.throws(() => bind(input), /invalid-parameter/);
+  }
+  assert.deepEqual(used, []);
+  for (const id of ["a-b", "--", "a/%40", "a/%2F", "a/%2D"]) {
+    for (const input of examples(id)) bind(input);
+    assert.deepEqual(used.slice(-5), [
+      { id },
+      { id },
+      { scope: "https://example.org/blog/", id, rev: "v@2" },
+      { id },
+      { id, rev: "v@2" },
+    ]);
+  }
+  const external = { scope: "uri", id: "mailto:alice@example.org" };
+  bind(["ResourceRef", external, (v) => v]);
+  assert.deepEqual(used.at(-1), external);
+}
+
 function exercise(schema) {
+  checkResourceIds(schema);
   require("./selection.cjs")(schema);
   require("./affected.cjs")(schema);
   // cli-batch-message uses the current Request schema, independently of block binding.

@@ -49,7 +49,15 @@ module.exports = function sequences(protocol, schema) {
     return { items, settled };
   };
   const lines = response.split("\n");
-  const events = block(sections[1], "text").trim().split("\n\n");
+  // block excludes the LF immediately before the closing fence.
+  // Keep it here, since it completes the last event's blank line.
+  const raw = block(sections[1], "text") + "\n";
+  function parseEvents(text) {
+    assert.ok(text.endsWith("\n\n"), "missing SSE blank line");
+    return text.slice(0, -2).split("\n\n");
+  }
+  assert.throws(() => parseEvents(raw.slice(0, -1)), /missing SSE blank line/);
+  const events = parseEvents(raw);
   assert.deepEqual(
     events.map((e) => e.match(/^event: (\w+)/)?.[1] ?? "message"),
     ["message", "message", "failure"],
@@ -66,6 +74,13 @@ module.exports = function sequences(protocol, schema) {
   assert.equal($bdp, marker);
   assert.ok(schema("Reply")(canceled));
   assert.doesNotMatch(canceled.outcome.reason, /caller/i);
+  // The same terminal value closes both item encodings. A broken
+  // transport without it leaves delivery uncertain.
+  const data = events.map((e) => e.split("data: ")[1]);
+  const sse = (items, complete) => read(items.map((line) => line + "\n").join(""), complete);
+  assert.deepEqual(sse(data, true), { items: [17, 23], settled: "canceled" });
+  assert.deepEqual(sse(data.slice(0, 2), true), { items: [17, 23], settled: "success" });
+  assert.deepEqual(sse(data.slice(0, 2), false), { items: [17, 23], settled: "unknown" });
   const ordinary = [{ nested: { $bdp: marker } }, { $bdp: "other" }, null];
   assert.deepEqual(read(`${ordinary.map((x) => JSON.stringify(x)).join("\n")}\n`).items, ordinary);
   assert.throws(() => read(response));
