@@ -1,6 +1,6 @@
 {
   "model.LocalName": [],
-  "model.TypeRef": [
+  "model.MemberId": [
     "model.Authority",
     "model.PathString"
   ],
@@ -21,8 +21,8 @@
     "model.JsonSchemaSource",
     "model.LocalName",
     "model.Markdown",
+    "model.MemberId",
     "model.Metadata",
-    "model.TypeRef",
     "model.integer"
   ],
   "model.integer": [],
@@ -76,17 +76,40 @@
     "model.PathString"
   ],
   "model.Bead": [],
-  "model.BeadType": [
+  "model.Type": [
     "model.Authority",
     "model.BeadSchema",
     "model.Markdown",
     "model.PathString",
-    "model.ResourceRef",
-    "model.TypeRef"
+    "model.ResourceRef"
   ],
   "model.PackageMember": [
     "model.Authority",
     "model.Markdown",
+    "model.PathString",
+    "model.ResourceRef"
+  ],
+  "model.GraphType": [
+    "model.Authority",
+    "model.BeadSchema",
+    "model.Markdown",
+    "model.MemberId",
+    "model.PathString",
+    "model.ResourceRef"
+  ],
+  "model.BeadType": [
+    "model.Authority",
+    "model.BeadSchema",
+    "model.Markdown",
+    "model.MemberId",
+    "model.PathString",
+    "model.ResourceRef"
+  ],
+  "model.RelationshipType": [
+    "model.Authority",
+    "model.BeadSchema",
+    "model.Markdown",
+    "model.MemberId",
     "model.PathString",
     "model.ResourceRef"
   ],

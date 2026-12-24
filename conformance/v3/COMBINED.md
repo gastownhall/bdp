@@ -32,7 +32,7 @@ Compared with the initial draft at `90bc586a`, Annotation owns
 `listBlockingDependencies` under the existing CLI spelling.
 The three [Beads Common workflows](../../specs/src/packages/beads-common/issue-workflows.lumen.md)
 are separate source declarations. This bundle does not supply their installation.
-Use this index for the 70 domain members and this catalog for the 59 operations.
+Use this index for the 96 domain members and this catalog for the 59 operations.
 Keep historical Issue replays on their original names and authorities.
 
 ## Verify from the repository root
@@ -48,7 +48,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`1204a16dba61125f57661cd58b592008233fb3ca03721251a31e08801c18689b`.
+`f19324a00429d8abf84727485b7b02abec34cc05084e0289ecd34553759cc236`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -61,9 +61,13 @@ Four standalone sequence hints are absent there. All shared operation
 entries agree. The three member files describe reference installations.
 Use the actual service's discovery results for installed addresses.
 Each reference installation contains one Package and one PackageDefinition
-in addition to the members. The gate validates 76 bodies and all 73
+in addition to the members. The gate validates 102 bodies and all 99
 links, reconstructs each document from its declaration and prose, and
-checks inherited fields, roles and the 289 resulting relationship positions.
+checks inherited fields, roles and 53 direct Link positions. Named references
+retain their declaration identity instead of repeating the target's body.
+The Types array includes the 26 RelationshipType members, including
+abstract parents. Use the `--graph-types` option with `issue/identities.py`
+for either this index or this bundle. Omit it for historical inputs.
 It cannot verify who installed a package on a server. Test the provenance
 of the installed Package separately. The three documents use unversioned,
 content-addressed fixture IDs. Deployed IDs can differ.
@@ -75,12 +79,12 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 ## Reproduction by maintainers
 
 The unissued Protocol review sources in this tree and
-Lumen `0a188e571ec1108aac929a2b0ec46403697bacdd` produced two identical
+Lumen `99328861d178350b3547e7dd17ddaa9ddd48ac5e` produced two identical
 outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requires access
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect 1204a16dba61125f57661cd58b592008233fb3ca03721251a31e08801c18689b
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect f19324a00429d8abf84727485b7b02abec34cc05084e0289ecd34553759cc236
 diff -qr specs/generated/combined OUT
 ```
 

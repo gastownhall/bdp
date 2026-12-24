@@ -2,8 +2,8 @@
   "memory": {
     "Supersession": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -11,8 +11,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Memory"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Memory"
             }
           },
           "required": true,
@@ -23,8 +23,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Memory"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Memory"
             }
           },
           "required": true
@@ -36,8 +36,8 @@
     },
     "Containment": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -45,8 +45,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Constraint"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Constraint"
             }
           },
           "required": true,
@@ -57,8 +57,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Constraint"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Constraint"
             }
           },
           "required": true
@@ -70,8 +70,8 @@
     },
     "Governance": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -79,8 +79,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Memory"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Memory"
             }
           },
           "required": true,
@@ -91,8 +91,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Constraint"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Constraint"
             }
           },
           "required": true
@@ -102,8 +102,8 @@
     },
     "Requires": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -111,8 +111,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Constraint"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Constraint"
             }
           },
           "required": true,
@@ -123,8 +123,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
-              "type": "Constraint"
+              "authority": "urn:bdp:rc7:15fe62e087093e71733ada48d8d50e605508d7d51718d616b55ad67bc5688468:memory",
+              "memberName": "Constraint"
             }
           },
           "required": true
@@ -136,8 +136,8 @@
   "annotation": {
     "AnnotationTarget": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -145,8 +145,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:81b2455ee0c1ef66050d37061ac0c5e79c8baaa8275819b18bf5ee3586f2621c:annotation",
-              "type": "Annotation"
+              "authority": "urn:bdp:rc7:676fddb0d6108c22dba512dbf75e24e233d6817fa628b1eef88e708c15043058:annotation",
+              "memberName": "Annotation"
             }
           },
           "required": true,
@@ -157,8 +157,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-              "type": "Bead"
+              "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+              "memberName": "Bead"
             }
           },
           "required": true
@@ -172,8 +172,8 @@
   "issue": {
     "Dependency": {
       "refines": {
-        "authority": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
-        "type": "Relationship"
+        "authority": "urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model",
+        "memberName": "Relationship"
       },
       "properties": [
         {
@@ -181,8 +181,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-              "type": "Issue"
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
             }
           },
           "required": true,
@@ -193,8 +193,8 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-              "type": "Issue"
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
             }
           },
           "required": true
@@ -245,185 +245,1425 @@
     },
     "SchedulingDependency": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {
         "extern.bdp.acyclic": true
       },
       "abstract": true
     },
-    "Blocks": {
-      "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "SchedulingDependency"
-      },
-      "properties": [],
-      "metadata": {},
-      "wireTag": "blocks"
-    },
-    "ConditionalBlocks": {
-      "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "SchedulingDependency"
-      },
-      "properties": [],
-      "metadata": {},
-      "wireTag": "conditional-blocks"
-    },
-    "ParentChild": {
-      "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "SchedulingDependency"
-      },
-      "properties": [],
-      "metadata": {},
-      "wireTag": "parent-child"
-    },
     "WaitsFor": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "waits-for"
     },
     "Related": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "related"
     },
     "DiscoveredFrom": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "discovered-from"
     },
     "RepliesTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "replies-to"
     },
     "RelatesTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "relates-to"
     },
     "Duplicates": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "duplicates"
     },
     "Supersedes": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "supersedes"
     },
     "AuthoredBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "authored-by"
     },
     "AssignedTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "assigned-to"
     },
     "ApprovedBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "approved-by"
     },
     "Attests": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "attests"
     },
     "Tracks": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "tracks"
     },
     "Until": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "until"
     },
     "CausedBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "caused-by"
     },
     "Validates": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "validates"
     },
     "DelegatedFrom": {
       "refines": {
-        "authority": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue",
-        "type": "Dependency"
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "Dependency"
       },
-      "properties": [],
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
       "metadata": {},
       "wireTag": "delegated-from"
+    },
+    "Blocks": {
+      "refines": {
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "SchedulingDependency"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
+      "metadata": {},
+      "wireTag": "blocks"
+    },
+    "ConditionalBlocks": {
+      "refines": {
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "SchedulingDependency"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
+      "metadata": {},
+      "wireTag": "conditional-blocks"
+    },
+    "ParentChild": {
+      "refines": {
+        "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+        "memberName": "SchedulingDependency"
+      },
+      "properties": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true,
+          "access": "computed"
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "ref",
+            "to": {
+              "authority": "urn:bdp:rc7:bf2369dac69bce0fc888eb943bf3e91d3bebc00a5afc3d069b35cb4b9d838a3f:issue",
+              "memberName": "Issue"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "threadId",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": {
+            "kind": "record",
+            "properties": [],
+            "open": true
+          },
+          "required": false
+        },
+        {
+          "name": "createdBy",
+          "type": {
+            "kind": "scalar",
+            "of": "string"
+          },
+          "required": false,
+          "access": "readonly"
+        },
+        {
+          "name": "createdAt",
+          "type": {
+            "kind": "scalar",
+            "of": "string",
+            "constraints": {
+              "format": "date-time"
+            }
+          },
+          "required": false,
+          "access": "readonly"
+        }
+      ],
+      "metadata": {},
+      "wireTag": "parent-child"
     }
   }
 }

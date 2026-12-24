@@ -49,11 +49,11 @@ def value_key(item):
     return type(item), item
 
 
-def record_contract(declarations, name, schema):
-    """The reviewed domains refine local records rooted at model.Bead."""
+def record_contract(declarations, name, schema, root="Bead"):
+    """Follow local refinements up to the expected Model root."""
     lineage = []
     base = name
-    while base != "model.Bead":
+    while base != "model." + root:
         require(base in declarations and base not in lineage, name + " ancestry")
         lineage.append(base)
         base = declarations[base]["refines"]
@@ -81,13 +81,26 @@ def record_contract(declarations, name, schema):
     return lineage
 
 
-def check_ancestry(records, declarations, owner, model):
+def relationships(schemas):
+    """Resolve the entire authored family, including abstract parents."""
+    result = {}
+    while True:
+        added = {k: item for k, item in schemas.items() if k not in result and
+                 (item.get("refines") == "model.Relationship" or item.get("refines") in result)}
+        if not added:
+            return result
+        result.update(added)
+
+
+def check_ancestry(records, declarations, owner, model, root):
     for key, body in records.items():
         schema = body["bodySchema"]
-        lineage = record_contract(declarations, key, schema)
-        ancestors = [{"authority": owner, "type": base} for base in lineage[1:]]
-        ancestors.append({"authority": model, "type": "Bead"})
-        require(body.get("refines") == ancestors[0] and body.get("supertypes") == ancestors,
+        require(body.get("abstract", False) is declarations[key].get("abstract", False),
+                key + " abstract flag")
+        lineage = record_contract(declarations, key, schema, root)
+        ancestors = [{"authority": owner, "memberName": base} for base in lineage[1:]]
+        ancestors.append({"authority": model, "memberName": root})
+        require(body.get("refines") == {"kind": "type-ref", "id": ancestors[0]} and body.get("supertypes") == ancestors,
                 key + " declaring chain")
         if len(lineage) == 1:
             continue
@@ -124,8 +137,11 @@ def check_links(rows, name, owners, declaration, prose):
             name + " imports")
     expected = {key: kind for kind, group in (("BeadType", "beadTypes"), ("Operation", "operations"))
                 for key in data[group]}
+    family = relationships(data["beadSchemas"])
+    require(not expected.keys() & family.keys(), name + " collision")
+    expected.update(dict.fromkeys(family, "RelationshipType"))
     require(expected.keys() == package["members"].keys(), name + " member inventory")
-    records = {}
+    records, links = {}, {}
     for row in rows:
         require(row["id"].keys() == {"id"}, name + " unversioned local ID")
         value = row["body"]
@@ -141,8 +157,11 @@ def check_links(rows, name, owners, declaration, prose):
                 name + " installed path")
         if row["type"] == "BeadType":
             records[key] = value
+        elif row["type"] == "RelationshipType":
+            links[key] = value
     require(not expected, name + " missing member")
-    check_ancestry(records, data["beadTypes"], owners[name], owners["model"])
+    check_ancestry(records, data["beadTypes"], owners[name], owners["model"], "Bead")
+    check_ancestry(links, family, owners[name], owners["model"], "Relationship")
 
 
 def authored_prose(root, name):
@@ -156,12 +175,78 @@ def authored_prose(root, name):
     return "\n".join(sources).replace("```lumen!\n", "```lumen\n")
 
 
+def check_positions(docs, name, rows, families):
+    """Compare the signature and graph identities in this build with their declarations."""
+    doc = docs[name]
+    family = relationships(doc["beadSchemas"])
+    require(set(family) == set(families), name + " family catalog")
+
+    def identity(path):
+        package, _, member = path.rpartition(".")
+        owner = package or name
+        if package:
+            require(doc["imports"][package]["authority"] == docs[owner]["authority"], path)
+        target = docs[owner]
+        declaration = target["beadTypes"].get(member, target["beadSchemas"].get(member))
+        require(declaration is not None and not declaration.get("typeParameters"), path + " arity")
+        return {"memberName": member, "authority": target["authority"]}
+
+    def signature(source, node):
+        kind = source["type"]
+        if kind == "array":
+            require(node["kind"] == "array", "array position")
+            signature(source["items"], node["element"])
+        elif kind == "core.rep":
+            require(node["kind"] == "rep", "representation position")
+            argument, = source["arguments"]
+            signature(argument, node["body"])
+        elif kind in ("core.ref", "model.ResourceRef"):
+            require(node == {"kind": "ref"}, "ordinary reference")
+        elif kind == "any":
+            require(node == {"kind": "any"}, "any position")
+        elif kind in ("string", "bool", "number"):
+            require(node == {"kind": "scalar", "of": kind}, kind + " position")
+        else:
+            require(node["kind"] == "type-ref" and node["id"] == identity(kind)
+                    and not node.get("arguments") and not source.get("arguments"),
+                    "signature identity " + kind)
+
+    for row in rows:
+        body = row["body"]
+        if row["type"] == "Operation":
+            operation = doc["operations"][body["memberName"]]
+            sig = body["signature"]
+            parameters = operation.get("parameters", {})
+            require([p["name"] for p in sig["parameters"]] == list(parameters), "parameters")
+            for param in sig["parameters"]:
+                signature(parameters[param["name"]], param["type"])
+            for role in ("success", "failure"):
+                require((role in sig) == (role in operation), role + " presence")
+                if role in sig:
+                    signature(operation[role], sig[role])
+        elif row["type"] == "RelationshipType":
+            key = body["memberName"]
+            catalog = families[key]
+            require(catalog["refines"] == body["refines"]["id"] and
+                    value_key(catalog["properties"]) == value_key(body["bodySchema"]["properties"]),
+                    key + " catalog projection")
+            while family[key]["refines"] in family:
+                key = family[key]["refines"]
+            fields = {p["name"]: p for p in catalog["properties"]}
+            for role in ("source", "target"):
+                target, = family[key]["properties"][role]["arguments"]
+                require(fields[role]["type"] == {"kind": "ref", "to": identity(target["type"])},
+                        key + " " + role + " endpoint")
+
+
 def check_documents(root, members, owners, payload, definitions):
     validator = Draft202012Validator({"$defs": definitions})
+    docs = {key: yaml.safe_load(payload[key + ".yaml"]) for key in owners}
+    families = json.loads(payload["relationships.json"])
     addresses = set()
     for name, rows in members.items():
         prose = authored_prose(root, name)
-        doc = yaml.safe_load(payload[name + ".yaml"])
+        doc = docs[name]
         for row in rows:
             address = row["id"]["id"]
             require(address not in addresses, "duplicate address")
@@ -169,6 +254,7 @@ def check_documents(root, members, owners, payload, definitions):
             ref = "#/$defs/model." + row["type"]
             validator.evolve(schema={"$ref": ref}).validate(row["body"])
         check_links(rows, name, owners, doc, prose)
+        check_positions(docs, name, rows, families[name])
 
 
 def negative_controls(members, owners, payload, root):
@@ -189,7 +275,7 @@ def negative_controls(members, owners, payload, root):
         definition, = [r for r in bad if r["type"] == "PackageDefinition"]
         bad.remove(definition)
         reject(bad, "package and definition")
-        for kind in ("Package", "Operation", "BeadType"):
+        for kind in ("Package", "Operation", "BeadType", "RelationshipType"):
             bad = deepcopy(rows)
             item = next(r for r in bad if r["type"] == kind)["body"]
             for field, invalid in (("rev", "wrong"), ("scope", None), ("scope", "https://example.org/")):
@@ -198,6 +284,14 @@ def negative_controls(members, owners, payload, root):
                 del item["definition"][field]
             del item["definition"]
             reject(bad, "definition reference")
+        bad = deepcopy(rows)
+        relation = next(r for r in bad if r["type"] == "RelationshipType")
+        relation["body"]["abstract"] = not relation["body"].get("abstract", False)
+        reject(bad, "abstract flag")
+        bad = deepcopy(rows)
+        relation = next(r for r in bad if r["type"] == "RelationshipType")
+        relation["body"]["refines"]["id"]["memberName"] = "Bead"
+        reject(bad, "declaring chain")
         bad = deepcopy(rows)
         entry = next(r for r in bad if r["type"] == "Operation")
         entry["id"]["scope"] = None
@@ -225,12 +319,34 @@ def negative_controls(members, owners, payload, root):
         reject(bad, "incomplete definition")
 
     # Exact inherited structure is independent of the concrete leaf's required fields.
+    # Both substitutions below name real declarations and remain well-shaped.
+    # A membership-only check cannot distinguish them from the authored types.
+    docs = {key: yaml.safe_load(payload[key + ".yaml"]) for key in owners}
+    catalog = json.loads(payload["relationships.json"])["issue"]
+    for label in ("signature identity", "endpoint"):
+        changed = deepcopy(members["issue"])
+        families = deepcopy(catalog)
+        if label == "signature identity":
+            op = next(r["body"] for r in changed if r["body"].get("memberName") == "addDependency")
+            op["signature"]["success"]["body"]["id"]["memberName"] = "Bug"
+        else:
+            link = next(r["body"] for r in changed if r["body"].get("memberName") == "Dependency")
+            for record in (link["bodySchema"], families["Dependency"]):
+                target = next(field for field in record["properties"] if field["name"] == "target")
+                target["type"]["to"]["memberName"] = "Bug"
+        try:
+            check_positions(docs, "issue", changed, families)
+        except ValueError as exc:
+            require(label in str(exc), str(exc))
+            continue
+        raise ValueError("accepted wrong " + label)
+
     for label in ("refines", "supertypes", "type", "constraint"):
         bad = deepcopy(members["issue"])
         bug = next(r["body"] for r in bad if r["body"].get("memberName") == "Bug")
         fields = {p["name"]: p for p in bug["bodySchema"]["properties"]}
         if label == "refines":
-            bug["refines"]["type"] = "Gate"
+            bug["refines"]["id"]["memberName"] = "Gate"
         elif label == "supertypes":
             bug["supertypes"][0]["authority"] = owners["memory"]
         elif label == "type":

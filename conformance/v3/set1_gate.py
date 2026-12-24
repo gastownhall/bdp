@@ -52,6 +52,8 @@ def consistency(manifest, payload):
             dep: {"version": "0.2.3", "authority": authorities[dep]} for dep in deps
         }, f"wrong imports {name}")
         docs[name] = doc
+    graph = docs["model"]["beadTypes"]["GraphType"]
+    require(graph.get("abstract") is True, "GraphType must be abstract")
     # Public YAML is sufficient to reproduce all four JSON files. Never replace
     # the files consumed by the independent vectors with this reconstruction.
     for name, value in zip(OUTPUTS, Projection(docs).compile(), strict=True):
@@ -87,7 +89,7 @@ def authority_controls(manifest, files):
     core = yaml.safe_load(files["core.yaml"])
     core["imports"]["model"]["authority"] += ":other"
     model = yaml.safe_load(files["model.yaml"])
-    model["beadSchemas"]["TypeRef"]["properties"]["authority"]["optional"] = False
+    model["beadSchemas"]["MemberId"]["properties"]["authority"]["optional"] = True
     with tempfile.TemporaryDirectory() as tmp:
         rejected(lambda: stage(Path(tmp), "core.yaml", core), "wrong imports core")
         rejected(lambda: stage(Path(tmp), "model.yaml", model),
@@ -107,7 +109,7 @@ def authority_controls(manifest, files):
         typ = {"type": "Operation", "authority": authority}
         guard = {"kind": "is-type", "type": typ, "match": "exact"}
         return {
-            "model.TypeRef": typ,
+            "model.MemberId": {"memberName": "Operation", "authority": authority},
             "core.create.arguments": dict(typ, body={}),
             "core.update.arguments": {"target": {"id": "a"}, "precondition": [guard],
                                       "body": {"kind": "replace", "value": {}}},
@@ -118,13 +120,19 @@ def authority_controls(manifest, files):
 
     for name, value in cases(manifest["authorities"]["model"]).items():
         require(accepts(current, name, value), f"current authority rejected in {name}")
+    for invalid in ({"memberName": "Operation"}, {"type": "Operation"},
+                    {"type": "Operation", "authority": manifest["authorities"]["model"]}):
+        require(not accepts(current, "model.MemberId", invalid), "unresolved declaration")
     # Choose refusal without an explicit mapping. The id alone is already
     # a valid URI, but it cannot stand in for scope and revision.
     for ref in (old, dict(old, rev="other"), dict(old, scope="https://other.example/"),
                 {"id": old["id"], "scope": old["scope"]}, {"id": old["id"], "rev": old["rev"]}):
         require(accepts(current, "model.ResourceRef", ref), "ordinary reference rejected")
         for name, value in cases(ref).items():
-            require(accepts(legacy, name, value), f"bad legacy control in {name}")
+            old_name, old_value = name, value
+            if name == "model.MemberId":
+                old_name, old_value = "model.TypeRef", {"authority": ref, "type": "Operation"}
+            require(accepts(legacy, old_name, old_value), f"bad legacy control in {name}")
             require(not accepts(current, name, value), f"legacy authority accepted in {name}")
 
 

@@ -235,10 +235,24 @@ try {
     oneOf: [{ type: "object", properties: {}, additionalProperties: true }, { type: "null" }],
   };
   // RC7 moves references to stored fields and uses immutable URI authorities.
-  for (const name of ["RelationshipType", "rel"]) {
-    assert.ok(!Object.hasOwn(split, name));
-    delete original[name];
-  }
+  assert.ok(!Object.hasOwn(split, "rel"));
+  delete original.rel;
+  // The new descriptor represents a declaration, never a standalone edge.
+  delete original.RelationshipType;
+  assert.deepEqual(original.TypeRef.required, ["type"]);
+  original.MemberId = {
+    ...original.TypeRef,
+    properties: {
+      authority: original.TypeRef.properties.authority,
+      memberName: original.TypeRef.properties.type,
+    },
+    required: ["authority", "memberName"],
+  };
+  delete original.TypeRef;
+  assert.deepEqual(split.Type.properties.refines, { $ref: "#/$defs/BeadSchema" });
+  assert.deepEqual(split.GraphType.properties.supertypes.items, { $ref: "#/$defs/MemberId" });
+  assert.deepEqual(split.BeadType, split.GraphType);
+  assert.deepEqual(split.RelationshipType, split.GraphType);
   original.Authority = { $ref: "#/$defs/AbsoluteUri" };
   original.rep.properties.current = { type: "boolean" };
   original.rep.properties.transaction = { $ref: "#/$defs/Transaction" };
@@ -341,8 +355,43 @@ try {
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
-  // Lower the illustrative descendants separately from the installed Model.
+  const member = { authority: "urn:example:tasks", memberName: "tree/Node" };
+  const named = { kind: "type-ref", id: member };
+  const scalar = { kind: "scalar", of: "number" };
+  assert.ok(validate("Type")({ memberName: "Inches", refines: scalar, bodySchema: scalar }));
+  const schema = validate("BeadSchema");
+  assert.ok(
+    schema({
+      kind: "rep",
+      body: { kind: "type-ref", id: { ...member, memberName: "Page" }, arguments: [named] },
+    }),
+  );
+  assert.ok(!schema({ kind: "type-ref", id: { memberName: "Node" } }));
+  assert.ok(!schema({ kind: "type-ref", id: { ...member, authority: null } }));
+  assert.ok(!schema({ kind: "rep", body: member }));
+  const relationship = { ...member, memberName: "Arc" };
+  assert.ok(schema({ kind: "link", relationship, compact: false }));
+  const graphChild = (refines) =>
+    validate("BeadType")({
+      memberName: "Leaf",
+      bodySchema: { kind: "record", properties: [], open: false },
+      refines,
+    }) && refines.kind === "type-ref";
+  assert.ok(graphChild(named));
+  assert.ok(!graphChild(member));
+  assert.ok(!graphChild(scalar));
+  assert.ok(!schema({ kind: "link", relationship, compact: false, source: { id: "owner" } }));
+  // Discovery follows descriptor kind, independently of optional projection.
   const model = read("specs/src/packages/model/model.lumen.md");
+  const descendants = [...model.matchAll(/^type (\w+) is GraphType\b/gm)].map((m) => m[1]);
+  assert.deepEqual(descendants.sort(), ["BeadType", "RelationshipType"]);
+  assert.match(model, /^abstract type GraphType is Type/m);
+  assert.match(model, /^type Type is PackageMember/m);
+  assert.match(
+    read("specs/src/protocol.lumen.md"),
+    /Include BeadType and RelationshipType descriptors,\s+even for abstract declarations. Exclude ordinary Type projections/,
+  );
+  // Lower the illustrative descendants separately from the installed Model.
   const sample = model.split("#### [type-refinement]")[1].split("```lumen\n")[1].split("```")[0];
   const fixture = join(dir, "refinement.lumen.md");
   writeFileSync(fixture, `\`\`\`lumen!\ntype Bead {}\n${sample}\`\`\`\n`);

@@ -41,7 +41,12 @@ const base = inputs([
 const memory = inputs(["packages/memory/rc7/memory", "packages/memory/rc7/operations"]);
 const annotation = inputs(["packages/annotation/rc7/annotation"]);
 const tracking = inputs(["packages/issue/rc7/issue", "packages/issue/rc7/operations"]);
-assert.deepEqual(manifest.sources, { ...base, ...memory, ...annotation, ...tracking });
+assert.deepEqual(manifest.sources, {
+  ...base,
+  ...memory,
+  ...annotation,
+  ...tracking,
+});
 const closure = {
   model: base,
   core: base,
@@ -82,15 +87,37 @@ const issue = read("issue.members.json");
 const annotations = read("annotation.members.json");
 
 const ids = new Set();
-const index = require("../../conformance/v3/qualification/identities.json");
+const graphTypes = Object.hasOwn(schema.$defs, "model.GraphType");
+const families = read("relationships.json");
+const index = graphTypes
+  ? require("../../conformance/v3/combined-identities.json")
+  : require("../../conformance/v3/qualification/identities.json");
 assert.equal(index.manifest, pin);
 assert.deepEqual(index.sources, manifest.sources);
 assert.deepEqual(index.authorities, manifest.authorities);
-for (const [pkg, entries, count, calls] of [
-  ["issue", issue, 40, 25],
-  ["annotation", annotations, 10, 6],
-  ["memory", read("memory.members.json"), 26, 19],
-]) {
+for (const [pkg, rows, count, calls] of graphTypes
+  ? [
+      ["issue", issue, 57, 21],
+      ["annotation", annotations, 12, 7],
+      ["memory", read("memory.members.json"), 30, 19],
+    ]
+  : [
+      ["issue", issue, 40, 25],
+      ["annotation", annotations, 10, 6],
+      ["memory", read("memory.members.json"), 26, 19],
+    ]) {
+  const entries = graphTypes ? rows.filter((r) => r.type !== "PackageDefinition") : rows;
+  if (graphTypes) {
+    const definitions = rows.filter((r) => r.type === "PackageDefinition");
+    assert.equal(definitions.length, 1);
+    for (const row of entries) assert.deepEqual(row.body.definition, definitions[0].id);
+    const names = entries
+      .filter((r) => r.type === "RelationshipType")
+      .map((r) => r.body.memberName)
+      .sort();
+    assert.deepEqual(names, Object.keys(families[pkg]).sort());
+    assert.deepEqual(names, index.members[pkg].RelationshipType);
+  }
   assert.equal(entries.length, count);
   for (const kind of ["BeadType", "Operation"]) {
     const names = entries.filter((r) => r.type === kind).map((r) => r.body.memberName);
@@ -110,7 +137,20 @@ for (const [pkg, entries, count, calls] of [
     const validate = validator(`model.${rep.type}`);
     assert.ok(validate(rep.body), JSON.stringify(validate.errors));
     if (rep === entries[0]) continue;
-    assert.ok(["Operation", "BeadType"].includes(rep.type));
+    assert.ok(
+      ["Operation", "BeadType"].includes(rep.type) ||
+        (graphTypes && rep.type === "RelationshipType"),
+    );
+    if (graphTypes && rep.type !== "Operation") {
+      assert.deepEqual(rep.body.refines, {
+        kind: "type-ref",
+        id: rep.body.supertypes[0],
+      });
+      assert.deepEqual(rep.body.supertypes.at(-1), {
+        authority: manifest.authorities.model,
+        memberName: rep.type === "BeadType" ? "Bead" : "Relationship",
+      });
+    }
     const name = rep.body.memberName;
     assert.deepEqual(rep.id, bindings[name]);
     if (rep.type !== "Operation") continue;
@@ -140,6 +180,7 @@ assert.deepEqual(
     .map((r) => r.body.memberName)
     .sort(),
   [
+    ...(graphTypes ? ["addComment"] : []),
     "addLabels",
     "listComments",
     "propagateLabel",
@@ -167,11 +208,20 @@ assert.deepEqual(deps.type.on, ["target"]);
 assert.deepEqual(deps.type.element, {
   kind: "link",
   compact: false,
-  relationship: { type: "Dependency", authority: manifest.authorities.issue },
+  relationship: {
+    [graphTypes ? "memberName" : "type"]: "Dependency",
+    authority: manifest.authorities.issue,
+  },
 });
-const families = read("relationships.json");
-const typeRef = (pkg, type) => ({ authority: manifest.authorities[pkg], type });
-const compact = (pkg, type) => ({ kind: "link", compact: true, relationship: typeRef(pkg, type) });
+const typeRef = (pkg, type) => ({
+  authority: manifest.authorities[pkg],
+  [graphTypes ? "memberName" : "type"]: type,
+});
+const compact = (pkg, type) => ({
+  kind: "link",
+  compact: true,
+  relationship: typeRef(pkg, type),
+});
 assert.deepEqual(
   property(member("Issue").bodySchema, "parent").type,
   compact("issue", "ParentChild"),
@@ -193,19 +243,43 @@ for (const [link, owner, endpoint] of [
   assert.deepEqual(link.refines, typeRef("model", "Relationship"));
   assert.equal(property(link, "source").access, "computed");
   assert.deepEqual(property(link, "source").type, { kind: "ref", to: owner });
-  assert.deepEqual(property(link, "target").type, { kind: "ref", to: endpoint });
+  assert.deepEqual(property(link, "target").type, {
+    kind: "ref",
+    to: endpoint,
+  });
 }
 assert.equal(families.issue.Dependency.metadata["extern.bdp.unique"], true);
 assert.equal(families.issue.SchedulingDependency.metadata["extern.bdp.acyclic"], true);
 assert.deepEqual(families.issue.ParentChild.refines, typeRef("issue", "SchedulingDependency"));
 const success = member("addDependency").signature.success;
-for (const record of property(success, "body").type.options) {
-  assert.deepEqual(property(record, "dependencies").type.on, ["target"]);
-}
+if (graphTypes) {
+  assert.deepEqual(success, {
+    kind: "rep",
+    body: { kind: "type-ref", id: typeRef("issue", "Issue") },
+  });
+  assert.deepEqual(member("Bug").refines, success.body);
+  assert.deepEqual(member("Blocks").refines, {
+    kind: "type-ref",
+    id: typeRef("issue", "SchedulingDependency"),
+  });
+  assert.equal(member("SchedulingDependency").abstract, true);
+  assert.deepEqual(
+    member("Blocks").bodySchema.properties,
+    member("Dependency").bodySchema.properties,
+  );
+} else
+  for (const record of property(success, "body").type.options) {
+    assert.deepEqual(property(record, "dependencies").type.on, ["target"]);
+  }
 const target = { id: "b" };
 const source = { id: "a" };
 const edge = { kind: "blocks", target };
-const body = { title: "work", status: "open", priority: 2, dependencies: [edge] };
+const body = {
+  title: "work",
+  status: "open",
+  priority: 2,
+  dependencies: [edge],
+};
 const structural = validator("issue.Issue");
 assert.ok(structural(body));
 for (const change of [
@@ -218,7 +292,10 @@ for (const change of [
   { dependencies: [{ kind: "bad", target }] },
 ])
   assert.ok(!structural({ ...body, ...change }));
-const sameTarget = { ...body, dependencies: [edge, { kind: "related", target }] };
+const sameTarget = {
+  ...body,
+  dependencies: [edge, { kind: "related", target }],
+};
 // Control: standard uniqueItems cannot identify unequal records with a shared key.
 assert.ok(structural(sameTarget));
 function validIssue(owner, value) {
@@ -236,14 +313,20 @@ function validIssue(owner, value) {
 }
 assert.ok(validIssue(source, body));
 assert.ok(
-  validIssue(source, { ...body, dependencies: [edge, { kind: "related", target: { id: "c" } }] }),
+  validIssue(source, {
+    ...body,
+    dependencies: [edge, { kind: "related", target: { id: "c" } }],
+  }),
 );
 for (const invalid of [
   sameTarget,
   { ...body, parent: target },
   { ...body, parent: source },
   { ...body, dependencies: [edge, { ...edge, metadata: { note: "other" } }] },
-  { ...body, dependencies: [edge, { kind: "related", target: { scope: null, id: "b" } }] },
+  {
+    ...body,
+    dependencies: [edge, { kind: "related", target: { scope: null, id: "b" } }],
+  },
   ...[source, { id: "b", rev: "v" }, { scope: "https://other.example", id: "b" }].map((ref) => ({
     ...body,
     dependencies: [{ ...edge, target: ref }],
@@ -282,4 +365,7 @@ for (const [type, family] of Object.entries(families.issue)) {
   assert.ok(!concrete({ kind, target, source }), type);
 }
 assert.equal(tags.size, 19);
-console.log("73 domain descriptors, 3 bindings, 19 dependency tags and target-key controls passed");
+console.log(
+  graphTypes ? 96 : 73,
+  "domain descriptors, 3 bindings, 19 dependency tags and target-key controls passed",
+);

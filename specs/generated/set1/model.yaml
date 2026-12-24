@@ -1,6 +1,6 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model
+authority: urn:bdp:rc7:b2e82c7635eafa9c0f84de453d2aec21207a59a3707718fa57a938f02e9c12cd:model
 beadSchemas:
   LocalName:
     $metadata:
@@ -8,12 +8,11 @@ beadSchemas:
         pattern: ^[A-Za-z][A-Za-z0-9_-]*$
     pattern: ^[A-Za-z][A-Za-z0-9_-]*$
     type: string
-  TypeRef:
+  MemberId:
     properties:
       authority:
         type: Authority
-        optional: true
-      type:
+      memberName:
         type: PathString
   TypeTest:
     properties:
@@ -171,15 +170,28 @@ beadSchemas:
             items:
               type: LocalName
             optional: true
+      type-ref:
+        properties:
+          id:
+            type: MemberId
+          arguments:
+            type: array
+            items:
+              type: BeadSchema
+            optional: true
+      rep:
+        properties:
+          body:
+            type: BeadSchema
       ref:
         properties:
           to:
-            type: TypeRef
+            type: MemberId
             optional: true
       link:
         properties:
           relationship:
-            type: TypeRef
+            type: MemberId
           compact:
             type: bool
       json-type:
@@ -390,22 +402,32 @@ beadSchemas:
 beadTypes:
   Bead:
     properties: {}
-  BeadType:
+  Type:
     refines: PackageMember
     properties:
       refines:
-        type: TypeRef
-        optional: true
-      abstract:
-        type: bool
+        type: BeadSchema
         optional: true
       bodySchema:
         type: BeadSchema
+  GraphType:
+    refines: Type
+    properties:
+      abstract:
+        type: bool
+        optional: true
       supertypes:
         type: array
         items:
-          type: TypeRef
+          type: MemberId
         access: computed
+    abstract: true
+  BeadType:
+    refines: GraphType
+    properties: {}
+  RelationshipType:
+    refines: GraphType
+    properties: {}
   PackageMember:
     refines: Bead
     properties:

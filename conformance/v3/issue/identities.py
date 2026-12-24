@@ -120,7 +120,7 @@ def replay_gaps(sources):
     return source_gaps({k: replay_hash(k, v) for k, v in sources.items()}, C0)
 
 
-def bindings(authorities, expected, packages, types, operations):
+def bindings(authorities, expected, packages, types, operations, *, relationships=()):
     """Check each selected installation independently of definition deduplication."""
     need(isinstance(packages, list), "expected complete Package array")
     wanted = {authorities[p]: {} for p in PACKAGES}
@@ -131,6 +131,7 @@ def bindings(authorities, expected, packages, types, operations):
     for kind, entries in (
         ("Operation", operations),
         ("BeadType", types),
+        ("RelationshipType", relationships),
         ("Package", packages),
     ):
         for entry in entries:
@@ -310,7 +311,7 @@ def incomplete(result):
     )
 
 
-def reviewed_index(path, digest):
+def reviewed_index(path, digest, *, graph=False):
     """Load only the reviewed identity subset, without claiming bundle verification."""
     index = loads(verified(path, digest))
     need(index["format"] == "bdp-domain-identities-1", "unexpected identity format")
@@ -318,7 +319,10 @@ def reviewed_index(path, digest):
     need(set(index["members"]) == set(PACKAGES), "missing domain")
     expected = {}
     for package, groups in index["members"].items():
-        need(set(groups) == {"Operation", "BeadType"}, "missing member kind")
+        kinds = {"Operation", "BeadType"}
+        if graph:
+            kinds.add("RelationshipType")
+        need(set(groups) == kinds, "missing member kind")
         for kind, names in groups.items():
             need(isinstance(names, list) and names, "missing names")
             for name in names:
@@ -331,7 +335,7 @@ def reviewed_index(path, digest):
     return index, expected
 
 
-def expected_members(directory, digest, *, definitions=False):
+def expected_members(directory, digest, *, definitions=False, graph=False):
     manifest = loads(verified(directory / "manifest.json", digest))
     authorities = manifest["authorities"]
     need(
@@ -358,7 +362,7 @@ def expected_members(directory, digest, *, definitions=False):
                 continue
             body = row["body"]
             need(
-                kind in ("BeadType", "Operation")
+                (kind in ("BeadType", "Operation") or (graph and kind == "RelationshipType"))
                 and row["authority"] == authorities["model"]
                 and body["packageAuthority"] == authorities[package],
                 "inconsistent member authority",
@@ -377,6 +381,7 @@ def expected_members(directory, digest, *, definitions=False):
             [r for r in all_rows if r["type"] == k]
             for k in ("Package", "BeadType", "Operation")
         ),
+        relationships=[r for r in all_rows if r["type"] == "RelationshipType"],
     )
     need(
         check["installations"] == len(PACKAGES) and not incomplete(check),
@@ -385,11 +390,14 @@ def expected_members(directory, digest, *, definitions=False):
     return manifest, expected
 
 
-def compare(authorities, expected, types, operations):
+def compare(authorities, expected, types, operations, *, relationships=None):
     seen = set()
     matched = set()
     invalid = []
-    for kind, rows in [("BeadType", types), ("Operation", operations)]:
+    groups = [("BeadType", types), ("Operation", operations)]
+    if relationships is not None:
+        groups.append(("RelationshipType", relationships))
+    for kind, rows in groups:
         need(isinstance(rows, list), "expected complete GET arrays")
         for row in rows:
             id_ = row["id"]["id"]
@@ -440,23 +448,33 @@ def main():
     parser.add_argument(
         "--import-reads", type=Path, help="direct Package GETs by mount and import alias"
     )
+    parser.add_argument("--graph-types", action="store_true",
+                        help="check RC8 Types including RelationshipType and definition-bearing bundles")
     args = parser.parse_args()
     if args.import_reads and not args.packages:
         parser.error("--import-reads requires --packages")
     if args.snapshot.is_file():
-        manifest, expected = reviewed_index(args.snapshot, args.digest)
+        manifest, expected = reviewed_index(args.snapshot, args.digest, graph=args.graph_types)
         pins = {"index": args.digest, "manifest": manifest["manifest"]}
     else:
-        manifest, expected = expected_members(args.snapshot, args.digest)
+        manifest, expected = expected_members(
+            args.snapshot, args.digest, definitions=args.graph_types, graph=args.graph_types
+        )
         pins = {"manifest": args.digest}
     sources = source_gaps(manifest["sources"])
     types = loads(args.types.read_bytes())
     operations = loads(args.operations.read_bytes())
+    relationships = []
+    if args.graph_types:
+        need(isinstance(types, list), "expected complete Types array")
+        relationships = [row for row in types if row.get("type") == "RelationshipType"]
+        types = [row for row in types if row.get("type") != "RelationshipType"]
     result = compare(
         manifest["authorities"],
         expected,
         types,
         operations,
+        relationships=relationships,
     )
     maps = None
     if args.packages:
@@ -467,6 +485,7 @@ def main():
             packages,
             types,
             operations,
+            relationships=relationships,
         )
         if args.import_reads:
             need(pins["manifest"] == IMPORT_MANIFEST, "review import profile")

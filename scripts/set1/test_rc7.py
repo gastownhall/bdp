@@ -279,7 +279,12 @@ class ProviderExamples(unittest.TestCase):
         records = {row["body"]["memberName"]: row["body"] for row in members
                    if row["type"] == "BeadType"}
         issue, gate = records["Issue"], records["Gate"]
-        parent = {"authority": issue["packageAuthority"], "type": "Issue"}
+        graph = "model.GraphType" in json.loads((bundle / "set1.schema.json").read_text())["$defs"]
+        parent = {"authority": issue["packageAuthority"], ("memberName" if graph else "type"): "Issue"}
+        if graph:
+            for child in ("Bug", "Gate"):
+                self.assertEqual(records[child]["refines"], {"kind": "type-ref", "id": parent})
+                self.assertEqual(records[child]["supertypes"][0], parent)
         self.assertIn(parent, gate["supertypes"])
         fields = {p["name"]: p for p in issue["bodySchema"]["properties"]}
         effective = {p["name"]: p for p in gate["bodySchema"]["properties"]}
@@ -340,6 +345,7 @@ class AccessSchema(unittest.TestCase):
         docs = {key: yaml.safe_load((ROOT / f"specs/generated/set1/{key}.yaml").read_text())
                 for key in ("model", "core", "stdlib")}
         compiler = Projection(docs)
+        identity = "model.MemberId" if "MemberId" in docs["model"]["beadSchemas"] else "model.TypeRef"
         for mode in ("read", "create", "replace", "merge"):
             with self.subTest(mode=mode):
                 schema = compiler.access_schema("model.BeadType", mode)
@@ -349,14 +355,14 @@ class AccessSchema(unittest.TestCase):
                                  [] if mode == "merge" else ["memberName", "bodySchema"])
                 if mode == "read":
                     self.assertEqual(fields["supertypes"],
-                                     {"type": "array", "items": {"$ref": "#/$defs/model.TypeRef"}})
-                    self.assertIn("model.TypeRef", schema["$defs"])
+                                     {"type": "array", "items": {"$ref": f"#/$defs/{identity}"}})
+                    self.assertIn(identity, schema["$defs"])
                 else:
                     self.assertNotIn("supertypes", fields)
         # Access-specific definitions must not leak into the published bundle.
         expected = (ROOT / "specs/generated/set1/set1.schema.json").read_text()
         self.assertEqual(json.loads(expected), compiler.compile()[0])
-        for name, mode in (("core.Resource", "create"), ("model.TypeRef", "merge"),
+        for name, mode in (("core.Resource", "create"), (identity, "merge"),
                            ("model.BeadType", "patch"), ("BeadType", "read")):
             with self.subTest(name=name, mode=mode), self.assertRaises(ValueError):
                 compiler.access_schema(name, mode)

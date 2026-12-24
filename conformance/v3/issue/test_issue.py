@@ -1396,6 +1396,34 @@ class RelationshipRefControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing comment"):
             audit(owners, families, rows)
 
+    def test_graph_schema_positions(self):
+        from relationship_refs import member_links, comment_target
+
+        identity = {"authority": "urn:example", "memberName": "Comment"}
+        edge = dict(identity, memberName="AnnotationTarget")
+        link = {"kind": "link", "relationship": edge, "compact": True}
+        record = {"kind": "record", "properties": [{"name": "target", "type": link}]}
+        comment = {"packageAuthority": identity["authority"], "bodySchema": record}
+        ref = {"kind": "type-ref", "id": identity}
+        rep = {"kind": "rep", "body": ref}
+        op = {"type": "Operation", "body": {
+            "memberName": "addComment", "signature": {"parameters": [], "success": rep}
+        }}
+        self.assertEqual(comment_target(op, comment), edge)
+        self.assertEqual(list(member_links(op)), [])
+        ref["id"] = dict(identity, authority="urn:other")
+        with self.assertRaisesRegex(ValueError, "wrong Comment"):
+            comment_target(op, comment)
+        ref["id"] = identity
+        ref["arguments"] = [link]
+        self.assertEqual(list(member_links(op)), [
+            ("/body/signature/success/body/arguments/0/relationship", edge)])
+        with self.assertRaisesRegex(ValueError, "wrong Comment"):
+            comment_target(op, comment)
+        descriptor = {"type": "RelationshipType", "body": {"bodySchema": record}}
+        self.assertEqual(list(member_links(descriptor)), [
+            ("/body/bodySchema/properties/0/type/relationship", edge)])
+
     def test_nested_schema_positions_only(self):
         from relationship_refs import member_links
 
@@ -1448,6 +1476,26 @@ class RelationshipRefControls(unittest.TestCase):
 
 
 class IdentityControls(unittest.TestCase):
+    def test_graph_binding_kind(self):
+        from identities import bindings, compare, PACKAGES
+
+        owners = {name: "urn:" + name for name in (*PACKAGES, "model")}
+        expected = {("RelationshipType", owners["issue"], "Blocks"): "issue/Blocks"}
+        edge = {"authority": owners["model"], "id": {"id": "local/7"},
+                "type": "RelationshipType", "body": {
+                    "memberName": "Blocks", "packageAuthority": owners["issue"]}}
+        pkg = {"type": "Package", "id": {"id": "here"}, "authority": owners["model"],
+               "body": {"packageAuthority": owners["issue"], "members": {"Blocks": edge["id"]}}}
+        result = compare(owners, expected, [], [], relationships=[edge])
+        self.assertEqual(result, {"matched": 1, "expected": 1, "invalid": [], "unmatched": []})
+        self.assertEqual(bindings(owners, expected, [pkg], [], [], relationships=[edge])["errors"], [])
+        self.assertEqual(compare(owners, expected, [edge], [])["matched"], 0)
+        wrong = dict(edge, type="BeadType")
+        self.assertTrue(bindings(owners, expected, [pkg], [wrong], [])["errors"])
+        self.assertEqual(compare(owners, expected, [wrong], [])["matched"], 0)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            compare(owners, expected, [wrong], [], relationships=[edge])
+
     def test_public_reference(self):
         from identities import C0, ROOT, REPLAY_INPUTS, replay_gaps, reviewed_index, source_gaps
 

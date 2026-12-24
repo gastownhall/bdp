@@ -5,19 +5,20 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
-    "model.TypeRef": {
+    "model.MemberId": {
       "type": "object",
       "properties": {
         "authority": {
           "$ref": "#/$defs/model.Authority"
         },
-        "type": {
+        "memberName": {
           "$ref": "#/$defs/model.PathString"
         }
       },
       "additionalProperties": false,
       "required": [
-        "type"
+        "authority",
+        "memberName"
       ]
     },
     "model.Authority": {
@@ -372,8 +373,46 @@
         {
           "type": "object",
           "properties": {
+            "id": {
+              "$ref": "#/$defs/model.MemberId"
+            },
+            "arguments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model.BeadSchema"
+              }
+            },
+            "kind": {
+              "const": "type-ref"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "body": {
+              "$ref": "#/$defs/model.BeadSchema"
+            },
+            "kind": {
+              "const": "rep"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "body",
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "to": {
-              "$ref": "#/$defs/model.TypeRef"
+              "$ref": "#/$defs/model.MemberId"
             },
             "kind": {
               "const": "ref"
@@ -388,7 +427,7 @@
           "type": "object",
           "properties": {
             "relationship": {
-              "$ref": "#/$defs/model.TypeRef"
+              "$ref": "#/$defs/model.MemberId"
             },
             "compact": {
               "type": "boolean"
@@ -1007,7 +1046,7 @@
       "properties": {},
       "additionalProperties": false
     },
-    "model.BeadType": {
+    "model.Type": {
       "type": "object",
       "properties": {
         "definition": {
@@ -1023,26 +1062,16 @@
           "$ref": "#/$defs/model.Markdown"
         },
         "refines": {
-          "$ref": "#/$defs/model.TypeRef"
-        },
-        "abstract": {
-          "type": "boolean"
+          "$ref": "#/$defs/model.BeadSchema"
         },
         "bodySchema": {
           "$ref": "#/$defs/model.BeadSchema"
-        },
-        "supertypes": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/model.TypeRef"
-          }
         }
       },
       "additionalProperties": false,
       "required": [
         "memberName",
-        "bodySchema",
-        "supertypes"
+        "bodySchema"
       ]
     },
     "model.PackageMember": {
@@ -1064,6 +1093,120 @@
       "additionalProperties": false,
       "required": [
         "memberName"
+      ]
+    },
+    "model.GraphType": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
+        "packageAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "memberName": {
+          "$ref": "#/$defs/model.PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/model.Markdown"
+        },
+        "refines": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "bodySchema": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "supertypes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model.MemberId"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "memberName",
+        "bodySchema",
+        "supertypes"
+      ]
+    },
+    "model.BeadType": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
+        "packageAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "memberName": {
+          "$ref": "#/$defs/model.PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/model.Markdown"
+        },
+        "refines": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "bodySchema": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "supertypes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model.MemberId"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "memberName",
+        "bodySchema",
+        "supertypes"
+      ]
+    },
+    "model.RelationshipType": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
+        "packageAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "memberName": {
+          "$ref": "#/$defs/model.PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/model.Markdown"
+        },
+        "refines": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "bodySchema": {
+          "$ref": "#/$defs/model.BeadSchema"
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "supertypes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model.MemberId"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "memberName",
+        "bodySchema",
+        "supertypes"
       ]
     },
     "model.Operation": {

@@ -254,9 +254,14 @@ function dispatch(schema, operations) {
       definition: pkg.definition,
       packageAuthority: authority,
       memberName: name,
-      bodySchema: { kind: "any" },
+      bodySchema: { kind: "record", properties: [], open: true },
+      supertypes: [{ authority: descriptorAuthority, memberName: "Bead" }],
     };
-    if (name === "bug") body.refines = { type: "task", authority };
+    if (name === "bug") {
+      body.supertypes.unshift({ authority, memberName: "task" });
+      assert.equal(schema("BeadType")({ ...body, refines: { type: "task", authority } }), false);
+    }
+    body.refines = { kind: "type-ref", id: body.supertypes[0] };
     types[name] = {
       id: { ...members[name], rev: "type-1" },
       type: "package/BeadType",
@@ -283,9 +288,12 @@ function dispatch(schema, operations) {
         assert.equal(handler.atomic, true);
         return ref;
       }
-      if (!refines) return null;
-      assert.deepEqual(refines.authority, pkg.packageAuthority);
-      current = types[refines.type];
+      assert.equal(refines.kind, "type-ref");
+      assert.deepEqual(refines.id, current.body.supertypes[0]);
+      if (refines.id.authority === descriptorAuthority && refines.id.memberName === "Bead")
+        return null;
+      assert.equal(refines.id.authority, pkg.packageAuthority);
+      current = types[refines.id.memberName];
     }
     throw Error("missing parent");
   }
