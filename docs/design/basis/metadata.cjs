@@ -397,6 +397,10 @@ module.exports = (wire, schema) => {
   for (const [response, id] of [
     [initial, "t1"],
     [final, "t2"],
+    // One-page success, including an empty initial response. Decode
+    // headers before accepting any items. Never retry a failed check.
+    [`${initial.split("\n\n")[0]}\n\n{"items":[]}`, "t1"],
+    [`${final.split("\n\n")[0]}\n\n---\nitems: [1]\n---\n`, "t2"],
   ]) {
     const field = `BDP-Meta-traceId: "${id}"`;
     assert.deepEqual(pageMetadata(response), { traceId: id });

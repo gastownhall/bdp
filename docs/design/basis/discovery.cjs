@@ -15,7 +15,7 @@ const routes = {
 
 // Media ranges used by the examples, including a specific q=0 exclusion.
 function choose(offers, accept) {
-  if (accept === undefined) return offers.includes(md) ? md : json;
+  if (accept === undefined) return offers.includes(md) ? md : offers[0];
   const ranges = new Map(
     accept.split(",").map((item) => {
       const [range, q = "1"] = item.trim().split(";q=");
@@ -293,3 +293,5 @@ module.exports = (protocol) => {
       "\n- [rename](https://example.org/stores/a/sys/packages/a-b/--/%252D/rename) — Rename a ticket.",
   );
 };
+
+module.exports.choose = choose;
