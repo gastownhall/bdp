@@ -33,6 +33,20 @@ def load(folder, pin):
     return manifest, {name: read(name, manifest["sha256"][name]) for name in PAYLOADS}
 
 
+def check_revision_targets(schema, operations):
+    """#639 and #1329. Test actual argument bindings, independent of the lowering strategy."""
+    validator = Draft202012Validator(schema)
+    for path, extra in (("core/show", {}),
+                        ("core/update", {"body": {"kind": "merge", "value": {"title": "new"}}}),
+                        ("core/delete", {"dryRun": False})):
+        validate = validator.evolve(schema={"$ref": operations[path]["arguments"]})
+        for guard in ([{}] if path == "core/show" else [{}, {"ifRevision": "r7"}]):
+            for fields, allowed in (({}, True), ({"rev": "r7"}, path == "core/show"),
+                                    ({"rev": None}, False), ({"rev": False}, False)):
+                args = {"target": {"id": "a", **fields}, **extra, **guard}
+                require(validate.is_valid(args) == allowed, f"{path} revision binding: {args}")
+
+
 def check(schema, operations, authorities):
     Draft202012Validator.check_schema(schema)
     defs = schema["$defs"]
@@ -52,6 +66,7 @@ def check(schema, operations, authorities):
                 inspect(value)
 
     inspect(schema)
+    check_revision_targets(schema, operations)
     ref = {"id": "a"}
     row = {"id": ref, "type": "Item", "body": {}}
     backup = [{"kind": "export-begin", "scope": "https://example.org/", "cursor": "cut"},

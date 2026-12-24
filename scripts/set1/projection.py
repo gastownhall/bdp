@@ -181,7 +181,12 @@ class Projection:
                     if self._access != "read":
                         excluded.append(name)
                         continue
-                props[name] = lower(field, True)
+                narrowed = lower(field, True)
+                # A refinement must satisfy the inherited field too. For
+                # unpinned<T>, Rev and null intersect only by omitting rev.
+                if name in props and props[name] != narrowed:
+                    narrowed = {"allOf": [props[name], narrowed]}
+                props[name] = narrowed
                 if not managed and not field.get("optional") and name not in required:
                     required.append(name)
             extra = lower(node["additionalProperties"], True) if "additionalProperties" in node else False

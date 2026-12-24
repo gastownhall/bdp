@@ -111,6 +111,9 @@ type pinned<T>   is ref<T> { rev: Rev }
 ### unpinned
 
 An unpinned reference addresses the resource without selecting a revision.
+It MUST omit `rev`. A present `rev`, including `rev: null`, is invalid.
+The optional refinement below intersects with the inherited `Rev`
+constraint. No value satisfies both constraints.
 
 ```lumen!
 type unpinned<T> is ref<T> { rev?: null }

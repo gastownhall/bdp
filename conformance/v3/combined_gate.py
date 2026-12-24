@@ -14,8 +14,9 @@ from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls
+from public_set1 import check_revision_targets
 
-INDEX = "951206f52d6716c32c32fb958fc7fd4765fb0f56982bc59e626580c75e35cb2a"
+INDEX = "f38b17c1461c285bcc106f7b6f35a64319acca30018db24f1265faf33c39ef97"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -81,6 +82,7 @@ def check(directory):
         need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
     operations = loads(payload["operations.json"])
     need(len(operations) == 59, "catalog size")
+    check_revision_targets(loads(payload["set1.schema.json"]), operations)
     check_calls(payload, operations, owners, (ROOT / "specs/src/protocol.lumen.md").read_text())
     core = yaml.safe_load(payload["core.yaml"])["operations"]
     for name in ("show", "list"):
