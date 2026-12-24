@@ -30,7 +30,9 @@ with tempfile.TemporaryDirectory(prefix="bdp-bundles-") as WORK:
         # core's templated generics (`extern.jsonschema.name`) and their aliases reach the packages,
         # so a package's `Page<X>` names its schema as core's would
         gsrc = [] if name == "core" else ['--generic-source', sources[0][1]]
-        r = subprocess.run([sys.executable, GEN, src, tmp] + bases + gsrc, capture_output=True, text=True)
+        # Replay historical rel<T> refinements without changing the published schemas.
+        args = [sys.executable, GEN, src, tmp, '--legacy-inherit-rest'] + bases + gsrc
+        r = subprocess.run(args, capture_output=True, text=True)
         first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
         print(f"{name:9} {first}")
         bundles[name] = json.load(open(tmp, encoding='utf-8'))

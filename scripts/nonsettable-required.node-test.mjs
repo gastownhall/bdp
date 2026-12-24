@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -164,4 +164,40 @@ test("the shipped core schema carries member descriptions (#886)", () => {
     rev.allOf.some((b) => "description" in b),
     false,
   );
+});
+
+test("a record refinement declares its own openness (#1274)", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "openness-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, "f.lumen");
+  const output = path.join(dir, "f.json");
+  writeFileSync(
+    input,
+    `type Bead {}
+type Station is Bead { label: string }
+type Depot is Station { aisle: string, ...: any }
+type Bin is Depot { slot: integer }
+type Empty is Depot {}
+type Open is Depot { ...: any }
+type Alias is Depot
+`,
+  );
+  execFileSync("python3", [generator, input, output]);
+  const defs = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(defs.Station.additionalProperties, false);
+  assert.equal(defs.Depot.additionalProperties, true);
+  assert.equal(defs.Bin.additionalProperties, false);
+  assert.deepEqual(defs.Bin.required, ["label", "aisle", "slot"]);
+  assert.equal(defs.Empty.additionalProperties, false);
+  assert.deepEqual(defs.Empty.properties, defs.Depot.properties);
+  assert.deepEqual(defs.Empty.required, defs.Depot.required);
+  assert.equal(defs.Open.additionalProperties, true);
+  assert.equal(defs.Alias.$ref, "#/$defs/Depot");
+
+  execFileSync("python3", [generator, input, output, "--legacy-inherit-rest"]);
+  const legacy = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(legacy.Bin.additionalProperties, true);
+  assert.equal(legacy.Empty.additionalProperties, true);
+  assert.deepEqual(legacy.Bin.properties, defs.Bin.properties);
+  assert.deepEqual(legacy.Bin.required, defs.Bin.required);
 });
