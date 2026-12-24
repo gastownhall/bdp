@@ -130,6 +130,98 @@ class ProviderExamples(unittest.TestCase):
                 self.assertEqual(compare((None, name), (None, "game/character"), all_types),
                                  (exact, isa))
 
+    def test_lookup_precedes_reads_and_writes(self):
+        # Inputs are declared types for this fixed fixture. Genuine misses
+        # and explicit null in authoring are exercised separately below.
+        a, b = "urn:example:a", "urn:example:b"
+        bug = (a, "Bug")
+        other = (b, "Bug")
+        index = {"actions/42": bug, "archive/old": bug, "private/13": other}
+        effects, scans, saved = [], [], {}
+        # Observe the reads at the fixture's storage boundary, independently
+        # of the decision to admit a request.
+        class Rows(dict):
+            def items(self):
+                scans.append("filter")
+                return super().items()
+
+            def __getitem__(self, key):
+                scans.append("guard")
+                return super().__getitem__(key)
+
+        state = Rows(first=bug)
+
+        def request(action, operand, visible, key=None):
+            snapshot = dict(index)
+            if key in saved:
+                identity = saved[key]
+            else:
+                name = operand["type"]
+                if "authority" in operand:
+                    hits = {(operand["authority"], name)} & set(snapshot.values())
+                elif name in snapshot:
+                    hits = {snapshot[name]}
+                else:
+                    hits = {pair for pair in snapshot.values() if pair[1] == name
+                            or pair[1].endswith("/" + name)}
+                if len(hits) != 1:
+                    raise ValueError("unresolved type")
+                identity, = hits
+            if identity not in visible:
+                raise ValueError("unavailable type")
+            if action == "create":
+                # Fixed, identical logical arguments on retries.
+                if key not in saved:
+                    state[key] = identity
+                    effects.append((key, identity))
+                    saved[key] = identity
+                return saved[key]
+            if action == "filter":
+                return [rid for rid, value in state.items() if value == identity]
+            return state["first"] == identity  # guard
+
+        def observe():
+            return dict(state), list(scans), list(effects), dict(saved)
+
+        shorthand = {"type": "Bug"}
+        explicit = {"type": "Bug", "authority": a}
+        visible, admin = {bug}, {bug, other}
+        initial = ({"first": bug}, [], [], {})
+        for role in (visible, admin):
+            for action in ("filter", "guard", "create"):
+                with self.assertRaisesRegex(ValueError, "^unresolved type$"):
+                    request(action, shorthand, role, "ambiguous")
+                self.assertEqual(observe(), initial)
+        for action in ("filter", "guard", "create"):
+            with self.assertRaisesRegex(ValueError, "^unavailable type$"):
+                request(action, {"type": "Bug", "authority": b}, visible, "hidden")
+            self.assertEqual(observe(), initial)
+        self.assertEqual(request("filter", explicit, visible), ["first"])
+        self.assertIs(request("guard", explicit, visible), True)
+        self.assertIs(request("guard", {"type": "Bug", "authority": b}, admin), False)
+        self.assertEqual(request("create", explicit, visible, "second"), bug)
+        self.assertEqual(request("filter", {"type": "archive/old"}, visible), ["first", "second"])
+        self.assertEqual(observe(), ({"first": bug, "second": bug},
+                                     ["filter", "guard", "guard", "filter"],
+                                     [("second", bug)], {"second": bug}))
+
+        del index["private/13"]
+        self.assertEqual(request("create", shorthand, visible, "third"), bug)
+        before = observe()
+        self.assertEqual(before, ({"first": bug, "second": bug, "third": bug},
+                                  ["filter", "guard", "guard", "filter"],
+                                  [("second", bug), ("third", bug)],
+                                  {"second": bug, "third": bug}))
+        index["private/13"] = other
+        self.assertEqual(request("create", shorthand, admin, "third"), bug)
+        with self.assertRaisesRegex(ValueError, "^unavailable type$"):
+            request("create", shorthand, {other}, "third")
+        with self.assertRaisesRegex(ValueError, "^unresolved type$"):
+            request("filter", shorthand, admin)
+        self.assertEqual(observe(), before)
+        self.assertEqual(request("filter", {"type": "Bug", "authority": b}, admin), [])
+        self.assertEqual(request("filter", explicit, admin), ["first", "second", "third"])
+
     def test_ad_hoc_authoring_before_install(self):
         # This fixture admits ad hoc writes. Existing values are never
         # re-resolved by a later change to the installed bindings.
