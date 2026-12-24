@@ -66,12 +66,25 @@ type Alias is Bead {
 
 ##### [alias-single-hop] Resolve an alias once
 
-An alias MUST identify a non-alias target in the same scope. Enforce
-this invariant on writes as well as resolution. A create, retarget or
-type change MUST NOT introduce a foreign target, a chain or a cycle,
-including by turning the current target of an unpinned alias into
-another Alias. Check the resulting state atomically. A refused write
-leaves every affected resource and its revision unchanged.
+Without `aliases` in [ScopeCapabilities](wire.lumen.md#scopecapabilities),
+refuse creation of a Core Alias with 501 `capability-not-supported`.
+Determine this by resolved type identity. An unrelated type named Alias
+does not require this capability. Disabling support does not hide an
+existing Alias from authorized ordinary reads.
+
+When assigned or resolved, an alias MUST identify a non-alias target in
+the same scope. A create, retarget, revival or type change MUST NOT
+introduce a foreign target, a chain or a cycle, including by turning
+the current target of an unpinned alias into another Alias. Check the
+resulting state atomically. A refused write leaves every affected
+resource and its revision unchanged.
+
+An Alias alone does not restrict target retirement. Retirement leaves
+the Alias and its revision intact. Unpinned resolution of the retired
+target fails. Revival as a valid non-alias restores current resolution.
+An authorized pin to a retained live target revision keeps resolving
+to that exact revision through retirement and revival. A tombstone
+is never a successful resolution.
 
 Ordinary Show of an Alias returns the Alias bead at its own identity.
 Its target is reference data. Reading or writing the alias by ID MUST
@@ -481,19 +494,30 @@ Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3)
 Send the original JSONL backup with supplied `dryRun` and `conflict`
 as query parameters on the initial request. For an advertised
 [segmented import](../../protocol.lumen.md#segmented-import), follow
-the returned upload URLs. Treat each ImportProgress as transfer state.
-Only the final ImportReport is the operation result. Never
-retry an interrupted upload as a new import without reconciling accepted
-records. Both backup bindings follow Protocol availability and refusal
-rules. Neither uses Call framing or changes the binding of a same-named
-operation from another package.
+the returned upload URLs. On interrupted receipt retry the complete
+segment at its original position. Preserve earlier committed work.
+Treat each ImportProgress as transfer state. Only the final ImportReport
+is the operation result. Never retry an interrupted upload as a new
+import without reconciling accepted records. Both backup bindings
+follow Protocol availability and refusal rules. Neither uses Call framing
+or changes the binding of a same-named operation from another package.
 
 For a current-state backup follow the [restore rules](../../protocol.lumen.md#s6-3)
-on the effective schema. For example, a supplied inverse declared as
+on the effective schema. Apply `conflict` to a different live value or a
+retired ID. Only `replace` requests an update or revival, subject to
+destination rules. Identical stored state is unchanged under every
+policy. For example, a supplied inverse declared as
 computed on a supertype is ignored and computed again. A stored property
 of the same name on an unrelated type still participates in validation
 and comparison. Import permission does not relax the restrictions on
 setting computed or read-only fields through ordinary Core writes.
+
+For current-state assignments with an explicit ordinary reference
+constraint, [check membership](../model/model.lumen.md#relationship-occurrence-traverse-stored-references-once)
+after conflict handling against the prospective destination, including
+retained records and forward references. Stage records together when
+necessary. Faithful history restore preserves the original references
+under the [Protocol restore rules](../../protocol.lumen.md#s6-3).
 
 ## Writes
 
@@ -529,6 +553,24 @@ ID and `resource-erased` for a retired ID before comparison, with one
 exception. A versioned upsert with only a revision guard can compare the
 current tombstone revision. A predicate always requires a live target.
 The guards apply only to the requested target.
+
+For an authorized, otherwise valid, unguarded write, use the following
+result at the atomic decision point. The table assumes permanent IDs,
+permitted revival and a committed delete. An ID released for reuse is
+available. Never use these distinctions to reveal a concealed resource.
+
+| Operation | Available ID | Live ID | Retired permanent ID |
+|---|---|---|---|
+| Create with exact ID | Create | 409 `identity-taken` | 409 `identity-taken` |
+| Update without upsert | 404 `resource-not-found` | Edit | 410 `resource-erased` |
+| Update with upsert | Create | Edit | Revive |
+| Delete | 404 `resource-not-found` | Retire | 410 `resource-erased` |
+
+Follow [Call framing](../../protocol.lumen.md#s5-2). A refusal before
+dispatch is a bare Problem. When the executing operation discovers one
+of these conflicts, return a Reply with a fault carrying that Problem.
+In particular, `identity-taken` is a protocol fault even though a
+declared failure also uses HTTP 409.
 
 #### [write-guard-limits] Advertise each guard independently
 
@@ -598,9 +640,12 @@ binding changes. Installing a package over ad hoc resources leaves them
 ad hoc. Adoption requires an explicit mutation. A resource whose defining
 package is removed remains readable and deletable through generic Core.
 Never substitute a same-named type for a missing definition.
-Refuse ordinary edits under
-the missing definition. Permit an authorized
-change to an available type. A known external registry and an ad hoc
+Refuse ordinary edits under a missing definition. An inactive binding
+can still have a retained definition. To retype a declared resource,
+generic Core MUST have its original effective schema, including inherited
+access restrictions, and MUST refuse the change without effects if that
+schema is unavailable. When retained, use it to check the source even
+if the binding is inactive. A known external registry and an ad hoc
 type do not require installed package code.
 
 #### [ad-hoc-write] Preserve ad hoc identity across edits
@@ -624,13 +669,15 @@ A type can register `bdp.create`, `bdp.update` and `bdp.delete` independently.
 Resolve each registration through package bindings. Reflect each effective
 registration as an unpinned local Operation reference in the corresponding
 `bdp.create`, `bdp.update` or `bdp.delete` metadata entry on the installed
-type descriptor. Check at installation that parameter names, requiredness,
-schemas, success and failure types and supported formats match Core.
-Revalidate dependent registrations when replacing operations. Reject
-incompatible registrations and never dispatch to an incompatible current
-signature. Use the nearest
-registration in the type's declared ancestry, falling back to generic Core
-when no registration applies. The orphan deletion rule above takes
+type descriptor. At installation and on replacement apply
+[Model's effective signature comparison](../model/model.lumen.md#package-write-registration-resolve-effective-registrations)
+to every dependent registration. Compare default presence and value,
+including false. A delete implementation that changes only the default
+for `cascade` to true is incompatible. CLI defaults do not change the
+Call signature. Reject incompatible registrations and never dispatch to
+an incompatible current signature. Use the nearest registration in
+the type's declared ancestry, falling back to generic Core when no
+registration applies. The orphan deletion rule above takes
 precedence over lookup. If the definition is present but its registered
 operation is unavailable, fail closed. A registered operation MUST accept the
 Core signature and return its result type. It implements the write and
@@ -739,10 +786,29 @@ the destination definition. Authorize the transition from the old state
 as well as the resulting state. Local policy can restrict transitions.
 A type change produces one successor revision on a versioned store.
 
+Check effective access on both sides of the transition, including
+properties the caller leaves untouched. Generic Core MUST NOT promote
+caller-writable data to a read-only assertion, expose a stored protected
+value as writable, or discard a stored protected value that has no
+destination property. Preserve compatible stored read-only values.
+Recompute computed properties from authorized state. An ordinary
+writable property excluded by a closed destination can be removed by
+an explicit edit. Never silently prune it to make validation succeed.
+
+A registered update implementation for the destination MAY explicitly
+manage a protected transition when separately authorized to do so.
+For example, when a draft's writable `approved` becomes read-only,
+the implementation can initialize it from a trusted approval record.
+It MUST NOT treat the draft's value as proof. Registration alone grants
+no authority. Reject caller writes to protected properties even on this
+path. Failure rolls back the entire transition and its side effects.
+
 Outside [relationship endpoints](../model/model.lumen.md#relationship), the type parameter of `ref<T>` expresses intent. It creates no automatic
 constraint on the referent. Do not infer an enforced schema constraint
-(`Ref.to`) from that notation alone. An explicit schema target can require enforcement.
-Reject an edit that violates an enforced constraint.
+(`Ref.to`) from that notation alone. Apply the Model
+[assignment check](../model/model.lumen.md#relationship-occurrence-traverse-stored-references-once)
+for an explicit target. Revalidate surviving managed links against
+the resulting graph, including incoming links to a retyped target.
 
 #### [write-edit] Apply independent edits
 
@@ -752,9 +818,11 @@ Validate the actual result against the effective type. An omitted
 required property on replacement cannot be repaired by a default.
 Reject caller assignments to managed fields
 on create and revival too. Replacement omits the prior writable values.
-Preserve stored read-only values on a live edit and recompute derived
-values separately. Replacing a containing object must not remove a
-protected member. Reject direct removal or overwrite of protected members.
+Preserve stored read-only values on a live edit except for an explicitly
+managed [type change](#write-type-change-validate-the-resulting-state).
+Recompute derived values separately. Replacing a containing object must
+not remove a protected member. Reject direct removal or overwrite of
+protected members.
 
 - **Replace** supplies the entire value.
 - **Merge** requires records. Replace each supplied top-level property
@@ -797,14 +865,26 @@ fails with 412 `revision-mismatch` without effects, including after
 another revival or retirement. Never retry without the guard. The
 tombstone supplies neither a predicate input nor the new body.
 
-`upsert` defaults to false. A live target always follows normal update
-semantics. Without upsert, fail on a missing or retired target. With
-upsert, require an explicit type and apply creation semantics at the
-requested identity. Materialize the fresh edits and supply the resolved
-type, authority, body, metadata and exact ID to the selected create
-implementation in the same scope and transaction. Only this internal revival
-of a retired target may reuse a permanent ID. No public create argument
-enables revival. Replace supplies a value and merge starts from an
+`upsert` defaults to false. Choose the branch atomically with the
+write. A live target always follows normal update semantics. Omitting
+`type` retains the stored name under the ordinary
+[authority rules](#type-resolution-and-dispatch). Never reject an upsert for an
+omitted type before determining that the write needs a new live state.
+
+Without upsert, fail on a missing or retired target. With upsert, these
+two branches require an explicit type and apply creation semantics at
+the requested identity. Core checks the guards, reserves the exact ID
+and supplies the resolved type, authority, fresh body, metadata and
+exact ID to the selected create implementation in the same scope and
+transaction. Among ordinary Core writes, only this internal revival may
+reuse a retired permanent ID. For revival, Core
+authorizes reuse of the tombstone in an internal context confined to
+that transaction. Core retains responsibility for identity, history and
+revival provenance. A direct create, including a direct Call to the same
+registered create implementation, has no such authorization. No public
+argument enables revival.
+
+For either fresh branch, replace supplies a value and merge starts from an
 empty record. Reject JSON Patch without a live target. After these
 fresh edits, apply [creation defaults](#write-create-allocate-the-id-and-validate-the-initial-state)
 once for missing properties, then require a complete valid result. Revival MUST
@@ -866,18 +946,21 @@ In a Call, omitted `cascade` and `dryRun` each default to false. The
 [CLI projection](../../bdp-cli.lumen.md) supplies its own explicit preview
 default for `dryRun`.
 
-Start with the live target. Only add dependents
-when a package explicitly defines a deletion policy. Without one the
-target alone is affected.
+Start with the live target. A [registered delete implementation](#write-dispatch-choose-behavior-without-changing-the-signature)
+may specify additional resources to retire under its package policy.
+Apply the same authorization, consent and graph checks to the entire
+operation. Without such a policy the target alone is affected.
 Repeat until no new dependent remains, deduplicating by scope and ID.
 Neither ID prefixes nor ordinary references imply dependency.
 Check [managed links](../model/model.lumen.md#relationship) against
-the final affected set for both preview and commit. A restriction is
-a refusal, never a request for cascade consent.
+the final affected set for both preview and commit. Managed links
+support only restriction. They never add dependents by themselves.
+A surviving restricted link blocks the entire operation even with
+cascade consent.
 
-Include each resource to be retired once in `affected`,
-including the root. Preview references are
-unpinned. For committed deletes return tombstone pins on versioned
+For both preview and commit, `affected` MUST start with the requested
+target, followed by each dependent exactly once in unspecified order.
+Preview references are unpinned. For committed deletes return tombstone pins on versioned
 stores and unpinned references otherwise. Set `cascadeRequired` exactly
 when the set contains a resource besides the root.
 A cycle or shared dependent MUST NOT run a registered delete twice.
@@ -911,7 +994,11 @@ omit the token and refuse a supplied guard before dispatch following
 The token binds the scope, target and unordered set of affected resource
 incarnations, including the target. Ignore changes to dry-run and consent
 flags between preview and commit. An ordinary content edit leaves membership
-unchanged. Replacing a resource under the same ID changes membership.
+unchanged. Each period of existence is a distinct incarnation for this
+guard. Reuse or revival after retirement changes membership even when
+the ID is permanent, the body is identical and the same dependents
+are attached again. This does not change the resource identity or
+revision history rules.
 An installation that cannot detect replacement MUST decline this capability.
 
 A caller may supply the preview token as `ifAffected` on commit. Reauthorize
@@ -994,7 +1081,9 @@ two records independently. The metadata path addresses the key `a/b`.
    one state-changing write can win.
 2. Install a package over an ad hoc name. Read the old revision unchanged,
    explicitly adopt the type and verify dispatch. Remove the package.
-   Refuse ordinary update and allow explicit retyping or deletion.
+   Retype with a retained source schema and an authorized transition.
+   Without the schema refuse generic retyping and ordinary edits, then
+   verify generic read and deletion.
 3. Merge a nested object and patch metadata in one call. A failing patch
    leaves both unchanged. Retype with an incompatible body and verify no change.
 4. Revive a tombstone by merge. Check fresh state, retained history and

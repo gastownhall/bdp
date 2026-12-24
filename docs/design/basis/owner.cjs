@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const Ajv = require("ajv/dist/2020.js");
 
 module.exports = (model) => {
+  assignments();
   const section = model.split("#### [relationship-definition]")[1].split("#### ")[0];
   const { owner, entry, edge } = JSON.parse(section.split("```json\n")[1].split("```")[0]);
   const ref = {
@@ -92,3 +93,99 @@ module.exports = (model) => {
   assert.ok(matches({ ...entry, source: current }, current));
   assert.ok(matches({ ...entry, source: unversioned }, unversioned));
 };
+
+// A local Ref.to expressed here by its resolved type, independent of
+// declaration syntax. No target is inferred from an ordinary ref<T>.
+function assignments() {
+  const post = "site/Post";
+  const current = { id: "B" };
+  const pin = { id: "B", rev: "b1" };
+  const initial = { ...pin, type: "site/Article" };
+  const owner = { id: "A", rev: "a1", to: post, ref: current };
+  const state = { rows: new Map(), history: new Map(), events: [] };
+  function member(rows, ref, to) {
+    const target = ref.rev === undefined ? rows.get(ref.id) : state.history.get(ref.rev);
+    return (
+      target?.id === ref.id &&
+      !target.retired &&
+      (target.type === to || (to === post && target.type === "site/Article"))
+    );
+  }
+  // Stage complete records together, as in an atomic current-state import
+  // after conflict handling. Rows and events change only upon success.
+  function publish(...changes) {
+    const rows = new Map(state.rows);
+    for (const row of changes) rows.set(row.id, row);
+    for (const row of changes) {
+      if (!row.to) continue;
+      const prior = state.rows.get(row.id);
+      if (prior?.to === row.to && prior.ref.id === row.ref.id && prior.ref.rev === row.ref.rev)
+        continue;
+      if (!member(rows, row.ref, row.to)) throw new Error("assignment");
+    }
+    for (const row of rows.values()) {
+      if (row.link && !member(rows, row.link, post)) throw new Error("managed");
+    }
+    for (const row of changes) {
+      state.history.set(row.rev, row);
+      state.events.push([row.id, row.rev]);
+    }
+    state.rows = rows;
+  }
+  function refuse(reason, ...changes) {
+    const before = structuredClone(state);
+    assert.throws(() => publish(...changes), reason);
+    assert.deepEqual(state, before);
+  }
+  function traverse(id) {
+    const { ref, to } = state.rows.get(id);
+    return member(state.rows, ref, to);
+  }
+  refuse(/assignment/, owner);
+  refuse(/assignment/, owner, { ...initial, type: "site/Person" });
+  publish(owner, initial); // Forward reference to the later resource.
+  assert.deepEqual(state.events, [
+    ["A", "a1"],
+    ["B", "b1"],
+  ]);
+  assert.ok(traverse("A"));
+  const changed = { ...initial, rev: "b2", type: "site/Person" };
+  const saved = structuredClone(state.rows.get("A"));
+  publish(changed);
+  assert.deepEqual(state.rows.get("A"), saved);
+  assert.deepEqual(state.events, [
+    ["A", "a1"],
+    ["B", "b1"],
+    ["B", "b2"],
+  ]);
+  assert.equal(traverse("A"), false);
+  const edited = { ...owner, ref: { ...current }, rev: "a2", title: "unrelated" };
+  publish(edited);
+  assert.deepEqual(state.rows.get("A"), edited);
+  const pinned = { ...owner, id: "P", rev: "p1", ref: pin };
+  publish(pinned);
+  assert.ok(traverse("P"));
+  const next = { ...edited, rev: "a3" };
+  refuse(/assignment/, { ...next, ref: { id: "B", rev: "b2" } });
+  refuse(/assignment/, { ...next, ref: { id: "X", rev: "b1" } });
+  refuse(/assignment/, { ...next, to: "site/User" });
+  // Intent alone permits dangling references. An explicit target does not.
+  const loose = { id: "L", rev: "l1", ref: { id: "missing" } };
+  publish(loose);
+  refuse(/assignment/, { ...loose, rev: "l2", to: post });
+  const retired = { id: "B", rev: "b3", retired: true };
+  publish(retired);
+  assert.equal(traverse("A"), false);
+  assert.ok(traverse("P"));
+  assert.deepEqual(state.rows.get("A"), edited);
+  assert.deepEqual(state.rows.get("P"), pinned);
+  publish({ ...initial, rev: "b4" });
+  assert.ok(traverse("A"));
+  for (const rev of ["b2", "b3", "gone"]) refuse(/assignment/, { ...next, ref: { id: "B", rev } });
+  publish({ id: "M", rev: "m1", link: current });
+  refuse(/managed/, { ...changed, rev: "b5" });
+  refuse(/managed/, { ...retired, rev: "b5" });
+  publish({ id: "M", rev: "m2" }, { ...changed, rev: "b5" });
+  assert.equal(traverse("A"), false);
+  assert.ok(traverse("P"));
+}

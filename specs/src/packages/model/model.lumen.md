@@ -377,9 +377,26 @@ A reference-shaped literal inside arbitrary JSON contributes nothing.
 
 An ordinary reference carries no implicit liveness, cycle or deletion
 rule. It can dangle. Its target type alone never selects a relationship.
-An explicit target constraint still applies. Deleting an owner removes
-its outgoing occurrences. Restrict target deletion only for surviving
-managed occurrences or an independent package deletion policy.
+Deleting an owner removes its outgoing occurrences. Restrict target
+deletion only for surviving managed occurrences or an independent
+package deletion policy.
+
+When assigning an ordinary reference with an explicit `Ref.to`, the
+service MUST establish membership in the required type, including its
+declared refinements. Check the exact revision when pinned and the
+current target otherwise, against the prospective state of the write.
+Reject the assignment if membership cannot be established. A missing
+target, a tombstone or an unavailable pin cannot satisfy this check.
+Never substitute a current target for a pin.
+
+Check new and changed references and newly imposed target constraints.
+An edit that carries an unchanged reference under the same constraint
+does not renew the check. Retiring or retyping the target alone MUST NOT
+rewrite the owner, advance its revision or fail because of this ordinary
+incoming reference. Its stored value remains readable under normal
+access rules even if [typed traversal](expressions.lumen.md#expression-traversal-change-the-current-bead-for-one-step)
+no longer finds a matching endpoint. Managed endpoints instead obey
+the final graph rules below.
 
 #### [relationship-policy] Validate each declaring family atomically
 
@@ -445,7 +462,7 @@ does not rewrite existing data.
 | `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
 | `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
-| `ref` | A ResourceRef. A target constrains the referenced resource's type. Checking its identity shape alone cannot establish membership. |
+| `ref` | A ResourceRef. An explicit target requires [membership on assignment](#relationship-occurrence-traverse-stored-references-once). Checking its identity shape alone cannot establish membership. |
 | `link` | A value of the named relationship schema. Compact links encode only the target reference. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
 

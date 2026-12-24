@@ -5,10 +5,11 @@ module.exports = (validate) => {
   const scope = "https://example.org/blog/";
   const rows = new Map();
   const heads = new Map();
-  function add(id, rev, target) {
+  function add(id, rev, target, authority = "urn:example:core") {
     const value = {
       id: { id, rev },
       type: target ? "Alias" : "Post",
+      ...(target && { authority }),
       body: target ? { target } : {},
     };
     if (target) assert.ok(validate("Alias")(value.body));
@@ -26,6 +27,7 @@ module.exports = (validate) => {
   add("unavailable", "p1", { id: "posts/8", rev: "missing" });
   add("foreign", "f1", { id: "posts/8", scope: "https://example.org/other/" });
   const before = structuredClone([heads, rows]);
+  const isAlias = (row) => row.type === "Alias" && row.authority === "urn:example:core";
   const reads = [];
   const requests = [];
   const denied = new Set();
@@ -36,13 +38,16 @@ module.exports = (validate) => {
     if (denied.has(id)) throw new Error("denied");
     const value = rows.get(JSON.stringify([id, rev ?? heads.get(id)]));
     if (!value) throw new Error("missing");
+    if (value.retired && rev == null) throw new Error("410 retired");
     return value;
   };
   function resolve(ref) {
     const source = show(ref);
-    if (source.type !== "Alias") return source.id;
+    if (source.retired) throw new Error("tombstone");
+    if (!isAlias(source)) return source.id;
     const target = show(source.body.target);
-    if (target.type === "Alias") throw new Error("second alias");
+    if (target.retired) throw new Error("tombstone");
+    if (isAlias(target)) throw new Error("second alias");
     return target.id;
   }
   const old = { id: "today", rev: "a1" };
@@ -103,18 +108,24 @@ module.exports = (validate) => {
 
   // Only the addressed row is written. Check both directions before commit.
   const writable = new Set(["shortcut", "posts/new", "new-alias"]);
-  function write(id, rev, target, expected) {
+  const caps = { aliases: {} };
+  function write(id, rev, target, expected, authority = "urn:example:core") {
     if (!writable.has(id)) throw new Error("write denied");
     if (heads.get(id) !== expected) throw new Error("stale");
-    if (target) {
+    if (target && authority === "urn:example:core") {
+      if (!caps.aliases) throw new Error("501 capability-not-supported");
       if (target.id === id && target.rev == null) throw new Error("cycle");
-      if (show(target).type === "Alias") throw new Error("chain");
+      const endpoint = show(target);
+      if (endpoint.retired) throw new Error("tombstone");
+      if (isAlias(endpoint)) throw new Error("chain");
       for (const [key, head] of heads) {
-        const ref = rows.get(JSON.stringify([key, head])).body.target;
+        const row = rows.get(JSON.stringify([key, head]));
+        if (!isAlias(row)) continue;
+        const ref = row.body.target;
         if (ref?.id === id && ref.rev == null) throw new Error("incoming alias");
       }
     }
-    add(id, rev, target);
+    add(id, rev, target, authority);
   }
   write("posts/new", "n1");
   add("posts/next", "q1");
@@ -145,4 +156,62 @@ module.exports = (validate) => {
   assert.equal(heads.get("posts/next"), "q2");
   assert.equal(heads.get("shortcut"), "s2");
   unchanged(edit, /stale/);
+
+  const live = { id: "posts/next", rev: "q2" };
+  write("new-alias", "l1", live);
+  const aliases = structuredClone([heads, rows]);
+  function checkNames(currentRevision) {
+    const snapshot = structuredClone([heads, rows]);
+    for (const [id, rev, ref] of [
+      ["shortcut", "s2", { id: "posts/next" }],
+      ["new-alias", "l1", live],
+    ]) {
+      requests.length = 0;
+      const alias = show({ id });
+      assert.deepEqual(alias, {
+        id: { id, rev },
+        type: "Alias",
+        authority: "urn:example:core",
+        body: { target: ref },
+      });
+      assert.deepEqual(requests, [[id, undefined]]);
+      requests.length = 0;
+      if (!ref.rev && !currentRevision) unchanged(() => resolve({ id }), /410 retired/);
+      else assert.deepEqual(resolve({ id }), { id: ref.id, rev: ref.rev ?? currentRevision });
+      assert.deepEqual(requests, [
+        [id, undefined],
+        [ref.id, ref.rev],
+      ]);
+      assert.deepEqual([heads, rows], snapshot);
+    }
+  }
+  checkNames("q2");
+  const tomb = { id: "posts/next", rev: "q3" };
+  rows.set(JSON.stringify([tomb.id, tomb.rev]), { id: tomb, retired: true, body: null });
+  heads.set(tomb.id, tomb.rev);
+  checkNames();
+  denied.add(live.id);
+  unchanged(() => resolve({ id: "new-alias" }), /denied/);
+  denied.clear();
+  unchanged(() => write("shortcut", "bad", tomb, "s2"), /tombstone/);
+  unchanged(() => write(tomb.id, "bad", { id: "posts/9" }, "q3"), /incoming alias/);
+  write(tomb.id, "q4", undefined, "q3");
+  checkNames("q4");
+  for (const [key, row] of aliases[1]) assert.deepEqual(rows.get(key), row);
+
+  delete caps.aliases;
+  writable.add("fresh");
+  unchanged(() => write("fresh", "f1", live), /^Error: 501 capability-not-supported$/);
+  requests.length = 0;
+  assert.deepEqual(show({ id: "shortcut" }), aliases[1].get(JSON.stringify(["shortcut", "s2"])));
+  assert.deepEqual(requests, [["shortcut", undefined]]);
+  denied.add("shortcut");
+  unchanged(() => show({ id: "shortcut" }), /denied/);
+  write("fresh", "f1", live, undefined, "urn:example:other");
+  assert.deepEqual(show({ id: "fresh" }), {
+    id: { id: "fresh", rev: "f1" },
+    type: "Alias",
+    authority: "urn:example:other",
+    body: { target: live },
+  });
 };
