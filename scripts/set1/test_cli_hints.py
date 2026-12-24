@@ -236,14 +236,20 @@ class CliHints(unittest.TestCase):
                 request = {"arguments": args}
                 if parsed.output_format:
                     request["outputFormat"] = parsed.output_format
-                calls.append((mount + "actions/walk/-/call", "application/json",
+                accept = "text/markdown" if parsed.output_format == "markdown" else "application/json"
+                calls.append((mount + "actions/walk/-/call", accept,
                               json.loads(json.dumps(request))))
                 return 0
 
             for name in ("--output-format", "--output-mode"):
                 for argv in (["one", flag, name, "json"], ["one", name, "json", flag]):
                     self.assertEqual(invoke(argv), 1)
+            self.assertEqual(invoke(["one", flag, "a", "--output-mode", "json"]), 1)
             self.assertEqual(calls, [])
+            self.assertEqual(invoke(["one", flag, "a", "--output-format", "markdown"]), 0)
+            self.assertEqual(calls, [(mount + "actions/walk/-/call", "text/markdown",
+                                      {"arguments": {"roots": [{"id": "one"}], "edgeTypes": ["a"]},
+                                       "outputFormat": "markdown"})])
             for argv, edges in [
                 (["--edge-types=--output-format"], ["--output-format"]),
                 (["--edge-types=--output-mode"], ["--output-mode"]),

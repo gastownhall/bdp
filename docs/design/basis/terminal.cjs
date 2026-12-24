@@ -9,14 +9,26 @@ const installedId = "actions/books";
 const media = { json, markdown: md, page: "application/json;bdp=page" };
 
 function read(client, base, argv, context, send) {
-  const {
-    values,
-    positionals: [verb, id],
-  } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: { "output-format": { type: "string" } },
   });
+  // This example takes a single local read after any remote resolution
+  // and multi-operand expansion. Keep the rest of a pin opaque.
+  const [verb, id] = positionals;
+  if (
+    !(
+      (verb === "list" && positionals.length === 1) ||
+      (verb === "show" && positionals.length === 2)
+    )
+  )
+    throw Error("arity");
+  const at = id?.indexOf("@") ?? -1;
+  const revision = at === -1 ? undefined : id.slice(at + 1);
+  const parts = (at === -1 ? id : id.slice(0, at))?.split("/");
+  if (revision === "" || parts?.some((part) => ["", ".", "..", "-"].includes(part)))
+    throw Error("invalid target");
   const { preferred, explicit, select, selector, tty } = context;
   const first = client === "bd" ? "native" : "installed";
   const route = explicit ?? (preferred === "absent" ? "intrinsic" : first);
@@ -34,7 +46,15 @@ function read(client, base, argv, context, send) {
   const choice = values["output-format"];
   const format = choice ?? (tty && offers.includes("markdown") ? "markdown" : "json");
   if (!Object.hasOwn(media, format) || !offers.includes(format)) throw Error("format");
-  const url = new URL(call ? installedId + "/-/call" : verb === "show" ? id : "-/list", base);
+  const url = new URL(
+    call
+      ? installedId + "/-/call"
+      : verb === "show"
+        ? parts.map(encodeURIComponent).join("/")
+        : "-/list",
+    base,
+  );
+  if (revision !== undefined) url.searchParams.set("revision", revision);
   if (select && !call) url.searchParams.set("select", JSON.stringify(select));
   const request = { route, method: call ? "POST" : "GET", url: url.href, accept: media[format] };
   if (call)
@@ -45,27 +65,52 @@ function read(client, base, argv, context, send) {
   return { status: 200, display: present(result.value, context) };
 }
 
-// Formatting input, before local styling. A role set belongs to the
-// authorized type at this revision. Keys in this fixture are simple names.
+// A simple formatting plan before local styling. The descriptor input
+// carries the verified resource context separately from its own revision.
+// This fixture exercises selections within the returned body.
+function selected(body, pointers) {
+  const cells = [];
+  for (const pointer of new Set(pointers)) {
+    if (!pointer.startsWith("/body/")) throw Error("outside body fixture");
+    const path = pointer
+      .slice(6)
+      .split("/")
+      .map((s) => s.replaceAll("~1", "/").replaceAll("~0", "~"));
+    let value = body;
+    for (const name of path) {
+      if (value === null || typeof value !== "object" || !Object.hasOwn(value, name)) {
+        value = undefined;
+        break;
+      }
+      value = value[name];
+    }
+    if (value !== undefined) cells.push([path.length === 1 ? path[0] : pointer, value]);
+  }
+  return cells;
+}
+
 function present(value, { descriptor, select }) {
   const list = Array.isArray(value);
-  return (list ? value : [value]).map(({ id, type, body }) => {
+  return (list ? value : [value]).map(({ id, type, authority, body = {} }) => {
     const hints =
-      descriptor?.type === type && descriptor.rev === id.rev && descriptor.authorized
+      descriptor?.authorized &&
+      authority &&
+      descriptor.authority === authority &&
+      descriptor.type === type &&
+      descriptor.forResourceRevision === id.rev
         ? descriptor
         : undefined;
-    const names = Object.keys(body ?? {});
-    const fields = list
-      ? (select?.include?.map((path) => path.slice("/body/".length)) ??
-        hints?.list ??
-        (hints?.title ? [hints.title] : names.filter((n) => n !== hints?.body)))
-      : hints
-        ? [hints.title, ...names.filter((n) => n !== hints.title && n !== hints.body), hints.body]
-        : names;
+    if (list && select?.include) return [id, type, ...selected(body, select.include)];
+    let names = Object.keys(body ?? {});
+    if (hints) {
+      const { title, body: prose } = hints;
+      if (list) names = hints.list ?? (title ? [title] : names.filter((n) => n !== prose));
+      else names = [title, ...names.filter((n) => n !== title && n !== prose), prose];
+    }
     return [
       id,
       type,
-      ...fields
+      ...names
         .filter((n) => n !== undefined && Object.hasOwn(body ?? {}, n))
         .map((n) => [n, body[n]]),
     ];
@@ -76,6 +121,7 @@ module.exports = (validate) => {
   const record = {
     id: { id: "work/42", rev: "r7" },
     type: "demo/Card",
+    authority: "urn:example:cards",
     body: {
       title: "ordinary",
       text: "last",
@@ -90,7 +136,8 @@ module.exports = (validate) => {
   };
   const descriptor = {
     type: "demo/Card",
-    rev: "r7",
+    authority: "urn:example:cards",
+    forResourceRevision: "r7",
     authorized: true,
     title: "name",
     body: "text",
@@ -115,17 +162,26 @@ module.exports = (validate) => {
   ]);
   for (const hints of [
     undefined,
-    { ...descriptor, rev: "old" },
+    { ...descriptor, forResourceRevision: "old" },
+    { ...descriptor, authority: "urn:other:cards" },
     { ...descriptor, type: "other/Card" },
     { ...descriptor, authorized: false },
   ]) {
     for (const value of [record, [record]])
       assert.deepEqual(present(value, { descriptor: hints }), [generic]);
   }
-  const next = { ...record, id: { id: "work/73", rev: "r7" } };
+  const nested = { ...record, body: { nested: { value: 0 }, "a/b": false, "c~d": null } };
+  assert.deepEqual(
+    present([nested], {
+      descriptor,
+      select: { include: ["/body/nested/value", "/body/a~1b", "/body/c~0d", "/body/absent/x"] },
+    }),
+    [[...identity, ["/body/nested/value", 0], ["a/b", false], ["c~d", null]]],
+  );
+  const next = { ...record, id: { id: "work/13", rev: "r7" } };
   assert.deepEqual(present([record, next], { descriptor }), [
     [...identity, ["name", "Top"], ["count", 0]],
-    [{ id: "work/73", rev: "r7" }, "demo/Card", ["name", "Top"], ["count", 0]],
+    [{ id: "work/13", rev: "r7" }, "demo/Card", ["name", "Top"], ["count", 0]],
   ]);
   assert.deepEqual(present([record], { descriptor: { ...descriptor, list: [] } }), [identity]);
   const select = { include: ["/body/flag", "/body/missing", "/body/count"] };
@@ -133,7 +189,7 @@ module.exports = (validate) => {
   const source = "---\nitems: []\n---\n\nNothing here.\n";
   for (const base of ["https://example.org/", "https://example.org/blog/"]) {
     const observed = [];
-    function run(client, argv, context, expected, response = { status: 200, value: [] }) {
+    const run = (client, argv, context, expected, response = { status: 200, value: [] }) => {
       observed.length = 0;
       const input = structuredClone(response);
       const invoke = () =>
@@ -151,7 +207,18 @@ module.exports = (validate) => {
       assert.deepEqual(observed, [expected]);
       assert.deepEqual(input, response);
       return result;
-    }
+    };
+    const problem = {
+      status: 403,
+      body: {
+        type: "tag:bdp.dev,2026:problem/forbidden",
+        title: "Denied",
+        code: "forbidden",
+        status: 403,
+        retry: "after-state-change",
+      },
+    };
+    assert.ok(validate("Problem")(problem.body));
     const available = { preferred: "available" };
     const list = {
       route: "installed",
@@ -163,6 +230,25 @@ module.exports = (validate) => {
     const show = { route: "installed", method: "GET", url: base + "work/42", accept: json };
     const intrinsic = { route: "intrinsic", method: "GET", url: base + "-/list", accept: json };
     for (const client of ["bd", "bdp"]) {
+      const absent = { preferred: "absent" };
+      for (const argv of [
+        ["show"],
+        ["list", "ignored"],
+        ["show", "a", "b"],
+        ["list", "--output-format=markdown"],
+        ["show", "a", "--output-format=page"],
+      ])
+        run(client, argv, absent);
+      for (const operand of ["work/42@", "work/..", "work//bad", "//other/work", "work/-"])
+        run(client, ["show", operand], absent);
+      for (const [operand, path] of [
+        ["work/42@r1", "work/42?revision=r1"],
+        ["work/a%2Fb", "work/a%252Fb"],
+        ["work/a?b", "work/a%3Fb"],
+        ["work/a#b", "work/a%23b"],
+        ["work/a@r@1&x", "work/a?revision=r%401%26x"],
+      ])
+        run(client, ["show", operand], absent, { ...show, route: "intrinsic", url: base + path });
       for (const [verb, id] of [
         ["show", "work/42"],
         ["list", undefined],
@@ -171,7 +257,7 @@ module.exports = (validate) => {
         const primary = client === "bd" ? { route: "native", verb, id } : id ? show : list;
         const fallback = id ? { ...show, route: "intrinsic" } : intrinsic;
         for (const status of [200, 403, 404, 406, 503]) {
-          const reply = { status };
+          const reply = status === 403 ? problem : { status };
           for (const [ctx, expected] of [
             [available, primary],
             [{ ...available, explicit: primary.route }, primary],
@@ -294,15 +380,21 @@ module.exports = (validate) => {
       };
       const ctx = { preferred: client === "bd" ? "absent" : "available", select };
       assert.deepEqual(run(client, showArgs, ctx, selected, projected), projected);
-      const refused = { status: 403 };
+      const refused = problem;
       assert.deepEqual(run(client, showArgs, ctx, selected, refused), refused);
     }
+    run(
+      "bdp",
+      ["list"],
+      { ...available, select: { include: [] } },
+      { ...list, body: { arguments: { select: { include: [] } } } },
+    );
     run("bdp", ["list"], { ...available, select, selector: false });
     for (const selector of [true, undefined]) {
       const req = { ...list, body: { arguments: { select } } };
       const rows = { status: 200, value: [projected.value] };
       assert.deepEqual(run("bdp", ["list"], { ...available, select, selector }, req, rows), rows);
-      const denied = { status: 403 };
+      const denied = problem;
       assert.deepEqual(
         run("bdp", ["list"], { ...available, select, selector }, req, denied),
         denied,
