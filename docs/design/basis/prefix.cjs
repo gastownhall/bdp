@@ -1,6 +1,8 @@
 // Executable import-progress examples. The fixture knows one required
 // link and one conflicting destination ID. Only published rows survive
 // an interrupted input. Implementations may stage larger units.
+"use strict";
+
 const assert = require("node:assert/strict");
 
 module.exports = (schema, begin, history) => {
@@ -18,6 +20,9 @@ module.exports = (schema, begin, history) => {
     // This example publishes by replacement only. structuredClone
     // copies Map entries into a fresh mutable staging area.
     function protect(rows) {
+      // All values in this fixture are flat. A reader must never see
+      // an intermediate edit to an already published value.
+      for (const row of rows.values()) Object.freeze(row);
       for (const name of ["set", "delete", "clear"]) {
         Object.defineProperty(rows, name, {
           value: () => assert.fail("in-place publication"),
@@ -193,6 +198,9 @@ module.exports = (schema, begin, history) => {
   for (const name of ["set", "delete", "clear"]) {
     assert.throws(() => test.rows[name]("D"), /in-place publication/);
   }
+  assert.throws(() => {
+    test.rows.get("D").original = false;
+  }, TypeError);
   assert.deepEqual(test, destination());
 
   const fresh = destination();
@@ -207,6 +215,9 @@ module.exports = (schema, begin, history) => {
   for (const name of ["set", "delete", "clear"]) {
     assert.throws(() => fresh.rows[name]("B"), /in-place publication/);
   }
+  assert.throws(() => {
+    fresh.rows.get("B").requires = "missing";
+  }, TypeError);
   assert.deepEqual(fresh, {
     rows: new Map([
       ["D", { original: true }],
