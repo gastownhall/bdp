@@ -27,10 +27,12 @@ module.exports = (validate) => {
   add("foreign", "f1", { id: "posts/8", scope: "https://example.org/other/" });
   const before = structuredClone([heads, rows]);
   const reads = [];
+  const requests = [];
   const denied = new Set();
   const show = ({ id, rev, scope: remote }) => {
     if (remote != null && remote !== scope) throw new Error("foreign scope");
     reads.push(id);
+    requests.push([id, rev]);
     if (denied.has(id)) throw new Error("denied");
     const value = rows.get(JSON.stringify([id, rev ?? heads.get(id)]));
     if (!value) throw new Error("missing");
@@ -44,11 +46,33 @@ module.exports = (validate) => {
     return target.id;
   }
   const old = { id: "today", rev: "a1" };
-  assert.deepEqual(show(old).id, old);
-  assert.deepEqual(reads, ["today"]);
-  assert.deepEqual(resolve(old), { id: "posts/8", rev: "p3" });
-  assert.deepEqual(resolve({ id: "today" }), { id: "posts/9", rev: "q1" });
-  assert.deepEqual(resolve({ id: "posts/8" }), { id: "posts/8", rev: "p4" });
+  function trace(action, ...expected) {
+    requests.length = 0;
+    reads.length = 0;
+    const result = action();
+    assert.deepEqual(requests, expected);
+    assert.deepEqual([heads, rows], before);
+    return result;
+  }
+  const current = ["today", undefined];
+  const pinned = ["today", "a1"];
+  const target = ["posts/8", "p3"];
+  assert.deepEqual(
+    trace(() => show(old).id, pinned),
+    old,
+  );
+  assert.deepEqual(
+    trace(() => resolve(old), pinned, target),
+    { id: "posts/8", rev: "p3" },
+  );
+  assert.deepEqual(
+    trace(() => resolve({ id: "today" }), current, ["posts/9", undefined]),
+    { id: "posts/9", rev: "q1" },
+  );
+  assert.deepEqual(
+    trace(() => resolve({ id: "posts/8" }), ["posts/8", undefined]),
+    { id: "posts/8", rev: "p4" },
+  );
   for (const [id, error, path] of [
     ["chain", /second alias/, ["chain", "today"]],
     ["cycle", /second alias/, ["cycle", "cycle"]],
@@ -61,8 +85,13 @@ module.exports = (validate) => {
     assert.deepEqual(reads, path);
   }
   denied.add("posts/8");
-  assert.deepEqual(show(old).id, old);
-  unchanged(() => resolve(old), /denied/);
+  assert.deepEqual(
+    trace(() => show(old).id, pinned),
+    old,
+  );
+  trace(() => unchanged(() => resolve(old), /denied/), pinned, target);
+  denied.add("today");
+  trace(() => unchanged(() => resolve(old), /denied/), pinned);
   assert.deepEqual([heads, rows], before);
   denied.clear();
 
