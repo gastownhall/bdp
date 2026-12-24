@@ -275,6 +275,13 @@ Ignore absent locations. Always preserve the result's own `id` and
 `{"include":[]}` returns only identity and type, and `{"omit":["/body"]}`
 excludes the body while retaining other authorized fields.
 
+A selected container survives removal of its last child as `{}` or
+`[]` unless the container itself was omitted. This includes containers
+selected by the whole representation or a selected ancestor. Do not
+synthesize ancestors for paths with no surviving selection. Including
+only `/body/tags/0` and omitting it leaves identity and type alone.
+Including `/body/tags` instead retains an empty array for a one-item list.
+
 At every array depth use the original indices for both steps. Compact
 once in original order after subtraction. A renderer MUST NOT expand
 references or apply the selector again. For example, with

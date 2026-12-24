@@ -23,7 +23,8 @@ module.exports = (validate, records) => {
       const get = (url, now, permitted = true) => {
         if (!permitted) return 403;
         const position = positions.get(url);
-        if (!position || now >= position.expires) return 410;
+        if (!position) return 404;
+        if (now >= position.expires) return 410;
         return at(position.start, now);
       };
       const initial = at(0, 0);
@@ -36,8 +37,21 @@ module.exports = (validate, records) => {
         return page.next;
       };
       assert.deepEqual(initial.items, [records[0]]);
+      const tokenOf = (url) => {
+        const stem = base + "-/pages/";
+        if (!url.startsWith(stem) || url.includes("#")) throw new Error("unsafe next");
+        const token = decodeURIComponent(url.slice(stem.length).split("?")[0]);
+        if (!token || /[/\\]/.test(token) || token === "." || token === "..")
+          throw new Error("unsafe next");
+        return token;
+      };
+      for (const token of ["a%2Fb", "a%5cb", "..", "%2e", "a/b", ""])
+        assert.throws(() => tokenOf(base + "-/pages/" + token), /unsafe next/);
+      assert.equal(get(href(99999), 0), 404);
+      assert.equal(get(href(99999), 0, false), 403);
       let url = receive(JSON.stringify(initial));
       for (let i = 1; i < records.length; i++) {
+        assert.equal(tokenOf(url), "opaque" + i);
         const issued = (i - 1) * 8;
         assert.equal(url, base + "-/pages/opaque" + i + "?bdp-format=" + format);
         assert.deepEqual(positions.get(url), { start: i, expires: issued + 10 });
