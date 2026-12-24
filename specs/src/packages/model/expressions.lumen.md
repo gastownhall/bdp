@@ -79,7 +79,12 @@ Check every branch, including unreachable branches. Reject unknown nodes,
 malformed paths, statically incompatible operands and nonboolean predicate
 roots. Check declared fields against the root schema. Optional fields are
 legal. A type guard may narrow the input to later conjuncts. Bind type
-tests by [Model type test rules](model.lumen.md#typetest). Equality uses JSON value equality.
+tests by [Model type lookup](model.lumen.md#type-lookup-resolve-shorthand-once).
+For declared types, `isType` with `match: "exact"` excludes descendants.
+Use [ad hoc matching](model.lumen.md#ad-hoc-type-test-bind-the-operand-once-before-scanning)
+for unqualified ad hoc identities. For present operands
+apply [shared value equality](values.lumen.md#value-equality-compare-values-in-their-declared-context)
+in the declared context.
 Ordering accepts numbers with numbers or strings with strings in Unicode
 scalar order. Never coerce values to the host's truth or numeric conventions.
 
@@ -91,7 +96,7 @@ open record admits dynamic paths. Defer only checks that depend on the
 value. A property step through a non-object or an absent key yields
 absence. Read each key literally, including dots and numeric strings.
 
-Compare present values by JSON equality. A string and a number differ.
+Compare present dynamic values by JSON equality. A string and a number differ.
 Ordering across incompatible kinds returns false. Preserve numeric
 distinctions or refuse the request before returning results. For example,
 `9007199254740993` must not match its predecessor after rounding.

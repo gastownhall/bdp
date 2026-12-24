@@ -1,13 +1,13 @@
 {
   "profile": "rc7-model-experiment",
   "sources": {
-    "specs/src/protocol.lumen.md": "16bb0c0b45a02681f7b8ced3dc546f9267681f1fed9bbca15f3000aac8ff93eb",
-    "specs/src/packages/model/model.lumen.md": "f2ae08e446683b36f68d670a32de1e774e0c1d9d067ba63aac632e8d8962a008",
-    "specs/src/packages/model/values.lumen.md": "a4737bb792c951ad9be0f2fd53832ea73f69a7cd9e9116caff2930b2d5e4f70f",
-    "specs/src/packages/model/expressions.lumen.md": "3b5818efe896b5fe25f52874761d51a85425fab712e125247f02050ea448e544",
-    "specs/src/packages/model/distribution.lumen.md": "06e7e69c39af3c4d45f6859a70e4b724242bf00aa798b69abc13177684f7f880",
-    "specs/src/packages/core/core.lumen.md": "0fb3033ee80cfc637c0976a8d8637a8a1a5a1571f757154bd3d60ae772081a62",
-    "specs/src/packages/core/wire.lumen.md": "bb909c3b82958a5b73d8aa3865d5696e5bdb3d3a663ffa3f8b2f6a149671aa3a",
+    "specs/src/protocol.lumen.md": "9e61d0336dbc5d96d2f9027e2661a9f0604b3751c5bf13e24d8103936f49a858",
+    "specs/src/packages/model/model.lumen.md": "c686dee3a26633a304b8d765d7d2f9b0135beef22da00902cf29b332383c3c23",
+    "specs/src/packages/model/values.lumen.md": "ed3de132992e437d3b17bd757eb035c70f3c2509d4cc7a388d288c277282e0b4",
+    "specs/src/packages/model/expressions.lumen.md": "e73fc678ebc7b2a177dde69d522e60eb728c3c331a6d4822545253216bed0bb7",
+    "specs/src/packages/model/distribution.lumen.md": "d7cf5550e62c35fe2a9755f74fda78153261e3a251a0a287a3e17e0322d80ee1",
+    "specs/src/packages/core/core.lumen.md": "44ba420ad8d90fdc3131b6fc8d29cd3d0e7ac7b2e472f5e48a0b2a2728446a02",
+    "specs/src/packages/core/wire.lumen.md": "4bd17ae405d8062b6abe93a46019d96c3a30cb970858bbffacb7301bd33886e6",
     "specs/src/packages/stdlib/stdlib.lumen.md": "a1d64050d00641345f490122f1ac5f7f80276b252fd9616c85b5d9fa3bb5ee99",
     "specs/src/packages/memory/rc7/memory.lumen.md": "74589686a91db5f36ecbaae4dea2e01974b78580ab863a27a900cd39e1daba98",
     "specs/src/packages/memory/rc7/operations.lumen.md": "5f43a9a9f9a1db04564a4b4d6801550559b0795ed0456f39b5a28750d1f2807a",
@@ -16,27 +16,27 @@
     "specs/src/packages/issue/rc7/operations.lumen.md": "bc77d10cd172eefbacd0bb55a31f215b31b5ac0859b6d8b04f0327d0b866168e"
   },
   "authorities": {
-    "model": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
-    "core": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
-    "stdlib": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
-    "memory": "urn:bdp:rc7:e0c2e4f3f63da7a709f328ed7bdcf15abffc7f0dd59570962f31a86de0f75d5e:memory",
-    "annotation": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
-    "issue": "urn:bdp:rc7:be0db8a80ed27d5f0f78bb574b43cbe030d95842b2e6f38bbc40fb5356fdcff6:issue"
+    "model": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "core": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
+    "stdlib": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
+    "memory": "urn:bdp:rc7:c8b89f88283dc8781d3ed9fc3c2e7392657860f3918a2aa6cc07b13dde241671:memory",
+    "annotation": "urn:bdp:rc7:5bbab67118726a9b014fa1ee0b719339f845f5b14877e16e50be79754b903f37:annotation",
+    "issue": "urn:bdp:rc7:a1822b84c23eacdd7b3ac5849aa90209db190626c0bf50aca84095b10dad6a30:issue"
   },
   "sha256": {
-    "model.yaml": "957814ba07f538c90d1d231ccd63e61362b4f7d5bc8a01a69c15f23b98b1a4b3",
-    "core.yaml": "fd3d4e65a63a84610b7326dda9ea05626340ec3b882cfaf8695c37c61a9166bc",
-    "stdlib.yaml": "7d6d58d8ca38b8ce7c5a02aa2f45f99e8f29717d7e49401c0d7ddab43f7227a8",
-    "memory.yaml": "6a36f2bac83e26aeb9aafa4be2aa96161b9435491d93b13088462bcc142fb5eb",
-    "annotation.yaml": "e7bbdcde92f58dd7f4b78b322e3fdc37380db687da087066fad48b577bb2703a",
-    "issue.yaml": "05117f31896dfdfb3812090bb2c1e1f0c1ed81fbc4d1e196845c4375626f3858",
-    "memory.members.json": "f4216ddff04901732ef6dfcd43681692006358b48487732cad659c98a7180b42",
-    "annotation.members.json": "10c2260b9922739483aa1c90f4713f00dae2b8b8cbcd09ec73376ea58aa3efe0",
-    "issue.members.json": "417a50050240e3740d7a59382b188645b9d21de899b8f64fdac60505ce125823",
-    "relationships.json": "3307f2690fc829dd2da3c5c1e886dbd81d8bcb83dd853934db09bb93f0859340",
-    "set1.schema.json": "f1c5962807bba92a68152980df4ca039bdd23503ce7308e737fa7eff1521641a",
-    "operations.json": "61548a8952a4e4e32d026c8ede24cc5a7e38b81b35979588829732d9f1d794f9",
-    "closure.json": "264ceb51be6a729c133024bd327bbbfcb6e6906f62825964b8aeb3baa57f4109",
-    "schema-refs.json": "b6fac3de0d040f9eb8962d4ac9930a1f6af910ba3fd2c04351adb40a8ccbc9c1"
+    "model.yaml": "ff20e7ebc3ae138116397c720c016e74db76256c1803254dea68a62b36e3666a",
+    "core.yaml": "d4ce004a322e6986e1ff5ccd14305648a2fe16c6e5d80568db52fa10b74d6b80",
+    "stdlib.yaml": "8717f635f73d3caa11fc55857a5c207b86d20fa248c58f31418d31ccdcdc1011",
+    "memory.yaml": "5d993e26ce504e278383cc000a7fee00c82aced09521010f3471efba465f23fa",
+    "annotation.yaml": "2f2ae5a3ffadf60f890a8f5616f57c5885c4e2650442b044d9fcdd3fc1a554b4",
+    "issue.yaml": "38457f3036ee8799800ea0c673eaed4f5ea58106330465487af702ff3771e9de",
+    "memory.members.json": "014e1fb98e4c3003f2c545df5e35aba8529d3ca6de1977e864eb17fe73de74b1",
+    "annotation.members.json": "c42529aba3405ef312df80de0d4884e01f8cdeee6fa29bc2818ae722d1f8ae57",
+    "issue.members.json": "a61f9caf690a689d8706d898957d25ffd179eca4e971b8512fcc580383f9d50a",
+    "relationships.json": "f43c374943369c5aa4431e6f224c7b21d822ae7101ecbfa4fb1a54bb577ca003",
+    "set1.schema.json": "4f5ff0e13cd52286989010c731b8fe193c418357154f5edcc2458c0557b65ab3",
+    "operations.json": "c16fb21cdcd63671882838b276ba24ceefb24aceda2a3d6b1977512b21ee4b84",
+    "closure.json": "db015b691a3f691a97ce2924b4a817cf50c5439c95cb46efd70772f885232eea",
+    "schema-refs.json": "38cd58181836398de666bd265770bd440f5a756d6cf7b64dca0e0fb35eef23b8"
   }
 }

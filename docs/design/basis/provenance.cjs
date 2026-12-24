@@ -81,4 +81,68 @@ module.exports = (schema) => {
       assert.deepEqual(project(edited), { updatedAt: t2 });
     }
   }
+
+  // A versioned upsert through a tombstone starts a new period at the same ID.
+  const t4 = "2026-09-01T15:00:00Z";
+  const created = commit(versioned, empty, alice, t1, "create");
+  const retired = {
+    ...commit(versioned, empty, alice, t2, "create", created),
+    previousRevision: "r1",
+  };
+  const revived = { ...commit(versioned, empty, bob, t3, "revive"), previousRevision: "r2" };
+  const edited = {
+    ...commit(versioned, empty, alice, t4, "revive", revived),
+    previousRevision: "r3",
+  };
+  const change = (ordinal, at, fields) => ({
+    epoch: "e1",
+    ordinal,
+    at,
+    transaction: `T${ordinal}`,
+    lastInTransaction: true,
+    subject: { id: "A", rev: `r${ordinal}` },
+    ...fields,
+  });
+  const image = (rev, body, provenance) => ({
+    id: { id: "A", rev },
+    type: "task",
+    createdAt: t1,
+    body,
+    provenance,
+  });
+  const first = image("r1", { old: true }, created);
+  const fresh = image("r3", { title: "new" }, revived);
+  const final = image("r4", { title: "edited" }, edited);
+  const trace = [
+    change(1, t1, { kind: "created", representation: first }),
+    change(2, t2, { kind: "deleted", provenance: retired }),
+    change(3, t3, { kind: "created", representation: fresh }),
+    change(4, t4, { kind: "updated", content: { kind: "full", representation: final } }),
+  ];
+  for (const item of trace) assert.ok(schema("ChangeEvent")(item), JSON.stringify(item));
+  function checkRevival(event) {
+    assert.equal(event.kind, "created");
+    assert.deepEqual(event.subject, fresh.id);
+    assert.deepEqual(event.representation, fresh);
+    assert.equal(event.representation.provenance.previousRevision, trace[1].subject.rev);
+    assert.deepEqual(project(event.representation.provenance), {
+      createdBy: bob.id,
+      updatedAt: t3,
+    });
+  }
+  checkRevival(trace[2]);
+  assert.equal(edited.inception, "revive");
+  assert.deepEqual(edited.creation, revived.creation);
+  assert.throws(() => checkRevival(trace[3]));
+  for (const representation of [
+    { ...fresh, body: { ...first.body, ...fresh.body } },
+    { ...fresh, provenance: { ...revived, previousRevision: "r1" } },
+    { ...fresh, provenance: { ...revived, inception: "create" } },
+  ])
+    assert.throws(() => checkRevival({ ...trace[2], representation }));
+  const reusable = { ...unversioned, idModel: "reusable" };
+  assert.ok(supports(reusable));
+  const allocated = commit(reusable, empty, bob, t3, "create");
+  assert.equal(allocated.inception, "create");
+  assert.ok(!("previousRevision" in allocated));
 };

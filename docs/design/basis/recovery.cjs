@@ -20,6 +20,7 @@ module.exports = (schema, protocol) => {
   newer.provenance.previousRevision = "r1";
   const event = (ordinal, representation, lastInTransaction) => ({
     kind: "created",
+    epoch: "e1",
     ordinal,
     at,
     transaction: "T",
@@ -31,6 +32,7 @@ module.exports = (schema, protocol) => {
   const last = event(49, b, true);
   const receive = (pending, item) => {
     valid("ChangeEvent", item);
+    assert.equal(item.epoch, "e1", "log replaced");
     if (pending.length) assert.equal(item.transaction, pending[0].transaction, "split commit");
     pending.push(item);
     return item.lastInTransaction ? pending.splice(0) : [];
@@ -38,6 +40,8 @@ module.exports = (schema, protocol) => {
   const pending = [];
   assert.deepEqual(receive(pending, first), []);
   assert.throws(() => receive(pending, { ...last, transaction: "U" }), /split commit/);
+  assert.throws(() => receive(pending, { ...last, epoch: "e2" }), /log replaced/);
+  assert.deepEqual(pending, [first]);
   // Lose volatile state, then resume at the previous durable checkpoint.
   const again = [];
   assert.deepEqual(receive(again, first), []);
@@ -49,6 +53,8 @@ module.exports = (schema, protocol) => {
   assert.ok(!schema("ChangeEvent")(missing));
   const frame = {
     kind: "call-leave",
+    outputFormat: "jsonl",
+    epoch: "e1",
     ordinal: 50,
     at,
     callId: "c",
@@ -57,14 +63,21 @@ module.exports = (schema, protocol) => {
     outcome: { kind: "success", value: null },
   };
   valid("ChangeEvent", frame);
+  const { outputFormat, ...untraced } = frame;
+  assert.ok(!schema("ChangeEvent")(untraced));
+  assert.ok(!schema("ChangeEvent")({ ...frame, outputFormat: "text" }));
+  valid("Request", { arguments: {}, outputFormat: "markdown" });
+  assert.ok(!schema("Request")({ arguments: {}, outputFormat: "text" }));
   assert.ok(!schema("ChangeEvent")({ ...frame, lastInTransaction: true }));
   const begin = {
     kind: "export-begin",
     scope: "https://example.org/a/",
     cursor: "cut",
     history: true,
+    changeEpoch: "e1",
     changeOrdinal: 50,
   };
+  require("./checkpoints.cjs")(schema, protocol, begin, first);
   const end = { kind: "export-end", count: 3 };
   const restore = (records) => {
     for (const item of records) valid("ExportRecord", item);

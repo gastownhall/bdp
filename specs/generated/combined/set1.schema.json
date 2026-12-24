@@ -176,6 +176,7 @@
                   "required": {
                     "type": "boolean"
                   },
+                  "default": {},
                   "access": {
                     "anyOf": [
                       {
@@ -588,6 +589,9 @@
         },
         {
           "const": "markdown"
+        },
+        {
+          "const": "page"
         }
       ]
     },
@@ -1006,6 +1010,9 @@
     "model.BeadType": {
       "type": "object",
       "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
         "packageAuthority": {
           "$ref": "#/$defs/model.Authority"
         },
@@ -1041,6 +1048,9 @@
     "model.PackageMember": {
       "type": "object",
       "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
         "packageAuthority": {
           "$ref": "#/$defs/model.Authority"
         },
@@ -1059,6 +1069,9 @@
     "model.Operation": {
       "type": "object",
       "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
         "packageAuthority": {
           "$ref": "#/$defs/model.Authority"
         },
@@ -1108,9 +1121,28 @@
         "signature"
       ]
     },
+    "model.PackageDefinition": {
+      "type": "object",
+      "properties": {
+        "packageAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "document": {
+          "$ref": "#/$defs/model.Markdown"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "packageAuthority",
+        "document"
+      ]
+    },
     "model.Package": {
       "type": "object",
       "properties": {
+        "definition": {
+          "$ref": "#/$defs/model.ResourceRef"
+        },
         "name": {
           "$ref": "#/$defs/model.LocalName"
         },
@@ -1146,6 +1178,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "definition",
         "name",
         "version",
         "packageAuthority",
@@ -1707,6 +1740,9 @@
     "core.DeleteLimits": {
       "type": "object",
       "properties": {
+        "ifAffected": {
+          "type": "boolean"
+        },
         "ifRevision": {
           "type": "boolean"
         },
@@ -1719,6 +1755,9 @@
     "core.DeleteResult": {
       "type": "object",
       "properties": {
+        "affectedToken": {
+          "type": "string"
+        },
         "affected": {
           "type": "array",
           "items": {
@@ -1847,6 +1886,13 @@
         },
         "instance": {
           "$ref": "#/$defs/model.AbsoluteUri"
+        },
+        "partialReport": {
+          "$ref": "#/$defs/core.ImportReport"
+        },
+        "offendingRecord": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
         }
       },
       "additionalProperties": {},
@@ -1918,12 +1964,93 @@
           "const": "not-acceptable"
         },
         {
+          "const": "unsupported-version"
+        },
+        {
           "const": "committed-result-unavailable"
         },
         {
           "const": "upstream-failure"
+        },
+        {
+          "const": "outcome-unknown"
+        },
+        {
+          "const": "method-not-allowed"
         }
       ]
+    },
+    "core.ImportReport": {
+      "type": "object",
+      "properties": {
+        "imported": {
+          "$ref": "#/$defs/model.integer"
+        },
+        "skipped": {
+          "$ref": "#/$defs/model.integer"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/core.ImportConflict"
+          }
+        },
+        "created": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "updated": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "unchanged": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "identities": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "revisions": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "acceptedThrough": {
+          "$ref": "#/$defs/core.Ordinal",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "imported",
+        "skipped",
+        "conflicts"
+      ]
+    },
+    "core.ImportConflict": {
+      "type": "object",
+      "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/core.Ordinal"
+        },
+        "id": {
+          "$ref": "#/$defs/core.ref__any"
+        },
+        "revision": {
+          "$ref": "#/$defs/model.Rev"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ordinal",
+        "reason"
+      ]
+    },
+    "core.Ordinal": {
+      "$ref": "#/$defs/model.integer"
     },
     "core.ServiceDescriptor": {
       "type": "object",
@@ -1951,15 +2078,11 @@
         },
         "metadata": {
           "$ref": "#/$defs/model.Metadata"
-        },
-        "links": {
-          "$ref": "#/$defs/core.ServiceLinks"
         }
       },
       "additionalProperties": false,
       "required": [
-        "version",
-        "links"
+        "version"
       ]
     },
     "core.SupportedVersion": {
@@ -2055,29 +2178,12 @@
         "clientId"
       ]
     },
-    "core.ServiceLinks": {
-      "type": "object",
-      "properties": {
-        "serviceMeta": {
-          "$ref": "#/$defs/core.AbsoluteHttpUrl"
-        },
-        "serviceDoc": {
-          "$ref": "#/$defs/core.AbsoluteHttpUrl"
-        },
-        "changes": {
-          "$ref": "#/$defs/core.AbsoluteHttpUrl"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "serviceMeta"
-      ]
-    },
     "core.Cursor": {
       "type": "string"
     },
-    "core.Ordinal": {
-      "$ref": "#/$defs/model.integer"
+    "core.Epoch": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
     },
     "core.ChangeEvent": {
       "anyOf": [
@@ -2101,6 +2207,9 @@
     "core.Created": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2143,6 +2252,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
         "transaction",
@@ -2155,6 +2265,9 @@
     "core.ResourceChange": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2191,6 +2304,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
         "transaction",
@@ -2201,6 +2315,9 @@
     "core.ChangeEnvelope": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2222,6 +2339,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at"
       ]
@@ -2235,6 +2353,9 @@
     "core.Updated": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2277,6 +2398,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
         "transaction",
@@ -2307,6 +2429,9 @@
         {
           "type": "object",
           "properties": {
+            "base": {
+              "$ref": "#/$defs/model.Rev"
+            },
             "patch": {
               "$ref": "#/$defs/core.JsonPatch"
             },
@@ -2319,6 +2444,7 @@
           },
           "additionalProperties": false,
           "required": [
+            "base",
             "patch",
             "provenance",
             "kind"
@@ -2374,6 +2500,9 @@
     "core.Deleted": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2416,6 +2545,7 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
         "transaction",
@@ -2428,6 +2558,9 @@
     "core.CallEnter": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2445,6 +2578,9 @@
         },
         "calledBy": {
           "$ref": "#/$defs/core.CallId"
+        },
+        "outputFormat": {
+          "$ref": "#/$defs/model.TransferFormat"
         },
         "operation": {
           "$ref": "#/$defs/core.ref__model.Operation"
@@ -2455,8 +2591,10 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
+        "outputFormat",
         "operation",
         "kind"
       ]
@@ -2467,6 +2605,9 @@
     "core.CallLeave": {
       "type": "object",
       "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "ordinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2484,6 +2625,9 @@
         },
         "calledBy": {
           "$ref": "#/$defs/core.CallId"
+        },
+        "outputFormat": {
+          "$ref": "#/$defs/model.TransferFormat"
         },
         "streamed": {
           "type": "boolean"
@@ -2497,8 +2641,10 @@
       },
       "additionalProperties": false,
       "required": [
+        "epoch",
         "ordinal",
         "at",
+        "outputFormat",
         "outcome",
         "kind"
       ]
@@ -2576,6 +2722,9 @@
     "core.Request": {
       "type": "object",
       "properties": {
+        "outputFormat": {
+          "$ref": "#/$defs/model.TransferFormat"
+        },
         "arguments": {
           "type": "object",
           "properties": {},
@@ -2691,6 +2840,9 @@
         "history": {
           "type": "boolean"
         },
+        "changeEpoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
         "changeOrdinal": {
           "$ref": "#/$defs/core.Ordinal"
         },
@@ -2748,74 +2900,6 @@
         {
           "const": "replace"
         }
-      ]
-    },
-    "core.ImportConflict": {
-      "type": "object",
-      "properties": {
-        "ordinal": {
-          "$ref": "#/$defs/core.Ordinal"
-        },
-        "id": {
-          "$ref": "#/$defs/core.ref__any"
-        },
-        "revision": {
-          "$ref": "#/$defs/model.Rev"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "ordinal",
-        "reason"
-      ]
-    },
-    "core.ImportReport": {
-      "type": "object",
-      "properties": {
-        "imported": {
-          "$ref": "#/$defs/model.integer"
-        },
-        "skipped": {
-          "$ref": "#/$defs/model.integer"
-        },
-        "conflicts": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/core.ImportConflict"
-          }
-        },
-        "created": {
-          "$ref": "#/$defs/model.integer",
-          "minimum": 0
-        },
-        "updated": {
-          "$ref": "#/$defs/model.integer",
-          "minimum": 0
-        },
-        "unchanged": {
-          "$ref": "#/$defs/model.integer",
-          "minimum": 0
-        },
-        "identities": {
-          "$ref": "#/$defs/model.integer",
-          "minimum": 0
-        },
-        "revisions": {
-          "$ref": "#/$defs/model.integer",
-          "minimum": 0
-        },
-        "acceptedThrough": {
-          "$ref": "#/$defs/core.Ordinal"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "imported",
-        "skipped",
-        "conflicts"
       ]
     },
     "core.Capabilities": {
@@ -2884,7 +2968,11 @@
       "properties": {
         "show": {
           "type": "object",
-          "properties": {},
+          "properties": {
+            "expand": {
+              "type": "boolean"
+            }
+          },
           "additionalProperties": false
         },
         "list": {
@@ -6813,6 +6901,9 @@
         },
         "cascade": {
           "type": "boolean"
+        },
+        "ifAffected": {
+          "type": "string"
         },
         "dryRun": {
           "type": "boolean"

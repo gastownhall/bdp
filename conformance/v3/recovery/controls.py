@@ -51,8 +51,8 @@ def restored(name):
 
 
 def replicated(name, fixture):
-    start = {"A": "old", "B": "old", "checkpoint": 42, "commits": 0}
-    end = {"A": "new", "B": "new", "checkpoint": 49, "commits": 1}
+    start = {"A": "old", "B": "old", "epoch": "e1", "checkpoint": 42, "commits": 0}
+    end = {"A": "new", "B": "new", "epoch": "e1", "checkpoint": 49, "commits": 1}
     delivery = fixture["delivery"]
     success = name in ("982.restart", "982.split")
     samples = []
@@ -66,6 +66,7 @@ def replicated(name, fixture):
         "final": end if success else start,
         "publications": [end] if success else [],
         "durablePrefix": [],
+        "resumeEpoch": "e1",
         "resumeAfter": 42,
         "refetched": [A],
     }
@@ -110,6 +111,11 @@ def mutations(name, obs):
         yield dict(obs, destination=obs["destination"][:-1])
         yield dict(obs, conflicts=[] if name == "981.conflict" else [1])
         return
+    yield dict(obs, final=dict(obs["final"], epoch="e2"))
+    yield dict(obs, baseline={k: v for k, v in obs["baseline"].items() if k != "epoch"})
+    if name == "982.reset":
+        yield dict(obs, decision="published")
+        yield dict(obs, publications=[dict(obs["final"], checkpoint=49)])
     yield dict(obs, decision="decline" if obs["samples"] else "published")
     yield dict(obs, final=dict(obs["final"], checkpoint=45))
     yield dict(obs, publications=[dict(obs["baseline"], A="new"), *obs["publications"]])
@@ -125,6 +131,8 @@ def mutations(name, obs):
     if name == "982.restart":
         yield dict(obs, refetched=[])
         yield dict(obs, resumeAfter=45)
+        yield dict(obs, resumeEpoch="e2")
+        yield dict(obs, refetched=[dict(A, epoch="e2")])
     if name in ("982.restart", "982.split"):
         yield dict(obs, final=obs["baseline"])
         yield dict(obs, publications=obs["publications"] * 2)

@@ -40,8 +40,8 @@ HISTORY = [
     state("D", "d2", "T4", None, "d1"),
 ]
 NEWER = state("A", "a3", "T5", {"value": "destination"}, "a2")
-A = {"transaction": "T", "ordinal": 45, "subject": "A", "lastInTransaction": False}
-B = {"transaction": "T", "ordinal": 49, "subject": "B", "lastInTransaction": True}
+A = {"transaction": "T", "epoch": "e1", "ordinal": 45, "subject": "A", "lastInTransaction": False}
+B = {"transaction": "T", "epoch": "e1", "ordinal": 49, "subject": "B", "lastInTransaction": True}
 
 
 def cases():
@@ -65,12 +65,14 @@ def cases():
         "lost-prefix": ["disconnect", "lose-prefix", "resume", B, "quiet"],
         "expired": ["disconnect", "cursor-expired"],
         "missing-marker": [{k: v for k, v in B.items() if k != "lastInTransaction"}],
+        "reset": [dict(B, epoch="e2")],
         "interleaved": [dict(B, transaction="other")],
         "view-change": ["view-changed", B],
         "no-markers": [],
         "no-atomic-destination": [],
     }.items():
         fixture = {
+            "epoch": "e1",
             "cut": 42,
             "markers": name != "no-markers",
             "atomicDestination": name != "no-atomic-destination",

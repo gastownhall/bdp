@@ -6,10 +6,10 @@ const json = "application/json";
 const lines = "application/jsonl";
 const md = "text/markdown";
 const routes = {
-  "/": [json, md],
-  "/-/capabilities": [json, md],
-  "/-/types": [json, lines, md],
-  "/-/operations": [json, lines, md],
+  "/": [md, json],
+  "/-/capabilities": [md, json],
+  "/-/types": [md, json, lines],
+  "/-/operations": [md, json, lines],
   "/-/list": [json, lines],
 };
 
@@ -54,10 +54,9 @@ function index(title, base, members) {
   const entries = new Map();
   for (const { id, name, about, visible, installed } of members) {
     if (!visible || !installed) continue;
-    const path = id
-      .split("/")
-      .map((part) => (part === "-" ? "%2D" : encodeURIComponent(part)))
-      .join("/");
+    const parts = id.split("/");
+    assert.ok(!parts.includes("-"), "invalid ID segment");
+    const path = parts.map(encodeURIComponent).join("/");
     const url = new URL(base);
     url.pathname += path;
     const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
@@ -77,14 +76,81 @@ module.exports = (protocol) => {
   const root = JSON.parse(example("s4-1", "json"));
   assert.ok(!Object.hasOwn(root, "base"));
   const publicRoot = "https://example.org/stores/a/";
+  // Split the raw route before decoding the target. An encoded hyphen
+  // cannot introduce an action, even at the mount root.
+  for (const mount of ["/", "/stores/a/"]) {
+    const calls = [];
+    const route = (raw) => {
+      assert.ok(raw.startsWith(mount));
+      const parts = raw.slice(mount.length).split("/");
+      const fence = parts.indexOf("-");
+      const target = (fence < 0 ? parts : parts.slice(0, fence)).map(decodeURIComponent);
+      if (target.some((part) => ["", ".", "..", "-"].includes(part) || /[@/]/u.test(part)))
+        return [400, "invalid-parameter"];
+      calls.push([target.join("/"), fence < 0 ? "show" : parts[fence + 1]]);
+      return [200];
+    };
+    for (const encoded of [
+      "%2D",
+      "%2d",
+      ".",
+      "%2e",
+      "..",
+      ".%2E",
+      "x%2fy",
+      "x%2Fy",
+      "a@b",
+      "x%40y",
+    ]) {
+      for (const path of [encoded, `${encoded}/list`, `op/${encoded}/-/call`]) {
+        assert.deepEqual(route(mount + path), [400, "invalid-parameter"]);
+      }
+    }
+    for (const path of ["a//b", "a/", "/op/-/call"])
+      assert.deepEqual(route(mount + path), [400, "invalid-parameter"]);
+    assert.deepEqual(calls, []);
+    route(`${mount}-/list`);
+    route(`${mount}op/%252D/-/call`);
+    route(`${mount}a-b/--/-x`);
+    route(`${mount}a%2540b/%252F`);
+    assert.deepEqual(calls, [
+      ["", "list"],
+      ["op/%2D", "call"],
+      ["a-b/--/-x", "show"],
+      ["a%40b/%2F", "show"],
+    ]);
+  }
   const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
   assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8");
   assert.equal(root.version, "0.2.3-rc.8");
-  assert.equal(root.links.serviceMeta, publicRoot + "-/capabilities");
+  assert.ok(!Object.hasOwn(root, "links"));
   const caps = JSON.parse(example("s7-3", "json"));
   const overview = example("s4-1");
   // The overview example uses the JSON subset of YAML for exact comparison.
-  assert.deepEqual(JSON.parse(overview.split("---")[1]), root);
+  function decodeRoot(text) {
+    assert.ok(text.startsWith("---\n"));
+    const end = text.indexOf("\n---\n", 4);
+    assert.ok(end > 4);
+    const { $bdp, ...fields } = JSON.parse(text.slice(4, end));
+    const body = text.slice(end + 5);
+    assert.ok(!Object.hasOwn(fields, "about"));
+    if ($bdp === undefined) assert.equal(body, "");
+    else {
+      assert.deepEqual($bdp, { bodyProperty: "about" });
+      fields.about = body;
+    }
+    return fields;
+  }
+  assert.deepEqual(decodeRoot(overview), root);
+  const minimal = { version: root.version };
+  const front = (value) => "---\n" + JSON.stringify(value, null, 2) + "\n---\n";
+  assert.deepEqual(decodeRoot(front(minimal)), minimal);
+  const marked = front({ ...minimal, $bdp: { bodyProperty: "about" } });
+  for (const about of ["", "\n", "  text \r\n---\nnext  ", "scope: urn:other\n", "no final LF"])
+    assert.deepEqual(decodeRoot(marked + about), { ...minimal, about });
+  assert.throws(() => decodeRoot(front(minimal) + "unmarked"));
+  assert.throws(() => decodeRoot(front({ ...root, $bdp: { bodyProperty: "about" } })));
+  assert.throws(() => decodeRoot(front({ ...minimal, $bdp: { bodyProperty: "scope" } })));
   const page = JSON.parse(example("pages", "json"));
   const rendered = example("pages");
   const next = new URL(page.next);
@@ -105,6 +171,7 @@ module.exports = (protocol) => {
   const lastMd = section("pages").split("```markdown\n")[2].split("\n```")[0];
   assert.ok(lastMd.startsWith("---\nitems: []\n---\n"));
   assert.doesNotMatch(lastMd, /Next page|next:/);
+  const machine = "application/json;bdp=page";
   function pageMedia(path, accept, previous = md) {
     const params = new URL(path, publicRoot).searchParams;
     const formats = params.getAll("format");
@@ -112,27 +179,27 @@ module.exports = (protocol) => {
     if (formats.length)
       return (
         new Map([
-          ["json", json],
+          ["page", machine],
           ["markdown", md],
         ]).get(formats[0]) ?? 406
       );
     if (!accept) return previous;
-    return choose(previous === json ? [json, md] : [md, json], accept);
+    return choose(previous === machine ? [machine, md] : [md, machine], accept);
   }
   assert.equal(pageMedia(next.href, json), md);
-  assert.equal(pageMedia(page.next, undefined, json), json);
-  assert.equal(pageMedia(page.next, "text/markdown;q=0,*/*"), json);
+  assert.equal(pageMedia(page.next, undefined, machine), machine);
+  assert.equal(pageMedia(page.next, "text/markdown;q=0,*/*"), machine);
   assert.equal(pageMedia(page.next, "*/*"), md);
-  assert.equal(pageMedia(`${page.next}?format=json`, md), json);
+  assert.equal(pageMedia(`${page.next}?format=page`, md), machine);
   for (const q of ["format=", "format=json&format=json"]) {
     assert.equal(pageMedia(`${page.next}?${q}`, md), 400);
   }
-  for (const format of ["jsonl", "sse", "unknown"]) {
+  for (const format of ["json", "jsonl", "sse", "unknown"]) {
     assert.equal(pageMedia(`${page.next}?format=${format}`, json), 406);
   }
 
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
-  assert.ok(overview.includes(`[Capabilities](${root.links.serviceMeta})`));
+  assert.ok(overview.includes(`[Capabilities](${publicRoot + "-/capabilities"})`));
   for (const name of ["types", "operations"]) {
     assert.ok(Object.hasOwn(caps.intrinsics, name));
     assert.ok(overview.includes(`](${publicRoot}-/${name})`));
@@ -159,8 +226,9 @@ module.exports = (protocol) => {
   const headers = example("s4-1", "http").split("\n");
   assert.ok(headers.includes("Content-Type: text/markdown; charset=utf-8"));
   const vary = headers.find((line) => line.startsWith("Vary: ")).slice(6);
-  assert.deepEqual(new Set(vary.split(/,\s*/)), new Set(["Accept", "Origin"]));
-  assert.match(section("s4-1"), /--output-mode jsonl/);
+  assert.deepEqual(new Set(vary.split(/,\s*/)), new Set(["Accept", "Origin", "BDP-Version"]));
+  assert.ok(headers.includes("BDP-Version: " + root.version));
+  assert.match(section("s4-1"), /--output-format jsonl/);
   for (const [path, offers] of Object.entries(routes)) {
     const cells = section("s4-1")
       .split("\n")
@@ -215,10 +283,13 @@ module.exports = (protocol) => {
     index("Operations", publicRoot, [rich]),
     "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/actions/42) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
   );
-  const twin = { ...member, id: "sys/packages/team/-/rename" };
+  for (const id of ["-", "-/list", "op/-/call", "op/-"]) {
+    assert.throws(() => index("Operations", publicRoot, [{ ...member, id }]), /invalid ID segment/);
+  }
+  const twin = { ...member, id: "sys/packages/a-b/--/%2D/rename" };
   assert.equal(
     index("Operations", publicRoot, [member, twin]),
     example("s4-7") +
-      "\n- [rename](https://example.org/stores/a/sys/packages/team/%2D/rename) — Rename a ticket.",
+      "\n- [rename](https://example.org/stores/a/sys/packages/a-b/--/%252D/rename) — Rename a ticket.",
   );
 };

@@ -331,7 +331,7 @@ def reviewed_index(path, digest):
     return index, expected
 
 
-def expected_members(directory, digest):
+def expected_members(directory, digest, *, definitions=False):
     manifest = loads(verified(directory / "manifest.json", digest))
     authorities = manifest["authorities"]
     need(
@@ -354,7 +354,7 @@ def expected_members(directory, digest):
         all_rows.extend(rows)
         for row in rows:
             kind = row["type"]
-            if kind == "Package":
+            if kind == "Package" or (definitions and kind == "PackageDefinition"):
                 continue
             body = row["body"]
             need(

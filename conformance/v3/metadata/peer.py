@@ -33,7 +33,7 @@ def problem(status):
         "code": code,
         "type": "tag:bdp.dev,2026:problem/" + code,
         "title": code,
-        "retry": "after-delay" if status == 503 else "never",
+        "retry": "after-state-change" if status == 403 else "never",
     }
 
 

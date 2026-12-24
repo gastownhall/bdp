@@ -10,6 +10,25 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class ProviderExamples(unittest.TestCase):
+    def test_member_binding_example(self):
+        from member_paths import declarations, pointer, relative, resolve
+
+        text = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
+        example = text.split("contain the following binding fragment.", 1)[1]
+        body = json.loads(example.split("```json", 1)[1].split("```", 1)[0])
+        module = {"operations": {"member": {}}}
+        (declaration,) = declarations({"modules": {"module": module}})
+        name = relative(declaration[0])
+        self.assertEqual(name, "module/member")
+        self.assertEqual(pointer("members", name), "/members/module~1member")
+        self.assertIn(f"`{pointer('members', name)}`", example)
+        self.assertEqual(resolve(body["members"], name), "actions/42")
+        with self.assertRaises(KeyError):
+            resolve(body["members"], "module.member")
+        module["beadTypes"] = {"member": {}}
+        with self.assertRaisesRegex(ValueError, "duplicate member module/member"):
+            list(declarations({"modules": {"module": module}}))
+
     def test_publication_schedule(self):
         from datetime import datetime, timezone
 
@@ -56,6 +75,34 @@ class ProviderExamples(unittest.TestCase):
         self.assertEqual(deliver("current", "both", "none", start)[1], start)
         for segment in (start, ["draft", "export-end"]):
             self.assertEqual(deliver("current", "published", "none", segment), ("refuse", []))
+
+    def test_declared_type_examples(self):
+        text = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        table = text.split("| Authority | Name | exact | is-a |\n")[1].split("\n\n")[0]
+        rows = [line.strip("| ").split(" | ") for line in table.splitlines()[1:]]
+        self.assertEqual(len(rows), 5)
+        child = ("A", "Bug")
+        parent = ("A", "Ticket")
+        package = [child, parent, ("A", "TicketNote")]
+        installed = package + package + [("B", "Bug")]
+        for allowed in (set(package), set(installed)):
+            for authority, name, exact, isa in rows:
+                with self.subTest(allowed=allowed, authority=authority, name=name):
+                    if authority == "null":
+                        # The example subject is declared, never ad hoc.
+                        result = ("false", "false")
+                    else:
+                        matches = {(a, path) for a, path in installed
+                                   if (authority == "omitted" and
+                                       (path == name or path.endswith("/" + name)))
+                                   or (a == authority and path == name)}
+                        if len(matches) != 1 or not matches <= allowed:
+                            result = ("reject", "reject")
+                        else:
+                            operand, = matches
+                            result = (str(operand == child).lower(),
+                                      str(operand in (child, parent)).lower())
+                    self.assertEqual(result, (exact, isa))
 
 
 class AccessSchema(unittest.TestCase):
@@ -167,7 +214,7 @@ class Model(unittest.TestCase):
             ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
             ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
              "ifRevision", "if-revision", "model.Rev"),
-            ("core", "delete", "target ifRevision precondition cascade dryRun",
+            ("core", "delete", "target ifRevision precondition cascade ifAffected dryRun",
              "ifRevision", "if-revision", "model.Rev"),
         ):
             with self.subTest(operation=operation):
@@ -179,6 +226,99 @@ class Model(unittest.TestCase):
                 self.assertEqual(field["type"], typ)
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
+
+    def test_core_cli_operands_and_preview(self):
+        operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
+        for name in ("show", "update", "delete"):
+            with self.subTest(operation=name):
+                target = operations[name]["parameters"]["target"]
+                self.assertEqual(target["type"], "ref" if name == "show" else "unpinned")
+                self.assertFalse(target.get("optional", False))
+                hint = target["$metadata"]["extern.cli"]
+                self.assertEqual(hint, {"flag": "target", "positional": 0})
+                self.assertIs(type(hint["positional"]), int)
+        guard = operations["delete"]["parameters"]["ifAffected"]
+        self.assertIs(guard["optional"], True)
+        self.assertEqual(guard["type"], "string")
+        self.assertNotIn("default", guard)
+        preview = operations["delete"]["parameters"]["dryRun"]
+        self.assertIs(preview["optional"], True)
+        self.assertNotIn("default", preview)
+        self.assertIs(preview["$metadata"]["extern.cli"]["default"], True)
+
+    def test_cli_cancellation(self):
+        import re
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+        row = re.search(r"JSON Reply with canceled \| HTTP ([0-9]+)", protocol)
+        self.assertEqual(row[1], "200")
+        errors = " ".join(cli.split("## 10. Errors", 1)[1].split())
+        self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Reply", errors)
+        self.assertIn("`canceled` → `0`", errors)
+        self.assertNotIn("202-settled", errors)
+
+    def test_cli_literal_addresses(self):
+        import re
+        from urllib.parse import quote, unquote
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        table = cli.split("| Operand | POST path or local refusal |", 1)[1].split("\n\n")[0]
+        self.assertIn("| `actions/-` | Refuse locally, no POST |", table)
+        examples = re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|$", table, re.MULTILINE)
+        self.assertIn("| `actions/a@b` | Refuse locally, no POST |", table)
+        names = {"actions/" + part for part in ("%", "a%40b", "%2D", "%2d", "%61", "a", "a-b", "--")}
+        self.assertEqual({name for name, _ in examples}, names)
+        self.assertEqual(len(examples), len(names))
+
+        def invoke(operand, mount, post):
+            segments = operand.split("/")
+            if any(part in ("", ".", "..", "-") or "@" in part for part in segments):
+                raise ValueError("invalid resource ID")
+            address = "/".join(quote(part, safe="") for part in segments)
+            return post(mount + address + "/-/call")
+
+        for mount in ("/", "/blog/"):
+            posts = []
+
+            def post(path):
+                posts.append(path)
+                self.assertTrue(path.startswith(mount))
+                target, fence, action = path[len(mount):].partition("/-/")
+                self.assertEqual((fence, action), ("/-/", "call"))
+                resolved = unquote(target)
+                self.assertIn(resolved, names)
+                return resolved
+
+            for invalid in ("-", "-/call", "actions/-", "actions/-/run", "actions/a@b",
+                            "actions//run", "actions/./run", "actions/../run"):
+                with self.assertRaisesRegex(ValueError, "invalid resource ID"):
+                    invoke(invalid, mount, post)
+            self.assertEqual(posts, [])
+            for name, documented in examples:
+                with self.subTest(mount=mount, operand=name):
+                    self.assertTrue(documented.startswith("/blog/"))
+                    self.assertEqual(invoke(name, mount, post), name)
+                    self.assertEqual(posts, [mount + documented.removeprefix("/blog/")])
+                    posts.clear()
+
+    def test_reference_input_examples(self):
+        import csv
+        import re
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        section = cli.split("[cli-reference-input]", 1)[1].split("## 5.", 1)[0]
+        binding = re.search(r"`east` bound to `([^`]+)`", section)[1]
+        values = re.findall(r"`--related ([^`]+)`", section)
+        flags = [value for record in csv.reader(values) for value in record]
+        self.assertEqual(flags, ["//east/issues/42@r1", "local", "//east/issues/42@r1"])
+        wire = json.loads(section.split("```json", 1)[1].split("```", 1)[0])
+        remote = {"scope": binding, "id": "issues/42", "rev": "r1"}
+        self.assertEqual(wire, [remote, {"id": "local"}, remote])
+        schemas = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
+        self.assertEqual(schemas["core.ref__any"]["$ref"], "#/$defs/model.ResourceRef")
+        self.assertIn("`delete //east/issues/42@r1`", section)
+        self.assertEqual(schemas["core.unpinned__any"]["properties"]["rev"], {"type": "null"})
 
     def test_active_packages(self):
         files = build(ROOT)
@@ -417,6 +557,27 @@ class Model(unittest.TestCase):
                 with self.subTest(after=after), self.assertRaisesRegex(ValueError, "sequence|Format"):
                     core.write_text(text.replace(before, after))
                     build(root)
+
+    def test_presentation_boundaries(self):
+        src = ROOT / "specs/src"
+        protocol = (src / "protocol.lumen.md").read_text()
+        model = (src / "packages/model/model.lumen.md").read_text()
+        cli = (src / "bdp-cli.lumen.md").read_text()
+        core = (src / "packages/core/core.lumen.md").read_text()
+        for anchor in ("markdown-projection", "markdown-body-property", "call-offers"):
+            self.assertEqual(protocol.count(f'<a id="{anchor}">'), 1)
+            self.assertIn(f"protocol.lumen.md#{anchor}", model)
+        self.assertIn("protocol.lumen.md#markdown-projection", cli)
+        self.assertIn("core.lumen.md#cli-examples", model)
+        self.assertIn("### CLI examples", core)
+        for requirement in ("type-presentation", "parameter-default", "signature-transfer"):
+            self.assertIn(f"#### [{requirement}]", model)
+        for requirement in ("markdown-projection", "markdown-body-property",
+                            "http-output-mode", "call-format-selection"):
+            self.assertIn(f"###### [{requirement}]", protocol)
+            self.assertNotIn(f"#### [{requirement}]", model)
+        for field in ("Request.outputFormat", "CallEnter.outputFormat", "CallLeave.outputFormat"):
+            self.assertIn(field, protocol)
 
     def test_markdown_body_property(self):
         """Exercise the successor Model examples as both human and machine input."""

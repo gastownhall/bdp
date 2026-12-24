@@ -1,4 +1,4 @@
-"""Verify the reviewed RC7 combined draft without a compiler or provider."""
+"""Verify the reviewed RC8 combined draft without a compiler or provider."""
 import hashlib
 import json
 import sys
@@ -12,15 +12,16 @@ sys.path[:0] = [str(HERE / "issue"), str(HERE / "service")]
 from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
+from package_documents import check_documents, negative_controls
 
-INDEX = "3df05f5e0cb2ede29783d0fd1489fa5b245a8cb39a72c8e99917e6f87ddf1b5e"
+INDEX = "6229d1c4b8eec5438877655f7092860e1a064a14effca89cbc579f7b7fe90f39"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
 
 def check(directory):
     index, expected = reviewed_index(HERE / "combined-identities.json", INDEX)
-    manifest, actual = expected_members(directory, index["manifest"])
+    manifest, actual = expected_members(directory, index["manifest"], definitions=True)
     need(expected == actual, "changed domain inventory")
     sources = manifest["sources"]
     need(index["sources"] == sources and not any(source_gaps(sources).values()), "source drift")
@@ -77,8 +78,10 @@ def check(directory):
     for name, row in operations.items():
         need(row["packageAuthority"] == owners[name.split("/")[0]], name)
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
+    check_documents(ROOT, members, owners, payload, definitions)
+    negative_controls(members, owners, payload, ROOT)
     result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation")
-    need(result == {"links": {"issue": 214, "memory": 24, "annotation": 5}, "failures": []},
+    need(result == {"links": {"issue": 240, "memory": 42, "annotation": 7}, "failures": []},
          "relationship resolution")
     print("Verified combined draft", index["manifest"])
 

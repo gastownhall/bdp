@@ -214,6 +214,9 @@ type Problem {
   retry:     "never" | "after-state-change" | "after-delay",
   detail?:   string,
   instance?: AbsoluteUri,
+  partialReport?: ImportReport,
+  ---jsonschema: { minimum: 1 }
+  offendingRecord?: integer,
   ...: any
 }
 ```
@@ -225,16 +228,23 @@ governs its use. Clients can interpret the Problem without the extension.
 ### ProblemCode
 
 This code lets clients recognize a fault without parsing its human-readable detail.
+For a 503 refusal, distinguish known non-execution, an uncertain outcome
+and a known commit with a lost result under the [Call retry rules](../../protocol.lumen.md#s5-8).
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable" | "upstream-failure"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "unsupported-version" | "committed-result-unavailable" | "upstream-failure" | "outcome-unknown" | "method-not-allowed"
 ```
 
 ## Discovery · `GET /`
 
 ### ServiceDescriptor
 
-The scope root identifies the protocol version and links to discovery resources.
+The stable discovery floor consists of `version` and the optional
+`revision`, `supportedVersions`, `scope` and `about`. See
+[version selection](../../protocol.lumen.md#discovery-version).
+`scope` identifies the logical dataset. `revision` identifies the
+specification revision. Neither selects a version. The root projects
+`about` as its verbatim [Markdown body](../../protocol.lumen.md#discovery-overview).
 
 ```lumen!
 type ServiceDescriptor {
@@ -244,8 +254,7 @@ type ServiceDescriptor {
   supportedVersions?: [ SupportedVersion ],
   scope?: BdpScope,
   authentication?: Authentication,
-  metadata?: Metadata,
-  links:  ServiceLinks
+  metadata?: Metadata
 }
 ```
 
@@ -313,18 +322,6 @@ type SupportedVersion {
 }
 ```
 
-### ServiceLinks
-
-The service metadata link locates capabilities. Other links can identify documentation and the change log.
-
-```lumen!
-type ServiceLinks {
-  serviceMeta: AbsoluteHttpUrl,
-  serviceDoc?:  AbsoluteHttpUrl,
-  changes?:     AbsoluteHttpUrl
-}
-```
-
 ## Revision history · `GET /{id}/-/revisions`
 
 ### Cursor
@@ -339,10 +336,19 @@ type Cursor is string
 
 ### Ordinal
 
-An ordinal orders events within one change log.
+An ordinal orders events within one epoch of a change log.
 
 ```lumen!
 type Ordinal is integer
+```
+
+### Epoch
+
+A log continuity token. See [Changes](../../protocol.lumen.md#s4-5).
+
+```lumen!
+---jsonschema: { pattern: "^[A-Za-z0-9_-]{1,128}$" }
+type Epoch is string
 ```
 
 ### ChangeEvent
@@ -361,10 +367,11 @@ type ChangeEvent is union {
 
 ### ChangeEnvelope
 
-All events carry a log ordinal and time. Only resource events require a transaction. Correlation fields connect an event to the work that caused it.
+All events carry a log epoch, ordinal and time. Only resource events require a transaction. Correlation fields connect an event to the work that caused it.
 
 ```lumen!
 type ChangeEnvelope {
+  epoch:        Epoch,
   ordinal:      Ordinal,
   at:           Timestamp,
   cause?:       Cause,
@@ -420,12 +427,12 @@ type Deleted is ResourceChange {
 
 ### ChangeContent
 
-A full change carries a representation. A delta carries a JSON Patch and provenance.
+A full change carries a representation. A delta names the predecessor revision and carries a [stored-envelope patch](../../protocol.lumen.md#s4-5) and provenance.
 
 ```lumen!
 type ChangeContent is union {
   full  { representation: Resource }
-  patch { patch: JsonPatch, provenance: Provenance }
+  patch { base: Rev, patch: JsonPatch, provenance: Provenance }
 }
 ```
 
@@ -458,6 +465,7 @@ A Call request separates named operation arguments from caller context and retry
 
 ```lumen!
 type Request {
+  outputFormat?: TransferFormat,
   arguments:      { ...: any },
   causedBy?:      Cause,
   calledBy?:      CallId,
@@ -627,6 +635,7 @@ The opening event identifies the operation that began execution.
 
 ```lumen!
 type CallEnter is ChangeEnvelope {
+  outputFormat: TransferFormat,
   operation: ref<Operation>
 }
 ```
@@ -637,6 +646,7 @@ The closing event records the outcome when execution settles.
 
 ```lumen!
 type CallLeave is ChangeEnvelope {
+  outputFormat: TransferFormat,
   streamed?: bool,
   outcome: Outcome<any, any>
 }
@@ -655,6 +665,7 @@ type ExportBegin {
   scope: AbsoluteHttpUrl,
   cursor: Cursor,
   history?: bool,
+  changeEpoch?: Epoch,
   changeOrdinal?: Ordinal,
   metadata?: Metadata
 }
@@ -727,6 +738,7 @@ type ImportReport {
   identities?: integer,
   ---jsonschema: { minimum: 0 }
   revisions?: integer,
+  ---jsonschema: { minimum: 0 }
   acceptedThrough?: Ordinal
 }
 ```
@@ -828,8 +840,11 @@ authenticated principal or grant authority.
 
 ##### [service-output-mode] Use one standard format preference
 
-The built-in `--output-mode` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
-For GET and Call set only the corresponding `Accept` header. Never put
+The global `--output-format` on `bd` and `bdp` accepts a [TransferFormat](../model/values.lumen.md#transferformat).
+Set the corresponding `Accept` header on the addressed BDP request.
+On a Call mirror the explicit choice in `Request.outputFormat`. GET
+has no Request body. Internal discovery still requests JSON.
+Local-only commands send no request. Never put
 the preference into metadata or change the input encoding to match it.
 Reserve `outputMode` and reject it through the metadata escape hatch.
 If an explicit choice is unavailable, report the conflict before sending
@@ -848,7 +863,7 @@ The following is the entire response document.
   "intrinsics": {"show":{},"list":{},"types":{},"operations":{},"call":{}},
   "requestMetadata": [
     {"name":"workspaceId","type":{"kind":"scalar","of":"string"},"required":true,
-     "about":"Select the workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
+     "about":"Provide context for this workspace.","metadata":{"extern.cli":{"flag":"workspace"}}},
     {"name":"trace","type":{"kind":"scalar","of":"bool"},"default":true,
      "metadata":{"extern.cli":{"flag":"trace"}}},
     {"name":"budget","type":{"kind":"scalar","of":"integer"},"required":true,"default":10,
@@ -863,19 +878,19 @@ The following is the entire response document.
 For Core List installed at `actions/42`, run
 
 ```sh
-bd list --limit 2 --workspace engineering --trace=false --output-mode json
+bdp --output-format json list --limit 2 --workspace engineering --trace=false
 ```
 
 ```http
 POST /actions/42/-/call HTTP/1.1
 Host: example.org
 Content-Type: application/json
-Content-Length: 80
+Content-Length: 102
 Accept: application/json
 BDP-Meta-workspaceId: "engineering"
 BDP-Meta-trace: false
 
-{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false}}
+{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false},"outputFormat":"json"}
 ```
 
 The service uses budget 10 and keeps tracing off. It can return this Reply
@@ -885,7 +900,7 @@ even if the list is empty.
 {"callId":"c1","cause":"c1","outcome":{"kind":"success","value":[]},"metadata":{"traceId":"t1"}}
 ```
 
-For `bd show issues/42 --workspace engineering --output-mode markdown`
+For `bd show issues/42 --workspace engineering --output-format markdown`
 the corresponding request has no body. The CLI asks for the presentation
 directly. A client binding the typed Core Show result requests JSON.
 
@@ -896,13 +911,15 @@ Accept: text/markdown
 BDP-Meta-workspaceId: "engineering"
 ```
 
-For the same POST with `?pageSize=1`, the first successful response
+For the same POST with `?pageSize=1`, change the preference to
+`"outputFormat":"page"`, recompute the body length and send
+`Accept: application/json;bdp=page`. The first successful response
 can be an empty intermediate page. The required string travels in a
 response header.
 
 ```http
 HTTP/1.1 200 OK
-Content-Type: application/json
+Content-Type: application/json;bdp=page
 Vary: Accept
 BDP-Meta-traceId: "t1"
 
@@ -983,7 +1000,7 @@ Each entry describes an intrinsic offered by this service.
 
 ```lumen!
 type IntrinsicCapabilities {
-  show: {},
+  show: { expand?: bool },
   list: ReadLimits,
   revisions?: ReadLimits,
   changes?: { sse: bool, tracing?: bool },

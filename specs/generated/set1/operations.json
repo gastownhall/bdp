@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -75,7 +75,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -212,7 +212,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -230,6 +230,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -258,6 +259,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -288,6 +290,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -315,6 +318,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -340,7 +344,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -357,6 +361,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -401,6 +406,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -428,6 +434,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -470,6 +477,7 @@
       "core.AbsoluteHttpUrl",
       "core.CreationEvidence",
       "core.Cursor",
+      "core.Epoch",
       "core.ExportBegin",
       "core.ExportEnd",
       "core.ExportRecord",
@@ -495,7 +503,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -565,7 +573,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -669,7 +677,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -747,7 +755,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -886,7 +894,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -985,7 +993,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -1104,7 +1112,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1163,7 +1171,7 @@
     ]
   },
   "stdlib/groupCount": {
-    "packageAuthority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:stdlib",
+    "packageAuthority": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib",
     "memberName": "groupCount",
     "transport": "Call",
     "memberPointer": "/body/members/groupCount",

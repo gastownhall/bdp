@@ -13,6 +13,7 @@ from corpus import CALL, FIXTURE, MEDIA, dumps
 
 AT = "2026-12-19T00:00:00Z"
 PROBLEM = "application/problem+json"
+EPOCH = "fixture-1"
 
 
 def setup(db):
@@ -30,17 +31,20 @@ def setup(db):
 
 def event(db, identity, kind, **fields):
     ordinal = db.execute("SELECT count(*)+1 FROM events").fetchone()[0]
-    doc = dict(identity, kind=kind, ordinal=ordinal, at=AT, **fields)
+    doc = dict(identity, kind=kind, epoch=EPOCH, ordinal=ordinal, at=AT, **fields)
     db.execute("INSERT INTO events VALUES (?)", (dumps(doc),))
 
 
-def problem(status, code):
+def problem(status, code, pending=False):
     return {
         "status": status,
         "type": "tag:bdp.dev,2026:problem/" + code,
         "title": code,
         "code": code,
-        "retry": "never",
+        "retry": (
+            "after-delay" if code == "temporarily-unavailable" or pending
+            else "after-state-change" if code == "forbidden" else "never"
+        ),
     }
 
 
@@ -75,11 +79,13 @@ class Peer(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Vary", "Accept")
+        if self.path == "/-/changes" and status == 200:
+            self.send_header("BDP-Change-Epoch", EPOCH)
         self.end_headers()
         self.wfile.write(raw)
 
-    def refuse(self, status, code):
-        self.send(status, problem(status, code), PROBLEM)
+    def refuse(self, status, code, *, pending=False):
+        self.send(status, problem(status, code, pending), PROBLEM)
 
     def do_GET(self):
         if self.path == "/-/capabilities":
@@ -116,10 +122,13 @@ class Peer(BaseHTTPRequestHandler):
         db = self.server.db
         caller = "writer"  # A single fixed test principal, with independently controlled rights.
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        key = body["idempotencyKey"]
+        key = body.get("idempotencyKey")
+        if "idempotencyKey" in body and not isinstance(key, str):
+            return self.refuse(400, "malformed-request")
         body.setdefault("metadata", {})
         signature = json.dumps([self.path, body], sort_keys=True)
         media = self.headers["Accept"]
+        mode = next(name for name, value in MEDIA.items() if value == media)
         safe = self.path == "/peek/-/call"
         trace = bool(self.server.tracing and not safe)
         with db:
@@ -145,11 +154,16 @@ class Peer(BaseHTTPRequestHandler):
                         503,
                         "committed-result-unavailable"
                         if committed
-                        else "temporarily-unavailable",
+                        else "outcome-unknown",
+                        pending=not committed and config.get("pending", False),
                     )
                 result = json.loads(saved)
                 status = result["outcome"].get("problem", {}).get("status", 200)
                 return self.send(status, wire(result, media), media)
+            if key is not None and config.get("unsupported"):
+                return self.refuse(501, "capability-not-supported")
+            if config.get("unavailable"):
+                return self.refuse(503, "temporarily-unavailable")
             # A replacement owner only accepts its own new signature.
             if self.server.upgraded or not safe and self.path != "/" + CALL:
                 return self.refuse(400, "invalid-parameter")
@@ -164,16 +178,20 @@ class Peer(BaseHTTPRequestHandler):
             effective.update(body["metadata"])
             token = uuid4().hex
             identity = {"callId": token, "cause": token}
-            db.execute(
-                "INSERT INTO keys(caller,key,signature,accepted,invocation) VALUES (?,?,?,?,?)",
-                (caller, key, signature, config["clock"], token),
-            )
+            if key is not None:
+                db.execute(
+                    "INSERT INTO keys(caller,key,signature,accepted,invocation) VALUES (?,?,?,?,?)",
+                    (caller, key, signature, config["clock"], token),
+                )
             db.execute(
                 "INSERT INTO dispatch VALUES (?,?,?)",
                 (token, dumps(args), dumps(effective)),
             )
             if trace:
-                event(db, identity, "call-enter", operation={"id": "actions/42"})
+                event(
+                    db, identity, "call-enter", outputFormat=mode,
+                    operation={"id": "actions/42"},
+                )
 
         # Hold the handler after the durable reservation, before any resource effect.
         if config.get("hold"):
@@ -181,7 +199,9 @@ class Peer(BaseHTTPRequestHandler):
             while not (root / "continue").exists() and time.monotonic() < until:
                 time.sleep(0.01)
             if not (root / "continue").exists():
-                return self.refuse(503, "temporarily-unavailable")
+                # Already dispatched. A fixture timeout cannot become a refusal.
+                self.close_connection = True
+                return
 
         reply = dict(
             identity,
@@ -236,7 +256,10 @@ class Peer(BaseHTTPRequestHandler):
                 outcome = (
                     dict(reply["outcome"], value=None) if streamed else reply["outcome"]
                 )
-                event(db, identity, "call-leave", outcome=outcome, streamed=streamed)
+                event(
+                    db, identity, "call-leave", outputFormat=mode,
+                    outcome=outcome, streamed=streamed,
+                )
             db.execute(
                 "UPDATE keys SET reply=? WHERE invocation=?", (dumps(reply), token)
             )

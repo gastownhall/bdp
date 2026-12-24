@@ -5,7 +5,7 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
 The RC8 review build uses the exact Protocol version
-`0.2.3-rc.8` and links to the mounted `/-/capabilities` record. Model,
+`0.2.3-rc.8` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
@@ -48,7 +48,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`bda35c2dfd0f0bedb957638f36ff21559df16987a1884525283f0df489c90d65`.
+`32e6e4ba38ff5ab2ca9ff28ac4118504de89d278376217ceaa5b372104bfcacf`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -56,16 +56,27 @@ and transfer behavior. The combined schema describes materialized values.
 Four standalone sequence hints are absent there. All shared operation
 entries agree. The three member files describe reference installations.
 Use the actual service's discovery results for installed addresses.
+Each reference installation contains one Package and one PackageDefinition
+in addition to the members. The gate validates 76 bodies and all 73
+links, reconstructs each document from its declaration and prose, and
+checks inherited fields, roles and the 289 resulting relationship positions.
+It cannot verify who installed a package on a server. Test the provenance
+of the installed Package separately. The three documents use unversioned,
+content-addressed fixture IDs. Deployed IDs can differ.
+
+For finite safe Call sequences, derive bounded delivery independently of
+the catalog's unpaged offers. A sequence of items and an array value have
+different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#pages).
 
 ## Reproduction by maintainers
 
 The unissued Protocol review sources in this tree and
-Lumen `e8d01f43816e20ee68520c02fbf7a529076ff47d` produced two identical
-outputs with Python 3.11 and PyYAML 6.0.5. Regeneration requires access
+Lumen `0a188e571ec1108aac929a2b0ec46403697bacdd` produced two identical
+outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requires access
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect bda35c2dfd0f0bedb957638f36ff21559df16987a1884525283f0df489c90d65
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect 32e6e4ba38ff5ab2ca9ff28ac4118504de89d278376217ceaa5b372104bfcacf
 diff -qr specs/generated/combined OUT
 ```
 

@@ -1,0 +1,292 @@
+{
+  "descriptor": {
+    "version": "0.2.3",
+    "revision": "02486238b82b9c41fe9bc6a6de13597902feda11",
+    "scope": "urn:github:repository:77",
+    "links": {
+      "serviceMeta": "http://127.0.0.1:64542/sys/capabilities"
+    }
+  },
+  "operations": [
+    {
+      "id": {
+        "id": "sys/packages/issue/sync/createIssue",
+        "rev": "7a2b4042f5495af9"
+      },
+      "body": {
+        "idempotency": true,
+        "limits": {
+          "dependencyKinds": [],
+          "fields": [
+            "title",
+            "description",
+            "status",
+            "blocked",
+            "assignee",
+            "labels"
+          ],
+          "ifRevision": false,
+          "maxDependencyEdits": 0,
+          "mixedEdits": false,
+          "statuses": [
+            "open"
+          ]
+        },
+        "limitsFor": "0.2.3",
+        "memberName": "sync/createIssue",
+        "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
+        "pure": false,
+        "safe": false,
+        "signature": {
+          "parameters": [
+            {
+              "name": "fields",
+              "required": true,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"additionalProperties\":false,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\"}"
+                },
+                "kind": "json-type"
+              }
+            },
+            {
+              "name": "dependencies",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true}"
+                },
+                "kind": "json-type"
+              }
+            }
+          ],
+          "success": {
+            "jsonSchema": {
+              "kind": "inline",
+              "text": "{\"additionalProperties\":false,\"properties\":{\"dependencies\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true},\"fields\":{\"additionalProperties\":false,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"title\",\"description\",\"status\"],\"type\":\"object\"},\"identifier\":{\"type\":\"string\"},\"ref\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"},\"rev\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"},\"updatedAt\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"}},\"required\":[\"ref\",\"fields\"],\"type\":\"object\"}"
+            },
+            "kind": "json-type"
+          }
+        }
+      }
+    },
+    {
+      "id": {
+        "id": "sys/packages/issue/sync/fetchIssue",
+        "rev": "a95d1f3d8db7bae6"
+      },
+      "body": {
+        "idempotency": false,
+        "limits": {
+          "dependencyKinds": [
+            "Blocks",
+            "ParentChild"
+          ],
+          "fields": [
+            "title",
+            "description",
+            "status",
+            "blocked",
+            "assignee",
+            "labels"
+          ],
+          "ifRevision": false,
+          "maxDependencyEdits": 1,
+          "mixedEdits": false,
+          "statuses": [
+            "open",
+            "closed"
+          ]
+        },
+        "limitsFor": "0.2.3",
+        "memberName": "sync/fetchIssue",
+        "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
+        "pure": false,
+        "safe": true,
+        "signature": {
+          "parameters": [
+            {
+              "name": "target",
+              "required": true,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}"
+                },
+                "kind": "json-type"
+              }
+            }
+          ],
+          "success": {
+            "jsonSchema": {
+              "kind": "inline",
+              "text": "{\"additionalProperties\":false,\"properties\":{\"dependencies\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true},\"fields\":{\"additionalProperties\":false,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"title\",\"description\",\"status\"],\"type\":\"object\"},\"identifier\":{\"type\":\"string\"},\"ref\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"},\"rev\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"},\"updatedAt\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"}},\"required\":[\"ref\",\"fields\"],\"type\":\"object\"}"
+            },
+            "kind": "json-type"
+          }
+        }
+      }
+    },
+    {
+      "id": {
+        "id": "sys/packages/issue/sync/fetchIssues",
+        "rev": "4a99f54110f92d70"
+      },
+      "body": {
+        "idempotency": false,
+        "limits": {
+          "dependencyKinds": [
+            "Blocks",
+            "ParentChild"
+          ],
+          "fields": [
+            "title",
+            "description",
+            "status",
+            "blocked",
+            "assignee",
+            "labels"
+          ],
+          "ifRevision": false,
+          "maxDependencyEdits": 1,
+          "mixedEdits": false,
+          "since": true,
+          "statuses": [
+            "open",
+            "closed"
+          ]
+        },
+        "limitsFor": "0.2.3",
+        "memberName": "sync/fetchIssues",
+        "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
+        "pure": false,
+        "safe": true,
+        "signature": {
+          "parameters": [
+            {
+              "name": "since",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"type\":\"string\"}"
+                },
+                "kind": "json-type"
+              }
+            }
+          ],
+          "success": {
+            "jsonSchema": {
+              "kind": "inline",
+              "text": "{\"items\":{\"additionalProperties\":false,\"properties\":{\"dependencies\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true},\"fields\":{\"additionalProperties\":false,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"title\",\"description\",\"status\"],\"type\":\"object\"},\"identifier\":{\"type\":\"string\"},\"ref\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"},\"rev\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"},\"updatedAt\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"}},\"required\":[\"ref\",\"fields\"],\"type\":\"object\"},\"type\":\"array\"}"
+            },
+            "kind": "json-type"
+          }
+        }
+      }
+    },
+    {
+      "id": {
+        "id": "sys/packages/issue/sync/updateIssue",
+        "rev": "3e474e7595d53489"
+      },
+      "body": {
+        "idempotency": true,
+        "limits": {
+          "dependencyKinds": [
+            "Blocks",
+            "ParentChild"
+          ],
+          "fields": [
+            "title",
+            "description",
+            "status",
+            "blocked",
+            "assignee",
+            "labels"
+          ],
+          "ifRevision": false,
+          "maxDependencyEdits": 1,
+          "mixedEdits": false,
+          "statuses": [
+            "open",
+            "closed"
+          ]
+        },
+        "limitsFor": "0.2.3",
+        "memberName": "sync/updateIssue",
+        "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
+        "pure": false,
+        "safe": false,
+        "signature": {
+          "parameters": [
+            {
+              "name": "target",
+              "required": true,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}"
+                },
+                "kind": "json-type"
+              }
+            },
+            {
+              "name": "fields",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"additionalProperties\":false,\"minProperties\":1,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"type\":\"object\"}"
+                },
+                "kind": "json-type"
+              }
+            },
+            {
+              "name": "addDependencies",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true}"
+                },
+                "kind": "json-type"
+              }
+            },
+            {
+              "name": "removeDependencies",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true}"
+                },
+                "kind": "json-type"
+              }
+            },
+            {
+              "name": "ifRevision",
+              "required": false,
+              "type": {
+                "jsonSchema": {
+                  "kind": "inline",
+                  "text": "{\"type\":\"string\"}"
+                },
+                "kind": "json-type"
+              }
+            }
+          ],
+          "success": {
+            "jsonSchema": {
+              "kind": "inline",
+              "text": "{\"additionalProperties\":false,\"properties\":{\"dependencies\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"direction\":{\"enum\":[\"incoming\",\"outgoing\"]},\"kind\":{\"enum\":[\"Blocks\",\"ParentChild\",\"Related\",\"Duplicates\"]},\"peer\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"}},\"required\":[\"kind\",\"direction\",\"peer\"],\"type\":\"object\"},\"type\":\"array\",\"uniqueItems\":true},\"fields\":{\"additionalProperties\":false,\"properties\":{\"assignee\":{\"type\":[\"string\",\"null\"]},\"blocked\":{\"type\":\"boolean\"},\"description\":{\"type\":[\"string\",\"null\"]},\"issueType\":{\"enum\":[\"task\",\"bug\",\"feature\",\"story\",\"epic\",\"chore\",\"spike\",\"decision\",\"milestone\"]},\"labels\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true},\"priority\":{\"maximum\":4,\"minimum\":0,\"type\":\"integer\"},\"status\":{\"enum\":[\"open\",\"in_progress\",\"deferred\",\"closed\"]},\"title\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"title\",\"description\",\"status\"],\"type\":\"object\"},\"identifier\":{\"type\":\"string\"},\"ref\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"minLength\":1,\"type\":\"string\"},\"rev\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"},\"updatedAt\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"}},\"required\":[\"ref\",\"fields\"],\"type\":\"object\"}"
+            },
+            "kind": "json-type"
+          }
+        }
+      }
+    }
+  ]
+}

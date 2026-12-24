@@ -87,12 +87,18 @@
     "model.Authority",
     "model.Bead",
     "model.Markdown",
-    "model.PathString"
+    "model.PathString",
+    "model.ResourceRef"
   ],
   "model.Operation": [
     "model.PackageMember",
     "model.SemVer",
     "model.Signature"
+  ],
+  "model.PackageDefinition": [
+    "model.Authority",
+    "model.Bead",
+    "model.Markdown"
   ],
   "model.Package": [
     "model.Authority",
@@ -180,14 +186,27 @@
   "core.RevisionModel": [],
   "core.IdModel": [],
   "core.Problem": [
+    "core.ImportReport",
     "core.ProblemCode",
     "model.AbsoluteUri",
     "model.integer"
   ],
   "core.ProblemCode": [],
+  "core.ImportReport": [
+    "core.ImportConflict",
+    "core.Ordinal",
+    "model.integer"
+  ],
+  "core.ImportConflict": [
+    "core.Ordinal",
+    "core.ref__any",
+    "model.Rev"
+  ],
+  "core.Ordinal": [
+    "model.integer"
+  ],
   "core.ServiceDescriptor": [
     "core.Authentication",
-    "core.ServiceLinks",
     "core.SupportedVersion",
     "model.BdpScope",
     "model.Markdown",
@@ -210,13 +229,8 @@
   "core.DeviceBearer": [
     "core.LoginUrl"
   ],
-  "core.ServiceLinks": [
-    "core.AbsoluteHttpUrl"
-  ],
   "core.Cursor": [],
-  "core.Ordinal": [
-    "model.integer"
-  ],
+  "core.Epoch": [],
   "core.ChangeEvent": [
     "core.CallEnter",
     "core.CallLeave",
@@ -238,6 +252,7 @@
   "core.ChangeEnvelope": [
     "core.CallId",
     "core.Cause",
+    "core.Epoch",
     "core.Ordinal",
     "core.Timestamp"
   ],
@@ -250,7 +265,8 @@
   "core.ChangeContent": [
     "core.JsonPatch",
     "core.Provenance",
-    "core.Resource"
+    "core.Resource",
+    "model.Rev"
   ],
   "core.JsonPatch": [
     "core.JsonPatchOp"
@@ -263,7 +279,8 @@
   "core.CallEnter": [
     "core.ChangeEnvelope",
     "core.ref__model.Operation",
-    "model.Operation"
+    "model.Operation",
+    "model.TransferFormat"
   ],
   "core.ref__model.Operation": [
     "model.Operation",
@@ -271,7 +288,8 @@
   ],
   "core.CallLeave": [
     "core.ChangeEnvelope",
-    "core.Outcome__any__any"
+    "core.Outcome__any__any",
+    "model.TransferFormat"
   ],
   "core.Outcome__any__any": [
     "core.Problem",
@@ -283,7 +301,8 @@
     "core.CallerProvenance",
     "core.Cause",
     "core.IdempotencyKey",
-    "core.RequestMetadata"
+    "core.RequestMetadata",
+    "model.TransferFormat"
   ],
   "core.CallerProvenance": [
     "core.CallerPrincipal",
@@ -304,6 +323,7 @@
   "core.ExportBegin": [
     "core.AbsoluteHttpUrl",
     "core.Cursor",
+    "core.Epoch",
     "core.Ordinal",
     "model.Metadata"
   ],
@@ -317,16 +337,6 @@
     "model.integer"
   ],
   "core.ImportPolicy": [],
-  "core.ImportConflict": [
-    "core.Ordinal",
-    "core.ref__any",
-    "model.Rev"
-  ],
-  "core.ImportReport": [
-    "core.ImportConflict",
-    "core.Ordinal",
-    "model.integer"
-  ],
   "core.Capabilities": [
     "core.IntrinsicCapabilities",
     "core.PageCapabilities",

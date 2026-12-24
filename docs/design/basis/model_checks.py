@@ -1,0 +1,84 @@
+"""Executable Model examples. Run with python3 docs/design/basis/model_checks.py."""
+
+import unittest
+
+
+def resolve(uri, trusted, installed, offline, retrieve=None):
+    # Each fixture value includes definition bytes and transitive import pins.
+    candidate = offline.get(uri, installed.get(uri))
+    if candidate is None and retrieve is not None and uri.startswith("https://"):
+        candidate = retrieve(uri)
+    if candidate is None or candidate != trusted[uri]:
+        raise ValueError("unverified definition or imports")
+    return candidate
+
+
+class Authority(unittest.TestCase):
+    def test_resolution(self):
+        urn, url = "urn:example:tasks", "https://example.org/tasks"
+        copy = (b"Tasks", (("common", "a"), ("base", "b")))
+        trusted = {urn: copy, url: copy}
+        installed = {urn: copy}
+        self.assertNotEqual((urn, "Task"), (url, "Task"))
+        self.assertEqual(resolve(urn, trusted, installed, {}, self.fail), copy)
+        self.assertEqual(resolve(url, trusted, installed, {url: copy}, self.fail), copy)
+        self.assertEqual(resolve(url, trusted, installed, {}, trusted.get), copy)
+        for bad in [(b"Other", copy[1]), (copy[0], (("common", "a"), ("base", "c")))]:
+            with self.assertRaises(ValueError):
+                resolve(urn, trusted, installed, {urn: bad})
+        self.assertEqual(installed, {urn: copy})
+
+
+# Hard and Conditional share an acyclic ancestor. Notes are independent.
+FAMILY = {"Hard": "Order", "Conditional": "Order", "Note": "Note"}
+
+
+def valid(nodes, edges, families):
+    # nodes is the eligible subset after retyping, including isolated nodes.
+    for family in families:
+        remaining = set(nodes)
+        pairs = [(a, b) for a, kind, b in edges if FAMILY[kind] == family]
+        if any(a not in nodes or b not in nodes for a, b in pairs):
+            return False
+        while remaining:
+            targets = {b for a, b in pairs if a in remaining}
+            roots = remaining - targets
+            if not roots:
+                return False
+            remaining -= roots
+    return True
+
+
+class Graph(unittest.TestCase):
+    def test_final_state(self):
+        nodes, edges = set("ABC"), set()
+
+        def commit(after, proposed, expected):
+            nonlocal nodes, edges
+            changed = nodes ^ after
+            affected = {FAMILY[k] for _, k, _ in edges ^ proposed}
+            affected.update(FAMILY[k] for a, k, b in edges | proposed
+                            if a in changed or b in changed)
+            self.assertEqual(valid(after, proposed, set(FAMILY.values())), expected)
+            self.assertEqual(valid(after, proposed, affected), expected)
+            if expected:
+                nodes, edges = after, proposed
+
+        first = ("A", "Hard", "B")
+        second = ("B", "Conditional", "A")
+        # Both writers prepared against the empty snapshot.
+        self.assertTrue(valid(nodes, {second}, {"Order"}))
+        commit(nodes, {first}, True)
+        commit(nodes, edges | {second}, False)
+        self.assertEqual(edges, {first})
+        note = ("B", "Note", "A")
+        commit(nodes, edges | {note}, True)
+        for endpoint in "AB":
+            commit(nodes - {endpoint}, edges, False)
+        commit(nodes, edges - {first}, True)
+        commit(nodes, edges | {second}, True)
+        commit(nodes - {"B"}, set(), True)
+
+
+if __name__ == "__main__":
+    unittest.main()

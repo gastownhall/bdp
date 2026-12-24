@@ -80,7 +80,7 @@ function getExtras(fields, entries) {
 function project(caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
-    "output-mode": { type: "string" },
+    "output-format": { type: "string" },
     "request-metadata": { type: "string" },
     limit: { type: "string" },
   };
@@ -103,7 +103,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
     assert.ok(!seen.has(name), "duplicate flag");
     seen.add(name);
     if (name === "limit") inputs.limit = Number(value);
-    else if (name === "output-mode") mode = value;
+    else if (name === "output-format") mode = value;
     else if (name === "request-metadata") {
       const raw = objectInput(value);
       for (const [key, item] of Object.entries(raw)) supply(key, item);
@@ -116,10 +116,12 @@ function project(caps, argv, get = false, offers, terminal = true) {
   const headers = {};
   const media = new Map([
     ["json", "application/json"],
+    ["page", "application/json;bdp=page"],
     ["jsonl", "application/jsonl"],
     ["markdown", "text/markdown"],
     ["sse", "text/event-stream"],
   ]);
+  const explicit = mode;
   if (offers) {
     if (mode !== undefined) assert.ok(offers.includes(mode), "unsupported format");
     else
@@ -141,7 +143,13 @@ function project(caps, argv, get = false, offers, terminal = true) {
   return {
     headers,
     effective,
-    request: get ? undefined : { arguments: inputs, metadata: { ...metadata } },
+    request: get
+      ? undefined
+      : {
+          arguments: inputs,
+          metadata: { ...metadata },
+          ...(explicit === undefined ? {} : { outputFormat: explicit }),
+        },
   };
 }
 
@@ -167,7 +175,10 @@ module.exports = (wire, schema) => {
       .map((s) => s.split("\n```")[0]);
   const [caps, reply] = blocks("json").map(JSON.parse);
   const [post, get] = blocks("http");
-  const command = blocks("sh")[0].split(" ").slice(2);
+  const [client, globalFlag, format, verb, ...listArgs] = blocks("sh")[0].trim().split(/\s+/);
+  assert.deepEqual([client, globalFlag, format, verb], ["bdp", "--output-format", "json", "list"]);
+  const command = [globalFlag, format, ...listArgs];
+  assert.deepEqual(project(caps, command), project(caps, [...listArgs, globalFlag, format]));
   const valid = (name, value) =>
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
@@ -211,7 +222,7 @@ module.exports = (wire, schema) => {
     if (
       terminal &&
       headers.Accept === "application/json" &&
-      !argv.some((arg) => arg === "--output-mode" || arg.startsWith("--output-mode="))
+      !argv.some((arg) => arg === "--output-format" || arg.startsWith("--output-format="))
     )
       return `Local: ${value.target}`;
     return value;
@@ -227,25 +238,25 @@ module.exports = (wire, schema) => {
     "Local: issues/42",
   );
   assert.equal(
-    run(finite, ["--output-mode", "json"], () => result),
+    run(finite, ["--output-format", "json"], () => result),
     result,
   );
-  run(finite, ["--output-mode", "jsonl"]);
+  run(finite, ["--output-format", "jsonl"]);
   assert.equal(
     run(finite, [], () => result, false),
     result,
   );
   run(["markdown", "json"], [], undefined, false);
-  run(finite, ["--output-mode=markdown"], undefined, false);
+  run(finite, ["--output-format=markdown"], undefined, false);
   assert.equal(
-    run(["json"], ["--output-mode=json"], () => result),
+    run(["json"], ["--output-format=json"], () => result),
     result,
   );
   run(["jsonl", "sse"]);
   run(["jsonl", "sse"], [], undefined, false);
-  run(["jsonl", "sse"], ["--output-mode=sse"], undefined, false);
-  assert.throws(() => run(["jsonl", "sse"], ["--output-mode=json"]), /unsupported format/);
-  assert.throws(() => run(["json"], ["--output-mode", "markdown"]), /unsupported format/);
+  run(["jsonl", "sse"], ["--output-format=sse"], undefined, false);
+  assert.throws(() => run(["jsonl", "sse"], ["--output-format=json"]), /unsupported format/);
+  assert.throws(() => run(["json"], ["--output-format", "markdown"]), /unsupported format/);
   for (const reason of ["406", "unknown"]) {
     assert.throws(
       () =>
@@ -288,7 +299,7 @@ module.exports = (wire, schema) => {
   ]) {
     const start = sent.length;
     const rich = { ...value, extra: true };
-    const reply = run(finite, ["--output-mode=json"], () => rich);
+    const reply = run(finite, ["--output-format=json"], () => rich);
     assert.deepEqual(counts(reply), expected);
     assert.deepEqual(reply.labels, ["blue", "red"]);
     assert.equal(reply.extra, true);
@@ -315,16 +326,18 @@ module.exports = (wire, schema) => {
   assert.throws(() => check(workspace, ["BDP-Meta-workspaceId", workspace[1]]), /repeated/);
   assert.throws(() => check([workspace[0], "false"]), /mismatch/);
   assert.throws(() => check(["BDP-Meta-budget", "10"]), /absent/);
-  for (const mode of ["json", "jsonl", "sse", "markdown"]) {
-    const projected = project({}, ["--output-mode", mode]);
+  for (const mode of ["json", "jsonl", "sse", "markdown", "page"]) {
+    const projected = project({}, ["--output-format", mode]);
     valid("Request", projected.request);
+    assert.equal(projected.request.outputFormat, mode);
+    if (mode === "page") assert.equal(projected.headers.Accept, "application/json;bdp=page");
     assert.deepEqual(Object.keys(projected.headers), ["Accept"]);
     assert.deepEqual(projected.request.metadata, {});
   }
   const [head, body] = post.split("\n\n");
   assert.deepEqual(request, JSON.parse(body));
   assert.ok(head.includes("Content-Length: " + Buffer.byteLength(body)));
-  const read = project(caps, ["--workspace", "engineering", "--output-mode", "markdown"], true);
+  const read = project(caps, ["--workspace", "engineering", "--output-format", "markdown"], true);
   assert.equal(read.request, undefined);
   for (const [text, values] of [
     [head, headers],
@@ -344,6 +357,7 @@ module.exports = (wire, schema) => {
   assert.equal(bind(caps.replyMetadata, reply.metadata).traceId, "t1");
   assert.throws(() => bind(caps.replyMetadata, {}), /missing/);
   const [, , initial, resume, final] = blocks("http");
+  assert.ok(initial.includes("Content-Type: application/json;bdp=page\n"));
   const first = JSON.parse(initial.split("\n\n")[1]);
   assert.deepEqual(first, { items: [], next: "https://example.org/-/pages/p2" });
   assert.ok(resume.startsWith(`GET ${new URL(first.next).pathname} HTTP/1.1\n`));
@@ -463,12 +477,14 @@ module.exports = (wire, schema) => {
   assert.throws(() => project({}, base), /Unknown option/);
   const hint = (flag) => ({ metadata: { "extern.cli": { flag } } });
   assert.equal(
-    flagsFor(["output-mode", "limit", "team", "team"].map(hint), new Set(["output-mode", "limit"]))
-      .size,
+    flagsFor(
+      ["output-format", "limit", "team", "team"].map(hint),
+      new Set(["output-format", "limit"]),
+    ).size,
     0,
   );
   assert.throws(() => project({}, ["--request-metadata", '{"outputMode":"json"}']), /reserved/);
-  assert.throws(() => project({}, ["--output-mode", "text"]), /invalid mode/);
+  assert.throws(() => project({}, ["--output-format", "text"]), /invalid mode/);
   valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
   valid("Capabilities", { scope: caps.scope, intrinsics: caps.intrinsics });
 };

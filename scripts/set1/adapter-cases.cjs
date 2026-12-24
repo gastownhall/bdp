@@ -77,7 +77,8 @@ function installation(schema, installedId) {
   const binding = "team";
   const memberName = "archive";
   const id = { id: installedId };
-  const pkg = { ...source, imports: {}, members: { archive: id } };
+  const definition = { id: "docs/work", rev: "p7" };
+  const pkg = { ...source, definition, imports: {}, members: { archive: id } };
   assert.ok(schema("Package")(pkg));
   const get = {
     id: { ...id, rev: "local-12" },
@@ -85,6 +86,7 @@ function installation(schema, installedId) {
     authority: "urn:example:package:v3",
     body: {
       packageAuthority: source.packageAuthority,
+      definition,
       memberName,
       safe: false,
       signature: {
@@ -99,6 +101,8 @@ function installation(schema, installedId) {
       schema("Operation")(rep.body) &&
       rep.type === get.type &&
       rep.body.memberName === memberName &&
+      rep.body.definition?.id === definition.id &&
+      rep.body.definition.rev === definition.rev &&
       rep.id.id === pkg.members[memberName].id &&
       rep.id.rev === "local-12" &&
       rep.body.packageAuthority === source.packageAuthority
@@ -109,6 +113,7 @@ function installation(schema, installedId) {
   assert.deepEqual(discovery, [get]);
   const reject = {
     bare: get.body,
+    staleDefinition: { ...get, body: { ...get.body, definition: { ...definition, rev: "p6" } } },
     implementedFalse: { ...get, implemented: false },
     legacyNo: { ...get, body: { ...get.body, signature: { ...get.body.signature, async: "no" } } },
     implemented: { ...get, implemented: true },
@@ -234,11 +239,23 @@ function dispatch(schema, operations) {
       signature: operations[`core/${verb}`],
     };
   }
-  const pkg = { name: "work", version: "1.0.0", packageAuthority: authority, imports: {}, members };
+  const pkg = {
+    definition: { id: "docs/work" },
+    name: "work",
+    version: "1.0.0",
+    packageAuthority: authority,
+    imports: {},
+    members,
+  };
   assert.ok(schema("Package")(pkg));
   const types = {};
   for (const name of ["task", "bug"]) {
-    const body = { packageAuthority: authority, memberName: name, bodySchema: { kind: "any" } };
+    const body = {
+      definition: pkg.definition,
+      packageAuthority: authority,
+      memberName: name,
+      bodySchema: { kind: "any" },
+    };
     if (name === "bug") body.refines = { type: "task", authority };
     types[name] = {
       id: { ...members[name], rev: "type-1" },
