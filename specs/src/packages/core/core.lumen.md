@@ -208,10 +208,26 @@ same GET. Without `select`, the JSON response is the whole resource.
 [Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
 representation. A 304 reuses the matching cached result.
 
-Apply `include` first and subtract `omit`. Preserve `id` and `type`,
-ignore absent pointers and compact arrays in order. Expand only authorized
-local references. Reject unsupported selections with 400. A projected
-result may be incomplete and cannot establish the full replacement state.
+Resolve every `include` and `omit` JSON Pointer against the same
+authorized representation before selection. Mark the included locations,
+then subtract omissions. Repeated pointers have no additional effect.
+Ignore absent locations. Preserve `id` and `type`. At every array depth
+use the original indices for both steps. Compact once in original order
+after subtraction. Apply this rule to each resource whenever an operation
+uses this selector, including installed Core List. A renderer MUST NOT
+apply the selector again.
+
+For example, suppose `metadata.bag` contains `[0,1,2,3,4]`. Including
+`/metadata/bag/4`, `/metadata/bag/1` and `/metadata/bag/3`, then omitting
+`/metadata/bag/1`, yields `[3,4]`. Omitting `/metadata/bag/0` instead
+yields `[1,3,4]`.
+
+Expand only authorized local references. For Show use the
+[Protocol selector rules](../../protocol.lumen.md#s4-2). A malformed
+selector is distinct from a valid request for unsupported expansion.
+An installed List enforces its own [limits](#core-list-limits-enforce-the-installed-restrictions).
+A projected result may be incomplete and cannot establish the full
+replacement state.
 
 A client offering multi-ID show issues one GET per input against the
 appropriate service. Preserve input order, duplicate positions, pins
@@ -322,6 +338,21 @@ and resolves ties. Take at most `limit` results and only then apply
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
 
 #### [core-dynamic-filter] Check the whole predicate before matching rows
+
+A resource `FieldPath` MUST have at least one segment. The first MUST
+name a declared field of the [Resource envelope](wire.lumen.md#resource).
+Validate every such path before scanning, sorting, grouping or evaluating
+a guard. Check unused predicate branches, nested negations and secondary
+sort keys even on an empty collection. Reject an empty path or unknown
+root with `invalid-parameter` before dispatch. A malformed guard never
+authorizes a write. This rule applies to resource paths reused by other
+packages, including grouping keys. It does not change JSON Pointers or
+relative traversal paths.
+
+For example, `["title"]` is invalid. The path `["body","title"]` is
+valid even if a particular body has no title. A declared optional
+envelope field can also be absent. Apply the operation's rules for
+absence and null only after validating the path.
 
 Use Model [TypeTest](../model/model.lumen.md#typetest) for `is-type` and
 [dynamic field tests](../model/expressions.lumen.md#evaluation) for
@@ -475,7 +506,9 @@ The guards apply only to the requested target.
 
 Update and delete each declare their own [operation limits](../model/model.lumen.md#operation-limits).
 In a verified limits contract, false disables the corresponding guard.
-An omitted restriction permits it. An unversioned installation MUST
+An omitted restriction permits it. For the membership guard, also apply
+the [explicit advertisement rule](#write-preview-separate-inspection-from-consent).
+An unversioned installation MUST
 publish `ifRevision: false`. A service unable to check a condition at
 commit MUST disable that guard for the entire installed operation,
 including every type-specific handler. Other guards remain independent.
@@ -843,8 +876,9 @@ and rechecks all conditions. A preview confers no rights or reservation.
 
 An installation supporting membership guards MUST advertise
 `ifAffected: true` in DeleteLimits and include an opaque `affectedToken`
-in a successful preview. If unsupported, omit the token and refuse a
-supplied guard before effects. Never silently drop the guard.
+in a successful preview. If unsupported, advertise `ifAffected: false`,
+omit the token and refuse a supplied guard before dispatch following
+[write guard limits](#write-guard-limits-advertise-each-guard-independently). Never silently drop the guard.
 
 The token binds the scope, target and unordered set of affected resource
 incarnations, including the target. Ignore changes to dry-run and consent

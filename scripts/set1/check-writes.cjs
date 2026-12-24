@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "5cd3028e92ea5b709faedd2fe6b560d3a8c2f456525bd59f6f990561d55779fb";
+  const sourceDigest = "a4ff452cdf6d51538f67ca673a58d0433dcc82693457ea661babbe113fd22150";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -281,6 +281,8 @@ function command(verb, args) {
 }
 
 function exercise(schema) {
+  require("./selection.cjs")(schema);
+  require("./affected.cjs")(schema);
   // cli-batch-message uses the current Request schema, independently of block binding.
   const batch = read("specs/src/bdp-cli.lumen.md").split("### Batch commit message")[1];
   const request = JSON.parse(batch.split("```json\n")[1].split("```")[0]);
