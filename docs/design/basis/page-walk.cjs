@@ -1,0 +1,65 @@
+// One fixed result on an optional paged route. Each URL lasts ten
+// seconds from first issuance. Retrying it does not renew it.
+// Exercise normalized page values after transfer decoding. Use JSON
+// serialization as a staging boundary, independent of Markdown syntax.
+const assert = require("node:assert/strict");
+module.exports = (validate, records) => {
+  for (const mount of ["/", "/blog/"]) {
+    for (const format of ["page", "markdown"]) {
+      const input = structuredClone(records);
+      const base = "https://example.org" + mount;
+      const positions = new Map();
+      const href = (index) => base + "-/pages/opaque" + index + "?format=" + format;
+      const at = (start, now) => {
+        const value = { items: structuredClone(input.slice(start, start + 1)) };
+        if (start + 1 < input.length) {
+          value.next = href(start + 1);
+          if (!positions.has(value.next))
+            positions.set(value.next, { start: start + 1, expires: now + 10 });
+        }
+        assert.ok(validate("Page")(value));
+        return value;
+      };
+      const get = (url, now, permitted = true) => {
+        if (!permitted) return 403;
+        const position = positions.get(url);
+        if (!position || now >= position.expires) return 410;
+        return at(position.start, now);
+      };
+      const initial = at(0, 0);
+      const saved = structuredClone(initial);
+      const collected = [];
+      const receive = (document) => {
+        const page = JSON.parse(document);
+        assert.ok(validate("Page")(page));
+        collected.push(...page.items);
+        return page.next;
+      };
+      assert.deepEqual(initial.items, [records[0]]);
+      let url = receive(JSON.stringify(initial));
+      for (let i = 1; i < records.length; i++) {
+        const issued = (i - 1) * 8;
+        assert.equal(url, base + "-/pages/opaque" + i + "?format=" + format);
+        const positionsBefore = structuredClone(positions);
+        assert.equal(get(url, issued + 7, false), 403);
+        assert.deepEqual(positions, positionsBefore);
+        const result = get(url, issued + 8);
+        // No page prefix becomes visible after an interrupted transfer.
+        const partial = JSON.stringify(result).slice(0, -1);
+        const afterIssue = structuredClone(positions);
+        assert.throws(() => receive(partial), SyntaxError);
+        assert.deepEqual(collected, records.slice(0, i));
+        const retry = get(url, issued + 9);
+        assert.deepEqual(retry, result);
+        assert.deepEqual(retry.items, [records[i]]);
+        assert.equal(get(url, issued + 10), 410);
+        assert.deepEqual(positions, afterIssue);
+        url = receive(JSON.stringify(retry));
+        if (i === records.length - 1) assert.deepEqual(Object.keys(retry), ["items"]);
+      }
+      assert.deepEqual(collected, records);
+      assert.deepEqual(initial, saved);
+      assert.equal(positions.size, records.length - 1);
+    }
+  }
+};

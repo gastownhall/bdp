@@ -145,6 +145,10 @@ module.exports = (schema, protocol) => {
   const prefix = [begin, a];
   assert.throws(() => restore(prefix));
   const complete = [...prefix, b, newer, end];
+  // Preserve full export records and the transaction boundary across pages.
+  const walk = require("./page-walk.cjs");
+  walk(schema, complete);
+  walk(schema, following);
   const lookup = restore(complete);
   const example = protocol.split("###### [export-frame-metadata]")[1].split("```jsonl")[1];
   const frames = example

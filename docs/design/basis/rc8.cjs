@@ -42,9 +42,12 @@ module.exports = (validate) => {
       supportedVersions: root.supportedVersions.concat(root.supportedVersions),
     }),
   );
+  const choose = require("./discovery.cjs").choose;
   const deliveries = [];
   const dispatches = [];
   const frames = [];
+  const receipts = new Map();
+  const attempts = [];
   // Inputs below are already parsed media preferences for the five fixture offers.
   function call({
     wanted,
@@ -57,6 +60,8 @@ module.exports = (validate) => {
     safe = false,
     outcome = "success",
     opened = false,
+    key,
+    pause,
   }) {
     if (input !== json) return 415;
     if (
@@ -64,10 +69,27 @@ module.exports = (validate) => {
       (typeof size !== "string" || !/^[1-9][0-9]*$/.test(size) || slot === "array")
     )
       return 400;
-    if (wanted && accepted && accepted !== "*/*" && accepted !== media[wanted]) return 400;
-    const selected = Object.keys(media).find((key) => media[key] === accepted);
-    if (accepted && accepted !== "*/*" && !selected) return 406;
-    const format = wanted ?? selected ?? (slot === "stream" ? "jsonl" : "json");
+    // Parsed names and simple weighted media ranges, as in the GET fixture.
+    const ranges = accepted?.split(",").map((part) => part.trim().split(";q=")[0]);
+    const optIn = ranges?.includes(machine);
+    const constrained = accepted !== undefined && accepted !== "*/*";
+    if (
+      wanted &&
+      constrained &&
+      ((wanted === "page" && !optIn) || choose([media[wanted]], accepted) === 406)
+    )
+      return 400;
+    const offers =
+      slot === "stream"
+        ? [media.jsonl, media.sse]
+        : slot === "array"
+          ? [json, md]
+          : [json, md, media.jsonl, media.sse];
+    if (optIn && slot !== "array" && (slot !== "stream" || boundedStream)) offers.push(machine);
+    if (slot === "stream" && boundedStream && size !== undefined) offers.push(md);
+    const picked = accepted === undefined ? offers[0] : choose(offers, accepted);
+    if (!wanted && picked === 406) return 406;
+    const format = wanted ?? Object.keys(media).find((key) => media[key] === picked);
     if (size !== undefined && !["markdown", "page"].includes(format)) return 400;
     if (slot === "array" && format === "page") return 406;
     const paged = format === "page" || (format === "markdown" && size !== undefined);
@@ -76,18 +98,28 @@ module.exports = (validate) => {
       (format === "json" || (format === "markdown" && !paged) || (paged && !boundedStream))
     )
       return 406;
+    const request = {
+      arguments: {},
+      ...(wanted ? { outputFormat: wanted } : {}),
+      ...(key ? { idempotencyKey: key } : {}),
+    };
+    assert.ok(validate("Request")(request));
+    attempts.push(structuredClone(request));
+    // Fixed caller, operation and arguments. For this sequence the only
+    // changing input on retry is the delivery preference.
+    const saved = key && receipts.get(key);
+    const result = saved ? saved.outcome.value : items;
     if (paged && outcome === "success") {
       // Clamp before narrowing to a machine integer. This offer defaults
       // to two items and has a maximum of three per delivery.
       const amount = BigInt(size ?? "2");
       const count = amount > 3n ? 3 : Number(amount);
-      const page = { items: items.slice(0, count) };
-      if (count < items.length) page.next = "https://example.org/-/pages/next";
+      const page = { items: result.slice(0, count) };
+      if (count < result.length) page.next = "https://example.org/-/pages/next";
       assert.ok(validate("Page")(page));
       deliveries.push(page);
     }
-    const request = { arguments: {}, ...(wanted ? { outputFormat: wanted } : {}) };
-    assert.ok(validate("Request")(request));
+    if (saved) return { format, reply: structuredClone(saved) };
     dispatches.push(request);
     // Safe calls emit no frames. The other examples use unspecified
     // operations with an explicit page offer, independent of Core List.
@@ -121,14 +153,27 @@ module.exports = (validate) => {
             ? { kind: "canceled" }
             : { kind: "failure", error: "declined" },
     };
-    for (const event of [enter, leave]) {
-      assert.ok(validate("ChangeEvent")(event), JSON.stringify(validate("ChangeEvent").errors));
-      frames.push(event);
+    assert.ok(validate("ChangeEvent")(enter));
+    frames.push(enter);
+    function settle() {
+      assert.ok(validate("ChangeEvent")(leave));
+      frames.push(leave);
+      if (key) {
+        const reply = { callId: leave.callId, cause: leave.cause, outcome: leave.outcome };
+        assert.ok(validate("Reply")(reply));
+        receipts.set(key, structuredClone(reply));
+      }
+      return status;
     }
-    return status;
+    if (pause) return settle;
+    return settle();
   }
   for (const [input, status] of [
     [{ wanted: "page", accepted: json }, 400],
+    [{ wanted: "page", accepted: "application/*" }, 400],
+    [{ wanted: "page", accepted: machine + ";q=0, */*" }, 400],
+    [{ wanted: "json", accepted: json + ";q=0, application/*" }, 400],
+    [{ wanted: "markdown", accepted: md + ";q=0, */*" }, 400],
     [{ wanted: "page", accepted: json, input: "text/plain" }, 415],
     [{ wanted: "json", size: "4" }, 400],
     [{ wanted: "page", size: "0" }, 400],
@@ -150,6 +195,42 @@ module.exports = (validate) => {
   assert.equal(call({ wanted: "markdown", accepted: md, outcome: "failure" }), 409);
   assert.equal(call({ wanted: "jsonl", slot: "stream", opened: true, outcome: "failure" }), 200);
   assert.equal(call({ wanted: "page", accepted: machine, size: "8" }), 200);
+  assert.deepEqual(dispatches, [
+    { arguments: {} },
+    { arguments: {}, outputFormat: "markdown" },
+    { arguments: {}, outputFormat: "jsonl" },
+    { arguments: {}, outputFormat: "page" },
+  ]);
+  for (const [index, entry, actual, outcome] of [
+    [0, "json", "json", { kind: "success", value: [] }],
+    [1, "markdown", "json", { kind: "failure", error: "declined" }],
+    [2, "jsonl", "jsonl", { kind: "failure", error: "declined" }],
+    [3, "page", "page", { kind: "success", value: [] }],
+  ]) {
+    const common = {
+      epoch: "e7",
+      at: "2026-12-23T12:00:00Z",
+      cause: "caller",
+      callId: "c" + (index + 1),
+    };
+    assert.deepEqual(frames.slice(2 * index, 2 * index + 2), [
+      {
+        ...common,
+        kind: "call-enter",
+        ordinal: 2 * index + 1,
+        operation: { id: "actions/report" },
+        outputFormat: entry,
+      },
+      {
+        ...common,
+        kind: "call-leave",
+        ordinal: 2 * index + 2,
+        outputFormat: actual,
+        outcome,
+        ...(index === 2 && { streamed: true }),
+      },
+    ]);
+  }
   const before = structuredClone(frames);
   for (const mount of ["/", "/blog/"]) {
     const base = "https://example.org" + mount;
@@ -195,6 +276,25 @@ module.exports = (validate) => {
   assert.equal(call({ safe: true, accepted: machine }), 200);
   assert.deepEqual(frames, before);
 
+  for (const [wanted, accepted, resolved] of [
+    ["markdown", md + ";q=0.1, " + json, "markdown"],
+    ["page", machine + ";q=0.1, " + json, "page"],
+    ["page", "*/*", "page"],
+    ["page", undefined, "page"],
+    [undefined, "*/*", "json"],
+    [undefined, "application/*", "json"],
+    [undefined, machine + ";q=0, " + json, "json"],
+    [undefined, json + ";q=0.1, " + machine, "page"],
+    [undefined, json + ";q=0.1, " + md, "markdown"],
+  ]) {
+    const count = dispatches.length;
+    assert.equal(call({ wanted, accepted }), 200);
+    assert.deepEqual(dispatches.slice(count), [
+      wanted ? { arguments: {}, outputFormat: wanted } : { arguments: {} },
+    ]);
+    assert.equal(frames.at(-2).outputFormat, resolved);
+    assert.equal(frames.at(-1).outputFormat, resolved);
+  }
   for (const [wanted, opened, actual] of [
     ["page", false, "json"],
     ["jsonl", true, "jsonl"],
@@ -240,6 +340,60 @@ module.exports = (validate) => {
     assert.ok(deliveries.at(-1).next);
     assert.deepEqual(frames.at(-1).outcome.value, items);
   }
+
+  // Lose the HTTP connection after entry. Execution continues under the
+  // original contract. Only settlement publishes the receipt and leave.
+  const key = "report-1";
+  const results = [0, false, null, ["a", "b"]];
+  const offset = frames.length;
+  const count = dispatches.length;
+  const requestCount = attempts.length;
+  const finish = call({
+    key,
+    wanted: "json",
+    accepted: json,
+    items: structuredClone(results),
+    pause: true,
+  });
+  const common = {
+    epoch: "e7",
+    at: "2026-12-23T12:00:00Z",
+    cause: "caller",
+    callId: "c" + (count + 1),
+  };
+  const enter = {
+    ...common,
+    ordinal: offset + 1,
+    kind: "call-enter",
+    outputFormat: "json",
+    operation: { id: "actions/report" },
+  };
+  assert.deepEqual(frames.slice(offset), [enter]);
+  assert.equal(receipts.has(key), false);
+  assert.equal(finish(), 200);
+  const outcome = { kind: "success", value: results };
+  const reply = { cause: "caller", callId: common.callId, outcome };
+  assert.deepEqual(frames.slice(offset), [
+    enter,
+    { ...common, ordinal: offset + 2, kind: "call-leave", outputFormat: "json", outcome },
+  ]);
+  assert.deepEqual(receipts.get(key), reply);
+  const history = structuredClone({ receipts, frames, dispatches });
+  const request = { arguments: {}, idempotencyKey: key, outputFormat: "json" };
+  assert.deepEqual(dispatches.slice(count), [request]);
+  const expected = [request];
+  for (const format of ["page", "json", "page"]) {
+    const savedCount = deliveries.length;
+    assert.deepEqual(call({ key, wanted: format, accepted: media[format] }), { format, reply });
+    expected.push({ ...request, outputFormat: format });
+    assert.deepEqual(attempts.slice(requestCount), expected);
+    assert.deepEqual({ receipts, frames, dispatches }, history);
+    assert.deepEqual(
+      deliveries.slice(savedCount),
+      format === "page" ? [{ items: [0, false], next: "https://example.org/-/pages/next" }] : [],
+    );
+  }
+  require("./page-walk.cjs")(validate, reply.outcome.value);
 
   // Two contenders observe r5. Compare at commit, before constructing fresh state.
   const pins = new Map([["r5", null]]);
