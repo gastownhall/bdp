@@ -71,8 +71,10 @@ module.exports = (validate, root) => {
         read,
       ]);
       check(device, {}, true, [login, read]);
-      check(manual, { response: 403 }, false, [guide, provision, read]);
-      check(device, { response: 401 }, false, [login, read]);
+      for (const response of [401, 403]) {
+        check(manual, { response }, false, [guide, provision, read]);
+        check(device, { response }, false, [login, read]);
+      }
       check(manual, { methods: deviceOnly }, false, []);
       check(device, { methods: manualOnly }, false, []);
       for (const offer of [manual, device]) check(offer, { methods: new Map() }, false, []);
@@ -89,6 +91,7 @@ module.exports = (validate, root) => {
       const other = bases.find((mount) => mount !== base);
       check(device, { registration: { ...registration, service: other } }, false, []);
       const insecure = base.replace("https:", "http:");
+      check(manual, { base: insecure }, false, []);
       check(
         device,
         { base: insecure, registration: { ...registration, service: insecure } },
@@ -120,7 +123,14 @@ module.exports = (validate, root) => {
         assert.equal(attempt(doc, configured, events), false);
         assert.deepEqual(events, []);
       }
-      for (const result of [undefined, { base: other, account }, { base, account: "other" }]) {
+      for (const result of [
+        undefined,
+        { base },
+        { account },
+        { base: other, account },
+        { base, account: "other" },
+        { base, account: account === "alice" ? "bob" : "alice" },
+      ]) {
         const incomplete = (name) => (mount, user) => {
           events.push(["delegate", name, mount, user]);
           return result;
