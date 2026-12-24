@@ -1,5 +1,8 @@
 // Exercise Protocol examples against the active Core envelopes.
 const assert = require("node:assert/strict");
+const Ajv = require("ajv/dist/2020.js");
+const operations = require("../../../specs/generated/combined/operations.json");
+const bundle = require("../../../specs/generated/combined/set1.schema.json");
 
 module.exports = function sequences(protocol, schema) {
   const sections = protocol.split("### 5.3  ")[1].split("### 5.5  ");
@@ -23,7 +26,7 @@ module.exports = function sequences(protocol, schema) {
   assert.throws(() => upload('{"arguments":{}}\n\n'));
   const response = block(sections[1], "jsonl");
   const marker = "urn:bdp:stream:error";
-  const read = (text, complete = true) => {
+  const read = (text, complete = true, checkTerminal) => {
     const items = [];
     let settled = "success";
     if (text) {
@@ -37,6 +40,7 @@ module.exports = function sequences(protocol, schema) {
         }
         delete value.$bdp;
         assert.ok(schema("Reply")(value));
+        checkTerminal?.(value);
         settled = value.outcome.kind;
         assert.ok(["failure", "fault", "canceled"].includes(settled));
       }
@@ -68,4 +72,66 @@ module.exports = function sequences(protocol, schema) {
   assert.throws(() => read(`${response}\n17\n`));
   assert.throws(() => read(`{"$bdp":"${marker}"}\n`));
   assert.throws(() => read(`${response.replace("canceled", "success")}\n`));
+
+  // A Reply validates the envelope but cannot identify the operation's E.
+  const ajv = new Ajv({ strict: false, validateFormats: false });
+  ajv.addSchema(bundle, "urn:bdp:combined");
+  const errorFor = (name) => {
+    const op = operations[name];
+    assert.equal(op.transport, "Call");
+    return ajv.getSchema(`urn:bdp:combined${op.failure}`);
+  };
+  const memory = errorFor("memory/createReference");
+  const issue = errorFor("issue/claimIssue");
+  const self = "self-link";
+  const held = { kind: "already-claimed" };
+  const failure = (error) => ({
+    callId: "c1",
+    cause: "a1",
+    outcome: { kind: "failure", error },
+  });
+  const failureStatus = Number(sections[0].match(/JSON Reply with failure \| HTTP (\d+)/)[1]);
+  const streamStatus = Number(sections[0].match(/Stream starts with HTTP (\d+)/)[1]);
+  const checkReply = (validateError, status, reply, started = false) => {
+    assert.ok(schema("Reply")(reply));
+    const { outcome } = reply;
+    if (outcome.kind === "failure") {
+      assert.equal(status, started ? streamStatus : failureStatus);
+      assert.ok(validateError(outcome.error), "wrong declared error");
+    } else {
+      assert.equal(outcome.kind, "fault");
+      assert.equal(status, started ? streamStatus : outcome.problem.status);
+    }
+    return outcome.kind;
+  };
+  for (const [validateError, valid, wrong] of [
+    [memory, self, held],
+    [issue, held, self],
+  ]) {
+    assert.equal(checkReply(validateError, 409, failure(valid)), "failure");
+    assert.throws(() => checkReply(validateError, 422, failure(valid)), assert.AssertionError);
+    assert.throws(() => checkReply(validateError, 409, failure(wrong)), /wrong declared error/);
+  }
+  assert.throws(() => checkReply(issue, 409, failure(held.kind)), /wrong declared error/);
+  assert.throws(() => checkReply(memory, 409, failure({ kind: self })), /wrong declared error/);
+  const problem = {
+    type: "tag:bdp.dev,2026:problem/referential-integrity",
+    title: "Referenced resource",
+    status: 409,
+    code: "referential-integrity",
+    retry: "after-state-change",
+  };
+  const fault = { callId: "c2", cause: "a2", outcome: { kind: "fault", problem } };
+  assert.equal(checkReply(issue, 409, fault), "fault");
+  assert.throws(() => checkReply(issue, 400, fault), assert.AssertionError);
+  assert.throws(() => checkReply(issue, 409, failure(problem)), /wrong declared error/);
+
+  // Synthetic Result<seq<integer>, ClaimError>. Neither original Call offers streams.
+  const late = (status, error) => {
+    const terminal = JSON.stringify({ $bdp: marker, ...failure(error) });
+    return read(`17\n${terminal}\n`, true, (reply) => checkReply(issue, status, reply, true));
+  };
+  assert.deepEqual(late(200, held), { items: [17], settled: "failure" });
+  assert.throws(() => late(409, held), assert.AssertionError);
+  assert.throws(() => late(200, self), /wrong declared error/);
 };
