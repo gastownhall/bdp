@@ -2437,6 +2437,28 @@ outcome. Reapplying an identical record is harmless. The same pinned
 identity with different stored state is a conflict. Replacement can
 never change what an existing pin means.
 
+For each valid current-state record, compare the state that would be
+stored under the destination's restore rules with the current state at
+that ID. Use the same comparison for preview, commit and replay. Resolve
+the effective schema and normalize the input before comparing. For
+example, an inverse computed at the source may differ even when all
+stored values match. Apply the following policy to that comparison.
+
+| Destination at this ID | `fail` (default) | `skip` | `replace` |
+|---|---|---|---|
+| Missing | Create | Create | Create |
+| Live, identical stored state | Unchanged | Unchanged | Unchanged |
+| Live, different stored state | Stop on conflict | Skip this record | Request an update |
+| Retired | Stop on conflict | Skip this record | Request revival |
+
+A skipped record leaves the destination intact. An unchanged record
+creates no revision or event. A difference or retirement is a conflict
+even under `replace`. Replacement MUST respect destination authorization,
+identity, type and integrity rules. Refuse a disallowed update or revival.
+Revival continues the permanent identity and preserves the tombstone and
+earlier pins. Never treat retirement as absence or rewrite a retained
+revision. History imports follow the separate faithful restore rules.
+
 ###### [import-file] Require valid framing
 
 Receive `records` as one logical JSONL file. Initial import options are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
@@ -2483,6 +2505,21 @@ segment may consist of the trailer alone. A sender MAY relay export
 segments unchanged or regroup whole lines within the destination limits.
 Concatenation MUST yield exactly one file, including both metadata bags.
 Keep one set of record positions and one closing count across all parts.
+
+For segmented import, the service MUST receive the complete HTTP request
+body and verify clean transport completion before publishing any effects
+from that request. It may stage complete lines privately as they arrive.
+If receipt is interrupted, publish nothing from that attempt, consume
+neither its key nor its position and preserve earlier accepted progress,
+including any committed prefix. Retry at the same position with the
+complete segment. This applies even if the last byte received ended a
+valid JSONL line.
+
+A clean transport end establishes receipt only. Malformed input in a
+fully received request follows the framing and partial failure rules
+below. After receipt a non-atomic importer may publish valid prefixes.
+Neither a segment nor the entire file needs to commit as one unit
+unless the applicable atomicity rules require it.
 
 After a clean nonfinal request return 202 and a JSON
 [ImportProgress](packages/core/wire.lumen.md#importprogress). Its
@@ -2690,10 +2727,12 @@ A dry run over the empty backup in [§6.1](#s6-1) uses
 {"imported":0,"skipped":0,"conflicts":[],"created":0,"updated":0,"unchanged":0}
 ```
 
-For example, a current-state preview with one new resource, one changed
-resource and one identical replay predicts `created: 1`, `updated: 1` and
-`unchanged: 1`. A fourth record skipped because of a conflict contributes
-to none of those three counts. This gives `imported: 3` and `skipped: 1`.
+For example, preview three current-state records against a destination
+with one missing ID, one different live value and one identical live
+value. With `conflict=replace` and permission to update, predict
+`created: 1`, `updated: 1`, `unchanged: 1`, `imported: 3` and `skipped: 0`.
+With `conflict=skip`, predict `created: 1`, `updated: 0`, `unchanged: 1`,
+`imported: 2` and `skipped: 1`.
 A completed replay of two unchanged records gives `imported: 2` and
 `unchanged: 2` with no new writes.
 

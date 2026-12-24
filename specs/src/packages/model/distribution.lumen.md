@@ -288,7 +288,7 @@ positions must enforce its minimum length. The ticket parameter stays a
 resource reference even though the ticket body has a known record schema.
 Outside [relationship endpoints](model.lumen.md#relationship), its type argument documents intent. Do not synthesize a `Ref.to` constraint
 from that argument. A separately declared enforced target requires a
-membership check.
+[membership check on assignment](model.lumen.md#relationship-occurrence-traverse-stored-references-once).
 Never interpret a type-shaped object inside metadata or a literal.
 
 The Model vocabulary itself requires recursion. A record property in

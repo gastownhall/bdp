@@ -124,7 +124,13 @@ lowerings rather than replacing a condition with a weaker one.
 An ad hoc body contributes no outgoing edges. Neither an ID-shaped
 object nor a string that looks like a URL declares a reference. A visible
 incoming edge still belongs to its declared source if its target constraints
-permit that endpoint. Resolve the declared reference path before evaluating. Outgoing traversal starts
+permit that endpoint. Resolve the declared reference path before evaluating.
+For an [ordinary reference](model.lumen.md#relationship-occurrence-traverse-stored-references-once)
+with an explicit target constraint, test the endpoint at its stored
+pin, or at the current head for an unpinned reference. A missing,
+retired or type-incompatible endpoint contributes no match in either
+direction. Never retry a missing pin at the head.
+Outgoing traversal starts
 at the source and incoming traversal at the target. Check `where` against
 the far endpoint type. A traversal holds if at least one visible edge
 reaches a visible bead that satisfies the predicate, which defaults to

@@ -55,20 +55,31 @@ module.exports = (schema, begin, history) => {
     };
     function send(position, data, { authorized = true, now = 0, clean = true } = {}) {
       if (!authorized) return [403];
-      if (!clean) return [400];
+      // Transport interruption has no HTTP response in this fixture.
+      // Even complete lines are private until the body is fully received.
+      if (!clean) return undefined;
       const old = steps.get(position);
       if (now >= (old?.until ?? validUntil)) return [410];
       if (old) return old.data === data ? structuredClone(old.reply) : [400];
       if (!expected || position !== expected || !data.endsWith("\n")) return [400];
       if (Buffer.byteLength(data) > policy.maxBytes) return [413];
-      let records;
-      try {
-        records = data
-          .slice(0, -1)
-          .split("\n")
-          .map((text) => JSON.parse(text));
-      } catch {
-        return [400];
+      const records = [];
+      for (const text of data.slice(0, -1).split("\n")) {
+        try {
+          records.push(JSON.parse(text));
+        } catch {
+          if (!published.length) return [400];
+          // This fixture treats a malformed resource after durable
+          // progress as a terminal failure of the concatenated file.
+          return settle([
+            400,
+            {
+              code: "malformed-request",
+              partialReport: report(published.length),
+              offendingRecord: staged.length + records.length + 1,
+            },
+          ]);
+        }
       }
       const first = position === initial;
       const header = first ? records.shift() : opener;
@@ -123,7 +134,9 @@ module.exports = (schema, begin, history) => {
       assert.ok(schema("ImportReport")(result));
       return settle([200, result]);
     }
-    return { send, published };
+    const snapshot = () =>
+      structuredClone({ published, staged, positions, steps, expected, opener, validUntil });
+    return { send, published, snapshot };
   }
 
   const rows = Array.from({ length: 12008 }, (_, i) =>
@@ -184,6 +197,67 @@ module.exports = (schema, begin, history) => {
       },
     ]);
     assert.deepEqual(split.published, [row("A")]);
+    // A transport cut and a fully received but malformed request are
+    // distinct. The latter is tested separately below, without assuming
+    // that corrected bytes can reuse a malformed request's position.
+    const tailRows = rows.slice(0, 87);
+    const completeTail = encode([...tailRows, end(88)]);
+    const lines = encode(tailRows.slice(0, 86));
+    const lastLine = encode([tailRows[86]]);
+    const midRecord = lines + lastLine.slice(0, Math.floor(lastLine.length / 2));
+    for (const cut of [lines, midRecord]) {
+      const t = transfer(base, { early: true });
+      const emptyState = t.snapshot();
+      assert.equal(t.send(initial, start, { clean: false }), undefined);
+      assert.deepEqual(t.snapshot(), emptyState);
+      const position = new URL("-/imports/t2", base).href;
+      const accepted = [202, { receivedThrough: 1, acceptedThrough: 1, next: position }];
+      assert.deepEqual(t.send(initial, start), accepted);
+      assert.deepEqual(t.published, [row("A")]);
+      const prior = t.snapshot();
+      assert.equal(t.send(position, cut, { clean: false, now: 1 }), undefined);
+      assert.deepEqual(t.snapshot(), prior);
+      assert.deepEqual(t.published, [row("A")]);
+      assert.deepEqual(t.send(initial, start), accepted);
+      assert.deepEqual(t.send(position, completeTail, { now: 2 }), [
+        200,
+        {
+          imported: 88,
+          created: 88,
+          updated: 0,
+          unchanged: 0,
+          skipped: 0,
+          conflicts: [],
+          acceptedThrough: 88,
+        },
+      ]);
+      assert.deepEqual(t.published, [row("A"), ...tailRows]);
+    }
+    const malformed = transfer(base, { early: true });
+    const second = malformed.send(initial, start)[1].next;
+    const badTail = `${midRecord}\n`;
+    const failure = [
+      400,
+      {
+        code: "malformed-request",
+        offendingRecord: 88,
+        partialReport: {
+          imported: 1,
+          skipped: 0,
+          conflicts: [],
+          created: 1,
+          updated: 0,
+          unchanged: 0,
+          acceptedThrough: 1,
+        },
+      },
+    ];
+    assert.deepEqual(malformed.send(second, badTail), failure);
+    const settled = malformed.snapshot();
+    assert.deepEqual(malformed.send(second, badTail), failure);
+    assert.deepEqual(malformed.send(second, completeTail), [400]);
+    assert.deepEqual(malformed.snapshot(), settled);
+    assert.deepEqual(malformed.published, [row("A")]);
     const late = transfer(base);
     const next = late.send(initial, start)[1].next;
     assert.deepEqual(late.send(next, encode(rows.slice(0, 101))), [413]);
@@ -234,7 +308,7 @@ module.exports = (schema, begin, history) => {
     assert.deepEqual(send(initial, big), [413]);
     let first;
     for (const [i, part] of parts.entries()) {
-      assert.deepEqual(send(key, part, { clean: false }), [400]);
+      assert.equal(send(key, part, { clean: false }), undefined);
       const reply = send(key, part);
       if (i === 0) first = structuredClone(reply);
       assert.deepEqual(send(key, part, { authorized: false }), [403]);

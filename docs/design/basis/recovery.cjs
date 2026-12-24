@@ -236,40 +236,20 @@ module.exports = (schema, protocol) => {
   const replay = { ...preview, imported: 2, unchanged: 2 };
   assert.ok(accepts(current, replay));
   assert.ok(!accepts(current, { ...replay, imported: 0 }));
-  const mixed = { ...preview, imported: 3, created: 1, updated: 1, unchanged: 1, skipped: 1 };
-  assert.ok(accepts(current, mixed, true));
-  assert.ok(!accepts(current, { ...mixed, imported: 4 }, true));
-  assert.ok(accepts(current, { ...mixed, acceptedThrough: 4 }));
-  const destination = new Map([
-    ["a", "old"],
-    ["b", "same"],
-  ]);
-  const records = [
-    ["a", "new"],
-    ["b", "same"],
-    ["c", "first"],
-    ["d", "conflict"],
-  ];
-  function tally(dryRun, prefix) {
-    const state = dryRun ? new Map(destination) : destination;
-    const counts = { created: 0, updated: 0, unchanged: 0 };
-    for (const [id, value] of records.slice(0, prefix)) {
-      if (id === "d") continue;
-      if (!state.has(id)) counts.created++;
-      else if (state.get(id) === value) counts.unchanged++;
-      else counts.updated++;
-      state.set(id, value);
-    }
-    return counts;
+  const replace = { ...preview, imported: 3, created: 1, updated: 1, unchanged: 1 };
+  const skipped = {
+    ...preview,
+    imported: 2,
+    created: 1,
+    unchanged: 1,
+    skipped: 1,
+    conflicts: [{ ordinal: 2, id: { id: "B" }, reason: "different stored value" }],
+  };
+  for (const prediction of [replace, skipped]) {
+    assert.ok(accepts(current, prediction, true));
+    assert.ok(!accepts(current, { ...prediction, imported: prediction.imported + 1 }, true));
+    assert.ok(accepts(current, { ...prediction, acceptedThrough: 3 }));
   }
-  assert.deepEqual(tally(true, 1), { created: 0, updated: 1, unchanged: 0 });
-  const predicted = tally(true);
-  assert.deepEqual(predicted, { created: 1, updated: 1, unchanged: 1 });
-  assert.equal(destination.get("a"), "old");
-  assert.ok(!destination.has("c"));
-  assert.deepEqual(tally(false), predicted);
-  assert.deepEqual(tally(false), { created: 0, updated: 0, unchanged: 3 });
-  assert.ok(!destination.has("d"));
   // File positions are independent of staging order and source pins.
   function boundaries(
     rows,
@@ -381,6 +361,118 @@ module.exports = (schema, protocol) => {
   assert.deepEqual(storedBody({ children: 2 }, { computed: [], stored: ["children"] }), {
     children: 2,
   });
+
+  // Current-state decisions, independent of the HTTP report for a stopped
+  // evaluation. This destination retains one ordered revision list per ID.
+  // The only varying stored values here are Task properties.
+  const { isDeepStrictEqual } = require("node:util");
+  const input = [
+    ["A", { title: "first" }],
+    ["B", { title: "new", children: [{ id: "source-only" }] }],
+    ["C", { title: "same" }],
+  ];
+  function applyCurrent(db, records, policy = "fail", { preview = false, allowed = true } = {}) {
+    const decisions = [];
+    for (const [id, source] of records) {
+      const body = storedBody(source, task);
+      const versions = db.get(id) ?? [];
+      const head = versions.at(-1);
+      let action = "create";
+      if (head) {
+        if (!head.retired && isDeepStrictEqual(head.body, body)) {
+          decisions.push("unchanged");
+          continue;
+        }
+        if (policy === "fail") {
+          decisions.push("stop");
+          break;
+        }
+        if (policy === "skip") {
+          decisions.push("skip");
+          continue;
+        }
+        assert.equal(policy, "replace");
+        if (!allowed) {
+          decisions.push("refuse");
+          break;
+        }
+        action = head.retired ? "revive" : "update";
+      }
+      decisions.push(action);
+      if (!preview) db.set(id, [...versions, { rev: `r${versions.length + 1}`, body }]);
+    }
+    return decisions;
+  }
+  const live = { rev: "r1", body: { title: "old" } };
+  const same = { rev: "r1", body: { title: "new" } };
+  const tombstone = { rev: "r2", retired: true, body: null };
+  const matrix = [
+    [[], ["create", "create", "create"]],
+    [[same], ["unchanged", "unchanged", "unchanged"]],
+    [[live], ["stop", "skip", "update"]],
+    [
+      [live, tombstone],
+      ["stop", "skip", "revive"],
+    ],
+  ];
+  const originalInput = structuredClone(input);
+  for (const [prior, expected] of matrix) {
+    for (const [i, policy] of ["fail", "skip", "replace"].entries()) {
+      const db = new Map(prior.length ? [["B", structuredClone(prior)]] : []);
+      const before = structuredClone(db);
+      const record = [input[1]];
+      const action = expected[i];
+      const write = ["create", "update", "revive"].includes(action);
+      if (action === "update" || action === "revive") {
+        for (const preview of [true, false]) {
+          assert.deepEqual(applyCurrent(db, record, policy, { preview, allowed: false }), [
+            "refuse",
+          ]);
+          assert.deepEqual(db, before);
+        }
+      }
+      assert.deepEqual(applyCurrent(db, record, policy, { preview: true }), [action]);
+      assert.deepEqual(db, before);
+      assert.deepEqual(applyCurrent(db, record, policy), [action]);
+      const after = structuredClone(before);
+      if (write)
+        after.set("B", [...prior, { rev: `r${prior.length + 1}`, body: { title: "new" } }]);
+      assert.deepEqual(db, after);
+      assert.deepEqual(applyCurrent(db, record, policy), [write ? "unchanged" : action]);
+      assert.deepEqual(db, after);
+      assert.deepEqual(input, originalInput);
+    }
+  }
+  // A non-atomic importer has already published the first row. Distinguish
+  // stopping from skipping without specifying a failed response shape.
+  for (const [policy, expected, prediction] of [
+    [undefined, ["create", "stop"]],
+    ["skip", ["create", "skip", "unchanged"], skipped],
+    ["replace", ["create", "update", "unchanged"], replace],
+  ]) {
+    const before = new Map([
+      ["B", [live]],
+      ["C", [{ rev: "r1", body: { title: "same" } }]],
+    ]);
+    const db = structuredClone(before);
+    const decisions = applyCurrent(db, input, policy, { preview: true });
+    assert.deepEqual(decisions, expected);
+    assert.deepEqual(db, before);
+    if (prediction) {
+      const count = (action) => decisions.filter((x) => x === action).length;
+      assert.deepEqual(
+        [prediction.created, prediction.updated, prediction.unchanged, prediction.skipped],
+        ["create", "update", "unchanged", "skip"].map(count),
+      );
+    }
+    assert.deepEqual(applyCurrent(db, input, policy), expected);
+    assert.deepEqual(db.get("A"), [{ rev: "r1", body: { title: "first" } }]);
+    assert.deepEqual(
+      db.get("B"),
+      policy === "replace" ? [live, { rev: "r2", body: { title: "new" } }] : [live],
+    );
+    assert.deepEqual(db.get("C"), before.get("C"));
+  }
 
   // File-order insertion within each target. Preserve existing positions.
   const timeline = new Map();

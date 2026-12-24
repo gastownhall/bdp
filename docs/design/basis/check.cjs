@@ -99,6 +99,7 @@ function checkWrites(validator) {
   }
 
   const schema = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  require("./write-transitions.cjs")(schema, callables);
   const limits = schema("ListLimits");
   assert.ok(limits({}));
   assert.ok(limits({ conditions: [], sort: false, selector: false, maxLimit: 0 }));
