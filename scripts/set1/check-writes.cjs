@@ -307,7 +307,23 @@ function checkResourceIds(validate) {
     admit(ref);
     used.push(ref);
   }
-  for (const id of ["", "x/", "/x", "a//b", "x/.", "../x", "-/call", "x/-/y", "x@y"]) {
+  for (const id of [
+    "",
+    "x/",
+    "/x",
+    "a//b",
+    ".",
+    "..",
+    "x/.",
+    "x/..",
+    "./x",
+    "../x",
+    "-",
+    "-/call",
+    "x/-",
+    "x/-/y",
+    "x@y",
+  ]) {
     for (const input of examples(id)) assert.throws(() => bind(input), /invalid-parameter/);
   }
   assert.deepEqual(used, []);

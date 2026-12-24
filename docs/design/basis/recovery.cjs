@@ -99,6 +99,14 @@ module.exports = (schema, protocol) => {
     return JSON.stringify(state);
   }
   const saved = JSON.stringify({ cursor: checkpoint, applied: [] });
+  assert.deepEqual(JSON.parse(saved), { cursor: { epoch: "e1", after: 50 }, applied: [] });
+  const atCut = next("E", "r8", 50, true);
+  assert.equal(resumeLog(saved, [atCut]), saved);
+  assert.throws(() => resumeLog(saved, [{ ...first, epoch: "reset" }]), /cursor-expired/);
+  assert.deepEqual(JSON.parse(resumeLog(saved, [next("E", "r9", 51, true)])), {
+    cursor: { epoch: "e1", after: 51 },
+    applied: [{ id: "E", rev: "r9" }],
+  });
   const interrupted = resumeLog(saved, [first, last, following[0]]);
   assert.equal(interrupted, saved);
   assert.throws(() => resumeLog(saved, [{ ...following[0], epoch: "reset" }]), /cursor-expired/);

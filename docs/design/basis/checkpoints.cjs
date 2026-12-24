@@ -70,7 +70,7 @@ module.exports = (schema, protocol, begin, first) => {
   const prior = structuredClone(row);
   // The Task fixture has only two stored leaves. Every other pointer,
   // including computed properties and the document root, is inaccessible.
-  function apply(event, scope = "s1") {
+  function apply(event, scope = "s1", row = prior) {
     valid("ChangeEvent", event);
     const delta = event.content;
     assert.equal(scope, "s1");
@@ -104,10 +104,24 @@ module.exports = (schema, protocol, begin, first) => {
     }
     return { ...copy, id: event.subject, provenance: delta.provenance };
   }
+  const stale = { ...structuredClone(prior), id: { id: "A", rev: "r3" } };
+  assert.throws(() => apply(update, "s1", stale), /r3/);
+  assert.deepEqual(stale, { ...row, id: { id: "A", rev: "r3" } });
   const result = apply(update);
-  assert.deepEqual(result.id, { id: "A", rev: "r5" });
-  assert.equal(result.body.title, "Ship it");
-  assert.deepEqual(result.metadata, {});
+  const expected = {
+    ...prior,
+    id: { id: "A", rev: "r5" },
+    type: "task",
+    body: { title: "Ship it" },
+    metadata: {},
+    provenance: {
+      principals: [],
+      inception: "create",
+      committedAt: "2026-12-23T22:00:00Z",
+      previousRevision: "r4",
+    },
+  };
+  assert.deepEqual(result, expected);
   const altered = (patch) => ({ ...update, content: { ...content, patch } });
   const copyTitle = { op: "copy", from: "/body/title", path: "/metadata/draft" };
   assert.equal(apply(altered([...content.patch, copyTitle])).metadata.draft, "Ship it");
@@ -144,10 +158,15 @@ module.exports = (schema, protocol, begin, first) => {
     lastInTransaction: true,
   };
   const durable = { epoch, after: "44", image: structuredClone(prior) };
-  const recovered = { epoch, after: String(update.ordinal), image: result };
+  const recovered = { epoch, after: String(update.ordinal), image: expected };
   for (const invalid of [wrongBase, broken]) {
     assert.throws(() => apply(invalid));
-    for (const available of [result, undefined, { ...result, id: { id: "A", rev: "r6" } }]) {
+    for (const available of [
+      result,
+      undefined,
+      { ...result, id: { id: "B", rev: "r5" } },
+      { ...result, id: { id: "A", rev: "r6" } },
+    ]) {
       const state = structuredClone(durable);
       const reads = [];
       const recover = (ref) => {

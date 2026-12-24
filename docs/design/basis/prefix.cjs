@@ -12,6 +12,33 @@ module.exports = (schema, begin, history) => {
   const destination = () => ({ rows: new Map([["D", { original: true }]]), writes: [] });
   const complete = [open, ...rows, end];
 
+  // Observe each replacement of the visible map independently of
+  // staging. A later repair cannot hide an invalid published prefix.
+  function observe(db) {
+    let visible = db.rows;
+    const published = [];
+    Object.defineProperty(db, "rows", {
+      enumerable: true,
+      get: () => visible,
+      set(value) {
+        assert.ok(!value.has("B") || value.has("C"), "published B without C");
+        assert.deepEqual(value.get("D"), { original: true });
+        published.push([...value.keys()]);
+        visible = value;
+      },
+    });
+    let writes = db.writes;
+    Object.defineProperty(db, "writes", {
+      enumerable: true,
+      get: () => writes,
+      set(value) {
+        assert.deepEqual(value, [...visible.keys()].filter((id) => id !== "D"));
+        writes = value;
+      },
+    });
+    return published;
+  }
+
   // Each unit is one or more validated resource records. Report
   // predictions separately from published positions.
   function read(db, file, { atomic = false, preview = false } = {}) {
@@ -102,8 +129,17 @@ module.exports = (schema, begin, history) => {
       { atomic: true, preview: true },
     ]) {
       const db = destination();
+      const published = observe(db);
       const problem = read(db, file, options);
       const limit = options.preview || options.atomic ? 0 : through;
+      assert.deepEqual(
+        published,
+        [
+          ["D", "A"],
+          ["D", "A", "B", "C"],
+          ["D", "A", "B", "C"],
+        ].slice(0, [1, 3, 4].filter((position) => position <= limit).length),
+      );
       const boundary = destination();
       for (const r of rows.slice(0, Math.min(limit, 3))) {
         boundary.rows.set(r.id.id, r.body);
@@ -138,6 +174,25 @@ module.exports = (schema, begin, history) => {
       assert.deepEqual(db, after);
     }
   }
+
+  const fresh = destination();
+  const published = observe(fresh);
+  const { acceptedThrough, ...forecast } = expected(4);
+  assert.equal(acceptedThrough, 4);
+  assert.deepEqual(read(fresh, complete, { atomic: true, preview: true }), forecast);
+  assert.deepEqual(fresh, destination());
+  assert.deepEqual(published, []);
+  assert.deepEqual(read(fresh, complete, { atomic: true }), expected(4));
+  assert.deepEqual(published, [["D", "A", "B", "C"]]);
+  assert.deepEqual(fresh, {
+    rows: new Map([
+      ["D", { original: true }],
+      ["A", {}],
+      ["B", { requires: "C" }],
+      ["C", {}],
+    ]),
+    writes: ["A", "B", "C"],
+  });
 
   // A history transaction closes only at the next transaction or
   // at a verified end. A cut within the second transaction keeps

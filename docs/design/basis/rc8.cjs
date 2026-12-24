@@ -204,6 +204,8 @@ module.exports = (validate) => {
     assert.equal(frames.at(-2).outputFormat, wanted);
     const leave = frames.at(-1);
     assert.equal(leave.outputFormat, actual);
+    assert.equal(frames.at(-2).cause, "caller");
+    assert.equal(leave.cause, frames.at(-2).cause);
     assert.equal(leave.callId, frames.at(-2).callId);
     assert.equal(leave.streamed, opened || undefined);
     assert.deepEqual(leave.outcome, { kind: "canceled" });

@@ -49,7 +49,15 @@ module.exports = function sequences(protocol, schema) {
     return { items, settled };
   };
   const lines = response.split("\n");
-  const events = block(sections[1], "text").trim().split("\n\n");
+  // block excludes the LF immediately before the closing fence.
+  // Keep it here, since it completes the last event's blank line.
+  const raw = block(sections[1], "text") + "\n";
+  function parseEvents(text) {
+    assert.ok(text.endsWith("\n\n"), "missing SSE blank line");
+    return text.slice(0, -2).split("\n\n");
+  }
+  assert.throws(() => parseEvents(raw.slice(0, -1)), /missing SSE blank line/);
+  const events = parseEvents(raw);
   assert.deepEqual(
     events.map((e) => e.match(/^event: (\w+)/)?.[1] ?? "message"),
     ["message", "message", "failure"],
