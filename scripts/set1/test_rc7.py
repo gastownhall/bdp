@@ -124,6 +124,7 @@ class ProviderExamples(unittest.TestCase):
             ("game/character/wizard", "false", "true"),
             ("game/characteristic", "false", "false"),
             ("game/Character", "false", "false"),
+            ("game/Character/wizard", "false", "false"),
         ]:
             with self.subTest(name=name):
                 self.assertEqual(compare((None, name), (None, "game/character"), all_types),

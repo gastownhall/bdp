@@ -66,7 +66,28 @@ type Alias is Bead {
 
 ##### [alias-single-hop] Resolve an alias once
 
-An alias MUST identify a non-alias target in the same scope. Read the stored alias at its own ID. An overlay lookup returns the target’s identity and respects any pin. A dangling alias does not create its target.
+Ordinary Show of an Alias returns the Alias bead at its own identity.
+Its target is reference data. Reading or writing the alias by ID MUST
+NOT implicitly redirect the operation to the target.
+
+When a caller explicitly resolves a name, read the addressed resource
+in the selected scope under the caller's authority. A non-alias already
+names itself. For an Alias, follow exactly one target in that same
+scope. Honor the revision on the alias read independently of any pin
+on its target. Authorize the target read separately. Return the target's
+own identity, including its observed revision when versioned.
+
+Refuse resolution if the target is another Alias, even in a cycle.
+Never switch scopes, fall back from an unavailable pin to current,
+create a dangling target or turn a failed lookup into a write.
+If a caller uses the result for a later operation, address the resolved
+resource and apply that operation's authorization, pin and guard rules.
+Resolution grants no write access. It does not introduce a new Show
+parameter or require a separate wire operation.
+
+For example, reading alias `today` at revision `a1` can yield
+`{"target":{"id":"posts/8","rev":"p3"}}`. Resolving that alias reads
+`posts/8` at `p3`, even if the current alias names a different post.
 
 ### AliasCaps
 
