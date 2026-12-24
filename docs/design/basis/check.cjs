@@ -337,6 +337,7 @@ try {
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
   require("./rc8.cjs")(validate);
   require("./bootstrap.cjs")(validate, require("./discovery.cjs").choose);
+  require("./terminal.cjs")(validate);
   require("./reads.cjs")(validate, require("./discovery.cjs").choose);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
   assert.ok(validate("IntrinsicCapabilities")(inventory));
