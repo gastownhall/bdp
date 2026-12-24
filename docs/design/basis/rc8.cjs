@@ -51,6 +51,7 @@ module.exports = (validate) => {
   // remaining pages, so GET resumes the actual delivery after a retry.
   const tails = new Map();
   function paginate(values, count) {
+    assert.ok(Number.isSafeInteger(count) && count > 0);
     const first = { items: structuredClone(values.slice(0, count)) };
     let previous = first;
     for (let i = count; i < values.length; i += count) {
@@ -455,24 +456,76 @@ module.exports = (validate) => {
   require("./page-walk.cjs")(validate, reply.outcome.value);
 
   // Two contenders observe r5. Compare at commit, before constructing fresh state.
-  const pins = new Map([["r5", null]]);
-  let head = "r5";
-  const revive = (revision, body) => {
-    if (revision !== head) return "revision-mismatch";
+  const pins = new Map();
+  let head;
+  // Local observations of creations, not serialized change records.
+  const creations = [];
+  const executions = [];
+  const state = () => structuredClone({ head, pins, creations });
+  // Only the guarded revival branch of Update is modeled. A missing
+  // head represents an unknown ID. Guards on live updates are separate.
+  function revive(revision, body, { versioned = true, predicate = false, upsert = true } = {}) {
+    if (!versioned) return [501, "capability-not-supported"];
+    executions.push(revision);
+    if (head === undefined) return [404, "resource-not-found"];
+    if (pins.get(head) === null && (!upsert || predicate)) return [410, "resource-erased"];
+    if (revision !== head) return [412, "revision-mismatch"];
+    assert.equal(pins.get(head), null);
+    const previous = head;
     head = "r" + (Number(head.slice(1)) + 1);
-    pins.set(head, body);
-    return "created";
+    pins.set(head, structuredClone(body));
+    creations.push({ kind: "created", rev: head, previous });
+    return [200, head];
+  }
+  const refuse = (options, expected, dispatched = true) => {
+    const before = state();
+    const n = executions.length;
+    assert.deepEqual(revive("r5", { title: "two" }, options), expected);
+    assert.deepEqual(state(), before);
+    assert.deepEqual(executions.slice(n), dispatched ? ["r5"] : []);
   };
-  assert.equal(revive("r5", { title: "one" }), "created");
-  assert.equal(revive("r5", { title: "two" }), "revision-mismatch");
-  assert.deepEqual(pins.get("r6"), { title: "one" });
+  refuse({ versioned: false }, [501, "capability-not-supported"], false);
+  refuse({}, [404, "resource-not-found"]);
+  pins.set("r5", null);
+  head = "r5";
+  refuse({ upsert: false }, [410, "resource-erased"]);
+  refuse({ predicate: true }, [410, "resource-erased"]);
+  assert.deepEqual(revive("r5", { title: "one" }), [200, "r6"]);
+  const created = [{ kind: "created", rev: "r6", previous: "r5" }];
+  const original = [
+    ["r5", null],
+    ["r6", { title: "one" }],
+  ];
+  assert.deepEqual(state(), { head: "r6", pins: new Map(original), creations: created });
+  refuse({}, [412, "revision-mismatch"]);
   pins.set("r7", { title: "edited" });
   pins.set("r8", null);
   head = "r8";
-  assert.equal(revive("r5", {}), "revision-mismatch");
-  assert.equal(pins.size, 4);
-  assert.equal(pins.get("r5"), null);
-  assert.equal(pins.get(head), null);
+  refuse({}, [412, "revision-mismatch"]);
+  assert.deepEqual(state(), {
+    head: "r8",
+    pins: new Map([...original, ["r7", { title: "edited" }], ["r8", null]]),
+    creations: created,
+  });
+  assert.deepEqual(executions, Array(6).fill("r5"));
+  // Pins are opaque. A lexically greater token must fail too.
+  const retired = state();
+  assert.deepEqual(revive("z-other", { title: "wrong" }), [412, "revision-mismatch"]);
+  assert.deepEqual(state(), retired);
+  assert.deepEqual(executions.slice(6), ["z-other"]);
+  // Acquiring the new pin is a separate decision from a stale retry.
+  assert.deepEqual(revive("r8", { title: "three" }), [200, "r9"]);
+  assert.deepEqual(executions, [...Array(6).fill("r5"), "z-other", "r8"]);
+  assert.deepEqual(state(), {
+    head: "r9",
+    pins: new Map([
+      ...original,
+      ["r7", { title: "edited" }],
+      ["r8", null],
+      ["r9", { title: "three" }],
+    ]),
+    creations: [...created, { kind: "created", rev: "r9", previous: "r8" }],
+  });
   const guard = (scope, target, rows) => JSON.stringify([scope, target, [...rows].sort()]);
   const group = [
     ["A", "one"],
