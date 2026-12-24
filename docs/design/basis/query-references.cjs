@@ -8,7 +8,7 @@ module.exports = (protocol, validate) => {
   function bind(type, raw) {
     let value;
     try {
-      value = decodeURIComponent(raw);
+      value = decodeURIComponent(raw.replaceAll("+", " "));
     } catch {
       return invalid;
     }
@@ -32,6 +32,9 @@ module.exports = (protocol, validate) => {
   const [, raw, result] = rule.match(/`target=([^`]+)` binds\s+`([^`]+)`/);
   assert.deepEqual(bind("ref", raw), JSON.parse(result));
   assert.equal(bind("string", "issues/42@r7"), "issues/42@r7");
+  const encoded = "x%2F%252D%40r+1%2B%40a%252B";
+  assert.deepEqual(bind("pinned", encoded), { id: "x/%2D", rev: "r 1+@a%2B" });
+  assert.equal(bind("string", encoded), "x/%2D@r 1+@a%2B");
   assert.deepEqual(bind("pinned", "x@r%2540%40b"), { id: "x", rev: "r%40@b" });
   assert.deepEqual(bind("pinned", "x@"), { id: "x", rev: "" });
   assert.deepEqual(bind("unpinned", "x%2540y"), { id: "x%40y" });

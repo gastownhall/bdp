@@ -13,8 +13,9 @@ from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
+from safe_call import check_calls
 
-INDEX = "641b034c0bfa4e7654189079b4f0b93e6350095d23fdefca84a119f913228469"
+INDEX = "fc8ae8be465c5155d2a6b48fa3288b58d0dcb886cab1ae8d792cf55f40ac0534"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -80,6 +81,15 @@ def check(directory):
         need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
     operations = loads(payload["operations.json"])
     need(len(operations) == 59, "catalog size")
+    check_calls(payload, operations, owners, (ROOT / "specs/src/protocol.lumen.md").read_text())
+    core = yaml.safe_load(payload["core.yaml"])["operations"]
+    for name in ("show", "list"):
+        need(core[name]["safe"] is True and core[name]["idempotent"] is True, name)
+    forget = yaml.safe_load(payload["memory.yaml"])["operations"]["forget"]
+    need(forget["idempotent"] is True and not forget.get("safe"), "forget is a write")
+    effects = loads(payload["set1.schema.json"])["$defs"]["model.Operation"]["properties"]
+    need("pure" not in effects and {"safe", "idempotent", "idempotency", "atomic"} <= effects.keys(),
+         "Operation effects")
     need({"annotation/addComment", "issue/listBlockingDependencies"} <= operations.keys(),
          "missing replacement operation")
     retired = {"issue/" + name for name in (

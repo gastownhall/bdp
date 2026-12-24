@@ -220,6 +220,8 @@ try {
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
+  assert.deepEqual(fields.pure, { type: "boolean" });
+  delete fields.pure;
   // Pin the generic carrier exactly. A package-specific restriction schema
   // is checked at installation and must not leak into the portable Signature.
   // Keyed retry support and intrinsically idempotent behavior are independent.
@@ -361,6 +363,7 @@ try {
   require("./bootstrap.cjs")(validate, require("./discovery.cjs").choose);
   require("./terminal.cjs")(validate);
   require("./reads.cjs")(validate, require("./discovery.cjs").choose);
+  require("./conditional-call.cjs")(validate);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
   assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const expand of [true, false, null, "true", 1])
@@ -490,6 +493,7 @@ try {
   require("./alias.cjs")(validate);
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
+  assert.ok(!operation({ ...base, pure: true }));
   const aware = { ...base, limitsFor: "1.2.0" };
   for (const sample of [
     base,

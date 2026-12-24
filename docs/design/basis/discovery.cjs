@@ -10,7 +10,7 @@ const routes = {
   "/-/capabilities": [md, json],
   "/-/types": [md, json, lines],
   "/-/operations": [md, json, lines],
-  "/-/list": [json, lines],
+  "/-/list": [md, json, lines],
 };
 
 // Media ranges used by the examples, including a specific q=0 exclusion.
@@ -43,7 +43,8 @@ function featureLines(intrinsics) {
   return Object.entries(intrinsics).map(([name, options]) => {
     const label = name[0].toUpperCase() + name.slice(1);
     const details = [];
-    if (Object.hasOwn(options, "maxLimit")) details.push(`limit up to ${options.maxLimit}`);
+    if (Object.hasOwn(options, "maxLimit"))
+      details.push(`${name === "list" ? "positive " : ""}limit up to ${options.maxLimit}`);
     if (Object.hasOwn(options, "sse"))
       details.push(options.sse ? "SSE supported" : "SSE unsupported");
     return `- ${label}${details.length ? ` (${details.join(", ")})` : ""}`;
@@ -159,7 +160,7 @@ module.exports = (protocol) => {
   assert.equal(next.origin, "https://example.org");
   assert.match(next.pathname, /^\/blog\/-\/pages\/[^/]+$/);
   assert.deepEqual(page.items, []);
-  next.searchParams.set("format", "markdown");
+  next.searchParams.set("bdp-format", "markdown");
   assert.ok(rendered.startsWith(`---\nitems: []\nnext: "${next.href}"\n---\n`));
   assert.ok(rendered.endsWith(`[Next page](${next.href})`));
   assert.equal(
@@ -176,7 +177,7 @@ module.exports = (protocol) => {
   const machine = "application/json;bdp=page";
   function pageMedia(path, accept, previous = md) {
     const params = new URL(path, publicRoot).searchParams;
-    const formats = params.getAll("format");
+    const formats = params.getAll("bdp-format");
     if (formats.length > 1 || formats[0] === "") return 400;
     if (formats.length)
       return (
@@ -192,12 +193,12 @@ module.exports = (protocol) => {
   assert.equal(pageMedia(page.next, undefined, machine), machine);
   assert.equal(pageMedia(page.next, "text/markdown;q=0,*/*"), machine);
   assert.equal(pageMedia(page.next, "*/*"), md);
-  assert.equal(pageMedia(`${page.next}?format=page`, md), machine);
-  for (const q of ["format=", "format=json&format=json"]) {
+  assert.equal(pageMedia(`${page.next}?bdp-format=page`, md), machine);
+  for (const q of ["bdp-format=", "bdp-format=json&bdp-format=json"]) {
     assert.equal(pageMedia(`${page.next}?${q}`, md), 400);
   }
   for (const format of ["json", "jsonl", "sse", "unknown"]) {
-    assert.equal(pageMedia(`${page.next}?format=${format}`, json), 406);
+    assert.equal(pageMedia(`${page.next}?bdp-format=${format}`, json), 406);
   }
 
   assert.ok(overview.includes(root.version) && overview.includes(root.about));
@@ -248,13 +249,10 @@ module.exports = (protocol) => {
       [undefined, json, lines, "*/*"].map((a) => names[choose(offers, a)]),
       path,
     );
-    assert.equal(choose(offers, md), path === "/-/list" ? 406 : md);
+    assert.equal(choose(offers, md), md);
     assert.equal(choose(offers, "text/html"), 406);
     assert.equal(choose(offers, "text/markdown;q=0,*/*"), json);
-    assert.equal(
-      choose(offers, "application/json;q=0.2,text/markdown"),
-      path === "/-/list" ? json : md,
-    );
+    assert.equal(choose(offers, "application/json;q=0.2,text/markdown"), md);
   }
   const member = {
     id: "actions/42",

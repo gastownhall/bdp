@@ -9,7 +9,7 @@ module.exports = (validate, records) => {
       const input = structuredClone(records);
       const base = "https://example.org" + mount;
       const positions = new Map();
-      const href = (index) => base + "-/pages/opaque" + index + "?format=" + format;
+      const href = (index) => base + "-/pages/opaque" + index + "?bdp-format=" + format;
       const at = (start, now) => {
         const value = { items: structuredClone(input.slice(start, start + 1)) };
         if (start + 1 < input.length) {
@@ -39,7 +39,7 @@ module.exports = (validate, records) => {
       let url = receive(JSON.stringify(initial));
       for (let i = 1; i < records.length; i++) {
         const issued = (i - 1) * 8;
-        assert.equal(url, base + "-/pages/opaque" + i + "?format=" + format);
+        assert.equal(url, base + "-/pages/opaque" + i + "?bdp-format=" + format);
         assert.deepEqual(positions.get(url), { start: i, expires: issued + 10 });
         const positionsBefore = structuredClone(positions);
         assert.equal(get(url, issued + 7, false), 403);

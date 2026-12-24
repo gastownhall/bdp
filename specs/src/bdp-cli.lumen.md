@@ -60,7 +60,7 @@ Each flag applies only where the selected route supports its meaning.
 | `--scope <uri>` | the target scope (§1) |
 | `--principal <id>` | the acting principal — `call` ONLY, see below |
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection on supported routes (§5) |
-| `--output-format <format>` | Select Accept and mirror the choice in Request.outputFormat for Calls ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
+| `--output-format <format>` | Select Accept and mirror the choice in Request.outputFormat for POST Calls ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
 | `--request-metadata <json>` | Supply one request metadata object ([Core service flags](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)). |
 | `--if-revision <rev>` | Core update and delete bind the revision guard to `arguments.ifRevision` |
 
@@ -75,7 +75,7 @@ Each flag applies only where the selected route supports its meaning.
 > Confirmed against a live scope: a `create` carrying `provenance.principals` answers `400`
 > `invalid-parameter` while the identical `create` without it answers `201`.
 >
-> The one carrier is `Request.provenance` on `call`, which core declares as "the caller's part of
+> The one carrier is `Request.provenance` on POST `call`, which core declares as "the caller's part of
 > provenance only (principals/message/metadata); never server fields" — so `--principal` sends
 > `principals` and nothing else (a caller cannot supply `basis`). **On a write, who is acting
 > reaches the service by authentication, not by a flag**, and a service "MUST NOT invent a
@@ -94,16 +94,17 @@ request metadata headers.
 ## 3. Route selection
 
 Resolve the selected operation in the addressed service. Use its declared
-binding. For example, Core show uses GET, Core list uses Call, and Core
-import and export use the backup endpoints. The flat Protocol walk at
-`GET /-/list` is separate from the filtered Core list command.
+binding. Core import and export use the specialized backup endpoints.
 
 ### Root Show and List
 
-For root Show and List, `bdp` prefers the compatible installed Core
-operation. Only absence permits automatic selection of the corresponding
-intrinsic. Resolve the installed identity through its binding. In `bd`,
-prefer native v0 or asbuilt where available. For these reads an absent
+Resolve compatible installed Core members by authority and member name.
+Prefer direct [Show](protocol.lumen.md#s4-2) for equivalent reads,
+including pins and selectors. For List use the installed Call or lower
+to [intrinsic List](protocol.lumen.md#s4-3) only if all requested
+semantics, permissions, limits and output features are preserved.
+Where no installation exists, use the intrinsic for supported requests.
+In `bd`, prefer native v0 or asbuilt where available. For these reads an absent
 native route can fall back to the corresponding BDP intrinsic.
 
 A client offering an explicit choice MUST document the spelling and
@@ -126,7 +127,7 @@ Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
 | `core/create` | Call |
 | `core/update` | Call |
 | `core/delete` | Call |
-| `core/show` | GET |
+| `core/show` | GET (preferred direct resource read) or Call |
 | `core/list` | Call |
 | `core/import` | POST |
 | `core/export` | GET |
@@ -175,8 +176,28 @@ table with the generated OpenAPI catalog. Use the
 
 ### Current Call binding
 
-For Call, derive request and response offers from the
-[signature](packages/model/model.lumen.md#signature). Express an explicit Call
+Use POST Call for the full contract. A client MAY choose
+[GET Call](protocol.lumen.md#s5-2) for a known safe operation and
+query-compatible arguments, including installed Show and List. Use
+POST for provenance, parent links and retry keys.
+
+Before constructing a URL, check the resolved input declarations. Choose
+POST for any supplied `metadata.sensitive: true` parameter or other input
+known to be sensitive. Never infer sensitivity from names or construct a
+GET URL to decide whether POST is needed. A required marked parameter
+without a default excludes GET. Leave omitted optional or defaulted
+parameters absent. Never switch methods on refusal.
+
+For GET Call use form encoding, including for local reference pins.
+Encode a literal plus as `%2B`. Both `+` and `%20` represent space.
+Resolve client remote names locally before constructing any URL. Never send
+them as HTTP scope. Use GET metadata fields and `Accept` without a
+Request. Validate the whole JSON Outcome with its correlation fields.
+Keep `bdp-format` and `bdp-page-size` as HTTP controls, separate from
+argument names, CLI flags and header names.
+
+For POST Call, derive request and response offers from the
+[signature](packages/model/model.lumen.md#signature). Express an explicit POST Call
 preference in `Request.outputFormat` and mirror it in `Accept`. Keep `outputMode` out of request metadata.
 For streamed responses check for a terminal error and verify clean completion.
 Missing settlement leaves the outcome unknown. Never retry a write merely
@@ -356,12 +377,12 @@ even when the client has a more complete copy in its cache.
 ### Collection bounds and ordering
 
 Preserve native `-n` and `--limit` on Issue commands. Respect the
-logical result limit independently of delivery size. Intrinsic List
-requires a positive supplied limit. Installed Core List accepts zero
-and carries `sort` when supported. Resolve the operation and check its
+logical result limit independently of delivery size. Omission and zero request
+all matches on both List bindings. Explicit positive limits bound
+the ordered result. Installed Core List carries `sort` when supported. Resolve the operation and check its
 limits. Never add sort to intrinsic List or sort each page independently
-to emulate ordering of a complete result. Follow Protocol Page links
-where available.
+to emulate ordering of a complete result. Follow returned Protocol Page links, never an ID cursor.
+Ask explicitly for JSON when a whole array is needed.
 
 ### Compatibility paging (historical only)
 
@@ -395,7 +416,7 @@ Both `bd` and `bdp` MUST accept global `--output-format` before the
 command and after its command path. Reject the retired `--output-mode`
 as a usage error before application traffic. Never accept it as an
 alias or assign it to a projected option. On BDP, send the corresponding
-`Accept` on the addressed request. For a Call also set
+`Accept` on the addressed request. For a POST Call also set
 `Request.outputFormat`. GET has no Request body. Keep internal
 discovery in JSON. Do not add a query parameter, request metadata or
 an operation argument. Preserve native local presentation modes and
@@ -407,7 +428,7 @@ signature. Choose once before sending.
 
 | Choice | Successful output |
 |---|---|
-| Default terminal | Prefer Markdown when offered. When JSON is the available response, render the returned structured value locally. For ordinary JSON and JSONL List, request JSON and render a compact table. |
+| Default terminal | Prefer Markdown when offered. When JSON is the available response, render the returned structured value locally. For unpaged intrinsic List, request JSON and render a compact table. |
 | Default pipe or file | Prefer JSON when offered. Preserve the machine result without decoration or terminal escapes. |
 | Explicit JSON | Request only JSON. Preserve machine output even on a terminal. |
 | Explicit Page | Send `application/json;bdp=page`. Preserve the Page object and its continuation as machine output. |
@@ -997,7 +1018,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - A primitive returns its value or **faults** with an RFC 9457 `Problem` (the non-2xx body).
 - A `call` returns an `Outcome`, internally `kind`-tagged: `success` (200) · `failure` (409,
   a declared domain `E`) · `fault` (the Problem's status) · `canceled` (HTTP 200
-  for a settled JSON Reply, with or without a reason). Preserve the canceled
+  for a settled JSON Outcome, with or without a reason). Preserve the canceled
   Outcome. [Protocol §5.5](protocol.lumen.md) separately covers cancellation
   during stream delivery.
 - Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,

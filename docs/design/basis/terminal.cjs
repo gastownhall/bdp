@@ -39,12 +39,18 @@ function read(client, base, argv, context, send) {
   const call = route === "installed" && signature.transport === "Call";
   if (select && verb === "list" && (!call || selector === false)) throw Error("selection");
   const ordinary =
-    route === "intrinsic" && verb === "list" ? ["json", "jsonl"] : signature.responseFormat;
+    route === "intrinsic" && verb === "list"
+      ? ["json", "jsonl", "markdown"]
+      : signature.responseFormat;
   // Core List is a safe finite sequence. Its Page offer is independent
   // of the unpaged catalog formats, as is the intrinsic List offer.
   const offers = verb === "list" ? [...ordinary, "page"] : ordinary;
   const choice = values["output-format"];
-  const format = choice ?? (tty && offers.includes("markdown") ? "markdown" : "json");
+  const format =
+    choice ??
+    (tty && !(route === "intrinsic" && verb === "list") && offers.includes("markdown")
+      ? "markdown"
+      : "json");
   if (!Object.hasOwn(media, format) || !offers.includes(format)) throw Error("format");
   const url = new URL(
     call
@@ -235,10 +241,11 @@ module.exports = (validate) => {
         ["show"],
         ["list", "ignored"],
         ["show", "a", "b"],
-        ["list", "--output-format=markdown"],
+        ["list", "--output-format=unknown"],
         ["show", "a", "--output-format=page"],
       ])
         run(client, argv, absent);
+      run(client, ["list", "--output-format=markdown"], absent, { ...intrinsic, accept: md });
       for (const operand of ["work/42@", "work/..", "work//bad", "//other/work", "work/-"])
         run(client, ["show", operand], absent);
       for (const [operand, path] of [
@@ -319,8 +326,8 @@ module.exports = (validate) => {
         doc,
       );
     }
-    // A Page stays a machine value, including an empty intermediate page.
-    const pending = { status: 200, value: { items: [], next: base + "-/pages/later" } };
+    // A Page stays a machine value, including its continuation.
+    const pending = { status: 200, value: { items: [record], next: base + "-/pages/later" } };
     const pageRequest = {
       ...list,
       accept: "application/json;bdp=page",

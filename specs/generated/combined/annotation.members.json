@@ -4,11 +4,11 @@
       "id": "sys/packages/annotation"
     },
     "type": "Package",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
       "name": "annotation",
       "version": "0.1.0",
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "imports": {
         "model": {
           "id": "sys/packages/model"
@@ -50,7 +50,7 @@
         }
       },
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -64,18 +64,18 @@
       "id": "sys/packages/annotation/Annotation"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "Annotation",
       "about": "A separately identified resource attached to a bead.",
       "refines": {
-        "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+        "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
         "type": "Bead"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+          "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
           "type": "Bead"
         }
       ],
@@ -89,7 +89,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                 "type": "AnnotationTarget"
               }
             },
@@ -103,7 +103,7 @@
         "open": false
       },
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     }
   },
@@ -112,22 +112,22 @@
       "id": "sys/packages/annotation/Label"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "Label",
       "about": "One application of a name to a target.",
       "refines": {
-        "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+        "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
         "type": "Annotation"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+          "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
           "type": "Annotation"
         },
         {
-          "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+          "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
           "type": "Bead"
         }
       ],
@@ -140,7 +140,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                 "type": "AnnotationTarget"
               }
             },
@@ -163,7 +163,7 @@
         "open": false
       },
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     }
   },
@@ -172,22 +172,22 @@
       "id": "sys/packages/annotation/Comment"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "Comment",
       "about": "A distinct contribution to a target's discussion.",
       "refines": {
-        "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+        "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
         "type": "Annotation"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+          "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
           "type": "Annotation"
         },
         {
-          "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+          "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
           "type": "Bead"
         }
       ],
@@ -200,7 +200,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                 "type": "AnnotationTarget"
               }
             },
@@ -241,7 +241,7 @@
         "open": false
       },
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     }
   },
@@ -250,9 +250,9 @@
       "id": "sys/packages/annotation/comment"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "addComment",
       "signature": {
         "parameters": [
@@ -378,7 +378,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                        "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                         "type": "AnnotationTarget"
                       }
                     },
@@ -750,7 +750,7 @@
       },
       "about": "Append a comment to a bead.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -767,9 +767,9 @@
       "id": "sys/packages/annotation/comments"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "listComments",
       "signature": {
         "parameters": [
@@ -874,7 +874,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                          "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -1249,7 +1249,7 @@
       "idempotent": true,
       "about": "List visible comments in insertion order per target.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -1263,9 +1263,9 @@
       "id": "sys/packages/annotation/label/add"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "addLabels",
       "signature": {
         "parameters": [
@@ -1390,7 +1390,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                          "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -1747,7 +1747,7 @@
       },
       "about": "Apply labels to targets.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -1761,9 +1761,9 @@
       "id": "sys/packages/annotation/label/remove"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "removeLabels",
       "signature": {
         "parameters": [
@@ -1822,7 +1822,7 @@
       },
       "about": "Retire matching labels.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -1836,9 +1836,9 @@
       "id": "sys/packages/annotation/label/rename"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "renameLabel",
       "signature": {
         "parameters": [
@@ -1948,7 +1948,7 @@
       },
       "about": "Rename a label across issues and wisps.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -1962,9 +1962,9 @@
       "id": "sys/packages/annotation/label/propagate"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "propagateLabel",
       "signature": {
         "parameters": [
@@ -2083,7 +2083,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+                          "authority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -2440,7 +2440,7 @@
       },
       "about": "Apply one label to the direct children of an issue.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -2454,9 +2454,9 @@
       "id": "sys/packages/annotation/label/removeByPrefix"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
       "memberName": "removeLabelsByPrefix",
       "signature": {
         "parameters": [
@@ -2493,7 +2493,7 @@
       },
       "about": "Retire labels matching a literal prefix on the specified targets.",
       "definition": {
-        "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+        "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
       }
     },
     "metadata": {
@@ -2504,13 +2504,13 @@
   },
   {
     "id": {
-      "id": "sys/definitions/47fd9c6f0a90c53efaac2295473b098ad143f6e8b0082b6cf15310add6da7818"
+      "id": "sys/definitions/221c471f112feb9ebc88999acbc8c9068d5cae02f665ecfdb79768043da867d2"
     },
     "type": "PackageDefinition",
-    "authority": "urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model",
+    "authority": "urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation",
-      "document": "---\npackage: annotation\nversion: 0.1.0\nauthority: urn:bdp:rc7:acad147d6e5d8c52aa4aaf66e3b3ef727c90a1d464b9413f6cd3c8d8dfd1b14d:annotation\nimports:\n  model:\n    authority: urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model\n    version: 0.2.3\n  core:\n    authority: urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:core\n    version: 0.2.3\n$metadata:\n  extern.cli:\n    mount: /\nbeadSchemas:\n  AnnotationTarget:\n    $metadata:\n      description: A managed link from an annotation to the annotated bead.\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Annotation\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n  LabelRenameResult:\n    $metadata:\n      description: Counts include each affected target once.\n    properties:\n      renamed:\n        type: model.integer\n        $metadata:\n          description: Number carrying the source, including collisions.\n      merged:\n        type: model.integer\n        $metadata:\n          description: Number of those targets already carrying the destination.\n      issues:\n        type: array\n        items:\n          type: LabelRenamePreview\n        optional: true\n        $metadata:\n          description: Affected targets for a preview.\n  LabelRenamePreview:\n    $metadata:\n      description: One affected issue or wisp in a preview.\n    properties:\n      issue:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: Target of the label application.\n      title:\n        type: string\n        $metadata:\n          description: Current issue title.\nbeadTypes:\n  Annotation:\n    $metadata:\n      description: A separately identified resource attached to a bead.\n    refines: model.Bead\n    properties:\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The local, unpinned target.\n          extern.bdp.relationship: AnnotationTarget\n    abstract: true\n  Label:\n    $metadata:\n      description: One application of a name to a target.\n    refines: Annotation\n    properties:\n      name:\n        type: string\n        $metadata:\n          description: The exact label name.\n  Comment:\n    $metadata:\n      description: A distinct contribution to a target's discussion.\n    refines: Annotation\n    properties:\n      body:\n        type: string\n        $metadata:\n          description: Comment text.\n      author:\n        type: string\n        access: readonly\n        $metadata:\n          description: Attribution established at creation.\n      inReplyTo:\n        type: core.ref\n        arguments:\n        - type: Comment\n        optional: true\n        $metadata:\n          description: Optional ordinary reference to a comment on the same target.\noperations:\n  addComment:\n    parameters:\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The bead to comment on.\n          extern.cli:\n            positional: 0\n      body:\n        type: string\n        $metadata:\n          description: The comment text (or read it from `-f FILE`).\n          extern.cli:\n            positional: 1\n      author:\n        type: string\n        optional: true\n        $metadata:\n          description: Author to attribute when authorized.\n    success:\n      type: core.rep\n      arguments:\n      - type: Comment\n    about: Append a comment to a bead.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /comments/add\n        name: comment\n    returns:\n      $metadata:\n        description: The new comment.\n  listComments:\n    parameters:\n      ref:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        optional: true\n        $metadata:\n          description: Restrict the timeline to this target.\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Comment\n    safe: true\n    idempotent: true\n    about: List visible comments in insertion order per target.\n    $metadata:\n      extern.cli:\n        name: comments\n    returns:\n      $metadata:\n        description: Visible live comments.\n  addLabels:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: Targets to annotate.\n          extern.cli:\n            positional: 0\n      labels:\n        type: array\n        items:\n          type: string\n        $metadata:\n          description: Names to apply.\n          extern.cli:\n            positional: 1\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Label\n    about: Apply labels to targets.\n    $metadata:\n      extern.cli:\n        name: label add\n    returns:\n      $metadata:\n        description: The current application for each requested pair.\n  removeLabels:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: Targets to inspect.\n          extern.cli:\n            positional: 0\n      labels:\n        type: array\n        items:\n          type: string\n        $metadata:\n          description: Exact names to remove.\n          extern.cli:\n            positional: 1\n      prefix:\n        type: string\n        optional: true\n        $metadata:\n          description: Alternative prefix when the names array is empty.\n    success:\n      type: array\n      items:\n        type: core.ref\n        arguments:\n        - type: Label\n    about: Retire matching labels.\n    $metadata:\n      extern.cli:\n        name: label remove\n    returns:\n      $metadata:\n        description: Identities of applications retired by this call.\n  renameLabel:\n    parameters:\n      oldLabel:\n        type: string\n        $metadata:\n          description: Current label name.\n          extern.cli:\n            positional: 0\n      newLabel:\n        type: string\n        $metadata:\n          description: Destination label name.\n          extern.cli:\n            positional: 1\n      dryRun:\n        type: bool\n        optional: true\n        default: false\n        $metadata:\n          description: Preview the selection without writing.\n          extern.cli:\n            flag: dry-run\n    success:\n      type: LabelRenameResult\n    about: Rename a label across issues and wisps.\n    $metadata:\n      extern.cli:\n        name: label rename\n    returns:\n      $metadata:\n        description: Affected targets and the subset already carrying the destination.\n  propagateLabel:\n    parameters:\n      parent:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: Parent issue.\n          extern.cli:\n            positional: 0\n      label:\n        type: string\n        $metadata:\n          description: Name to apply.\n          extern.cli:\n            positional: 1\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Label\n    about: Apply one label to the direct children of an issue.\n    $metadata:\n      extern.cli:\n        name: label propagate\n    returns:\n      $metadata:\n        description: One current application per direct child.\n  removeLabelsByPrefix:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: One or more targets.\n      prefix:\n        type: string\n        $metadata:\n          description: Nonempty literal prefix.\n    success:\n      type: array\n      items:\n        type: core.ref\n        arguments:\n        - type: Label\n    about: Retire labels matching a literal prefix on the specified targets.\n    $metadata:\n      extern.cli:\n        hidden: true\n    returns:\n      $metadata:\n        description: Identities of applications retired by this call.\n---\n\n# Annotation\n\nInstall this candidate with [Issue](../../issue/rc7/issue.lumen.md).\nThe manifest version is a local binding placeholder.\nExclude the legacy compatibility types and overlapping Proposed commands.\nAnnotation owns [comment](#addcomment)\nincluding the `comments add` spelling. Resolve installed operations by member ID.\n\n```lumen\nusing model\nusing core\n```\n\n## AnnotationTarget\n\nThe annotation owns one compact [relationship](../../model/model.lumen.md#relationship).\nIts endpoint pair identifies the annotation and its target. Different\nannotations can refer to the same bead.\n\n```lumen\n---: A managed link from an annotation to the annotated bead.\ntype AnnotationTarget is Relationship {\n  computed source: ref<Annotation>,\n  target: ref<Bead>\n}\n```\n\n## Annotation\n\n```lumen\n---: A separately identified resource attached to a bead.\nabstract type Annotation is Bead {\n  ---: The local, unpinned target.\n  ---extern.bdp.relationship: AnnotationTarget\n  target: ref<Bead>\n}\n```\n\n### Requirements\n\n#### [annotation-live-target] Validate the endpoint on every path\n\nThe service MUST check that the target is live and accessible to the\nwriter when creating or retargeting a Label or Comment, including by Core\nand import. Serialize validation with retirement. A failed check MUST\nleave state unchanged and disclose no protected target information.\n\n#### [annotation-retirement] Retire live Labels and Comments with the target\n\nWhen a target is retired, the service MUST retire all its live Labels\nand Comments in the same transaction. Include them in the affected set\nfor [Core delete](../../core/core.lumen.md#delete). Validate surviving\nmanaged links against the final set and recheck at commit. Any refusal\nleaves the entire set unchanged. Removing a Label or Comment alone never\nretires its target. A reply's `inReplyTo` is distinct from its target.\n\n> **Open** — Additional consent remains under review. This rule does\n> not change Core delete controls.\n\n#### [annotation-rev-neutral] Keep histories separate\n\nEach annotation MUST have its own identity. When\n[provenance is supported](../../../protocol.lumen.md#s2-4), each Label\nand Comment MUST carry its own provenance even without revisions. A\nComment's author alone cannot supply that evidence. Writing an annotation\nMUST leave the target's stored state and revision unchanged. On versioned\nscopes show the actual opaque revision IDs in history. Never substitute\nlocal ordinals or invent revisions on unversioned scopes.\n\n## Label\n\n```lumen\n---: One application of a name to a target.\ntype Label is Annotation {\n  ---: The exact label name.\n  name: string\n}\n```\n\n### Requirements\n\n#### [label-live-key] Enforce uniqueness across all writes\n\nThe service MUST maintain at most one live Label, including refinements,\nper (resolved target identity, exact name) in a scope. This resource key\nexcludes revision, application ID and retired rows. Enforce it across\nthe complete final state under write serialization, including concurrent\nwriters, imports, bulk operations, changes of type, name or target and\ndirect Core writes. A conflicting Core create or edit MUST fail atomically\neven if the other Label is hidden. Never reveal a hidden match. Refuse\nwrites when uniqueness cannot be ensured.\n\n#### [label-new-application] Preserve earlier applications\n\nAfter retirement the service MUST allocate a fresh ID for a new application\nof the same key. Existing retained versioned pins MUST continue to resolve\nto the earlier application under the usual access rules.\n\n## Comment\n\n```lumen\n---: A distinct contribution to a target's discussion.\ntype Comment is Annotation {\n  ---: Comment text.\n  body: string,\n  ---: Attribution established at creation.\n  readonly author: string,\n  ---: Optional ordinary reference to a comment on the same target.\n  inReplyTo?: ref<Comment>\n}\n```\n\n### Requirements\n\n#### [comment-attribution] Separate authorship from authentication\n\nThe service MUST default attribution to the creating actor and accept a\ndifferent author only with authorization. Reject unauthorized attribution\nbefore writing. Where provenance is supported, preserve the actual\nauthenticated principal in it. Store the author independently even on\na scope that has opted out of provenance.\nNeither the author nor advertised actor metadata changes authentication.\nA Core body cannot set the read-only author. Edits preserve attribution.\n\nOn [current-state import](../../../protocol.lumen.md#s6-3), preserve\nthe stored author when authorized. Check permission to restore a\ndifferent attribution from the importing actor. Refuse unauthorized\nattribution without rewriting it. Keep the authenticated importing\nprincipal distinct in provenance. An edit cannot change the original\nauthor.\n\n#### [comment-order] Preserve insertion order\n\nFor each target the service MUST return visible comments in append order\non repeated timeline reads, including Issue projections. Serialize concurrent\nappends and preserve input order within a batch. Equal timestamps and\nidentical bodies still yield separate entries. Editing or replying MUST\nNOT reorder existing entries. Timestamp and arbitrary ID alone cannot\nestablish this order.\n\nCurrent-state export MUST preserve relative append order per target,\nincluding across segment and page boundaries. On import, append new\ncomments for each target in file order, even when validation stages\nrecords in another order. Preserve the positions of existing comments\non edits and replays. Interleaving comments for other targets has no\neffect on that order.\n\n#### [comment-reply-shares-target] Validate threads\n\nA reply MUST share its parent's target. Validate that constraint on writes.\nRetiring a parent comment alone leaves its replies and their ordinary\n`inReplyTo` references intact.\n\n## addComment\n\nAppend to the [Annotation timeline](#comment).\nThe optional author is the requested attribution.\n\n```lumen\n---: Append a comment to a bead.\n---extern.cli.name: \"comment\"\n---extern.cli.aliases: [ \"/comments/add\" ]\n---bdp.path: annotation/comment\noperation addComment(\n    ---: The bead to comment on.\n    ---extern.cli.positional: 0\n    target: ref<Bead>,\n\n    ---: The comment text (or read it from `-f FILE`).\n    ---extern.cli.positional: 1\n    body: string,\n\n    ---: Author to attribute when authorized.\n    author?: string\n  )\n  ---: The new comment.\n  -> rep<Comment>\n```\n\n### Requirements\n\n#### [annotation-comment-author] Apply Annotation attribution\n\nThe service MUST enforce the comment attribution rule above\nand live target checks in the append transaction. Bind `--author` to\n`author`. Send `--actor` only through advertised request metadata.\n\n## listComments\n\nRead the timeline for a target or all visible discussions in the addressed scope.\n\n```lumen\n---: List visible comments in insertion order per target.\n---extern.cli.name: \"comments\"\n---bdp.path: annotation/comments\nreadonly operation listComments(\n  ---: Restrict the timeline to this target.\n  ---extern.cli.positional: 0\n  ref?: ref<Bead>\n)\n  ---: Visible live comments.\n  -> [rep<Comment>]\n```\n\n## addLabels\n\nApply each requested name to each target.\n\n```lumen\n---: Apply labels to targets.\n---extern.cli.name: \"label add\"\n---bdp.path: annotation/label/add\noperation addLabels(\n  ---: Targets to annotate.\n  ---extern.cli.positional: 0\n  refs: [ref<Bead>],\n  ---: Names to apply.\n  ---extern.cli.positional: 1\n  labels: [string]\n)\n  ---: The current application for each requested pair.\n  -> [rep<Label>]\n```\n\n### Requirements\n\n#### [label-key-upsert] Return the existing application\n\nFor each authorized pair the service MUST atomically return the existing\nlive Label without writing a revision or create and return one if absent.\nConcurrent adds for the same pair converge on one identity. Check access\neven on repeats. A direct Core create never acquires this no-op behavior.\n\n## removeLabels\n\nRemove the named applications or match a prefix.\n\n```lumen\n---: Retire matching labels.\n---extern.cli.name: \"label remove\"\n---bdp.path: annotation/label/remove\noperation removeLabels(\n  ---: Targets to inspect.\n  ---extern.cli.positional: 0\n  refs: [ref<Bead>],\n  ---: Exact names to remove.\n  ---extern.cli.positional: 1\n  labels: [string],\n  ---: Alternative prefix when the names array is empty.\n  prefix?: string\n)\n  ---: Identities of applications retired by this call.\n  -> [ref<Label>]\n```\n\n### Requirements\n\n#### [label-remove-absent] Succeed on absent names\n\nAfter authorization the service MUST retire matching live applications\nunder the same deletion checks as Core. An absent match succeeds without\nwriting a revision or adding a result. Reject a prefix combined with exact names.\n\n## Bulk label operations\n\nThese operations use the installed [Issue](../../issue/rc7/issue.lumen.md)\ncontract for issue membership and direct children. Resolve that binding\nat the service. Annotation takes bead references to avoid a circular import.\n\n### Requirements\n\n#### [label-bulk-selection] Resolve the complete selection at the service\n\nThe service MUST resolve each selection and validate the corresponding\nwrites under the same serialization boundary. Enforce live keys, target\naccess, authorization and existing retirement rules. Refuse before writing\nif the service cannot establish the complete selection, authorize the\neffects or disclose the result. Never silently truncate a selection or\nreveal hidden matches. A client MUST NOT emulate these calls by listing\na page and issuing individual edits.\n\n### renameLabel\n\n`bd label rename urgent critical` changes the spelling everywhere in the\naddressed scope. Use `--dry-run` for a preview.\n\n```lumen\n---: Rename a label across issues and wisps.\n---extern.cli.name: \"label rename\"\n---bdp.path: annotation/label/rename\noperation renameLabel(\n  ---: Current label name.\n  ---extern.cli.positional: 0\n  oldLabel: string,\n  ---: Destination label name.\n  ---extern.cli.positional: 1\n  newLabel: string,\n  ---: Preview the selection without writing.\n  ---extern.cli.flag: dry-run\n  dryRun?: bool = false\n)\n  ---: Affected targets and the subset already carrying the destination.\n  -> LabelRenameResult\n```\n\n#### LabelRenameResult\n\n```lumen\n---: Counts include each affected target once.\ntype LabelRenameResult {\n  ---: Number carrying the source, including collisions.\n  renamed: integer,\n  ---: Number of those targets already carrying the destination.\n  merged: integer,\n  ---: Affected targets for a preview.\n  issues?: [LabelRenamePreview]\n}\n```\n\n##### LabelRenamePreview\n\n```lumen\n---: One affected issue or wisp in a preview.\ntype LabelRenamePreview {\n  ---: Target of the label application.\n  issue: ref<Bead>,\n  ---: Current issue title.\n  title: string\n}\n```\n\n#### Requirements\n\n##### [label-rename-selection] Match the exact source everywhere\n\nTrim both arguments and reject empty names, equal names and either name\nstarting with the reserved `provides:` prefix. The service MUST select\nevery issue and wisp carrying the exact live source name, including closed\nissues. An empty selection succeeds with both counts zero. A dry run MUST return\nthe preview rows and estimated counts without writes. Execution MUST\nselect again, omit preview rows and report actual committed counts.\n\n##### [label-rename-coalesce] Preserve the destination application\n\nThe service MUST replace the source with the destination atomically across\nthe selection. On each target already carrying both, retire only the source\nand preserve the destination ID, revision and provenance unchanged. Count\nthat target once in both totals. Otherwise leave one live destination and\nno live source. Leave destination-only targets untouched. Preserve retained\nhistory and enforce `label-new-application`. A concurrent add cannot\nproduce duplicate live destinations. Any failure rolls back the rename.\n\n### propagateLabel\n\n`bd label propagate P urgent` applies the supplied name to P's immediate\nchildren. P identifies the group and need not carry that name.\n\n```lumen\n---: Apply one label to the direct children of an issue.\n---extern.cli.name: \"label propagate\"\n---bdp.path: annotation/label/propagate\noperation propagateLabel(\n  ---: Parent issue.\n  ---extern.cli.positional: 0\n  parent: ref<Bead>,\n  ---: Name to apply.\n  ---extern.cli.positional: 1\n  label: string\n)\n  ---: One current application per direct child.\n  -> [rep<Label>]\n```\n\n#### Requirements\n\n##### [label-propagate-direct] Follow only the immediate parent relation\n\nTrim the name and reject empty or `provides:` names. Require a live,\naccessible Issue parent. The service MUST apply `label-key-upsert` to\neach live direct child, preserving existing applications without revision\nchanges. Exclude the parent, deeper descendants and unrelated dependency\nedges. Return an empty array when there are no children.\n\n### removeLabelsByPrefix\n\n`bd label remove A B --prefix pool:` removes each target's own matching\nnames. The existing `label remove` binding dispatches this flag form to\nthe dedicated operation. It introduces no second command. The prefix\nform of `removeLabels` has the same semantics.\n\n```lumen\n---: Retire labels matching a literal prefix on the specified targets.\n---extern.cli.hidden: true\n---bdp.path: annotation/label/removeByPrefix\noperation removeLabelsByPrefix(\n  ---: One or more targets.\n  refs: [ref<Bead>],\n  ---: Nonempty literal prefix.\n  prefix: string\n)\n  ---: Identities of applications retired by this call.\n  -> [ref<Label>]\n```\n\n#### Requirements\n\n##### [label-remove-prefix] Match each target separately\n\nWith `--prefix`, every positional argument MUST resolve to a target.\nReject missing targets, an empty prefix or a combination with exact names.\nThe service MUST retire every live match on those targets only, once per\napplication. Match the start of the exact name, case sensitively, without\npatterns or substring search. Apply `label-remove-absent` to unmatched\ntargets. When no target has a match return an empty array.\n"
+      "packageAuthority": "urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation",
+      "document": "---\npackage: annotation\nversion: 0.1.0\nauthority: urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation\nimports:\n  model:\n    authority: urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model\n    version: 0.2.3\n  core:\n    authority: urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:core\n    version: 0.2.3\n$metadata:\n  extern.cli:\n    mount: /\nbeadSchemas:\n  AnnotationTarget:\n    $metadata:\n      description: A managed link from an annotation to the annotated bead.\n    refines: model.Relationship\n    properties:\n      source:\n        type: core.ref\n        arguments:\n        - type: Annotation\n        access: computed\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n  LabelRenameResult:\n    $metadata:\n      description: Counts include each affected target once.\n    properties:\n      renamed:\n        type: model.integer\n        $metadata:\n          description: Number carrying the source, including collisions.\n      merged:\n        type: model.integer\n        $metadata:\n          description: Number of those targets already carrying the destination.\n      issues:\n        type: array\n        items:\n          type: LabelRenamePreview\n        optional: true\n        $metadata:\n          description: Affected targets for a preview.\n  LabelRenamePreview:\n    $metadata:\n      description: One affected issue or wisp in a preview.\n    properties:\n      issue:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: Target of the label application.\n      title:\n        type: string\n        $metadata:\n          description: Current issue title.\nbeadTypes:\n  Annotation:\n    $metadata:\n      description: A separately identified resource attached to a bead.\n    refines: model.Bead\n    properties:\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The local, unpinned target.\n          extern.bdp.relationship: AnnotationTarget\n    abstract: true\n  Label:\n    $metadata:\n      description: One application of a name to a target.\n    refines: Annotation\n    properties:\n      name:\n        type: string\n        $metadata:\n          description: The exact label name.\n  Comment:\n    $metadata:\n      description: A distinct contribution to a target's discussion.\n    refines: Annotation\n    properties:\n      body:\n        type: string\n        $metadata:\n          description: Comment text.\n      author:\n        type: string\n        access: readonly\n        $metadata:\n          description: Attribution established at creation.\n      inReplyTo:\n        type: core.ref\n        arguments:\n        - type: Comment\n        optional: true\n        $metadata:\n          description: Optional ordinary reference to a comment on the same target.\noperations:\n  addComment:\n    parameters:\n      target:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: The bead to comment on.\n          extern.cli:\n            positional: 0\n      body:\n        type: string\n        $metadata:\n          description: The comment text (or read it from `-f FILE`).\n          extern.cli:\n            positional: 1\n      author:\n        type: string\n        optional: true\n        $metadata:\n          description: Author to attribute when authorized.\n    success:\n      type: core.rep\n      arguments:\n      - type: Comment\n    about: Append a comment to a bead.\n    $metadata:\n      extern.cli:\n        aliases:\n        - /comments/add\n        name: comment\n    returns:\n      $metadata:\n        description: The new comment.\n  listComments:\n    parameters:\n      ref:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        optional: true\n        $metadata:\n          description: Restrict the timeline to this target.\n          extern.cli:\n            positional: 0\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Comment\n    safe: true\n    idempotent: true\n    about: List visible comments in insertion order per target.\n    $metadata:\n      extern.cli:\n        name: comments\n    returns:\n      $metadata:\n        description: Visible live comments.\n  addLabels:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: Targets to annotate.\n          extern.cli:\n            positional: 0\n      labels:\n        type: array\n        items:\n          type: string\n        $metadata:\n          description: Names to apply.\n          extern.cli:\n            positional: 1\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Label\n    about: Apply labels to targets.\n    $metadata:\n      extern.cli:\n        name: label add\n    returns:\n      $metadata:\n        description: The current application for each requested pair.\n  removeLabels:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: Targets to inspect.\n          extern.cli:\n            positional: 0\n      labels:\n        type: array\n        items:\n          type: string\n        $metadata:\n          description: Exact names to remove.\n          extern.cli:\n            positional: 1\n      prefix:\n        type: string\n        optional: true\n        $metadata:\n          description: Alternative prefix when the names array is empty.\n    success:\n      type: array\n      items:\n        type: core.ref\n        arguments:\n        - type: Label\n    about: Retire matching labels.\n    $metadata:\n      extern.cli:\n        name: label remove\n    returns:\n      $metadata:\n        description: Identities of applications retired by this call.\n  renameLabel:\n    parameters:\n      oldLabel:\n        type: string\n        $metadata:\n          description: Current label name.\n          extern.cli:\n            positional: 0\n      newLabel:\n        type: string\n        $metadata:\n          description: Destination label name.\n          extern.cli:\n            positional: 1\n      dryRun:\n        type: bool\n        optional: true\n        default: false\n        $metadata:\n          description: Preview the selection without writing.\n          extern.cli:\n            flag: dry-run\n    success:\n      type: LabelRenameResult\n    about: Rename a label across issues and wisps.\n    $metadata:\n      extern.cli:\n        name: label rename\n    returns:\n      $metadata:\n        description: Affected targets and the subset already carrying the destination.\n  propagateLabel:\n    parameters:\n      parent:\n        type: core.ref\n        arguments:\n        - type: model.Bead\n        $metadata:\n          description: Parent issue.\n          extern.cli:\n            positional: 0\n      label:\n        type: string\n        $metadata:\n          description: Name to apply.\n          extern.cli:\n            positional: 1\n    success:\n      type: array\n      items:\n        type: core.rep\n        arguments:\n        - type: Label\n    about: Apply one label to the direct children of an issue.\n    $metadata:\n      extern.cli:\n        name: label propagate\n    returns:\n      $metadata:\n        description: One current application per direct child.\n  removeLabelsByPrefix:\n    parameters:\n      refs:\n        type: array\n        items:\n          type: core.ref\n          arguments:\n          - type: model.Bead\n        $metadata:\n          description: One or more targets.\n      prefix:\n        type: string\n        $metadata:\n          description: Nonempty literal prefix.\n    success:\n      type: array\n      items:\n        type: core.ref\n        arguments:\n        - type: Label\n    about: Retire labels matching a literal prefix on the specified targets.\n    $metadata:\n      extern.cli:\n        hidden: true\n    returns:\n      $metadata:\n        description: Identities of applications retired by this call.\n---\n\n# Annotation\n\nInstall this candidate with [Issue](../../issue/rc7/issue.lumen.md).\nThe manifest version is a local binding placeholder.\nExclude the legacy compatibility types and overlapping Proposed commands.\nAnnotation owns [comment](#addcomment)\nincluding the `comments add` spelling. Resolve installed operations by member ID.\n\n```lumen\nusing model\nusing core\n```\n\n## AnnotationTarget\n\nThe annotation owns one compact [relationship](../../model/model.lumen.md#relationship).\nIts endpoint pair identifies the annotation and its target. Different\nannotations can refer to the same bead.\n\n```lumen\n---: A managed link from an annotation to the annotated bead.\ntype AnnotationTarget is Relationship {\n  computed source: ref<Annotation>,\n  target: ref<Bead>\n}\n```\n\n## Annotation\n\n```lumen\n---: A separately identified resource attached to a bead.\nabstract type Annotation is Bead {\n  ---: The local, unpinned target.\n  ---extern.bdp.relationship: AnnotationTarget\n  target: ref<Bead>\n}\n```\n\n### Requirements\n\n#### [annotation-live-target] Validate the endpoint on every path\n\nThe service MUST check that the target is live and accessible to the\nwriter when creating or retargeting a Label or Comment, including by Core\nand import. Serialize validation with retirement. A failed check MUST\nleave state unchanged and disclose no protected target information.\n\n#### [annotation-retirement] Retire live Labels and Comments with the target\n\nWhen a target is retired, the service MUST retire all its live Labels\nand Comments in the same transaction. Include them in the affected set\nfor [Core delete](../../core/core.lumen.md#delete). Validate surviving\nmanaged links against the final set and recheck at commit. Any refusal\nleaves the entire set unchanged. Removing a Label or Comment alone never\nretires its target. A reply's `inReplyTo` is distinct from its target.\n\n> **Open** — Additional consent remains under review. This rule does\n> not change Core delete controls.\n\n#### [annotation-rev-neutral] Keep histories separate\n\nEach annotation MUST have its own identity. When\n[provenance is supported](../../../protocol.lumen.md#s2-4), each Label\nand Comment MUST carry its own provenance even without revisions. A\nComment's author alone cannot supply that evidence. Writing an annotation\nMUST leave the target's stored state and revision unchanged. On versioned\nscopes show the actual opaque revision IDs in history. Never substitute\nlocal ordinals or invent revisions on unversioned scopes.\n\n## Label\n\n```lumen\n---: One application of a name to a target.\ntype Label is Annotation {\n  ---: The exact label name.\n  name: string\n}\n```\n\n### Requirements\n\n#### [label-live-key] Enforce uniqueness across all writes\n\nThe service MUST maintain at most one live Label, including refinements,\nper (resolved target identity, exact name) in a scope. This resource key\nexcludes revision, application ID and retired rows. Enforce it across\nthe complete final state under write serialization, including concurrent\nwriters, imports, bulk operations, changes of type, name or target and\ndirect Core writes. A conflicting Core create or edit MUST fail atomically\neven if the other Label is hidden. Never reveal a hidden match. Refuse\nwrites when uniqueness cannot be ensured.\n\n#### [label-new-application] Preserve earlier applications\n\nAfter retirement the service MUST allocate a fresh ID for a new application\nof the same key. Existing retained versioned pins MUST continue to resolve\nto the earlier application under the usual access rules.\n\n## Comment\n\n```lumen\n---: A distinct contribution to a target's discussion.\ntype Comment is Annotation {\n  ---: Comment text.\n  body: string,\n  ---: Attribution established at creation.\n  readonly author: string,\n  ---: Optional ordinary reference to a comment on the same target.\n  inReplyTo?: ref<Comment>\n}\n```\n\n### Requirements\n\n#### [comment-attribution] Separate authorship from authentication\n\nThe service MUST default attribution to the creating actor and accept a\ndifferent author only with authorization. Reject unauthorized attribution\nbefore writing. Where provenance is supported, preserve the actual\nauthenticated principal in it. Store the author independently even on\na scope that has opted out of provenance.\nNeither the author nor advertised actor metadata changes authentication.\nA Core body cannot set the read-only author. Edits preserve attribution.\n\nOn [current-state import](../../../protocol.lumen.md#s6-3), preserve\nthe stored author when authorized. Check permission to restore a\ndifferent attribution from the importing actor. Refuse unauthorized\nattribution without rewriting it. Keep the authenticated importing\nprincipal distinct in provenance. An edit cannot change the original\nauthor.\n\n#### [comment-order] Preserve insertion order\n\nFor each target the service MUST return visible comments in append order\non repeated timeline reads, including Issue projections. Serialize concurrent\nappends and preserve input order within a batch. Equal timestamps and\nidentical bodies still yield separate entries. Editing or replying MUST\nNOT reorder existing entries. Timestamp and arbitrary ID alone cannot\nestablish this order.\n\nCurrent-state export MUST preserve relative append order per target,\nincluding across segment and page boundaries. On import, append new\ncomments for each target in file order, even when validation stages\nrecords in another order. Preserve the positions of existing comments\non edits and replays. Interleaving comments for other targets has no\neffect on that order.\n\n#### [comment-reply-shares-target] Validate threads\n\nA reply MUST share its parent's target. Validate that constraint on writes.\nRetiring a parent comment alone leaves its replies and their ordinary\n`inReplyTo` references intact.\n\n## addComment\n\nAppend to the [Annotation timeline](#comment).\nThe optional author is the requested attribution.\n\n```lumen\n---: Append a comment to a bead.\n---extern.cli.name: \"comment\"\n---extern.cli.aliases: [ \"/comments/add\" ]\n---bdp.path: annotation/comment\noperation addComment(\n    ---: The bead to comment on.\n    ---extern.cli.positional: 0\n    target: ref<Bead>,\n\n    ---: The comment text (or read it from `-f FILE`).\n    ---extern.cli.positional: 1\n    body: string,\n\n    ---: Author to attribute when authorized.\n    author?: string\n  )\n  ---: The new comment.\n  -> rep<Comment>\n```\n\n### Requirements\n\n#### [annotation-comment-author] Apply Annotation attribution\n\nThe service MUST enforce the comment attribution rule above\nand live target checks in the append transaction. Bind `--author` to\n`author`. Send `--actor` only through advertised request metadata.\n\n## listComments\n\nRead the timeline for a target or all visible discussions in the addressed scope.\n\n```lumen\n---: List visible comments in insertion order per target.\n---extern.cli.name: \"comments\"\n---bdp.path: annotation/comments\nreadonly operation listComments(\n  ---: Restrict the timeline to this target.\n  ---extern.cli.positional: 0\n  ref?: ref<Bead>\n)\n  ---: Visible live comments.\n  -> [rep<Comment>]\n```\n\n## addLabels\n\nApply each requested name to each target.\n\n```lumen\n---: Apply labels to targets.\n---extern.cli.name: \"label add\"\n---bdp.path: annotation/label/add\noperation addLabels(\n  ---: Targets to annotate.\n  ---extern.cli.positional: 0\n  refs: [ref<Bead>],\n  ---: Names to apply.\n  ---extern.cli.positional: 1\n  labels: [string]\n)\n  ---: The current application for each requested pair.\n  -> [rep<Label>]\n```\n\n### Requirements\n\n#### [label-key-upsert] Return the existing application\n\nFor each authorized pair the service MUST atomically return the existing\nlive Label without writing a revision or create and return one if absent.\nConcurrent adds for the same pair converge on one identity. Check access\neven on repeats. A direct Core create never acquires this no-op behavior.\n\n## removeLabels\n\nRemove the named applications or match a prefix.\n\n```lumen\n---: Retire matching labels.\n---extern.cli.name: \"label remove\"\n---bdp.path: annotation/label/remove\noperation removeLabels(\n  ---: Targets to inspect.\n  ---extern.cli.positional: 0\n  refs: [ref<Bead>],\n  ---: Exact names to remove.\n  ---extern.cli.positional: 1\n  labels: [string],\n  ---: Alternative prefix when the names array is empty.\n  prefix?: string\n)\n  ---: Identities of applications retired by this call.\n  -> [ref<Label>]\n```\n\n### Requirements\n\n#### [label-remove-absent] Succeed on absent names\n\nAfter authorization the service MUST retire matching live applications\nunder the same deletion checks as Core. An absent match succeeds without\nwriting a revision or adding a result. Reject a prefix combined with exact names.\n\n## Bulk label operations\n\nThese operations use the installed [Issue](../../issue/rc7/issue.lumen.md)\ncontract for issue membership and direct children. Resolve that binding\nat the service. Annotation takes bead references to avoid a circular import.\n\n### Requirements\n\n#### [label-bulk-selection] Resolve the complete selection at the service\n\nThe service MUST resolve each selection and validate the corresponding\nwrites under the same serialization boundary. Enforce live keys, target\naccess, authorization and existing retirement rules. Refuse before writing\nif the service cannot establish the complete selection, authorize the\neffects or disclose the result. Never silently truncate a selection or\nreveal hidden matches. A client MUST NOT emulate these calls by listing\na page and issuing individual edits.\n\n### renameLabel\n\n`bd label rename urgent critical` changes the spelling everywhere in the\naddressed scope. Use `--dry-run` for a preview.\n\n```lumen\n---: Rename a label across issues and wisps.\n---extern.cli.name: \"label rename\"\n---bdp.path: annotation/label/rename\noperation renameLabel(\n  ---: Current label name.\n  ---extern.cli.positional: 0\n  oldLabel: string,\n  ---: Destination label name.\n  ---extern.cli.positional: 1\n  newLabel: string,\n  ---: Preview the selection without writing.\n  ---extern.cli.flag: dry-run\n  dryRun?: bool = false\n)\n  ---: Affected targets and the subset already carrying the destination.\n  -> LabelRenameResult\n```\n\n#### LabelRenameResult\n\n```lumen\n---: Counts include each affected target once.\ntype LabelRenameResult {\n  ---: Number carrying the source, including collisions.\n  renamed: integer,\n  ---: Number of those targets already carrying the destination.\n  merged: integer,\n  ---: Affected targets for a preview.\n  issues?: [LabelRenamePreview]\n}\n```\n\n##### LabelRenamePreview\n\n```lumen\n---: One affected issue or wisp in a preview.\ntype LabelRenamePreview {\n  ---: Target of the label application.\n  issue: ref<Bead>,\n  ---: Current issue title.\n  title: string\n}\n```\n\n#### Requirements\n\n##### [label-rename-selection] Match the exact source everywhere\n\nTrim both arguments and reject empty names, equal names and either name\nstarting with the reserved `provides:` prefix. The service MUST select\nevery issue and wisp carrying the exact live source name, including closed\nissues. An empty selection succeeds with both counts zero. A dry run MUST return\nthe preview rows and estimated counts without writes. Execution MUST\nselect again, omit preview rows and report actual committed counts.\n\n##### [label-rename-coalesce] Preserve the destination application\n\nThe service MUST replace the source with the destination atomically across\nthe selection. On each target already carrying both, retire only the source\nand preserve the destination ID, revision and provenance unchanged. Count\nthat target once in both totals. Otherwise leave one live destination and\nno live source. Leave destination-only targets untouched. Preserve retained\nhistory and enforce `label-new-application`. A concurrent add cannot\nproduce duplicate live destinations. Any failure rolls back the rename.\n\n### propagateLabel\n\n`bd label propagate P urgent` applies the supplied name to P's immediate\nchildren. P identifies the group and need not carry that name.\n\n```lumen\n---: Apply one label to the direct children of an issue.\n---extern.cli.name: \"label propagate\"\n---bdp.path: annotation/label/propagate\noperation propagateLabel(\n  ---: Parent issue.\n  ---extern.cli.positional: 0\n  parent: ref<Bead>,\n  ---: Name to apply.\n  ---extern.cli.positional: 1\n  label: string\n)\n  ---: One current application per direct child.\n  -> [rep<Label>]\n```\n\n#### Requirements\n\n##### [label-propagate-direct] Follow only the immediate parent relation\n\nTrim the name and reject empty or `provides:` names. Require a live,\naccessible Issue parent. The service MUST apply `label-key-upsert` to\neach live direct child, preserving existing applications without revision\nchanges. Exclude the parent, deeper descendants and unrelated dependency\nedges. Return an empty array when there are no children.\n\n### removeLabelsByPrefix\n\n`bd label remove A B --prefix pool:` removes each target's own matching\nnames. The existing `label remove` binding dispatches this flag form to\nthe dedicated operation. It introduces no second command. The prefix\nform of `removeLabels` has the same semantics.\n\n```lumen\n---: Retire labels matching a literal prefix on the specified targets.\n---extern.cli.hidden: true\n---bdp.path: annotation/label/removeByPrefix\noperation removeLabelsByPrefix(\n  ---: One or more targets.\n  refs: [ref<Bead>],\n  ---: Nonempty literal prefix.\n  prefix: string\n)\n  ---: Identities of applications retired by this call.\n  -> [ref<Label>]\n```\n\n#### Requirements\n\n##### [label-remove-prefix] Match each target separately\n\nWith `--prefix`, every positional argument MUST resolve to a target.\nReject missing targets, an empty prefix or a combination with exact names.\nThe service MUST retire every live match on those targets only, once per\napplication. Match the start of the exact name, case sensitively, without\npatterns or substring search. Apply `label-remove-absent` to unmatched\ntargets. When no target has a match return an empty array.\n"
     }
   }
 ]

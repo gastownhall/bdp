@@ -190,7 +190,9 @@ type ProjectedResource {
 Core’s `show` is the signature of [Protocol Show](../../protocol.lumen.md#s4-2).
 Identify it by Core authority and member name, even under a different
 installation path. An unrelated operation named `show` keeps its own binding.
-Clients MUST use GET for Core Show with every combination of arguments.
+Prefer direct resource GET only when known to preserve the requested semantics,
+access checks and binding permissions. Respect an explicit route and
+never switch on refusal. For this direct binding, apply the following rules.
 To obtain the declared result, clients MUST send `Accept: application/json`.
 An HTTP reader can instead request the [Markdown projection](../../protocol.lumen.md#s4-2)
 directly from the same URL. This includes ad hoc beads and exact
@@ -198,7 +200,6 @@ tombstone pins. Apply selectors to the JSON envelope before lifting
 properties into front matter. For example, `/body/color` still addresses
 the body property rendered as `color`. The Markdown layout never changes
 selector paths, the JSON result or the authority of a write.
-The service MUST refuse an attempted Call of Core Show before dispatch.
 
 Resolve the target scope at the client. Use `target.id` as the resource
 path and, when pinned, send `target.rev` as `revision`. For example,
@@ -207,6 +208,23 @@ When supplied, encode `select` once as a UTF-8 JSON query value on that
 same GET. Without `select`, the JSON response is the whole resource.
 [Conditional reads](../../protocol.lumen.md#s3-7) apply to the selected
 representation. A 304 reuses the matching cached result.
+
+Installed safe Show also supports ordinary [Call](../../protocol.lumen.md#s5-2).
+For example, with Show installed at `actions/s`, use
+`GET /actions/s/-/call?target=issues%2F42%40r7` for the pin above.
+Send a structured selector by POST Call with a structured target.
+Apply the same pin, visibility and selection rules. Whole JSON here
+returns a GET Outcome or a POST Reply. Only the direct resource URL
+returns the bare representation and accepts the special `select` query.
+The catalog's GET entry describes that preferred direct binding.
+
+Check permission to invoke the installed operation on Call. Resolve
+the requested target and enforce read access before dispatch. As on
+direct Show use a bare Problem for a missing or concealed target or
+unavailable pin (404), disclosed denial (403), current retired permanent
+ID (410) or pin on an unversioned service (400). Preserve readable
+historical revisions, including exact tombstone pins. Never drop a pin
+or substitute current state. A fault after dispatch uses Call settlement.
 
 Resolve every `include` and `omit` JSON Pointer against the same
 authorized representation before selection. Mark the included locations,
@@ -237,7 +255,10 @@ The reads share no snapshot guarantee.
 ## list
 
 Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
-[Protocol List](../../protocol.lumen.md#s4-3) remains the flat ID walk.
+[Protocol List](../../protocol.lumen.md#s4-3) is the mandatory subset.
+Identify Core by authority and member. Keep GET Call for compatible
+arguments such as `limit` and POST Call for the whole signature.
+Lower to the intrinsic only under Protocol's equivalence rule.
 
 ```lumen!
 ---extern.bdp.limits: ListLimits
@@ -295,7 +316,7 @@ type SortKey {
 
 ### ListLimits
 
-The installed operation can restrict predicates, sorting, projection and result size.
+The installed operation can restrict predicates, sorting, projection and explicit positive limit arguments.
 
 ```lumen!
 type ListLimits {
@@ -333,7 +354,9 @@ field tests. Evaluate `not` by negating its nested condition.
 
 Order all matches by the supplied keys, primary first, using ascending
 order for an omitted direction. The service chooses the default order
-and resolves ties. Take at most `limit` results and only then apply
+and resolves all ties deterministically to give a total order. Preserve
+the same default order across bindings. Apply a positive `limit` to
+the ordered sequence and only then apply
 `select` as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
 
@@ -414,8 +437,10 @@ disables the corresponding argument. Reject unsupported arguments,
 negative limits and positive requests above `maxLimit` with
 `invalid-parameter`. Enforce these checks even on an empty collection.
 
-`maxLimit` also bounds the result count. If all matches were requested
-and the result would exceed that bound, fail with `limit-exceeded`.
+`maxLimit` bounds only explicit positive inputs. Zero as a maximum
+rules out those inputs. All matches remain reachable when requesting
+all. Use `bdp-page-size` for bounded delivery of the same stable result.
+Follow only Page `next` links. Refuse `after` as an unknown argument.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
 
@@ -453,8 +478,11 @@ operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPol
 #### [core-import-binding] Preserve import controls
 
 Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
-Send the original JSONL backup as the body and supplied `dryRun` and
-`conflict` as query parameters. Return the JSON report directly. Never
+Send the original JSONL backup with supplied `dryRun` and `conflict`
+as query parameters on the initial request. For an advertised
+[segmented import](../../protocol.lumen.md#segmented-import), follow
+the returned upload URLs. Treat each ImportProgress as transfer state.
+Only the final ImportReport is the operation result. Never
 retry an interrupted upload as a new import without reconciling accepted
 records. Both backup bindings follow Protocol availability and refusal
 rules. Neither uses Call framing or changes the binding of a same-named

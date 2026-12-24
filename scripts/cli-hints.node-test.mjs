@@ -154,10 +154,22 @@ test("the CLI names each published Set 1 member with its actual binding", () => 
     readFileSync(path.join(root, "specs/generated/set1/operations.json"), "utf8"),
   );
   const table = spec.split("### Installed operations\n")[1].split("### Frozen route ledger")[0];
-  const rows = [...table.matchAll(/^\| `([^`]+)` \| (\w+) \|$/gm)];
+  const rows = [...table.matchAll(/^\| `([^`]+)` \| ([^|\n]+) \|$/gm)];
   assert.deepEqual(rows.map(([, key]) => key).sort(), Object.keys(operations).sort());
   for (const [, key, binding] of rows) {
-    assert.equal(binding, operations[key].transport, key);
+    // The single catalog transport for Show names its preferred lowering.
+    // Its installed Call remains available. Only the backups are exclusive.
+    if (key === "core/show") {
+      assert.equal(operations[key].transport, "GET");
+      assert.equal(binding, "GET (preferred direct resource read) or Call");
+    } else if (key === "core/export" || key === "core/import") {
+      const method = key === "core/export" ? "GET" : "POST";
+      assert.equal(operations[key].transport, method, key);
+      assert.equal(binding, method, key);
+    } else {
+      assert.equal(operations[key].transport, "Call", key);
+      assert.equal(binding, "Call", key);
+    }
   }
 });
 

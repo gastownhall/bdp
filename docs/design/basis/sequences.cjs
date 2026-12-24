@@ -105,7 +105,7 @@ module.exports = function sequences(protocol, schema) {
     cause: "a1",
     outcome: { kind: "failure", error },
   });
-  const failureStatus = Number(sections[0].match(/JSON Reply with failure \| HTTP (\d+)/)[1]);
+  const failureStatus = Number(sections[0].match(/JSON Outcome with failure \| HTTP (\d+)/)[1]);
   const streamStatus = Number(sections[0].match(/Stream starts with HTTP (\d+)/)[1]);
   const checkReply = (validateError, status, reply, started = false) => {
     assert.ok(schema("Reply")(reply));

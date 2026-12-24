@@ -7,7 +7,7 @@ implementation: partial
 # BDP Protocol
 
 Start at the public scope URL. Every HTTP service offers root discovery,
-capabilities, the two descriptor inventories, the flat ID walk and
+capabilities, the two descriptor inventories, List and
 individual resource reads. Other intrinsics are optional.
 
 **Draft specification** · [Contents](#contents) · [Wire formats](packages/core/wire.lumen.md)
@@ -19,19 +19,20 @@ Paths are relative to the scope base. The first format is the default when
 |---|---|---|---|
 | [`GET /`](#s4-1) | — | Service overview or ServiceDescriptor | Markdown, JSON |
 | [`GET /-/capabilities`](#s7-1) | — | Features and limits or Capabilities | Markdown, JSON |
-| [`GET /{id}`](#s4-2) | `revision` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
+| [`GET /{id}`](#s4-2) | `revision`, `select` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/pages/{token}`](#pages) | Supplied next link | Page | JSON, Markdown |
-| [`GET /-/list`](#s4-3) | `after`, `limit`, predicates, `pageSize` | Array of current representations | JSON, JSONL |
+| [`GET /-/list`](#s4-3) | `limit`, predicates, `bdp-page-size` | Current representations | Markdown Page, JSON, JSONL, Page |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `epoch`, `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
+| [`GET /{opPath}/-/call`](#s5-2) | Safe Call query | Outcome, presentation, page or item stream | By signature |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation, page or item stream | JSON, Markdown, JSONL or SSE |
 | [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict`, optional `segmented` | ImportReport or ImportProgress | JSON |
 | [`POST /-/imports/{token}`](#segmented-import) | Next JSONL segment at supplied URL | ImportReport or ImportProgress | JSON |
 
-See [pages](#pages) for bounded delivery and the optional `pageSize` control.
+See [pages](#pages) for bounded delivery and the optional `bdp-page-size` control.
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
 Call invokes a callable resource at its resource ID when the service
@@ -76,7 +77,7 @@ instructions to the reader.
   - [4.8 Pages · `GET /-/pages/{token}`](#pages)
 - [5 Invocation](#s5)
   - [5.1 The invocation model](#s5-1)
-  - [5.2 Call · `POST /{opPath}/-/call`](#s5-2)
+  - [5.2 Call · GET and POST at `/{opPath}/-/call`](#s5-2)
   - [5.3 Arguments and request context](#s5-3)
   - [5.4 Results, outcomes and replies](#s5-4)
   - [5.5 Streaming results](#s5-5)
@@ -163,7 +164,8 @@ Leave ordinary strings unchanged. This rule creates no routes and does
 not by itself authorize GET Call.
 
 Use `id` for current state or `id@rev` for an exact pin. Decode the query
-value exactly once under [§3.1](#s3-1), then split at the first `@`.
+value exactly once under [§3.1](#s3-1), using [form decoding](#s5-2)
+for GET Call, then split at the first `@`.
 Bind the part before it, or the whole value if absent, as `id`. Omit
 `scope`. Without a separator omit `rev`. Otherwise preserve the entire
 suffix as the opaque `rev`, including any further `@`. Never decode
@@ -308,6 +310,10 @@ returns 304. Each route below adds its own parameters and failure cases.
 
 ### 3.1  URL space and the action fence <a id="s3-1"></a>
 
+Reserve the case-sensitive `bdp-` query prefix for Protocol controls.
+Reject unknown controls with 400 `invalid-parameter`. Intrinsic arguments
+retain their own names. Neither `format` nor `pageSize` is a control.
+
 A bare `-` segment on the raw path separates a target from an intrinsic.
 An empty left side addresses the scope. Match the fence before decoding
 segments. Preserve the scope prefix when constructing a URL.
@@ -355,14 +361,17 @@ that mount. Percent signs in ID data do not introduce another escape.
 
 When `Accept` is present, use the most specific matching media range to determine each offer’s
 quality. Exclude zero-quality offers. Choose the highest remaining
-quality, breaking ties in offered order. If no offered format is acceptable, return 406.
+quality, breaking ties in offered order. On initial requests with
+equal quality prefer an explicitly requested machine Page over the
+unpaged offers and Markdown. This preference requires an explicit
+`application/json;bdp=page` range at that quality. If no offered format is acceptable, return 406.
 Treat Page and whole JSON as distinct offers. On an initial request,
 only an explicit Page range selects machine paging by Accept. Plain
 JSON and wildcards alone never opt in. Honor a more specific `q=0`
-exclusion. Use the route default only when `Accept` is absent. For the root, Capabilities, Types and Operations,
-prefer Markdown on ties, then JSON, then JSONL where offered. For
+exclusion. Use the route default only when `Accept` is absent. For the root, Capabilities, Types, Operations and intrinsic List,
+among the remaining offers prefer Markdown on ties, then JSON, then JSONL where offered. For
 projected Show prefer JSON on a tie. Thus `Accept: */*` selects
-Markdown on the four discovery routes and JSON on Show.
+Markdown on the four discovery routes and List, and JSON on Show.
 For other routes a missing `Accept` selects the first offer unless the
 route defines a different default. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
@@ -371,12 +380,12 @@ unsupported request media fails with 415. Negotiate before dispatch.
 
 ###### [browser-format] Choose a GET representation by URL
 
-For GETs a single `format` query parameter selects the response in
+For GETs a single `bdp-format` query parameter selects the response in
 place of `Accept`, including when a browser supplies its own preferences.
 Use the exact lowercase names from the table above. A repeated or empty
 parameter gives 400 `invalid-parameter`. An unknown or unavailable
-format gives 406. This includes `format=jsonl` and `format=sse` on a
-page. Reject `format` on POST with 400. Without the parameter apply
+format gives 406. This includes `bdp-format=jsonl` and `bdp-format=sse` on a
+page. Reject `bdp-format` on POST with 400. Without the parameter apply
 normal media negotiation. Error responses retain their usual encodings.
 The common control applies even where a GET has no route parameters.
 
@@ -468,7 +477,7 @@ writers MUST omit it. Each future projection must define a distinct
 identifier in `$bdp.projection` and explicit selection. A service MUST retain the baseline
 offer and MUST NOT select an extension without explicit opt-in.
 Absent `Accept`, wildcards, ordinary `text/markdown` and
-`format=markdown` alone never opt in. Readers MAY display an unknown
+`bdp-format=markdown` alone never opt in. Readers MAY display an unknown
 projection as text but MUST NOT decode or import it as a baseline value.
 No additional projection is defined here.
 
@@ -526,6 +535,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 | `BDP-Version` | Both | Exact requested or selected Protocol version |
 | `Content-Type` | Both | Actual body encoding |
 | `BDP-Meta-*` | Both | One declared scalar value per field |
+| `BDP-Call-Id`, `BDP-Cause` | Response | Correlation for a [GET Call Outcome](#s5-4) |
 | `BDP-Request-Metadata` | GET request | One JSON object for undeclared request keys |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
@@ -586,7 +596,7 @@ because it need not interpret the prefix. Include every header that can
 affect the selected response in `Vary`. Prevent shared reuse whenever
 selection cannot be expressed safely.
 
-Apply the same request defaults and checks on GET as on Call, with one
+Apply the same request defaults and checks on GET as on POST Call, with one
 exception for bootstrap. On `GET /`, `GET /-/capabilities`,
 `GET /-/types` and `GET /-/operations`, apply defaults and validate
 supplied values, but waive missing required request metadata. The
@@ -598,10 +608,10 @@ values using the same encoding and enforce reply requiredness. This
 does not change the representation body. Expose these response fields
 and allow request fields for permitted browser origins under [§3.9](#s3-9).
 
-On HTTP Call, send the complete supplied metadata in the Request and
+On POST Call, send the complete supplied metadata in the Request and
 mirror explicitly supplied declared values in `BDP-Meta-*` fields.
-Keep undeclared Call metadata in the Request only. Reject
-`BDP-Request-Metadata` on a Call with a bare 400 `invalid-parameter`
+Keep undeclared POST metadata in the Request only. Reject
+`BDP-Request-Metadata` on a POST Call with a bare 400 `invalid-parameter`
 before dispatch.
 Services MUST accept body-only clients. A mirror MUST have a corresponding
 body value and agree by decoded JSON type and value. Reject unknown,
@@ -614,13 +624,14 @@ flags without forwarding user values. When a discovery read is itself
 the user's target, send the explicitly supplied values on that read.
 When a Call returns a Reply, keep reply metadata in that Reply,
 including the terminal Reply when headers have already been sent.
-On **every successful Page**, including the initial Call POST and each
+On **every successful Page**, including the initial GET or POST Call and each
 continuation GET, services MUST send declared reply values using the GET
 response fields above. Clients MUST check requiredness, uniqueness and
 the declared scalar type before accepting the page. This applies to JSON
 and Markdown, including empty and final pages. Never add metadata to
-`items` or the Page object. An unsuccessful Call retains its ordinary
-Reply obligations. A bare Problem has none.
+`items` or the Page object. On a GET Call returning a whole Outcome, enforce the same declared
+reply fields in headers even on failure, fault or cancellation. A terminal
+stream Reply still carries its own metadata. A bare Problem has none.
 
 Never transmit service values to an unrelated scope or reuse them for
 another account. Metadata cannot replace credentials. Respect HTTP field
@@ -628,7 +639,7 @@ size limits and fail rather than truncate or silently drop a value.
 
 ###### [http-output-mode] Bind the standard preference to Accept
 
-GET has no Request body. For Calls, `Request.outputFormat` optionally
+GET has no Request body. For POST Calls, `Request.outputFormat` optionally
 selects a response format independent of transport. Mirror that choice
 in HTTP `Accept`. An absent header or a lone `*/*` adds no constraint.
 For any other mirror the requested offer must be acceptable at
@@ -683,22 +694,23 @@ An individual code selects one status. Several codes can share a status. No clie
 
 A retry hint concerns the unchanged request. `never` means do not automatically resubmit. `after-state-change` requires new evidence or changed conditions. `after-delay` requires waiting and honoring any Retry-After. These hints never grant permission to relax a guard, rotate an idempotency key or repeat an uncertain write. For a non-idempotent Call a client SHOULD supply an idempotency key when supported and persist it before the first attempt. Without one, loss of settlement can require application-specific reconciliation, and reissuing can duplicate effects. Never drop a refused key automatically. Use the original key and logical input for a protected retry within the accepted window.
 
-A dispatched domain failure uses 409 with a Reply as defined in [§5.4](#s5-4). For the three Call recovery cases that use 503, see [§5.8](#s5-8). A status alone cannot establish whether invocation occurred.
+A dispatched domain failure uses 409 with an Outcome as defined in [§5.4](#s5-4). For the three Call recovery cases that use 503, see [§5.8](#s5-8). A status alone cannot establish whether invocation occurred.
 
 ##### Requirements
 
 ###### [problem-response] Identify a refusal
 
 A service MUST return a Problem for a failed intrinsic before dispatch. Its status MUST equal the HTTP status. Use the stable URI `tag:bdp.dev,2026:problem/<code>` for each protocol code. An intermediary error or invalid response cannot stand in for a Reply.
-A dispatched fault carries the mapped Problem in its Reply. Once a
+A dispatched fault carries the mapped Problem in its Outcome. Once a
 stream has started the HTTP status stays 200. Carry the mapped Problem
 status in the terminal fault. A declared failure preserves the original
-typed `outcome.error` and has no Protocol Problem code.
+typed `error` and has no Protocol Problem code.
 
 Where HEAD is supported, include it in `Allow` and apply GET access,
 negotiation and conditional checks. Send no body, even for failures.
 Do not consume a continuation, dispatch a Call or start a subscription
-to answer HEAD. A status without a body cannot establish a Problem code.
+to answer HEAD. If answering HEAD would require Call dispatch, omit support for HEAD
+there and return 405. A status without a body cannot establish a Problem code.
 
 ### 3.7  Validators and caching <a id="s3-7"></a>
 
@@ -709,7 +721,31 @@ properties and representation format can still affect the response.
 Do not serve one caller's private result to another. A client that
 needs current state after a write revalidates the unpinned read. An
 operation POST does not invalidate unrelated cached URLs automatically.
-Use `no-store` for history pages with expiring cursors, changes and calls.
+
+##### Requirements
+
+###### [http-reuse] Reuse only authorized successes
+
+Send `Cache-Control: no-store` for POST, refusals and unsuccessful
+outcomes, including HTTP 200 cancellation. Also use `no-store` for
+Changes, expiring history windows, all Pages and streams whose final
+success cannot be known when sending headers. Only successful
+GET representations qualify for reuse. A safe declaration grants no
+sharing rights. Never derive reuse policy from idempotence, keyed retry
+support or a journaled result. HTTP reuse cannot replace a retry record.
+
+Service policy determines validators, freshness and sharing. Permit
+shared reuse only if the entire representation and every returned header
+(including metadata and correlation) may be disclosed to that audience.
+Vary on all selecting headers, including version, preferences and relevant
+metadata even when absent. When isolation cannot be assured, send `no-store`. Bound
+public reuse, including stale serving, by the permitted disclosure
+window. If access must be revocable immediately, require revalidation
+on every reuse or guarantee invalidation before the change takes effect.
+Require revalidation or set bounded freshness on rebindable URLs.
+Account for changes without writes. For scheduled publication require
+revalidation by the next visibility transition and prohibit stale reuse
+across it. A client can request revalidation with `Cache-Control: no-cache`.
 
 For protected or personalized discovery a service MUST prohibit shared
 caching. Send `Cache-Control: private, no-cache` to permit private storage
@@ -726,7 +762,32 @@ recheck access and select the current representation. If access is
 denied, return the applicable refusal without a protected validator,
 even when the supplied validator matches.
 
-An ETag validates the selected response bytes or their semantic equivalent under HTTP validator rules. When the validator matches `If-None-Match` on an authorized GET, return 304 without a body. Evaluate access before exposing a validator.
+Validate the method, binding, arguments, metadata and negotiated offer
+before applying HTTP preconditions. A validator must cover the selected
+authorized representation, including the effective operation binding,
+defaults and relevant dependencies. Scope validators to the authorized
+audience and compatible response fields. Equal bodies alone cannot
+justify reuse across principals, visibility or metadata changes. Do not
+validate a stored observation whose correlation or metadata can no
+longer be returned. A matching `If-None-Match` on a
+GET that would return a successful representation yields a bodyless 304
+with the applicable validator, variation and cache policy. Never substitute
+304 for denial, a refusal or unsuccessful settlement. Establish current
+success before validating, re-evaluating if necessary. A status of 200
+alone is insufficient. For open or provisional streams whose success
+is unknown until completion, offer no validators and
+refuse conditional reads (`If-None-Match`, including `*`) with 400
+`invalid-parameter` before dispatch. A connection opening successfully
+cannot establish a completed observation.
+
+A fresh cache hit reuses the original correlation and reply metadata
+without invoking the operation or issuing a receipt. The origin may
+execute to validate. On 304 omit `BDP-Call-Id`, `BDP-Cause` and reply
+metadata fields, even after re-evaluation. Reused IDs identify the
+original observation. Never infer a new parent link from a hit. Use the stored body and
+its matching headers together. Without a matching stored observation a
+304 supplies no result. A fresh whole JSON GET Call settlement carries
+its own correlation, even for equal values.
 
 ###### [validator-observation] Revalidate one observation
 
@@ -767,23 +828,22 @@ For cross-origin clients, explicitly allow the request headers a supported
 read needs and expose response headers a reader needs for continuation.
 An origin policy cannot confer permission to read or invoke a resource.
 
-For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose every response header specified by this protocol when present,
-including on errors. In particular, expose `Link`, `ETag`, `Allow`,
-`Retry-After`, `WWW-Authenticate` and advertised metadata fields.
-Allow `BDP-Request-Metadata` and declared request fields on preflight
+For allowed browser origins, answer preflight for the supported methods and necessary headers, including `BDP-Import-Key` for segmented import. Expose every response header specified by this protocol when present,
+including on errors. In particular, expose `BDP-Call-Id`, `BDP-Cause`, `Link`, `ETag`, `Allow`,
+`Cache-Control`, `Vary`, `Retry-After`, `WWW-Authenticate` and advertised metadata fields.
+Allow `If-None-Match`, `Cache-Control`, `BDP-Request-Metadata` and declared request fields on preflight
 for GETs from permitted origins. Permit `BDP-Version` and `Authorization` on preflight for supported authenticated reads and
 Calls. The exposure rule requires no new header on the underlying response. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
 
 ## 4  Read intrinsics <a id="s4"></a>
 
-The three meanings of `after` are deliberately distinct. Each excludes
-the supplied position. A supplied `limit` is a positive integer. For
-list and history a service may clamp it to the advertised maximum.
-Reject malformed controls with 400. Never silently restart a traversal.
+For Revisions and Changes, `after` excludes the supplied position and
+a supplied `limit` must be positive. History may clamp to its advertised
+maximum. Reject malformed controls with 400. Never silently restart.
 
 | Read | Value of `after` | What stays fixed |
 |---|---|---|
-| List | Full local ID | ID ordering only |
+| List | Unsupported. Follow Page `next` | Selected result and order |
 | Revisions | Opaque cursor from the next link | History of one ID at the opening read |
 | Changes | Decimal ordinal within an epoch | Position in one continuous scope log |
 
@@ -812,13 +872,13 @@ The last column gives the result for an explicit wildcard alone.
 | `/-/capabilities` | Markdown | Capabilities | 406 | Markdown |
 | `/-/types` | Markdown | Array | Lines | Markdown |
 | `/-/operations` | Markdown | Array | Lines | Markdown |
-| `/-/list` | Array | Array | Lines | Array |
+| `/-/list` | Markdown | Array | Lines | Markdown |
 
 All four discovery reads MUST also accept explicit `text/markdown`.
 Send `Vary: Accept` on negotiated responses, retaining other variation
 fields. Keep validators specific to the selected format and caller view.
 Use [§3.3](#s3-3) for JSON and JSONL. The discovery default does not
-extend to List, revisions, changes, export or other collections.
+extend to revisions, changes, export or other collections.
 
 Clients can request JSON explicitly or read the structured Markdown front matter.
 For example, a CLI honoring `--output-format json` requests JSON. A supported
@@ -944,7 +1004,11 @@ client with the extensions available in the configuration under test.
 It MUST be able to complete login against a service offering only the
 manual method and against one offering only the device method, given
 the required trusted configuration and user participation. An extension
-interface alone is insufficient. The same trust and credential handling
+interface alone is insufficient. For open or provisional streams whose success
+is unknown until completion, offer no validators and
+refuse conditional reads (`If-None-Match`, including `*`) with 400
+`invalid-parameter` before dispatch. A connection opening successfully
+cannot establish a completed observation. The same trust and credential handling
 requirements apply regardless of where the method executes.
 
 The client can choose either advertised method on a trusted mount before probing
@@ -1112,60 +1176,52 @@ The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42
 
 ### 4.3  List · `GET /-/list` <a id="s4-3"></a>
 
-Return whole current representations of visible resources in ascending
-order of full ID, once per ID. Include system resources. Omit retired IDs.
-There is one flat list. Beyond [simple predicates](#pages), filtering, projection, alternate sort orders and
-graph navigation require a separate operation.
-
-Compare the UTF-8 bytes of the stored ID in unsigned lexicographic order.
-Use the same comparison for ordering and for the exclusive lower bound.
-Decode the query value once. Do not compare percent-encoded spellings,
-fold case, or order path segments separately. The bound need not exist.
+List is the mandatory subset of [Core List](packages/core/core.lumen.md#list).
+For an explicit sort, richer filtering or projection use the installed
+operation. Interpret Markdown here as a [Page](#pages).
 
 ##### Requirements
 
-###### [list-live] Advance by full ID
+###### [list-live] Select current resources once
 
-Every HTTP scope MUST implement List. A service MAY require permission
-to enumerate even when the caller can read individual IDs. Enforce
-[authorization](#s3-8) before returning results. Apply caller visibility
-before predicates and limits. Recheck it on every continuation.
+Every scope MUST implement List. Check enumeration permission even
+when individual IDs are readable. Never report denial as an empty result.
+Include each visible current non-retired resource once, including readable
+system resources. Apply [predicates](#list-predicates) to whole authorized
+representations. Use an implementation-defined deterministic total order.
+Resolve ties deterministically even with explicit Core sort keys.
 
-An authorized walk with no eligible resources succeeds with an empty
-result. A service MUST NOT report denial or lack of List support as a
-successful empty walk. A gateway limited to lookup by ID cannot claim
-scope conformance.
+For the same scope, caller, visibility and data, equivalent requests via
+either binding MUST yield the same resources in the same order, independent
+of format and page size. A client may lower Core List to intrinsic List
+only when it preserves all semantics, permissions, effective limits and
+requested response features. Honor an explicit route. Never drop an option
+or switch routes on refusal.
 
-Return only IDs strictly greater than `after`, in ascending unsigned UTF-8 byte order. The bound need not exist. The server MUST return at least one item if any eligible ID remains. Each request sees live state. No cross-request snapshot is promised.
+###### [list-window] Bound the logical result
 
-###### [list-window] Bound the window
+Apply `limit` after ordering and before any Core projection. Omission or
+zero requests all matches. A positive integer requests the first that many
+or all if fewer match. Reject `after`, malformed or repeated limits,
+negative values and positive requests above an advertised `maxLimit` with
+400 `invalid-parameter`. This maximum constrains explicit positive inputs
+only. Keep all matches reachable through Pages even above that maximum.
+Never silently truncate. If the requested delivery exceeds work or retention
+resources, return 422 `limit-exceeded`. Services may bound concurrent
+walks and rate-limit new requests (429). A service cannot use a fixed
+total count cap to make a tail permanently unreachable.
 
-Return at most the supplied positive limit, clamped to the advertised maximum. If omitted choose a positive window size. Reject invalid limits with 400. Each item MUST be a whole representation.
+Return whole representations on this intrinsic. Plain JSON returns one
+array, JSONL one representation per line. Empty results give `[]` or
+zero lines. Without `bdp-format` or `Accept`, return a Markdown Page
+with a positive service-selected size unless supplied. Prefer Markdown
+on ties, including `*/*`, independent of user agent. A client wanting
+whole JSON should ask for `application/json`.
 
-#### Example
-
-For a scope whose visible IDs are `a`, `a/b/c`, `a/d` and
-`sys/aliases/z`, a reader can proceed as follows.
-
-| Request | IDs in the returned representations |
-|---|---|
-| `GET /-/list?limit=2` | `a`, `a/b/c` |
-| `GET /-/list?limit=2&after=a%2Fb%2Fc` | `a/d`, `sys/aliases/z` |
-| `GET /-/list?limit=2&after=sys%2Faliases%2Fz` | Empty |
-
-When `limit` is absent the service chooses a positive window size. Return
-at least one item whenever a visible match remains beyond the bound.
-Read each window against live state. For unpaged reads continue with the last returned
-`id.id` until an empty response. A short window alone need not signal
-completion. Deleting the boundary ID does not invalidate it. A new ID
-below the boundary is missed. A later ID can appear with its newest
-state. Forward traversal never returns the same ID twice. It supplies
-neither a snapshot nor a safe starting position for replication.
-
-The JSON body is the array itself. JSONL sends one complete representation
-per LF-terminated line. An empty result is `[]` in JSON and zero bytes in
-JSONL. The last ID in the data supplies the next `after` value. Only
-[revision history](#s4-4) needs a link to continue a fixed traversal.
+For example, `GET /blog/-/list?type=Post&limit=8&bdp-page-size=3&bdp-format=page`
+can deliver 3, 3 and 2 items. Follow only the returned `next` URLs.
+This selects the first eight in default order. Newest first requires
+an appropriate sort or a dedicated operation.
 
 ### 4.4  Revision history · `GET /{id}/-/revisions` <a id="s4-4"></a>
 
@@ -1356,7 +1412,7 @@ the source never commits again.
 
 ### 4.6  Installed types · `GET /-/types` <a id="s4-6"></a>
 
-Read the visible installed type descriptions. The only route parameter is [pageSize](#pages). The index links to each descriptor at its existing ID.
+Read the visible installed type descriptions. The only route parameter is [bdp-page-size](#pages). The index links to each descriptor at its existing ID.
 
 ##### Requirements
 
@@ -1397,7 +1453,7 @@ Explicit JSON returns `[]`. Explicit JSONL returns zero lines.
 
 ### 4.7  Installed operations · `GET /-/operations` <a id="s4-7"></a>
 
-Read the visible installed operations. The only route parameter is [pageSize](#pages). Reading a visible description grants no right to invoke it.
+Read the visible installed operations. The only route parameter is [bdp-page-size](#pages). Reading a visible description grants no right to invoke it.
 
 ##### Requirements
 
@@ -1421,7 +1477,7 @@ An item with `id.id` equal to `demo/matches` supplies the target used in [§5.5]
 
 ### 4.8  Pages · `GET /-/pages/{token}` <a id="pages"></a>
 
-Start in a browser with `GET /blog/-/list?type=Post&body.published=true&pageSize=8`.
+Start in a browser with `GET /blog/-/list?type=Post&body.published=true&bdp-page-size=8`.
 Follow **Next page**. No prior discovery, cursor construction or request body is needed.
 
 ##### Requirements
@@ -1430,60 +1486,63 @@ Follow **Next page**. No prior discovery, cursor construction or request body is
 
 List, Types and Operations MUST offer bounded delivery. The same
 requirement applies to a safe Call with a finite `seq<T>` success.
-Pure implies safe. A service MAY explicitly support pages for other
+A service MAY explicitly support pages for other
 sequence or stream Calls, Revisions, Changes or Export. Never infer
 that an open stream can be materialized or that a write can be
 redispatched. A scalar, including an array value, has no Page offer.
 
 Select machine pages with `Accept: application/json;bdp=page`, the
-GET override `format=page` or the Call preference `outputFormat: "page"`
+GET override `bdp-format=page` or the POST Call preference `outputFormat: "page"`
 under [§3.5](#s3-5). The response Content-Type MUST include `bdp=page`.
-For browser navigation, a GET with `pageSize` and no preference defaults
-to a Markdown page. An explicit Markdown selection with `pageSize`
+Intrinsic List always delivers Markdown as a Page. On other paginable
+reads outside Call, a GET with `bdp-page-size` and no preference defaults
+to a Markdown page. An explicit Markdown selection with `bdp-page-size`
 also requests a Markdown page. Without a page request use ordinary
 framing. Plain JSON always means the whole result within logical
 bounds. Do not reinterpret it as a Page.
 
-A single positive decimal `pageSize` optionally bounds one delivery.
-On a Call put it on the POST URL, outside arguments. With no size a
+A single positive decimal `bdp-page-size` optionally bounds one delivery.
+On a Call put it on the GET or POST URL, outside arguments. With no size a
 Page request uses a positive service default. Check input media first.
 Reject a repeated or invalid size, a size on a scalar, or a size with
-whole JSON with 400 `invalid-parameter` before execution. Reject a size alone on a Call with the same 400.
-Require an explicit Page or Markdown choice there. Return 406 for an unavailable offer. Vary on
+an unpaged format with 400 `invalid-parameter` before execution. Reject a size alone on a Call with the same 400.
+Negotiate before checking size compatibility. Never use size to
+filter offers. A size on Call requires an explicit Page or Markdown
+choice. Return 406 for an unavailable offer. Vary on
 Accept. A successful page is finite even for an open stream.
 
 When [Capabilities.pages](#s7-3) is present, the service MUST clamp
-each positive `pageSize` to at most `maxPageSize`. A larger decimal is
+each positive `bdp-page-size` to at most `maxPageSize`. A larger decimal is
 valid even when it exceeds the implementation's integer range. Compare
 before narrowing. The effective page size bounds one delivery only.
-For example, a List with a logical limit of 250, `pageSize=400` and a
+For example, a List with a logical limit of 250, `bdp-page-size=400` and a
 ceiling of 100 can deliver 100, 100 and 50 matches in successive pages.
 
 On a continuation offer the preceding page's media first. Allow Page
-and Markdown only. Carry an explicit GET `format` unchanged in each
+and Markdown only. Carry an explicit GET `bdp-format` unchanged in each
 successor URL. Otherwise preserve the selected format as the default
 for that branch's successor. Retrieving one position in two formats
 must not change either branch's default, even when retried out of order.
 
-For ordinary JSON on List, Types, Operations and Revisions return a
+For ordinary JSON on intrinsic List, Types, Operations and Revisions return a
 bare array. For Page return the Page object directly, even for one
 page, an empty result or a Call. Read later pages by GET alone. No
 channel is created.
 
 | Request under `https://example.org/blog/` | Successful representation |
 |---|---|
-| `GET /blog/?format=json` | Service descriptor |
-| `GET /blog/-/types?format=json` | Array |
-| `GET /blog/-/types?pageSize=8&format=page` | Page object |
-| `GET /blog/-/operations?pageSize=8&format=markdown` | Markdown page |
-| `GET /blog/-/list?type=Post&body.published=true&pageSize=8&format=markdown` | Markdown page |
+| `GET /blog/?bdp-format=json` | Service descriptor |
+| `GET /blog/-/types?bdp-format=json` | Array |
+| `GET /blog/-/types?bdp-page-size=8&bdp-format=page` | Page object |
+| `GET /blog/-/operations?bdp-page-size=8&bdp-format=markdown` | Markdown page |
+| `GET /blog/-/list?type=Post&body.published=true&bdp-page-size=8&bdp-format=markdown` | Markdown page |
 
 A [Page](packages/core/wire.lumen.md#page) has a required array `items` of zero to the effective page size in whole ordered
 elements and an optional absolute URL `next`. Omit the link
-on completion. Never use null. A short or empty page can have a successor except on intrinsic List.
+on completion. Never use null. A short nonempty page can have a successor.
+An empty page can have one except on intrinsic and installed Core List.
 List MUST return at least one visible match on every nonfinal page,
-scanning past empty windows as needed. A short nonempty List page may
-have a successor. An empty List page is final.
+scanning past empty windows as needed. An empty List page is final.
 For other walks a service can bound work independently of output size. Advance the scan
 on finite walks, including pages without matches. A quiet stream may
 remain open. Only a successful page without a successor ends the walk.
@@ -1504,14 +1563,14 @@ targets. Distinguish an empty intermediate page from an empty result.
 ```markdown
 ---
 items: []
-next: "https://example.org/blog/-/pages/abc123?format=markdown"
+next: "https://example.org/blog/-/pages/abc123?bdp-format=markdown"
 ---
 
 # Resources
 
 No matches on this page.
 
-[Next page](https://example.org/blog/-/pages/abc123?format=markdown)
+[Next page](https://example.org/blog/-/pages/abc123?bdp-format=markdown)
 ```
 
 An empty final page in JSON and Markdown follows. Neither offers a successor.
@@ -1550,19 +1609,27 @@ materializing the entire result. Expiry gives 410 `cursor-expired`. Do not resta
 silently. A failed read never proves completion.
 
 Apply filters before logical limits. Page size bounds each delivery
-independently of a requested total or operation ceiling. Preserve List
-ID order and live semantics, Revisions and Export cuts, and Changes
+independently of a requested total or operation ceiling. For both List bindings preserve membership, order, selected values and
+pins across inserts, edits and retirements. A fresh initial read can see
+new state. Reauthorize every continuation and retry. Refuse if the original
+authorized result cannot be delivered unchanged. If stability cannot
+be provided within resource bounds, refuse with 422 `limit-exceeded`
+before sending the first page. For subsequent reads use the applicable
+access refusal on lost permission and 410 `cursor-expired` for an
+expired or irrecoverably lost result. Losing a result before the promised
+minimum lifetime under unchanged authorization violates the guarantee.
+Never substitute a fresh walk. Preserve Revisions and Export cuts, and Changes
 ordinals and transaction markers. Carry entire export records as items
 and reconstruct the original file in order. Do not combine outer page
 links with route-specific next links. Never split an array-valued item.
 A Call failure before a page is sent retains its ordinary unsuccessful
-Reply. An interrupted page is incomplete.
+JSON settlement for the method. An interrupted page is incomplete.
 
 A client can abandon a walk at any time. Do not require a client to
 hold a transaction open. A continuation is a delivery mechanism and
 does not acknowledge receipt or extend a write transaction.
 
-###### [list-predicates] Narrow a bootstrap read
+###### [list-predicates] Narrow a bootstrap read <a id="list-predicates"></a>
 
 On `/-/list`, accept equality on `type` and direct scalar `body.FIELD`
 properties. Apply type lookup and compare visible values before paging.
@@ -1573,15 +1640,17 @@ Reject malformed, duplicate and unsupported predicates with 400
 `invalid-parameter`. Never silently broaden the request.
 
 > **Open** — Exercise scalar quoting, exact versus inherited type
-> selection and envelope field names separately. List retains full-ID
-> ordering. Use a query operation for a date sort.
+> selection and envelope field names separately. Use Core sort or a query operation
+> for a date sort.
 
 ## 5  Invocation <a id="s5"></a>
 
 ### 5.1  The invocation model <a id="s5-1"></a>
 
-A reflected intrinsic retains its fixed HTTP binding and MUST NOT be
-dispatched through Call. A Call targets the operation resource’s path
+Intrinsics retain their fixed HTTP bindings. Reflection alone does not
+make them callable. Installed Core Show and List are callable operations.
+Core Export and Import retain only their specialized backup bindings.
+A Call targets the operation resource’s path
 in the scope. A client that knows the contract can invoke
 it without first fetching the descriptor. The same rules apply to an
 installed operation and to a callable created at runtime.
@@ -1593,9 +1662,10 @@ the operation. Once dispatched, the operation settles once. A client can
 lose contact before learning the outcome. Delivery of an item proves
 neither commitment nor successful completion.
 
-### 5.2  Call · `POST /{opPath}/-/call` <a id="s5-2"></a>
+### 5.2  Call · GET and POST at `/{opPath}/-/call` <a id="s5-2"></a>
 
-The path identifies the callable resource. Send a Request as JSON or as the first line of a JSONL upload. Receive a JSON Reply, a Markdown success or an item stream. See [pageSize](#pages) for paged results.
+Use one operation address. POST carries a Request as JSON or as the
+first line of a JSONL upload. GET carries arguments in the query. See [bdp-page-size](#pages) for paged results.
 
 ##### Requirements
 
@@ -1603,9 +1673,98 @@ The path identifies the callable resource. Send a Request as JSON or as the firs
 
 The caller MUST use the operation’s actual path in the target scope. The service MUST support direct invocation without requiring a preceding descriptor read. Where [disclosure is permitted](#s3-8), return 404 for an unknown target and 410 for a retired permanent target.
 
-###### [call-success-always-200] Return successful results in the Reply
+###### [call-safe-get] Bind a safe invocation without a body
 
-A successful call MUST return 200 even when it creates a resource. Return the created value inside the success outcome. Never send Location. Use the status mapping in [§5.4](#s5-4) for failures.
+Exclude the specialized Core Export and Import bindings from both
+Call methods, even when safe. Identify them by Core authority and
+member name. A known such target under `/-/call` admits neither GET
+nor POST. Apply the normal disclosure and 405 rules there.
+
+For ordinary callable operations retain POST. Also support GET when
+the resolved callable declares
+`safe: true` and the invocation is query-expressible. Resolve and
+authorize before disclosing method support. For false or absent safety,
+or a signature requiring non-query input, reject GET before dispatch
+with 405 `method-not-allowed` and an accurate `Allow`. Idempotence
+alone never enables GET. Only GET and POST can dispatch Call. Dispatch
+the same authorized operation revision whose safety and signature were
+checked. If the binding changes, refuse or repeat validation, including
+authorization, against the replacement before execution. Never retry a
+refused GET as POST or through another binding.
+
+For GET Call require no body. Use UTF-8 form decoding. Split the raw
+query at `&` and each pair at its first `=`. In each name and value
+replace raw `+` with space, then percent-decode once and decode as
+UTF-8. Thus `+` and `%20` both yield space, `%2B` yields literal plus
+and `%252B` yields the three characters `%2B`. Apply this before type
+binding, including the split between ID and opaque revision. Never
+decode again or apply form decoding to path segments.
+Separate Protocol controls, then bind exact declared names. Use literal
+strings (including empty strings), lowercase `true` and `false`, JSON
+number syntax for numeric types and [local references](#s1-2) for typed
+references. Enforce declared formats, ranges and constraints. Resolve
+aliases first. Repeat a name for elements of a one-dimensional array
+of these types, preserving order and duplicates even for a single element.
+Apply the same omission, default and requiredness rules as POST.
+
+For example, given a reference `target`, a string `label` and a string
+array `tag`, this GET Call query binds the following POST arguments.
+
+`?target=x%2F%252D%40r+1%2B%40a%252B&label=x%40r+1%2B&tag=a+b&tag=a%2Bb&tag=a%20b`
+
+```json
+{
+  "target": {"id": "x/%2D", "rev": "r 1+@a%2B"},
+  "label": "x@r 1+",
+  "tag": ["a b", "a+b", "a b"]
+}
+```
+
+An input marked `metadata.sensitive: true` under
+[Model](packages/model/model.lumen.md#parameterdeclaration) has no URL
+encoding. If required without a default, GET is unavailable for the
+operation (405). Otherwise GET may omit it and normal defaults apply.
+Reject any supplied occurrence of such an input on an otherwise eligible
+GET with 400 `invalid-parameter` before dispatch, even if empty or equal
+to its default. Do not echo the value in diagnostics. Clients MUST choose
+POST before constructing a URL for any supplied sensitive argument,
+including other data known to be sensitive. Never probe with GET first.
+Supply it in POST `arguments`. The operation retains its safety guarantee.
+
+A required input without a default must have a query encoding.
+A name starting with `bdp-` cannot bind an argument on GET. A required
+one without a default precludes GET. Otherwise omit it to use GET or
+supply it in POST arguments. Names such as `format` and `pageSize`
+bind only as declared arguments on GET Call. Optional
+or defaulted complex inputs may be omitted. Use POST for explicit null,
+empty arrays, records, ambiguous alternatives, nonlocal references,
+sequence or stream inputs, sensitive or oversized arguments and Request
+fields such as provenance, parent links and retry keys. Keep metadata
+in [GET headers](#s3-5). Reject a GET body, malformed encoding, unknown
+or repeated scalar names, missing required inputs and unsupported or
+invalid supplied values before dispatch with 400 `invalid-parameter`.
+Never infer a type by parsing a string as JSON.
+On POST keep arguments in the Request. Reject query arguments and
+`bdp-format` there. Allow `bdp-page-size` under [§4.8](#pages).
+
+For example, `GET /blog/posts/newest/-/call?count=8` with JSON Accept and
+a POST to the same path with `{"arguments":{"count":8}}` select the same
+logical result under the same conditions.
+
+Suppose `posts/newest` is a dedicated safe operation returning the eight
+most recently published visible posts for `count=8`, breaking equal dates
+by a stable editorial sequence. Omit drafts. At 11:59:40 UTC the next
+post is scheduled for noon. With no required request context and all
+fields public, the whole JSON GET may send
+`Cache-Control: public, max-age=20, must-revalidate`, `Vary: Accept, BDP-Version` and an ETag.
+At noon the next read includes the scheduled post and drops the previous
+eighth. Return the new success and validator even if no write occurred.
+If the service cannot predict the transition, require revalidation.
+The corresponding POST still returns a Reply with `no-store`.
+
+###### [call-success-always-200] Return a successful invocation
+
+A successful call delivering a result MUST return 200 even when it creates a resource. Return the created value inside the success outcome. Never send Location. Use the status mapping in [§5.4](#s5-4) for failures.
 
 ###### [call-local-scope] Execute in the addressed scope
 
@@ -1644,7 +1803,7 @@ The service MUST NOT relay the caller’s credential to another service.
 
 ###### [call-dispatch-rule] Distinguish refusal from execution
 
-Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the Reply, except for Markdown, pages and item streams as specified in [§4.8](#pages) and [§5.5](#s5-5).
+Before dispatch reject malformed arguments with 400, an unacceptable response format with 406 and an unsupported request encoding with 415. A pre-dispatch refusal MUST be a bare Problem with no Outcome. After dispatch communicate settlement in the method’s JSON encoding, except for Markdown, pages and item streams as specified in [§4.8](#pages) and [§5.5](#s5-5).
 
 #### Example
 
@@ -1652,7 +1811,7 @@ A client with the address and input contract can send the [request in §5.5](#s5
 
 ### 5.3  Arguments and request context <a id="s5-3"></a>
 
-For `application/json`, send one Request. Each supplied parameter is a property
+For POST with `application/json`, send one Request. Each supplied parameter is a property
 of `arguments`. Encode `seq<T>` as a complete array at its declared name. A `stream<T>` input requires JSONL.
 The caller sends only the names and values it binds.
 
@@ -1661,7 +1820,7 @@ A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
 arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
 [retry protection](#s5-8). See the [complete request](#s5-5).
 
-Provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
+On POST, provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
 identity or service-set commit facts.
 
@@ -1669,7 +1828,7 @@ identity or service-set commit facts.
 
 ###### [call-input] Bind the Request
 
-The caller MUST supply an `arguments` object. Omit `idempotencyKey`
+On POST the caller MUST supply an `arguments` object. Omit `idempotencyKey`
 when retry protection is unnecessary. Each supplied `calledBy`,
 `causedBy` or `idempotencyKey` MUST be a string. An explicit null or
 any other non-string value in these envelope fields requires a bare
@@ -1740,29 +1899,51 @@ A Result expresses domain success or declared failure. An Outcome also
 covers an execution fault or cancellation. A Reply combines that
 outcome with correlation and optional transaction and metadata fields.
 
+For whole JSON on POST return a Reply. For whole JSON on GET Call
+return its `Outcome<T,E>` directly as `application/json`, for example
+`{"kind":"success","value":42}`. Apply the same status and arm rules
+below, reading `kind`, `error` and `problem` directly on GET. This also
+applies to unsuccessful JSON settlement before a presentation, Page or
+stream begins. A bare Problem uses `application/problem+json` and carries
+no invocation correlation. Preserve Page, Markdown and item framing,
+including the full marked terminal Reply on a stream error.
+
+For example, a successful whole JSON GET Call can return
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+BDP-Call-Id: "c7"
+BDP-Cause: "c7"
+Cache-Control: private, no-cache
+Vary: Accept, BDP-Version
+
+{"kind":"success","value":42}
+```
+
 | Observation | Meaning |
 |---|---|
 | Bare Problem before dispatch | This attempt did not run. A retry refusal alone says nothing about the original attempt. |
-| JSON Reply with success | HTTP 200, including a call that created a resource |
+| JSON Outcome with success | HTTP 200, including a call that created a resource |
 | Markdown success | HTTP 200 with a projected, settled value |
-| JSON Reply with canceled | HTTP 200 with `outcome.kind` equal to `canceled` |
-| JSON Reply with failure | HTTP 409 with the declared error E |
-| JSON Reply with fault | The enclosed Problem supplies the HTTP status |
+| JSON Outcome with canceled | HTTP 200 with the `canceled` arm |
+| JSON Outcome with failure | HTTP 409 with the declared error E |
+| JSON Outcome with fault | The enclosed Problem supplies the HTTP status |
 | Stream starts with HTTP 200 | Items can be consumed provisionally |
 | Clean stream completion without error | Successful read |
 | Terminal error | Failure, fault or cancellation |
 | Missing or invalid settlement after dispatch | Outcome unknown |
 
-For machine replies, read the envelope before interpreting the status. For example, an
+For machine responses, read the settlement before interpreting the status. For example, an
 unknown argument fails before dispatch. An operation that refuses a
 claim because another caller already holds it has run. If the operation
-declares that refusal, the client reads the error from `outcome.error`
+declares that refusal, the client reads the error from `error`
 on the `failure` arm. A service failure during execution instead carries
-a Problem in `outcome.problem` on the `fault` arm. Once a stream starts,
+a Problem in `problem` on the `fault` arm. Once a stream starts,
 check for a terminal error and verify transport completion.
 
 Protocol determines HTTP status. Operations cannot override it. A settled
-JSON cancellation MUST use HTTP 200 with a canceled Reply, including
+JSON cancellation MUST use HTTP 200 with a canceled Outcome, including
 required reply metadata. Cancellation is a settled outcome. This
 protocol defines no portable request to initiate it. A timeout,
 disconnect or lost terminal record proves neither cancellation nor
@@ -1781,7 +1962,7 @@ After dispatch, a service calling another service MUST translate an
 upstream domain error to `failure` only when it means a failure declared
 by this operation. In that case return the matching error in the declared
 shape. Neither a matching HTTP status nor a matching code alone suffices.
-Otherwise return a `fault` Reply. Use a specific protocol Problem when
+Otherwise return a `fault` Outcome. Use a specific protocol Problem when
 its meaning fits. If none fits, use `upstream-failure` with status 502.
 For a JSON fault this is also the HTTP status. In a stream already
 opened with 200, report the fault in the terminal Reply. An upstream
@@ -1823,7 +2004,7 @@ Readers MUST tolerate an unfamiliar non-domain outcome arm without treating it a
 ### 5.5  Streaming results <a id="s5-5"></a>
 
 For a direct sequence success, JSON materializes a finite array in the
-Reply. Markdown projects the finite result. JSONL and SSE deliver items
+Outcome. Markdown projects the finite result. JSONL and SSE deliver items
 directly. Where [paged delivery](#pages) applies, each bounded portion
 can use Page or Markdown. This never adds whole JSON for a stream.
 
@@ -1843,6 +2024,7 @@ before execution, even for an empty or already completed stream.
 | `seq<T>` | JSON, JSONL | JSON, Markdown, JSONL, SSE |
 | `stream<T>` | JSONL | JSONL, SSE |
 
+The request column applies to POST. GET Call has no input media.
 All listed offers are required. Formats follow the signature even when
 a client only wants a prefix. A bounded operation can expose a finite
 sequence explicitly. Transport does not introduce a bound. Intrinsic
@@ -1870,8 +2052,8 @@ retains its stream format. Settlement does not certify delivery.
 Neither retries nor continuation reads synthesize invocation frames.
 
 Apply the [offer table](#call-offers)
-to the two directions independently. Check `Content-Type` first (415),
-then negotiate `Accept` under [§3.2](#s3-2) (406). The default is
+to the two directions independently. On POST check `Content-Type` first (415).
+For both methods negotiate the response under [§3.2](#s3-2) (406). The default is
 the first response offer. A stream therefore defaults to JSONL.
 
 For Markdown, settle the invocation before sending HTTP 200. Render
@@ -1948,7 +2130,14 @@ operation does not by itself make the two operations atomic.
 
 ###### [call-correlation] Preserve call and cause identity
 
-Every Reply MUST carry its own `callId` and the `cause` of the initiating work. Use `calledBy` and `causedBy` for parent links. A transaction token identifies a commit, never a continuation or an invocation key.
+For every whole GET Call Outcome, send exactly one `BDP-Call-Id` and
+one `BDP-Cause` response field. Encode each as an ASCII JSON string
+using the escaping rules of [§3.5](#s3-5). Require both fields and
+declared reply metadata before accepting settlement. Missing, repeated
+or invalid correlation leaves settlement unknown. Never synthesize an
+invocation from a cache hit, continuation or intrinsic resource read.
+
+Every Reply MUST carry its own `callId` and the `cause` of the initiating work. Use `calledBy` and `causedBy` on POST for parent links. A transaction token identifies a commit, never a continuation or an invocation key.
 
 For a new root invocation the service MAY use its fresh call ID as the
 cause. Synchronous nested work inherits the cause and records its
@@ -1957,7 +2146,15 @@ initiating cause in `causedBy`. Never mint a new cause on keyed replay.
 
 ### 5.7  Transactions and effects <a id="s5-7"></a>
 
-An operation marked safe commits no change. An atomic operation commits
+A safe operation MUST request no state change or other external
+effect, directly or through nested work. Invoke only safe operations
+from safe execution. Refuse an unsafe or unknown nested target before
+dispatch, including after rebinding. Incidental access logs, metrics and
+retry bookkeeping are permitted. Sending a message, charging an account
+or enqueuing a write at the caller's request is unsafe even without a
+local commit. The same safety guarantee applies on POST.
+
+An atomic operation commits
 its effects together or leaves none. Other operations define their own
 effect boundaries. A failed operation may have committed earlier work.
 Only the service can attest which changes committed. Delivery of a
@@ -1969,7 +2166,7 @@ success status at the start of a stream makes no atomicity claim.
 
 ###### [call-stream-retry] Protect effects across retries
 
-A caller MAY supply an opaque string `idempotencyKey` on any Call.
+A caller MAY supply an opaque string `idempotencyKey` on any POST Call.
 The operation descriptor advertises support through `idempotency`.
 If the service cannot honor a supplied key, refuse before dispatch
 with a bare 501 `capability-not-supported` Problem. Never ignore a key.
@@ -2106,7 +2303,9 @@ The two bags are independent, even when a key occurs in both.
 A relay forwarding the same backup MUST preserve both bags, including
 unknown keys and nested values. JSON spelling and object order may change.
 An importer MUST accept unfamiliar keys and ignore the contents for BDP
-processing. Removing both bags MUST leave authorization, snapshot and
+processing. The encoded bags count toward the import request byte
+limit like all other bytes. Once admitted for transfer, removing both
+bags MUST leave authorization, snapshot and
 continuation selection, validation, conflict handling, counts and restored
 state unchanged. Never copy these values into resource metadata or
 provenance. A later export need not reproduce them.
@@ -2151,7 +2350,7 @@ other revision false. Include the head even when it is a tombstone.
 These fields are optional outside history. Do not infer a head from an
 omitted marker. A historical export reads the revision store even when
 the change log has been compacted. List is unsuitable for this job
-because successive windows see different states.
+because it supplies no matching change position or history.
 
 ##### Requirements
 
@@ -2260,14 +2459,19 @@ positive bounds apply to a single-file request and to each segment.
 Count resource records only. Count UTF-8 JSONL bytes after content
 decoding, including framing and line endings. Reject an oversized request
 with 413 `request-too-large` before accepting any part of it. Preserve
-earlier progress. Never split a line to fit a bound.
+earlier progress. A 413 consumes neither the first key nor a continuation
+position. The sender may repartition that unaccepted input at whole
+line boundaries and send a smaller segment at the same position.
+Never split a line to fit a bound.
 
 Only the presence of `intrinsics.import.segmented` offers segmented
 upload. Otherwise reject `segmented=true` with 501
 `capability-not-supported` before effects. Keep the single-file route.
 Start with `POST /-/import?segmented=true` and exactly one fresh
 `BDP-Import-Key` header using the [IdempotencyKey](packages/core/wire.lumen.md#idempotencykey)
-syntax. It identifies the first request for retry only. Reject a missing,
+syntax only. The recovery interval below applies instead of the Call
+retry window. The key identifies the first request for retry only.
+Reject a missing,
 malformed or repeated key, or its use outside that first request or
 its retries, with 400 `invalid-parameter`.
 
@@ -2331,8 +2535,12 @@ position never resets the transfer to an earlier one.
 
 Advertise a positive `segmented.minLifetimeSeconds`. Protect the first
 key from initial acceptance, each next URL from first issuance and
-each saved response from settlement for at least that interval. Keep
-unsettled attempts protected. Clients measure conservatively from the
+each saved response from settlement for at least that interval.
+Keep the key or URL usable for replay until its saved response loses
+protection, even if the original admission deadline has passed.
+For example, with a 60-second guarantee, a URL issued at second 0
+and settled at 59 MUST replay the final report at second 61.
+Keep unsettled attempts protected. Clients measure conservatively from the
 start of the corresponding POST. A retry does not extend a deadline.
 Refuse expired continuations with 410 `cursor-expired`. Never replace an
 expired or uncertain transfer automatically. After losing recovery
@@ -2531,8 +2739,7 @@ Durably apply an event or record its pending work before advancing.
 A transaction token groups events but does not prove receipt of the
 complete transaction. This procedure alone promises no atomic replay.
 
-With only [List](#s4-3) and [Show](#s4-2), repeat live walks from the
-beginning to discover new IDs. Revalidate previously paired resources
+With only [List](#s4-3) and [Show](#s4-2), start fresh List reads to discover new IDs. Revalidate previously paired resources
 individually. Compare the fields owned by the mapping against the last
 confirmed observations at both ends. If both changed incompatibly,
 preserve both observations for resolution. For reusable IDs, require
@@ -2575,7 +2782,7 @@ front matter under the rules of [§3.2](#s3-2).
 Render a readable Markdown summary of the visible scope traits, offered
 intrinsics and their declared limits. Preserve explicit values, including
 false. An absent maximum supplies no bound to print. Do not infer limits
-for individual Calls. For example, the [document below](#s7-3) advertises a List maximum of 500
+for individual Calls. For example, the [document below](#s7-3) accepts explicit positive List limits through 500
 and a revisions maximum of 100, with a separate page ceiling of 100.
 
 ```markdown
@@ -2584,7 +2791,7 @@ and a revisions maximum of 100, with a separate page ceiling of 100.
 Durable storage, versioned revisions, permanent IDs, provenance supported.
 
 - Show
-- List (limit up to 500)
+- List (positive limit up to 500)
 - Revisions (limit up to 100)
 - Changes (SSE supported)
 - Types
