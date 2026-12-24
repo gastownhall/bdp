@@ -714,6 +714,22 @@ type ImportConflict {
 }
 ```
 
+### ImportProgress
+
+A 202 response identifies the next upload position for a
+[segmented import](../../protocol.lumen.md#segmented-import).
+Record positions count from the beginning of the file.
+
+```lumen!
+type ImportProgress {
+  ---jsonschema: { minimum: 1 }
+  receivedThrough: integer,
+  ---jsonschema: { minimum: 0 }
+  acceptedThrough?: integer,
+  next: AbsoluteUri
+}
+```
+
 ### ImportReport
 
 The report summarizes imported and skipped records and describes conflicts.
@@ -1007,7 +1023,18 @@ type IntrinsicCapabilities {
   types: {},
   operations: {},
   export?: { history: bool, continuation?: bool },
-  import?: { history: bool, atomic?: bool },
+  import?: {
+    history: bool,
+    atomic?: bool,
+    ---jsonschema: { minimum: 1 }
+    maxRecords?: integer,
+    ---jsonschema: { minimum: 1 }
+    maxBytes?: integer,
+    segmented?: {
+      ---jsonschema: { minimum: 1 }
+      minLifetimeSeconds: integer
+    }
+  },
   call?: {}
 }
 ```

@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:bb121c2d29337af3dece5c6554be9c00ec57d03bb5726dcb5582b06f1c7a9b11:core
+authority: urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:core
 imports:
   model:
-    authority: urn:bdp:rc7:bb121c2d29337af3dece5c6554be9c00ec57d03bb5726dcb5582b06f1c7a9b11:model
+    authority: urn:bdp:rc7:31471ad819f842aaaf59d1650a0f4159294c3fac88dbc63a1f25be8f94d15b62:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -871,6 +871,23 @@ beadSchemas:
         optional: true
       reason:
         type: string
+  ImportProgress:
+    properties:
+      receivedThrough:
+        type: model.integer
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      acceptedThrough:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      next:
+        type: model.AbsoluteUri
   ImportReport:
     properties:
       imported:
@@ -1014,6 +1031,29 @@ beadSchemas:
             type: bool
           atomic:
             type: bool
+            optional: true
+          maxRecords:
+            type: model.integer
+            optional: true
+            $metadata:
+              jsonschema:
+                minimum: 1
+            minimum: 1
+          maxBytes:
+            type: model.integer
+            optional: true
+            $metadata:
+              jsonschema:
+                minimum: 1
+            minimum: 1
+          segmented:
+            properties:
+              minLifetimeSeconds:
+                type: model.integer
+                $metadata:
+                  jsonschema:
+                    minimum: 1
+                minimum: 1
             optional: true
         optional: true
       call:

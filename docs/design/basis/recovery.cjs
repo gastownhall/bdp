@@ -142,6 +142,7 @@ module.exports = (schema, protocol) => {
     return ({ id, rev }) => (rev ? history.get(JSON.stringify([id, rev])) : heads.get(id));
   };
   require("./prefix.cjs")(schema, begin, [a, b, newer]);
+  require("./import-segments.cjs")(schema, begin, [a, b, newer]);
   const prefix = [begin, a];
   assert.throws(() => restore(prefix));
   const complete = [...prefix, b, newer, end];
