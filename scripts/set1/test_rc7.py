@@ -10,6 +10,25 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class ProviderExamples(unittest.TestCase):
+    def test_member_binding_example(self):
+        from member_paths import declarations, pointer, relative, resolve
+
+        text = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
+        example = text.split("contain the following binding fragment.", 1)[1]
+        body = json.loads(example.split("```json", 1)[1].split("```", 1)[0])
+        module = {"operations": {"member": {}}}
+        (declaration,) = declarations({"modules": {"module": module}})
+        name = relative(declaration[0])
+        self.assertEqual(name, "module/member")
+        self.assertEqual(pointer("members", name), "/members/module~1member")
+        self.assertIn(f"`{pointer('members', name)}`", example)
+        self.assertEqual(resolve(body["members"], name), "actions/42")
+        with self.assertRaises(KeyError):
+            resolve(body["members"], "module.member")
+        module["beadTypes"] = {"member": {}}
+        with self.assertRaisesRegex(ValueError, "duplicate member module/member"):
+            list(declarations({"modules": {"module": module}}))
+
     def test_publication_schedule(self):
         from datetime import datetime, timezone
 

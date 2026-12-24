@@ -239,8 +239,20 @@ An import introduces a separate package. The proposed `imports` mapping
 binds a local alias to an authority and exact version. Resolve names in
 the current module and then enclosing modules. A qualified name such as
 `issue.Issue` selects a declaration within a module or imported package.
-Reject ambiguous qualifiers. The installed path spelling of nested members
-remains open.
+Reject ambiguous qualifiers. Preserve that qualified spelling in source.
+For installation, follow [member-path](model.lumen.md#member-path-derive-the-relative-member-name)
+and [member-target](model.lumen.md#member-target-resolve-the-installed-address).
+
+For example, an operation named `member` in module `module` has
+`memberName` equal to `module/member`. The installed Package body may
+contain the following binding fragment.
+
+```json
+{"members":{"module/member":{"id":"actions/42"}}}
+```
+
+The JSON Pointer `/members/module~1member` selects the address in this
+body. Use the mapped ID `actions/42` regardless of the CLI mount.
 
 #### [package-value-reference] Distinguish reuse from identity
 

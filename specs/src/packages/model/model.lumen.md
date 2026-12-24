@@ -1070,13 +1070,16 @@ descriptor ID or descriptor envelope authority.
 ### CLI examples
 
 The table illustrates lowering after parsing flags and resolving the
-operation ID. Put the named inputs in Request.arguments. Supply an optional
+operation ID. Select the scope through the mounted service URL.
+Omit `arguments.scope` even for the current scope. A scope inside a
+declared reference retains its own meaning. Put the named inputs in
+`Request.arguments`. Supply an optional
 idempotency key on the Request when retry protection is needed. Preserve resource metadata inside the
 arguments independently of request metadata.
 
 | Command intent | Single-target Core arguments |
 | --- | --- |
-| Create a task with a title | Supply scope (null for the current scope), concrete type and `body: {title: ...}`. Use `requestedId: {kind: exact, value: ...}` for an explicit ID. |
+| Create a task with a title | Supply `{"type":"issue/Task","body":{"title":"Plan launch"}}` as the arguments. Use `requestedId: {kind: exact, value: ...}` for an explicit ID. |
 | Keep the current type | Omit both type and authority. Repeating a local alias can resolve to a new definition after rebinding. |
 | Clear qualification | Send explicit `authority: null`. A missing flag must never synthesize null. |
 | Change priority and replace metadata | Send a body merge and a separate metadata replacement. Preserve false, zero and null property values. |

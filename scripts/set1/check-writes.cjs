@@ -334,6 +334,11 @@ function exercise(schema) {
   assert.deepEqual(made.arguments, { ...full, body: { title: "A" } });
   check("create", made.arguments);
   const example = read("specs/src/packages/model/model.lumen.md").split("### CLI examples")[1];
+  const recipe = JSON.parse(example.split("| Create a task with a title |")[1].split("`")[1]);
+  const task = command("create", ["--type", recipe.type, "--title", recipe.body.title]);
+  assert.deepEqual(task.arguments, recipe);
+  check("create", recipe);
+  check("create", { ...recipe, scope: null }, false);
   const expectedUpdate = JSON.parse(example.split("```json\n")[1].split("```")[0]);
   const changed = command("update", [
     target.id,
