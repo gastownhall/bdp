@@ -162,17 +162,25 @@ Check the addressed service's [capabilities](protocol.lumen.md#s7-1).
 Discovering an operation does not grant permission to invoke it. An
 unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
 
-The generic `call <path>` operand is a literal resource ID. Preserve
-the service mount, encode each ID segment once under the
-[Protocol address rules](protocol.lumen.md), and append the literal
-`/-/call` action. Never URL-decode the operand first. For a service
-mounted at `/blog/`, the following commands address distinct operations.
+The generic `call <path>` operand is a literal resource ID. Split it at
+slashes. Reject a segment equal to `-` locally before sending any Call.
+Hyphens within names such as `a-b` or `--` are ordinary data.
 
-| Operand | POST path |
+Never URL-decode the operand. Encode each segment once, including
+each literal `%` as `%25`. Preserve the selected mount and append the raw
+`/-/call` action under the [Protocol address rules](protocol.lumen.md#s3-1).
+For example, at the `/blog/` mount the following paths apply.
+
+| Operand | POST path or local refusal |
 |---|---|
-| `actions/-` | `/blog/actions/%2D/-/call` |
+| `actions/-` | Refuse locally, no POST |
+| `actions/%` | `/blog/actions/%25/-/call` |
 | `actions/%2D` | `/blog/actions/%252D/-/call` |
+| `actions/%2d` | `/blog/actions/%252d/-/call` |
 | `actions/%61` | `/blog/actions/%2561/-/call` |
+| `actions/a` | `/blog/actions/a/-/call` |
+| `actions/a-b` | `/blog/actions/a-b/-/call` |
+| `actions/--` | `/blog/actions/--/-/call` |
 
 **`call`'s arguments — the flag says the type.** `bdp call <path>` sends ONE request, and each argument sets one property of `Request.arguments` by name. Reject repeated names across both flags. With no arguments send `{}` for that field.
 

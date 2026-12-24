@@ -146,9 +146,8 @@ class Model(unittest.TestCase):
         self.assertNotIn("default", preview)
         self.assertIs(preview["$metadata"]["extern.cli"]["default"], True)
 
-    def test_cli_cancellation_and_literal_addresses(self):
+    def test_cli_cancellation(self):
         import re
-        from urllib.parse import quote
 
         cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
         protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
@@ -158,9 +157,48 @@ class Model(unittest.TestCase):
         self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Reply", errors)
         self.assertIn("`canceled` → `0`", errors)
         self.assertNotIn("202-settled", errors)
-        for literal in ("-", "%2D", "%61"):
-            encoded = "%2D" if literal == "-" else quote(literal, safe="")
-            self.assertIn(f"| `actions/{literal}` | `/blog/actions/{encoded}/-/call` |", cli)
+
+    def test_cli_literal_addresses(self):
+        import re
+        from urllib.parse import quote, unquote
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        table = cli.split("| Operand | POST path or local refusal |", 1)[1].split("\n\n")[0]
+        self.assertIn("| `actions/-` | Refuse locally, no POST |", table)
+        examples = re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|$", table, re.MULTILINE)
+        names = {"actions/" + part for part in ("%", "%2D", "%2d", "%61", "a", "a-b", "--")}
+        self.assertEqual({name for name, _ in examples}, names)
+        self.assertEqual(len(examples), len(names))
+
+        def invoke(operand, mount, post):
+            segments = operand.split("/")
+            if "-" in segments:
+                raise ValueError("reserved action fence")
+            address = "/".join(quote(part, safe="") for part in segments)
+            return post(mount + address + "/-/call")
+
+        for mount in ("/", "/blog/"):
+            posts = []
+
+            def post(path):
+                posts.append(path)
+                self.assertTrue(path.startswith(mount))
+                target, fence, action = path[len(mount):].partition("/-/")
+                self.assertEqual((fence, action), ("/-/", "call"))
+                resolved = unquote(target)
+                self.assertIn(resolved, names)
+                return resolved
+
+            for invalid in ("-", "-/call", "actions/-", "actions/-/run"):
+                with self.assertRaisesRegex(ValueError, "reserved action fence"):
+                    invoke(invalid, mount, post)
+            self.assertEqual(posts, [])
+            for name, documented in examples:
+                with self.subTest(mount=mount, operand=name):
+                    self.assertTrue(documented.startswith("/blog/"))
+                    self.assertEqual(invoke(name, mount, post), name)
+                    self.assertEqual(posts, [mount + documented.removeprefix("/blog/")])
+                    posts.clear()
 
     def test_reference_input_examples(self):
         import csv
