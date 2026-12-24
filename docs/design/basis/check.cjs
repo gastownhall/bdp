@@ -371,6 +371,7 @@ try {
   assert.equal(examples.length, 3);
   const [publicRoot, challenge, denied] = examples;
   require("./access.cjs")(validate, challenge, denied);
+  require("./login.cjs")(validate, publicRoot);
   assert.equal(publicRoot.version, root.version);
   assert.ok(validate("ServiceDescriptor")(root));
   assert.ok(
