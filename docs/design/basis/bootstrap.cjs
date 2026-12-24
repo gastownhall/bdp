@@ -148,6 +148,19 @@ module.exports = (validate, choose) => {
         });
       }
     }
+    // A cached descriptor cannot turn an error into a confirmed contract.
+    for (const failAt of [1, 2]) {
+      const trace = [];
+      assert.equal(
+        connect((args) => {
+          trace.push(args);
+          const response = args.length ? root : initial;
+          return trace.length === failAt ? { ...response, status: 503 } : response;
+        }),
+        false,
+      );
+      assert.deepEqual(trace, failAt === 1 ? [[]] : [[], [rc]]);
+    }
     for (const peer of [
       initial,
       { ...root, headers: undefined },
@@ -200,6 +213,21 @@ module.exports = (validate, choose) => {
     // A dual reader picks its supported fallback on the floor. A
     // future-only peer has no contract in common with an RC8 reader.
     const single = serve(base, { only: rc });
+    for (const peer of [
+      { ...single, headers: {} },
+      { ...single, headers: { "BDP-Version": future } },
+      { ...single, body: { ...single.body, unexpected: true } },
+    ]) {
+      const trace = [];
+      assert.equal(
+        connect((args) => {
+          trace.push(args);
+          return peer;
+        }),
+        false,
+      );
+      assert.deepEqual(trace, [[]]);
+    }
     assert.ok(!Object.hasOwn(single.body, "supportedVersions"));
     assert.equal(
       connect(() => single),
@@ -254,28 +282,55 @@ module.exports = (validate, choose) => {
     assert.equal(success.serial, start + 1);
     assert.equal(success.status, 200);
     assert.equal(success.headers["BDP-Version"], rc);
+    const bob = { ...request, account: "bob" };
+    const independent = serve(base, bob);
+    assert.deepEqual(independent, { ...success, serial: start + 2 });
+    const receipts = structuredClone(settled);
+    const effects = structuredClone(calls);
     const continuation = { version: rc, owner: "alice" };
     for (const current of [rc, future]) {
       preferred = current;
       assert.equal(serve(base).body.version, current);
+      assert.deepEqual(serve(base, bob), independent);
+      assert.deepEqual(settled, receipts);
+      assert.deepEqual(calls, effects);
       assert.deepEqual(serve(base, request), success);
+      assert.deepEqual(settled, receipts);
+      assert.deepEqual(calls, effects);
       for (const selectors of [[], [rc]]) {
         const result = serve(base, { continuation, selectors, account: "alice" });
         assert.equal(result.status, 200);
         assert.equal(result.headers["BDP-Version"], rc);
+        assert.equal(result.headers.Vary, "Accept, BDP-Version");
+        assert.deepEqual(settled, receipts);
+        assert.deepEqual(calls, effects);
         assert.deepEqual(result.body, { items: [] });
       }
-      const wrong = serve(base, { continuation, selectors: [future], account: "alice" });
-      assert.equal(wrong.status, 400);
-      assert.equal(wrong.body.code, "invalid-parameter");
-      const denied = serve(base, { continuation, account: "bob" });
-      assert.equal(denied.status, 403);
-      assert.equal(denied.headers["BDP-Version"], rc);
-      assert.equal(
-        serve(base, { continuation: { ...continuation, expired: true }, account: "alice" }).status,
-        410,
-      );
+      for (const [options, status, code, retry] of [
+        [{ selectors: [future] }, 400, "invalid-parameter", "never"],
+        [{ account: "bob" }, 403, "forbidden", "after-state-change"],
+        [{ continuation: { ...continuation, expired: true } }, 410, "cursor-expired", "never"],
+      ]) {
+        const refusal = serve(base, { continuation, account: "alice", ...options });
+        assert.equal(refusal.status, status);
+        assert.deepEqual(refusal.body, {
+          type: "tag:bdp.dev,2026:problem/" + code,
+          title: code,
+          status,
+          code,
+          retry,
+        });
+        if (status !== 400) {
+          assert.equal(refusal.headers["BDP-Version"], rc);
+          assert.equal(refusal.headers.Vary, "Accept, BDP-Version");
+        }
+        assert.deepEqual(settled, receipts);
+        assert.deepEqual(calls, effects);
+      }
     }
-    assert.deepEqual(calls.slice(start), [{ base, version: rc }]);
+    assert.deepEqual(calls.slice(start), [
+      { base, version: rc },
+      { base, version: rc },
+    ]);
   }
 };

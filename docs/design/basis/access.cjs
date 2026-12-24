@@ -64,10 +64,16 @@ module.exports = (validate, challenge, denied) => {
         });
         for (const store of [true, false]) {
           const before = attempts.length;
-          const anonymous = inspect(base, undefined, media, { tag, store });
-          assert.equal(anonymous.status, 401);
-          assert.deepEqual(anonymous.body, challenge);
-          assert.ok(!("ETag" in anonymous.headers));
+          for (const unauthenticated of [undefined, "invalid"]) {
+            assert.deepEqual(inspect(base, unauthenticated, media, { tag, store }), {
+              status: 401,
+              headers: {
+                "WWW-Authenticate": "Bearer",
+                "Cache-Control": store ? "private, no-cache" : "private, no-store",
+              },
+              body: challenge,
+            });
+          }
           assert.deepEqual(read({ allowed: false, tag, store }), {
             status: 403,
             headers: { "Cache-Control": store ? "private, no-cache" : "private, no-store" },
