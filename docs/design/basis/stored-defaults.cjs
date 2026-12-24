@@ -1,6 +1,7 @@
 // Executable example for the three properties in the distribution chapter.
 // The service supplies defaults before validation. AJV never mutates inputs.
 const assert = require("node:assert/strict");
+const { parseArgs } = require("node:util");
 const Ajv = require("ajv/dist/2020.js");
 
 module.exports = (schema, chapter) => {
@@ -54,6 +55,48 @@ module.exports = (schema, chapter) => {
   assert.deepEqual(settled, expected);
   assert.throws(() => write("three", "create", { priority: null }, defaults), /invalid stored/);
   assert.deepEqual(settled, expected);
+  // The projected client has no initializer hint. Capture the actual
+  // JSON arguments independently of service defaulting. The fixture
+  // type is a declared record, so an omitted body starts as {}.
+  function bind(argv) {
+    const { values } = parseArgs({
+      args: argv,
+      options: { type: { type: "string" }, properties: { type: "string" } },
+    });
+    const args = { type: values.type };
+    if (Object.hasOwn(values, "properties")) args.body = JSON.parse(values.properties);
+    return args;
+  }
+  const direct = { type: "Card" };
+  const starts = [
+    [[], direct, { priority: 2, note: null }],
+    [
+      ["--properties", '{"priority":0}'],
+      { ...direct, body: { priority: 0 } },
+      { priority: 0, note: null },
+    ],
+    [["--properties", '{"priority":null}'], { ...direct, body: { priority: null } }, null],
+  ];
+  for (const [flags, args, result] of starts) {
+    const cli = bind(["--type", "Card", ...flags]);
+    assert.deepEqual(cli, args);
+    for (const [channel, input] of [
+      ["call", args],
+      ["cli", cli],
+    ]) {
+      const key = channel + ":" + flags.join(" ");
+      const sent = JSON.parse(JSON.stringify(input));
+      const create = () =>
+        write(key, "create", Object.hasOwn(sent, "body") ? sent.body : {}, defaults);
+      if (result === null) assert.throws(create, /invalid stored/);
+      else {
+        assert.deepEqual(create(), result);
+        expected.set(key, result);
+      }
+      assert.deepEqual(sent, args);
+      assert.deepEqual(settled, expected);
+    }
+  }
   const changed = install([{ ...priority, default: 3 }, note, comment]);
   expected.set("four", { priority: 3, note: null });
   assert.deepEqual(write("four", "revive", {}, changed), expected.get("four"));

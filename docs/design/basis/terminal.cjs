@@ -402,7 +402,10 @@ module.exports = (validate) => {
     }
     assert.deepEqual(present([record], { descriptor, select }), output);
     assert.deepEqual(present([projected.value], { descriptor, select }), output);
-    assert.deepEqual(present([{ id: record.id, type: record.type }], { descriptor }), [identity]);
+    assert.deepEqual(
+      present([{ id: record.id, type: record.type, authority: record.authority }], { descriptor }),
+      [identity],
+    );
     assert.deepEqual(present([record], { descriptor, select: { include: [] } }), [identity]);
   }
 };
