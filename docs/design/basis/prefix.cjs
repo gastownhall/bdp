@@ -15,7 +15,17 @@ module.exports = (schema, begin, history) => {
   // Observe each replacement of the visible map independently of
   // staging. A later repair cannot hide an invalid published prefix.
   function observe(db) {
-    let visible = db.rows;
+    // This example publishes by replacement only. structuredClone
+    // copies Map entries into a fresh mutable staging area.
+    function protect(rows) {
+      for (const name of ["set", "delete", "clear"]) {
+        Object.defineProperty(rows, name, {
+          value: () => assert.fail("in-place publication"),
+        });
+      }
+      return rows;
+    }
+    let visible = protect(db.rows);
     const published = [];
     Object.defineProperty(db, "rows", {
       enumerable: true,
@@ -24,16 +34,19 @@ module.exports = (schema, begin, history) => {
         assert.ok(!value.has("B") || value.has("C"), "published B without C");
         assert.deepEqual(value.get("D"), { original: true });
         published.push([...value.keys()]);
-        visible = value;
+        visible = protect(value);
       },
     });
-    let writes = db.writes;
+    let writes = Object.freeze(db.writes);
     Object.defineProperty(db, "writes", {
       enumerable: true,
       get: () => writes,
       set(value) {
-        assert.deepEqual(value, [...visible.keys()].filter((id) => id !== "D"));
-        writes = value;
+        assert.deepEqual(
+          value,
+          [...visible.keys()].filter((id) => id !== "D"),
+        );
+        writes = Object.freeze(value);
       },
     });
     return published;
@@ -175,6 +188,13 @@ module.exports = (schema, begin, history) => {
     }
   }
 
+  const test = destination();
+  observe(test);
+  for (const name of ["set", "delete", "clear"]) {
+    assert.throws(() => test.rows[name]("D"), /in-place publication/);
+  }
+  assert.deepEqual(test, destination());
+
   const fresh = destination();
   const published = observe(fresh);
   const { acceptedThrough, ...forecast } = expected(4);
@@ -184,6 +204,9 @@ module.exports = (schema, begin, history) => {
   assert.deepEqual(published, []);
   assert.deepEqual(read(fresh, complete, { atomic: true }), expected(4));
   assert.deepEqual(published, [["D", "A", "B", "C"]]);
+  for (const name of ["set", "delete", "clear"]) {
+    assert.throws(() => fresh.rows[name]("B"), /in-place publication/);
+  }
   assert.deepEqual(fresh, {
     rows: new Map([
       ["D", { original: true }],
