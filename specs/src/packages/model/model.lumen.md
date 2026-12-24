@@ -187,7 +187,7 @@ type BeadSchema is union {
     Any {}
     Literal { value: any }
     Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly",
+                              default?: any, access?: "computed" | "readonly",
                               about?: Markdown, metadata?: Metadata } ], open: bool,
               title?: LocalName, body?: LocalName, show?: [LocalName], list?: [LocalName] }
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
@@ -344,6 +344,22 @@ A restricted target fails both preview and commit with
 Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
 Schema evaluation never coerces a string to a number or inserts a missing
 property. Absence belongs to a record or parameter list. Null is a value.
+
+A stored record property MAY declare a literal JSON `default`. Preserve
+both its presence and its value independently of `required` in the
+effective descriptor. Reject a default on a computed property. At
+installation check every default, including inherited literals, against
+the effective property schema after refinement. Reject invalid literals
+even on optional properties. Do not infer a default from a CLI hint.
+
+Only a fresh [Core create](../core/core.lumen.md#create) or a creation or
+revival through [upsert](../core/core.lumen.md#update) supplies absent
+properties from these defaults before checking requiredness. Store the
+result. Preserve supplied values, including null, false, zero, empty text
+and empty collections. Reject an invalid supplied value instead of
+substituting the default. Reads, live edits including retyping, and
+protected replay never apply these creation defaults. Changing a default
+does not rewrite existing data.
 
 | Tag | Values admitted |
 | --- | --- |

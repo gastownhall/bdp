@@ -282,6 +282,10 @@ try {
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
   const login = (methods) =>
     validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  require("./stored-defaults.cjs")(
+    validate("BeadSchema"),
+    read("specs/src/packages/model/distribution.lumen.md"),
+  );
   // Exercise the published login examples with the same schema as the reader.
   const examples = [
     ...read("specs/guidance/authentication.md").matchAll(/^```json\n([\s\S]*?)\n```$/gm),

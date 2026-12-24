@@ -181,6 +181,33 @@ explicit null, independently of `optional`. Apply the [default rule](model.lumen
 when binding an invocation. The installed Signature still uses an ordered
 array of declarations.
 
+On a stored property, carry `default` verbatim into the corresponding
+[record property](model.lumen.md#schema-values-check-the-declared-value).
+An absent key declares no default. A present null is a literal. Keep
+`optional` independent of this key. For example, this record requires
+a stored integer priority even when creation omits it.
+
+```yaml
+properties:
+  priority: {type: integer, default: 2}
+  note: {type: any, optional: true, default: null}
+  comment: {type: any, optional: true}
+```
+
+Its reflected record has the following shape.
+
+```json
+{
+  "kind": "record",
+  "open": false,
+  "properties": [
+    {"name":"priority","type":{"kind":"scalar","of":"integer"},"required":true,"default":2},
+    {"name":"note","type":{"kind":"any"},"required":false,"default":null},
+    {"name":"comment","type":{"kind":"any"},"required":false}
+  ]
+}
+```
+
 #### [package-operation-limits] Operation limits declaration
 
 An operation may declare one `limits` schema alongside `parameters` and
