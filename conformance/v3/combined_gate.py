@@ -14,7 +14,7 @@ from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 
-INDEX = "bcec44e1c521cec448bb3c18fd0944750e385b8f978f54c8320ad1e4c0b16f07"
+INDEX = "aa01d5bbbd58681a58183f2616d07fd84ff0065308646f2e7023499ae8ee56f8"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 

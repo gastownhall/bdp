@@ -335,6 +335,7 @@ try {
   assert.ok(!depot({ label: "A" }));
   assert.ok(!depot({ ...body, label: 3 }));
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
+  require("./query-references.cjs")(protocol, validate);
   require("./rc8.cjs")(validate);
   require("./bootstrap.cjs")(validate, require("./discovery.cjs").choose);
   require("./terminal.cjs")(validate);

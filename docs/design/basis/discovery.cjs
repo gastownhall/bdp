@@ -101,6 +101,8 @@ module.exports = (protocol) => {
       "x%2Fy",
       "a@b",
       "x%40y",
+      "issues/42@r7",
+      "issues/42%40r7",
     ]) {
       for (const path of [encoded, `${encoded}/list`, `op/${encoded}/-/call`]) {
         assert.deepEqual(route(mount + path), [400, "invalid-parameter"]);

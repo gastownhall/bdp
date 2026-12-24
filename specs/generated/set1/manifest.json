@@ -1,7 +1,7 @@
 {
   "profile": "rc7-model-experiment",
   "sources": {
-    "specs/src/protocol.lumen.md": "9e61d0336dbc5d96d2f9027e2661a9f0604b3751c5bf13e24d8103936f49a858",
+    "specs/src/protocol.lumen.md": "c15405f1e1e55067067498bae161aebfa7542dafc4936fb0566eab79104c1378",
     "specs/src/packages/model/model.lumen.md": "c686dee3a26633a304b8d765d7d2f9b0135beef22da00902cf29b332383c3c23",
     "specs/src/packages/model/values.lumen.md": "ed3de132992e437d3b17bd757eb035c70f3c2509d4cc7a388d288c277282e0b4",
     "specs/src/packages/model/expressions.lumen.md": "e73fc678ebc7b2a177dde69d522e60eb728c3c331a6d4822545253216bed0bb7",
@@ -11,16 +11,16 @@
     "specs/src/packages/stdlib/stdlib.lumen.md": "a1d64050d00641345f490122f1ac5f7f80276b252fd9616c85b5d9fa3bb5ee99"
   },
   "authorities": {
-    "model": "urn:bdp:rc7:e0653d5ee25f4193e95428b768365defdd036c79f931648da233147623aeea02:model",
-    "core": "urn:bdp:rc7:e0653d5ee25f4193e95428b768365defdd036c79f931648da233147623aeea02:core",
-    "stdlib": "urn:bdp:rc7:e0653d5ee25f4193e95428b768365defdd036c79f931648da233147623aeea02:stdlib"
+    "model": "urn:bdp:rc7:bb121c2d29337af3dece5c6554be9c00ec57d03bb5726dcb5582b06f1c7a9b11:model",
+    "core": "urn:bdp:rc7:bb121c2d29337af3dece5c6554be9c00ec57d03bb5726dcb5582b06f1c7a9b11:core",
+    "stdlib": "urn:bdp:rc7:bb121c2d29337af3dece5c6554be9c00ec57d03bb5726dcb5582b06f1c7a9b11:stdlib"
   },
   "sha256": {
-    "model.yaml": "3b4b420df7f90b6d28c277e92ebac14d97fe3a73a8eb28de94c1bb1bcab11802",
-    "core.yaml": "64f93b31f4195341ed37c506016c5bcacf588ec835d0a2889eba947a0271a2a7",
-    "stdlib.yaml": "261b992a7e6ab78e9c99fd87ed312b2b334d879ffd23d0f67cf18df798512b58",
+    "model.yaml": "f384eb182f8c48bebe3a22b6ab0aa62f5b026a1c8d20564d35e42bedf19ef9f4",
+    "core.yaml": "89a9f9b6bb0ff7d2cde0b428b7c7ec6e498021d645a2e4ba6f1994e7995c95d9",
+    "stdlib.yaml": "0ca3f0e288351af4756bea9a0609180b104a89b6f1cc592c6df7b9c1c76b9a44",
     "set1.schema.json": "fcf2b3e504b0f9560ed3170514ead4ce5aaa6a9e37bcc0a45527f1dc60d3e8e3",
-    "operations.json": "ebcd0f30b209e5628e549c46fdf054367e39b2bfba29eb24b5c8e13eb09d7ff9",
+    "operations.json": "341a29b534ae4ec495e80eb2bdd9d18e75e3b3e55489a64c591de14d078aefda",
     "closure.json": "323f09365ef5401e8032f6bc48275201abbd7d9d6b0e7c74cbdff0a287689637",
     "schema-refs.json": "4d1671c3355e96ca0e7b0a07e06e4312190e251c81acd342d0bcd62d1ccd0faf"
   }

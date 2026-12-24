@@ -152,6 +152,46 @@ typed body and any supplied sidecars. For example, the reference
 
 A service MUST preserve stored body and metadata values exactly, including integer magnitude. Refuse a value that cannot be preserved. A live representation has a non-null body.
 
+###### [ref-local-text] Bind a local reference in an HTTP query
+
+Apply this syntax only where an HTTP binding accepts a local reference
+as a query argument and the resolved parameter type declares a reference.
+Where the binding supports arrays of references, apply it to each element.
+Never infer a reference from a parameter name or an `@` in a value.
+Leave ordinary strings unchanged. This rule creates no routes and does
+not by itself authorize GET Call.
+
+Use `id` for current state or `id@rev` for an exact pin. Decode the query
+value exactly once under [§3.1](#s3-1), then split at the first `@`.
+Bind the part before it, or the whole value if absent, as `id`. Omit
+`scope`. Without a separator omit `rev`. Otherwise preserve the entire
+suffix as the opaque `rev`, including any further `@`. Never decode
+either part again or discard a pin.
+
+Validate the ID under [§1.1](#s1-1) and enforce the declared reference
+constraints. Reject invalid IDs, client-local `//remote/` prefixes and
+missing required pins or disallowed pins before dispatch with 400
+`invalid-parameter`.
+
+For example, given two reference parameters and a string parameter,
+`?source=issues/42@r7&target=issues%2F17&label=a%40b` binds the following
+arguments.
+
+```json
+{
+  "source": { "id": "issues/42", "rev": "r7" },
+  "target": { "id": "issues/17" },
+  "label": "a@b"
+}
+```
+
+For a reference, `target=x%2F%252D%40r%40a` binds
+`{"id":"x/%2D","rev":"r@a"}`. JSON requests continue to use structured
+references. For [intrinsic Show](#s4-2), keep the ID in the path and
+supply the pin separately as `revision`, as in `GET /issues/42?revision=r7`.
+Both `GET /issues/42@r7` and `GET /issues/42%40r7` fail with 400
+`invalid-parameter` under [§3.1](#s3-1).
+
 ## 2  State and transactions <a id="s2"></a>
 
 A revision identifies one immutable state of one resource. A transaction
