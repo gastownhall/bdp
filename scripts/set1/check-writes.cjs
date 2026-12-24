@@ -339,6 +339,34 @@ function exercise(schema) {
   assert.deepEqual(task.arguments, recipe);
   check("create", recipe);
   check("create", { ...recipe, scope: null }, false);
+  // The example installs create at actions/new in each scope. Bind the
+  // actual CLI envelope to the declared arguments before recording dispatch.
+  const calls = [];
+  const submit = (mount, wire) => {
+    const url = new URL("actions/new/-/call", mount);
+    assert.ok(schema("Request")(wire));
+    if (!schema("Args_create")(wire.arguments))
+      return {
+        status: 400,
+        code: "invalid-parameter",
+        retry: "never",
+        type: "tag:bdp.dev,2026:problem/invalid-parameter",
+        title: "Invalid create arguments",
+      };
+    calls.push([url.href, wire.arguments]);
+    return { status: 200 };
+  };
+  for (const mount of ["https://example.org/", "https://example.org/blog/"]) {
+    const before = calls.length;
+    const problem = submit(mount, { ...task, arguments: { ...recipe, scope: null } });
+    assert.ok(schema("Problem")(problem));
+    assert.equal(problem.status, 400);
+    assert.equal(problem.code, "invalid-parameter");
+    assert.ok(!Object.hasOwn(problem, "outcome"));
+    assert.equal(calls.length, before);
+    assert.equal(submit(mount, task).status, 200);
+    assert.deepEqual(calls.slice(before), [[`${mount}actions/new/-/call`, recipe]]);
+  }
   const expectedUpdate = JSON.parse(example.split("```json\n")[1].split("```")[0]);
   const changed = command("update", [
     target.id,

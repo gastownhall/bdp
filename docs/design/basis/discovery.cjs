@@ -293,3 +293,5 @@ module.exports = (protocol) => {
       "\n- [rename](https://example.org/stores/a/sys/packages/a-b/--/%252D/rename) — Rename a ticket.",
   );
 };
+
+module.exports.choose = choose;

@@ -336,6 +336,7 @@ try {
   assert.ok(!depot({ ...body, label: 3 }));
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
   require("./rc8.cjs")(validate);
+  require("./reads.cjs")(validate, require("./discovery.cjs").choose);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
   assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const expand of [true, false, null, "true", 1])

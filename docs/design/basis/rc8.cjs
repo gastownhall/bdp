@@ -42,6 +42,7 @@ module.exports = (validate) => {
       supportedVersions: root.supportedVersions.concat(root.supportedVersions),
     }),
   );
+  const deliveries = [];
   const dispatches = [];
   const frames = [];
   // Inputs below are already parsed media preferences for the five fixture offers.
@@ -51,19 +52,47 @@ module.exports = (validate) => {
     input = json,
     size,
     slot = "sequence",
+    boundedStream = false,
+    items = [],
+    safe = false,
     outcome = "success",
     opened = false,
   }) {
     if (input !== json) return 415;
-    if (size !== undefined && (!/^[1-9][0-9]*$/.test(size) || slot === "array")) return 400;
+    if (
+      size !== undefined &&
+      (typeof size !== "string" || !/^[1-9][0-9]*$/.test(size) || slot === "array")
+    )
+      return 400;
     if (wanted && accepted && accepted !== "*/*" && accepted !== media[wanted]) return 400;
-    const format = wanted ?? (slot === "stream" ? "jsonl" : "json");
+    const selected = Object.keys(media).find((key) => media[key] === accepted);
+    if (accepted && accepted !== "*/*" && !selected) return 406;
+    const format = wanted ?? selected ?? (slot === "stream" ? "jsonl" : "json");
     if (size !== undefined && !["markdown", "page"].includes(format)) return 400;
     if (slot === "array" && format === "page") return 406;
-    if (slot === "stream" && ["json", "markdown", "page"].includes(format)) return 406;
+    const paged = format === "page" || (format === "markdown" && size !== undefined);
+    if (
+      slot === "stream" &&
+      (format === "json" || (format === "markdown" && !paged) || (paged && !boundedStream))
+    )
+      return 406;
+    if (paged && outcome === "success") {
+      // Clamp before narrowing to a machine integer. This offer defaults
+      // to two items and has a maximum of three per delivery.
+      const amount = BigInt(size ?? "2");
+      const count = amount > 3n ? 3 : Number(amount);
+      const page = { items: items.slice(0, count) };
+      if (count < items.length) page.next = "https://example.org/-/pages/next";
+      assert.ok(validate("Page")(page));
+      deliveries.push(page);
+    }
     const request = { arguments: {}, ...(wanted ? { outputFormat: wanted } : {}) };
     assert.ok(validate("Request")(request));
     dispatches.push(request);
+    // Safe calls emit no frames. The other examples use unspecified
+    // operations with an explicit page offer, independent of Core List.
+    const status = outcome === "success" || opened ? 200 : 409;
+    if (safe) return status;
     const common = {
       epoch: "e7",
       at: "2026-12-23T12:00:00Z",
@@ -76,23 +105,25 @@ module.exports = (validate) => {
       kind: "call-enter",
       ordinal: frames.length + 1,
       outputFormat: format,
-      operation: { id: "actions/list" },
+      operation: { id: "actions/report" },
     };
+    const streamed = actual === "jsonl" || actual === "sse";
     const leave = {
       ...common,
       kind: "call-leave",
       ordinal: frames.length + 2,
       outputFormat: actual,
+      ...(streamed ? { streamed: true } : {}),
       outcome:
         outcome === "success"
-          ? { kind: "success", value: [] }
+          ? { kind: "success", value: streamed ? null : items }
           : { kind: "failure", error: "declined" },
     };
     for (const event of [enter, leave]) {
       assert.ok(validate("ChangeEvent")(event), JSON.stringify(validate("ChangeEvent").errors));
       frames.push(event);
     }
-    return outcome === "success" || opened ? 200 : 409;
+    return status;
   }
   for (const [input, status] of [
     [{ wanted: "page", accepted: json }, 400],
@@ -102,6 +133,14 @@ module.exports = (validate) => {
     [{ wanted: "page", slot: "array" }, 406],
     [{ wanted: "page", slot: "stream" }, 406],
     [{ wanted: "json", slot: "stream" }, 406],
+    [{ accepted: json, slot: "stream", boundedStream: true }, 406],
+    [{ accepted: md, slot: "stream", boundedStream: true }, 406],
+    [{ accepted: md, size: "1", slot: "stream" }, 406],
+    [{ size: "2" }, 400],
+    [{ accepted: machine, size: ["1", "2"] }, 400],
+    [{ accepted: "image/png" }, 406],
+    [{ accepted: machine, slot: "array", size: "1" }, 400],
+    [{ size: "-1", accepted: machine }, 400],
   ])
     assert.equal(call(input), status);
   assert.equal(dispatches.length, 0);
@@ -149,6 +188,39 @@ module.exports = (validate) => {
     ["json", "json", "markdown", "json", "jsonl", "jsonl", "page", "page"],
   );
   assert.equal(dispatches.length, 4);
+  assert.equal(frames[5].streamed, true);
+  assert.deepEqual(frames[5].outcome, { kind: "failure", error: "declined" });
+  assert.equal(call({ safe: true, accepted: machine }), 200);
+  assert.deepEqual(frames, before);
+
+  // A stream with an explicit bounded delivery offer can return an
+  // empty or nonempty Page. Its unpaged offers remain JSONL and SSE.
+  for (const [accepted, size, items] of [
+    [machine, undefined, []],
+    [md, "1", [1]],
+  ]) {
+    assert.equal(call({ accepted, size, slot: "stream", boundedStream: true, items }), 200);
+    assert.deepEqual(deliveries.at(-1), { items });
+    assert.equal(frames.at(-2).outputFormat, accepted === md ? "markdown" : "page");
+  }
+  assert.equal(call({ slot: "stream" }), 200);
+  assert.equal(frames.at(-2).outputFormat, "jsonl");
+  assert.equal(call({ slot: "stream", accepted: media.sse, items: [1, 2] }), 200);
+  assert.equal(frames.at(-2).outputFormat, "sse");
+  assert.equal(frames.at(-1).streamed, true);
+  assert.deepEqual(frames.at(-1).outcome, { kind: "success", value: null });
+
+  for (const [size, expected] of [
+    [undefined, 2],
+    ["1", 1],
+    ["9".repeat(50), 3],
+  ]) {
+    const items = [1, 2, 3, 4];
+    assert.equal(call({ accepted: machine, items, size }), 200);
+    assert.deepEqual(deliveries.at(-1).items, items.slice(0, expected));
+    assert.ok(deliveries.at(-1).next);
+    assert.deepEqual(frames.at(-1).outcome.value, items);
+  }
 
   // Two contenders observe r5. Compare at commit, before constructing fresh state.
   const pins = new Map([["r5", null]]);
