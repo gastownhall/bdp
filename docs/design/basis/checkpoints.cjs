@@ -136,5 +136,33 @@ module.exports = (schema, protocol, begin, first) => {
     { content: { ...content, provenance: { ...content.provenance, previousRevision: "r3" } } },
   ])
     assert.throws(() => apply({ ...update, ...changes }));
+  // A mismatch cannot overwrite the local copy, even after a
+  // successful first step. Ask for the exact subject, never current.
+  const wrongBase = { ...update, lastInTransaction: true, content: { ...content, base: "r3" } };
+  const broken = {
+    ...altered([...content.patch, { op: "remove", path: "/metadata/missing" }]),
+    lastInTransaction: true,
+  };
+  const durable = { epoch, after: "44", image: structuredClone(prior) };
+  const recovered = { epoch, after: String(update.ordinal), image: result };
+  for (const invalid of [wrongBase, broken]) {
+    assert.throws(() => apply(invalid));
+    for (const available of [result, undefined, { ...result, id: { id: "A", rev: "r6" } }]) {
+      const state = structuredClone(durable);
+      const reads = [];
+      const recover = (ref) => {
+        reads.push(structuredClone(ref));
+        if (!available || available.id.id !== ref.id || available.id.rev !== ref.rev)
+          return "baseline";
+        state.after = String(invalid.ordinal);
+        state.image = structuredClone(available);
+        return "recovered";
+      };
+      const status = recover(invalid.subject);
+      assert.deepEqual(reads, [{ id: "A", rev: "r5" }]);
+      assert.equal(status, available === result ? "recovered" : "baseline");
+      assert.deepEqual(state, available === result ? recovered : durable);
+    }
+  }
   assert.deepEqual(row, prior);
 };

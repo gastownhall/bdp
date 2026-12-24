@@ -77,6 +77,40 @@ module.exports = (schema, protocol) => {
     changeEpoch: "e1",
     changeOrdinal: 50,
   };
+  // Restart at a complete export cut, then restart again after
+  // receiving only the first event in the following transaction.
+  const checkpoint = { epoch: begin.changeEpoch, after: begin.changeOrdinal };
+  const next = (id, rev, ordinal, final) => ({
+    ...event(ordinal, row(id, rev, "next", true, { title: id }), final),
+    transaction: "next",
+  });
+  const following = [next("C", "r4", 52, false), next("D", "r5", 58, true)];
+  function resumeLog(saved, delivered) {
+    const state = JSON.parse(saved);
+    const staged = [];
+    for (const entry of delivered) {
+      if (entry.epoch !== state.cursor.epoch) throw new Error("cursor-expired");
+      if (entry.ordinal <= state.cursor.after) continue;
+      const batch = receive(staged, entry);
+      if (!batch.length) continue;
+      state.applied.push(...batch.map((r) => r.subject));
+      state.cursor.after = entry.ordinal;
+    }
+    return JSON.stringify(state);
+  }
+  const saved = JSON.stringify({ cursor: checkpoint, applied: [] });
+  const interrupted = resumeLog(saved, [first, last, following[0]]);
+  assert.equal(interrupted, saved);
+  assert.throws(() => resumeLog(saved, [{ ...following[0], epoch: "reset" }]), /cursor-expired/);
+  const completed = resumeLog(interrupted, following);
+  assert.deepEqual(JSON.parse(completed), {
+    cursor: { epoch: "e1", after: 58 },
+    applied: [
+      { id: "C", rev: "r4" },
+      { id: "D", rev: "r5" },
+    ],
+  });
+  assert.equal(resumeLog(completed, following), completed);
   require("./checkpoints.cjs")(schema, protocol, begin, first);
   const end = { kind: "export-end", count: 3 };
   const restore = (records) => {
@@ -99,6 +133,7 @@ module.exports = (schema, protocol) => {
     assert.equal(heads.size, ids.size);
     return ({ id, rev }) => (rev ? history.get(JSON.stringify([id, rev])) : heads.get(id));
   };
+  require("./prefix.cjs")(schema, begin, [a, b, newer]);
   const prefix = [begin, a];
   assert.throws(() => restore(prefix));
   const complete = [...prefix, b, newer, end];

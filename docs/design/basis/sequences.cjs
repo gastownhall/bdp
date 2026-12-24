@@ -66,6 +66,13 @@ module.exports = function sequences(protocol, schema) {
   assert.equal($bdp, marker);
   assert.ok(schema("Reply")(canceled));
   assert.doesNotMatch(canceled.outcome.reason, /caller/i);
+  // The same terminal value closes both item encodings. A broken
+  // transport without it leaves delivery uncertain.
+  const data = events.map((e) => e.split("data: ")[1]);
+  const sse = (items, complete) => read(items.map((line) => line + "\n").join(""), complete);
+  assert.deepEqual(sse(data, true), { items: [17, 23], settled: "canceled" });
+  assert.deepEqual(sse(data.slice(0, 2), true), { items: [17, 23], settled: "success" });
+  assert.deepEqual(sse(data.slice(0, 2), false), { items: [17, 23], settled: "unknown" });
   const ordinary = [{ nested: { $bdp: marker } }, { $bdp: "other" }, null];
   assert.deepEqual(read(`${ordinary.map((x) => JSON.stringify(x)).join("\n")}\n`).items, ordinary);
   assert.throws(() => read(response));
