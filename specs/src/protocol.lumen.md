@@ -1987,7 +1987,8 @@ The operation's atomicity governs any earlier effects. A successful
 invocation must consume and validate the complete input. Streaming in
 both directions does not require simultaneous upload and download.
 
-For example, an ordinary streaming operation named `importRecords`\ncan consume a backup after its control line and return a JSON report.
+For example, an ordinary streaming operation named `importRecords`
+can consume a backup after its control line and return a JSON report.
 
 ```jsonl
 {"arguments":{"dryRun":true,"conflict":"fail"}}

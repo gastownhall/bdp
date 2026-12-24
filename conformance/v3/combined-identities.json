@@ -1,8 +1,8 @@
 {
   "format": "bdp-domain-identities-1",
-  "manifest": "7753e74110408cbfe5197f5c0bfa6a9f43147f741e34c92ba0a5a3fb5eea6604",
+  "manifest": "1204a16dba61125f57661cd58b592008233fb3ca03721251a31e08801c18689b",
   "sources": {
-    "specs/src/protocol.lumen.md": "d0f137f6342629cc88eb1d1644cd40ff5a3069ecfdbdd8834ab01476b1dfd5fd",
+    "specs/src/protocol.lumen.md": "75cab58a65cd438d003321c559c7b42c63b1ffa9cdb1eda5b0c9f492c3487141",
     "specs/src/packages/model/model.lumen.md": "8053af15ca914fc1d7d5b541afb2916149fea0b7fa529bd7742bb2e3de9feda4",
     "specs/src/packages/model/values.lumen.md": "3b1f551d1271f87c34e3039d03b9e91db3c39d8f209c170924c79209895fda1f",
     "specs/src/packages/model/expressions.lumen.md": "8c55ac207868eba254077f8abd7c00cf9d75f828d189edc5f5dede69f5dc92cb",
@@ -17,12 +17,12 @@
     "specs/src/packages/issue/rc7/operations.lumen.md": "bc77d10cd172eefbacd0bb55a31f215b31b5ac0859b6d8b04f0327d0b866168e"
   },
   "authorities": {
-    "model": "urn:bdp:rc7:e2f345c5aa24460236dd135be8e36f043ef86c82f2d220072174a142b60a9eaa:model",
-    "core": "urn:bdp:rc7:e2f345c5aa24460236dd135be8e36f043ef86c82f2d220072174a142b60a9eaa:core",
-    "stdlib": "urn:bdp:rc7:e2f345c5aa24460236dd135be8e36f043ef86c82f2d220072174a142b60a9eaa:stdlib",
-    "memory": "urn:bdp:rc7:c47fddbbfbd2c9e09725e26a6eaa45bdf4f32f3a7d415fd96df351940124b366:memory",
-    "annotation": "urn:bdp:rc7:13f60e732c26c8bf5b2774e395222be110c84bb85752372b8fdedb86e8e56631:annotation",
-    "issue": "urn:bdp:rc7:043aab4f984b2960b6aba5f27da559178cdd51fe4cd47b9649d8d5114a3d4d5d:issue"
+    "model": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:model",
+    "core": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:core",
+    "stdlib": "urn:bdp:rc7:730d957ff57f0ada47658e0617fc895c4ab6aae0cc047e63584b1b6e0b7c8fed:stdlib",
+    "memory": "urn:bdp:rc7:23942f5111d4fe338919b1dea9df2f32fa1d5150484373fbca1a1623f57dfcc3:memory",
+    "annotation": "urn:bdp:rc7:81b2455ee0c1ef66050d37061ac0c5e79c8baaa8275819b18bf5ee3586f2621c:annotation",
+    "issue": "urn:bdp:rc7:284932bca6cbfa51cc5aea0cc036bf9d1313da4a7571d81a26d8cc3f0de6e9cc:issue"
   },
   "members": {
     "issue": {
