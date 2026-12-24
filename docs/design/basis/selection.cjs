@@ -122,6 +122,19 @@ module.exports = (schema) => {
   }
   check({}, visible);
   check({ include: [] }, identity);
+  assert.deepEqual(show({ expand: [], include: [] }, false), identity);
+  assert.deepEqual(reads, []);
+  const tags = { ...identity, body: { tags: ["one"] } };
+  const omit = ["/body/tags/0"];
+  assert.deepEqual(project(tags, { include: omit, omit }), identity);
+  assert.deepEqual(project(tags, { include: ["/body/tags"], omit }), {
+    ...identity,
+    body: { tags: [] },
+  });
+  assert.deepEqual(project(tags, { include: ["/body"], omit: ["/body/tags"] }), {
+    ...identity,
+    body: {},
+  });
   check({ omit: ["/body", "/id", "/type"] }, { ...identity, metadata: { seen: false } });
   const expand = ["owner", "reviewers", "self", "details", "parent", "links", "children"];
   check(

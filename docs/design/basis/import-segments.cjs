@@ -32,15 +32,19 @@ module.exports = (schema, begin, history) => {
 
   // Stage the entire file except for one optional, independently valid
   // prefix. No acknowledgement is a publication boundary.
-  function transfer(base, { preview = false, atomic = false, early = false } = {}) {
-    const steps = new Map();
-    const staged = [];
-    const published = [];
-    let expected = initial;
-    let opener;
-    let validUntil = Infinity;
+  function transfer(base, { preview = false, atomic = false, early = false } = {}, saved) {
+    // Same-scope restart from durable state. The snapshot is private to this fixture.
+    const { steps, staged, published, positions } = saved ?? {
+      steps: new Map(),
+      staged: [],
+      published: [],
+      positions: new Map(),
+    };
+    let expected = saved ? saved.expected : initial;
+    let opener = saved?.opener;
+    let validUntil = saved?.validUntil ?? Infinity;
     const lifetime = policy.segmented.minLifetimeSeconds;
-    const positions = new Map();
+
     const report = (n) => {
       const counts = opener.history
         ? { identities: new Set(staged.slice(0, n).map((x) => x.id.id)).size, revisions: n }
@@ -100,7 +104,12 @@ module.exports = (schema, begin, history) => {
         for (const [offset, item] of records.entries()) {
           const ordinal = staged.length + offset + 1;
           const prior = positions.get(item.id.id);
-          if (prior) return settle([400, "invalid-parameter", [prior, ordinal]]);
+          if (prior)
+            return settle([
+              400,
+              "invalid-parameter",
+              "Duplicate resource at positions " + prior + " and " + ordinal,
+            ]);
           positions.set(item.id.id, ordinal);
         }
       }
@@ -155,6 +164,56 @@ module.exports = (schema, begin, history) => {
   assert.equal(parts.length, 121);
   assert.equal(parts.join(""), encode(file));
   for (const base of ["https://example.org/", "https://example.org/blog/"]) {
+    {
+      // A clean malformed opener is correctable. A 202 survives restart
+      // including the exact replay and remaining window of the first URL.
+      const first = transfer(base);
+      const original = first.snapshot();
+      assert.deepEqual(first.send(initial, "{bad}\n"), [400]);
+      assert.deepEqual(first.snapshot(), original);
+      const bytes = encode([open, row("x")]);
+      const accepted = first.send(initial, bytes);
+      assert.equal(accepted[0], 202);
+      const saved = first.snapshot();
+      const restart = transfer(base, {}, structuredClone(saved));
+      assert.deepEqual(restart.send(initial, bytes, { now: 59 }), accepted);
+      assert.deepEqual(restart.snapshot(), saved);
+      const url = accepted[1].next;
+      const close = encode([end(1)]);
+      assert.deepEqual(
+        transfer(base, {}, structuredClone(saved)).send(url, close, { now: 60 }),
+        [410],
+      );
+      assert.deepEqual(restart.send(url, "bad\n", { now: 59 }), [400]);
+      assert.deepEqual(restart.snapshot(), saved);
+      const settled = restart.send(url, close, { now: 59 });
+      assert.equal(settled[0], 200);
+      const finalRestart = transfer(base, {}, restart.snapshot());
+      assert.deepEqual(finalRestart.send(url, close, { now: 61 }), settled);
+      assert.deepEqual(finalRestart.published, [row("x")]);
+      assert.deepEqual(finalRestart.send(url, close, { now: 119 }), [410]);
+      for (const closing of [row("x"), end(0)]) {
+        const large = {
+          ...open,
+          metadata: {
+            pad: "x".repeat(policy.maxBytes - encode([{ ...open, metadata: { pad: "" } }]).length),
+          },
+        };
+        assert.equal(Buffer.byteLength(encode([large])), policy.maxBytes);
+        assert.ok(Buffer.byteLength(encode([closing])) < policy.maxBytes);
+        const blocked = transfer(base);
+        assert.deepEqual(blocked.send(initial, encode([large, closing])), [413]);
+        assert.deepEqual(blocked.snapshot(), original);
+      }
+    }
+    const duplicate = transfer(base);
+    const repeated = encode([open, row("A"), row("B"), row("A"), end(3)]);
+    assert.deepEqual(duplicate.send(initial, repeated), [
+      400,
+      "invalid-parameter",
+      "Duplicate resource at positions 1 and 3",
+    ]);
+    assert.deepEqual(duplicate.published, []);
     const empty = transfer(base);
     const zero = encode([open, end(0)]);
     assert.deepEqual(empty.send(initial, encode([open])), [400]);
@@ -294,7 +353,9 @@ module.exports = (schema, begin, history) => {
       } else {
         assert.deepEqual(
           finish,
-          last === "A" ? [400, "invalid-parameter", [1, 2]] : [409, "referential-integrity"],
+          last === "A"
+            ? [400, "invalid-parameter", "Duplicate resource at positions 1 and 2"]
+            : [409, "referential-integrity"],
         );
       }
       assert.deepEqual(t.send(pending[1].next, data), finish);

@@ -488,6 +488,13 @@ payloads that redeclare the discriminator and invalid set keys. Numeric,
 string and array constraints use the corresponding JSON Schema 2020-12
 assertions, with format treated as an annotation. Reject inapplicable
 constraints, negative lengths, nonpositive multiples and inverted bounds.
+For an opaque JSON Schema use Draft 2020-12 when `$schema` is omitted.
+Resolve local JSON Pointer fragments within the schema document and
+apply assertions alongside `$ref`. Never fetch a URL implicitly. A URL
+source requires an explicitly trusted resolution path. If a dialect,
+required vocabulary or reference cannot be evaluated, report the
+limitation before relying on the schema.
+
 A consumer unable to resolve or evaluate an opaque schema MUST report
 that limitation. It MUST NOT silently substitute `any`.
 

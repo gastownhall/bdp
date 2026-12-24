@@ -367,6 +367,8 @@ try {
   require("./root-reads.cjs")();
   require("./reads.cjs")(validate, require("./discovery.cjs").choose);
   require("./conditional-call.cjs")(validate);
+  require("./interoperability.cjs")(validate, protocol);
+  execFileSync("python3", ["-B", "docs/design/basis/intrinsic_queries.py"]);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
   assert.ok(validate("IntrinsicCapabilities")(inventory));
   for (const expand of [true, false, null, "true", 1])

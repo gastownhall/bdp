@@ -59,10 +59,11 @@ module.exports = (schema, begin, history) => {
 
   // Each unit is one or more validated resource records. Report
   // predictions separately from published positions.
-  function read(db, file, { atomic = false, preview = false } = {}) {
+  function read(db, file, { atomic = false, preview = false, fail = false } = {}) {
     const work = structuredClone(db);
     const pending = new Set();
     const report = { created: 0, updated: 0, unchanged: 0, imported: 0, skipped: 0, conflicts: [] };
+    const empty = structuredClone(report);
     let committed,
       count = 0;
     function publish() {
@@ -102,6 +103,16 @@ module.exports = (schema, begin, history) => {
       const id = record.id.id;
       const prior = work.rows.get(id);
       if (prior?.original) {
+        if (fail) {
+          const result = atomic
+            ? empty
+            : preview
+              ? report
+              : (committed ?? { ...empty, acceptedThrough: 0 });
+          result.conflicts.push({ ordinal: count, id: record.id, reason: "different" });
+          assert.ok(schema("ImportReport")(result));
+          return result;
+        }
         report.skipped++;
         report.conflicts.push({ ordinal: count, id: record.id, reason: "different stored value" });
       } else {
@@ -123,6 +134,34 @@ module.exports = (schema, begin, history) => {
     return bad();
   }
 
+  // A new first row, a conflict and an unreachable third row. Compare
+  // an early evaluated stop with the same conflict in a complete upload.
+  for (const atomic of [true, false])
+    for (const preview of [true, false]) {
+      for (const tail of [[], [row("C"), { kind: "export-end", count: 3 }]]) {
+        const db = { rows: new Map([["B", { original: true }]]), writes: [] };
+        const report = read(db, [open, row("A"), row("B"), ...tail], {
+          atomic,
+          preview,
+          fail: true,
+        });
+        const published = !atomic && !preview;
+        assert.deepEqual(report, {
+          imported: atomic ? 0 : 1,
+          created: atomic ? 0 : 1,
+          updated: 0,
+          unchanged: 0,
+          skipped: 0,
+          conflicts: [{ ordinal: 2, id: { id: "B" }, reason: "different" }],
+          ...(published ? { acceptedThrough: 1 } : {}),
+        });
+        assert.deepEqual(
+          [...db.rows],
+          [["B", { original: true }], ...(published ? [["A", {}]] : [])],
+        );
+        assert.deepEqual(db.writes, published ? ["A"] : []);
+      }
+    }
   const expected = (through, created = through === 4 ? 3 : through) => ({
     acceptedThrough: through,
     created,

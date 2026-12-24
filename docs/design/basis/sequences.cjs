@@ -70,6 +70,10 @@ module.exports = function sequences(protocol, schema) {
   assert.deepEqual(read("17\n23\n"), { items: [17, 23], settled: "success" });
   assert.deepEqual(read(`${response}\n`), { items: [17, 23], settled: "canceled" });
   assert.deepEqual(read("17\n23\n", false), { items: [17, 23], settled: "unknown" });
+  for (const complete of [true, false]) {
+    const expected = { items: [17], settled: complete ? "success" : "unknown" };
+    assert.deepEqual(read("17\n", complete), expected);
+  }
   const { $bdp, ...canceled } = JSON.parse(lines.at(-1));
   assert.equal($bdp, marker);
   assert.ok(schema("Reply")(canceled));

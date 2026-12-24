@@ -64,11 +64,12 @@ module.exports = (validate) => {
   }
   function resume(url, permitted = true) {
     if (!permitted) return 403;
-    if (!tails.has(url)) return 410;
+    if (!tails.has(url)) return 404;
     const page = structuredClone(tails.get(url));
     assert.ok(validate("Page")(page));
     return page;
   }
+  assert.equal(resume("https://example.org/-/pages/unissued"), 404);
   const attempts = [];
   // Inputs below are already parsed media preferences for the five fixture offers.
   function call({
@@ -86,11 +87,6 @@ module.exports = (validate) => {
     pause,
   }) {
     if (input !== json) return 415;
-    if (
-      size !== undefined &&
-      (typeof size !== "string" || !/^[1-9][0-9]*$/.test(size) || slot === "array")
-    )
-      return 400;
     // Parsed names and simple weighted media ranges, as in the GET fixture.
     const ranges = accepted?.split(",").map((part) => part.trim().split(";q=")[0]);
     const optIn = ranges?.includes(machine);
@@ -112,7 +108,6 @@ module.exports = (validate) => {
     const picked = accepted === undefined ? offers[0] : choose(offers, accepted);
     if (!wanted && picked === 406) return 406;
     const format = wanted ?? Object.keys(media).find((key) => media[key] === picked);
-    if (size !== undefined && !["markdown", "page"].includes(format)) return 400;
     if (slot === "array" && !offers.includes(media[format])) return 406;
     const paged = format === "page" || (format === "markdown" && size !== undefined);
     if (
@@ -120,6 +115,13 @@ module.exports = (validate) => {
       (format === "json" || (format === "markdown" && !paged) || (paged && !boundedStream))
     )
       return 406;
+    if (
+      size !== undefined &&
+      (typeof size !== "string" || !/^[1-9][0-9]*$/.test(size) || slot === "array")
+    )
+      return 400;
+    if (size !== undefined && !["markdown", "page"].includes(format)) return 400;
+    if (size !== undefined && format === "markdown" && !wanted && !ranges?.includes(md)) return 400;
     const request = {
       arguments: {},
       ...(wanted ? { outputFormat: wanted } : {}),
@@ -207,7 +209,10 @@ module.exports = (validate) => {
     [{ size: "2" }, 400],
     [{ accepted: machine, size: ["1", "2"] }, 400],
     [{ accepted: "image/png" }, 406],
-    [{ accepted: machine, slot: "array", size: "1" }, 400],
+    [{ accepted: machine, slot: "array", size: "1" }, 406],
+    [{ wanted: "page", accepted: machine, slot: "array", size: "0" }, 406],
+    [{ wanted: "page", accepted: json, slot: "array", size: "0" }, 400],
+    [{ accepted: "text/*", size: "1" }, 400],
     [{ size: "-1", accepted: machine }, 400],
   ])
     assert.equal(call(input), status);

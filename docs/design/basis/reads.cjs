@@ -56,7 +56,7 @@ module.exports = (schema, choose) => {
       if (!["GET", "HEAD"].includes(method)) return { status: 405, allow: "GET, HEAD" };
       if (!allowed) return { status: 403 };
       if (path === "-/pages/expired") return { status: 410 };
-      const params = parsed.searchParams;
+      const params = new URLSearchParams(parsed.search.replaceAll("+", "%2B"));
       const rev = params.get("revision");
       const resource = path === "x";
       if (resource && rev === null) return { status: 410 };
@@ -73,10 +73,8 @@ module.exports = (schema, choose) => {
       ]);
       const override = names.get(formats[0]);
       const sizes = params.getAll("bdp-page-size");
-      if (sizes.length > 1 || (sizes.length && !/^[1-9][0-9]*$/.test(sizes[0])))
-        return { status: 400 };
+      const badSize = sizes.length > 1 || (sizes.length && !/^[1-9][0-9]*$/.test(sizes[0]));
       const bounded = sizes.length && ["-/list", "-/types", "-/operations"].includes(path);
-      if (sizes.length && !bounded) return { status: 400 };
       if (formats.length && !offers.includes(override)) return { status: 406 };
       const previous = path === "-/pages/live";
       const fallback = previous ? machine : bounded ? md : undefined;
@@ -89,6 +87,7 @@ module.exports = (schema, choose) => {
         override ?? (accept === undefined && fallback ? fallback : choose(initial, accept));
       if (bounded && ![md, machine, 406].includes(media)) return { status: 400 };
       if (media === 406) return { status: 406 };
+      if (badSize || (sizes.length && !bounded)) return { status: 400 };
       const headers = { media, version, vary: "Accept, BDP-Version" };
       if (resource) {
         headers.tag = `"${rev}-${media === json ? "json" : "md"}"`;
@@ -158,6 +157,9 @@ module.exports = (schema, choose) => {
     }
     for (const [path, accept, status, media] of [
       ["?bdp-format=json", md, 200, json],
+      ["-/list?bdp-page-size=0", "image/png", 406],
+      ["-/pages/live", json, 200, machine],
+      ["-/pages/unknown", json, 404],
       ["-/types", "application/json;q=0,application/jsonl;q=0,text/markdown;q=0,*/*;q=1", 406],
       ["-/list", undefined, 200, md],
       ["-/list", "*/*", 200, md],

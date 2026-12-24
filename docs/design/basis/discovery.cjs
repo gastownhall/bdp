@@ -16,16 +16,20 @@ const routes = {
 // Media ranges used by the examples, including a specific q=0 exclusion.
 function choose(offers, accept) {
   if (accept === undefined) return offers.includes(md) ? md : offers[0];
-  const ranges = new Map(
-    accept.split(",").map((item) => {
-      const [range, q = "1"] = item.trim().split(";q=");
-      return [range, Number(q)];
-    }),
-  );
+  const ranges = new Map();
+  for (const item of accept.split(",")) {
+    const [range, q = "1"] = item.trim().split(";q=");
+    ranges.set(range, Math.max(Number(q), ranges.get(range) ?? 0));
+  }
   let best = 0;
   let selected = 406;
   for (const media of offers) {
-    const q = ranges.get(media) ?? ranges.get(`${media.split("/")[0]}/*`) ?? ranges.get("*/*") ?? 0;
+    const q =
+      ranges.get(media) ??
+      (media === "application/json;bdp=page" ? ranges.get(json) : undefined) ??
+      ranges.get(`${media.split("/")[0]}/*`) ??
+      ranges.get("*/*") ??
+      0;
     if (q > best) {
       selected = media;
       best = q;
@@ -191,6 +195,10 @@ module.exports = (protocol) => {
   }
   assert.equal(pageMedia(next.href, json), md);
   assert.equal(pageMedia(page.next, undefined, machine), machine);
+  assert.equal(pageMedia(page.next, json), machine);
+  assert.equal(pageMedia(page.next, json + "," + machine + ";q=0"), 406);
+  for (const a of [json + "," + json + ";q=0", json + ";q=0," + json])
+    assert.equal(pageMedia(page.next, a), machine);
   assert.equal(pageMedia(page.next, "text/markdown;q=0,*/*"), machine);
   assert.equal(pageMedia(page.next, "*/*"), md);
   assert.equal(pageMedia(`${page.next}?bdp-format=page`, md), machine);

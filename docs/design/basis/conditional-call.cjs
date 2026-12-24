@@ -57,13 +57,14 @@ module.exports = (validate) => {
     const id = "c" + ++dispatches;
     const reply = { outcome: result, callId: id, cause: id, metadata: { traceId: id } };
     assert.ok(validate("Reply")(reply));
-    if (method === "POST") return { status: 200, headers, body: reply };
+    const status = result.problem?.status ?? (result.kind === "failure" ? 409 : 200);
+    if (method === "POST") return { status, headers, body: reply };
     headers["BDP-Call-Id"] =
       headers["BDP-Cause"] =
       headers["BDP-Meta-traceId"] =
         JSON.stringify(id);
     return {
-      status: result.problem?.status ?? (result.kind === "failure" ? 409 : 200),
+      status,
       headers,
       body: result,
     };
@@ -121,6 +122,10 @@ module.exports = (validate) => {
       [{ kind: "fault", problem: origin(url, { allowed: false }).body }, 403],
     ]) {
       const result = origin(url, { outcome, tag });
+      const posted = origin(url.split("?")[0], { method: "POST", outcome });
+      assert.equal(posted.status, status);
+      assert.deepEqual(posted.body.outcome, outcome);
+      assert.deepEqual(posted.headers, noStore);
       assert.deepEqual(result.body, outcome);
       assert.equal(result.status, status);
       assert.equal(result.headers["Cache-Control"], "no-store");
