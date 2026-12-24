@@ -2,6 +2,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from collections.abc import MutableMapping
 from pathlib import Path
 
 import yaml
@@ -138,18 +139,36 @@ class ProviderExamples(unittest.TestCase):
         other = (b, "Bug")
         index = {"actions/42": bug, "archive/old": bug, "private/13": other}
         effects, scans, saved = [], [], {}
-        # Observe the reads at the fixture's storage boundary, independently
-        # of the decision to admit a request.
-        class Rows(dict):
+        rows = {"first": bug}
+
+        # Observe reads and writes at the mapping boundary. Take assertions
+        # from the backing rows so they never add observations of their own.
+        class Rows(MutableMapping):
             def items(self):
                 scans.append("filter")
-                return super().items()
+                return rows.items()
+
+            def __iter__(self):
+                scans.append("iteration")
+                return iter(rows)
+
+            def __len__(self):
+                scans.append("length")
+                return len(rows)
 
             def __getitem__(self, key):
                 scans.append("guard")
-                return super().__getitem__(key)
+                return rows[key]
 
-        state = Rows(first=bug)
+            def __setitem__(self, key, value):
+                effects.append((key, value))
+                rows[key] = value
+
+            def __delitem__(self, key):
+                effects.append((key, None))
+                del rows[key]
+
+        state = Rows()
 
         def request(action, operand, visible, key=None):
             snapshot = dict(index)
@@ -173,7 +192,6 @@ class ProviderExamples(unittest.TestCase):
                 # Fixed, identical logical arguments on retries.
                 if key not in saved:
                     state[key] = identity
-                    effects.append((key, identity))
                     saved[key] = identity
                 return saved[key]
             if action == "filter":
@@ -181,7 +199,7 @@ class ProviderExamples(unittest.TestCase):
             return state["first"] == identity  # guard
 
         def observe():
-            return dict(state), list(scans), list(effects), dict(saved)
+            return dict(rows), list(scans), list(effects), dict(saved)
 
         shorthand = {"type": "Bug"}
         explicit = {"type": "Bug", "authority": a}
