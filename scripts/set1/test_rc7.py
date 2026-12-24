@@ -83,26 +83,66 @@ class ProviderExamples(unittest.TestCase):
         self.assertEqual(len(rows), 5)
         child = ("A", "Bug")
         parent = ("A", "Ticket")
+        other = ("B", "Bug")
         package = [child, parent, ("A", "TicketNote")]
-        installed = package + package + [("B", "Bug")]
-        for allowed in (set(package), set(installed)):
+        installed = package + package + [other]
+        ancestors = {child: [parent]}
+
+        def compare(subject, operand, allowed):
+            # Reference oracle for this complete fixture. Authorization follows
+            # resolution, even when an inaccessible namesake is the only hit.
+            authority, name = operand
+            if authority is not None:
+                matches = {(a, path) for a, path in installed
+                           if (authority == "omitted" and
+                               (path == name or path.endswith("/" + name)))
+                           or (a == authority and path == name)}
+                if len(matches) != 1 or not matches <= allowed:
+                    return "reject", "reject"
+                operand, = matches
+            exact = subject == operand
+            if subject[0] is None and authority is None:
+                isa = exact or subject[1].startswith(name + "/")
+            else:
+                isa = exact or operand in ancestors.get(subject, [])
+            return str(exact).lower(), str(isa).lower()
+
+        visible = set(package)
+        all_types = set(installed)
+        for allowed in (visible, all_types):
             for authority, name, exact, isa in rows:
                 with self.subTest(allowed=allowed, authority=authority, name=name):
-                    if authority == "null":
-                        # The example subject is declared, never ad hoc.
-                        result = ("false", "false")
-                    else:
-                        matches = {(a, path) for a, path in installed
-                                   if (authority == "omitted" and
-                                       (path == name or path.endswith("/" + name)))
-                                   or (a == authority and path == name)}
-                        if len(matches) != 1 or not matches <= allowed:
-                            result = ("reject", "reject")
-                        else:
-                            operand, = matches
-                            result = (str(operand == child).lower(),
-                                      str(operand in (child, parent)).lower())
-                    self.assertEqual(result, (exact, isa))
+                    operand = (None if authority == "null" else authority, name)
+                    self.assertEqual(compare(child, operand, allowed), (exact, isa))
+
+        self.assertEqual(compare(child, other, visible), ("reject", "reject"))
+        self.assertEqual(compare(child, other, all_types), ("false", "false"))
+        self.assertEqual(compare(other, parent, all_types), ("false", "false"))
+        self.assertEqual(compare((None, "Bug"), child, all_types), ("false", "false"))
+        for name, exact, isa in [
+            ("game/character", "true", "true"),
+            ("game/character/wizard", "false", "true"),
+            ("game/characteristic", "false", "false"),
+            ("game/Character", "false", "false"),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(compare((None, name), (None, "game/character"), all_types),
+                                 (exact, isa))
+
+    def test_shared_type_filter_contract(self):
+        defs = json.loads((ROOT / "specs/generated/set1/set1.schema.json").read_text())["$defs"]
+        for verb, field in [("list", "where"), ("update", "precondition"), ("delete", "precondition")]:
+            slot = defs[f"core.{verb}.arguments"]["properties"][field]
+            self.assertEqual(slot["$ref"], "#/$defs/core.Filter")
+        self.assertEqual(defs["core.Filter"]["items"]["$ref"], "#/$defs/core.listCondition")
+        arm, = [a for a in defs["core.listCondition"]["oneOf"]
+                if a["properties"]["kind"]["const"] == "is-type"]
+        self.assertEqual(arm["properties"]["type"]["$ref"], "#/$defs/model.TypeTest")
+        self.assertIn("type", arm["required"])
+        self.assertNotIn("match", arm["required"])
+        mode = arm["properties"]["match"]
+        self.assertEqual(mode["default"], "is-a")
+        self.assertEqual({item["const"] for item in mode["anyOf"]}, {"exact", "is-a"})
 
 
 class AccessSchema(unittest.TestCase):
