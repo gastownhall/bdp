@@ -81,7 +81,12 @@ module.exports = (schema, choose) => {
       if (formats.length && !candidates.includes(override)) return { status: 406 };
       const previous = path === "-/pages/live";
       const fallback = previous ? machine : bounded ? md : undefined;
-      const media = override ?? (!accept && fallback ? fallback : choose(candidates, accept));
+      // Only explicit Page ranges opt in on initial reads. A URL
+      // override selects independently. A continuation already opted in.
+      const explicit = accept?.split(",").some((range) => range.trim().split(";q=")[0] === machine);
+      const initial = previous || explicit ? candidates : candidates.filter((v) => v !== machine);
+      const media =
+        override ?? (accept === undefined && fallback ? fallback : choose(initial, accept));
       if (bounded && media === json) return { status: 400 };
       if (media === 406) return { status: 406 };
       const headers = { media, version, vary: "Accept, BDP-Version" };
@@ -151,6 +156,15 @@ module.exports = (schema, choose) => {
     }
     for (const [path, accept, status, media] of [
       ["?format=json", md, 200, json],
+      ["-/types", "application/json;q=0,application/jsonl;q=0,text/markdown;q=0,*/*;q=1", 406],
+      ["-/list", "application/json;q=0,application/jsonl;q=0,*/*;q=1", 406],
+      ["-/list", "application/*", 200, json],
+      ["-/list", machine + ";q=0,*/*", 200, json],
+      ["-/types", machine, 200, machine],
+      ["-/list", machine, 200, machine],
+      ["-/list?format=page", json, 200, machine],
+      ["-/pages/live", "*/*", 200, machine],
+      ["-/pages/live", machine + ";q=0,*/*", 200, md],
       ["-/types?format=json", md, 200, json],
       ["-/types?pageSize=8&format=page", md, 200, machine],
       ["-/operations?pageSize=8&format=markdown", json, 200, md],
