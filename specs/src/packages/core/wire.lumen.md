@@ -629,7 +629,9 @@ type IdempotencyKey is string
 
 ##### [wire-key] Protect accepted keys
 
-Apply the [retry requirements](../../protocol.lumen.md#s5-8) to every accepted key.
+Apply the [retry requirements](../../protocol.lumen.md#s5-8) to every accepted
+Call key. A [segmented import](../../protocol.lumen.md#segmented-import)
+uses the same syntax with its own recovery window.
 
 ## Invocation and the change log
 
@@ -715,6 +717,22 @@ type ImportConflict {
   id?:       ref<any>,
   revision?: Rev,
   reason:    string
+}
+```
+
+### ImportProgress
+
+A 202 response identifies the next upload position for a
+[segmented import](../../protocol.lumen.md#segmented-import).
+Record positions count from the beginning of the file.
+
+```lumen!
+type ImportProgress {
+  ---jsonschema: { minimum: 1 }
+  receivedThrough: integer,
+  ---jsonschema: { minimum: 0 }
+  acceptedThrough?: integer,
+  next: AbsoluteUri
 }
 ```
 
@@ -1015,7 +1033,18 @@ type IntrinsicCapabilities {
   types: {},
   operations: {},
   export?: { history: bool, continuation?: bool },
-  import?: { history: bool, atomic?: bool },
+  import?: {
+    history: bool,
+    atomic?: bool,
+    ---jsonschema: { minimum: 1 }
+    maxRecords?: integer,
+    ---jsonschema: { minimum: 1 }
+    maxBytes?: integer,
+    segmented?: {
+      ---jsonschema: { minimum: 1 }
+      minLifetimeSeconds: integer
+    }
+  },
   call?: {}
 }
 ```

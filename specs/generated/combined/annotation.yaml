@@ -1,12 +1,12 @@
 package: annotation
 version: 0.1.0
-authority: urn:bdp:rc7:a76683c1eedaae6cb2a5b339236fe15d6b8d2c66c582cdf90d54dbd72a1f4790:annotation
+authority: urn:bdp:rc7:803b19896b864ed4d261c8273d420634e2812d1d15850e5d3f449f2995cb49f4:annotation
 imports:
   model:
-    authority: urn:bdp:rc7:e2cd3186038fad4702f53831318aaa3313cea458099a39b34b440d2286e5d6c6:model
+    authority: urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:e2cd3186038fad4702f53831318aaa3313cea458099a39b34b440d2286e5d6c6:core
+    authority: urn:bdp:rc7:78663d66c537c993d6131f208f5125889d08747c96fa33002b1e3add02c2d6ca:core
     version: 0.2.3
 $metadata:
   extern.cli:

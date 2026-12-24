@@ -298,6 +298,27 @@ try {
   original.BasisCapabilities.properties.show.properties.expand = { type: "boolean" };
   original.IntrinsicCapabilities = original.BasisCapabilities;
   delete original.BasisCapabilities;
+  const positive = { type: "integer", minimum: 1 };
+  Object.assign(original.IntrinsicCapabilities.properties.import.properties, {
+    maxRecords: positive,
+    maxBytes: positive,
+    segmented: {
+      type: "object",
+      properties: { minLifetimeSeconds: positive },
+      required: ["minLifetimeSeconds"],
+      additionalProperties: false,
+    },
+  });
+  assert.deepEqual(split.ImportProgress, {
+    type: "object",
+    properties: {
+      receivedThrough: positive,
+      acceptedThrough: { type: "integer", minimum: 0 },
+      next: { $ref: "#/$defs/AbsoluteUri" },
+    },
+    required: ["receivedThrough", "next"],
+    additionalProperties: false,
+  });
   const caps = original.Capabilities;
   delete caps.properties.basis;
   caps.properties.intrinsics = { $ref: "#/$defs/IntrinsicCapabilities" };

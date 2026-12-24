@@ -29,7 +29,8 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
 | [`GET /{opPath}/-/call`](#s5-2) | Safe Call query | Outcome, presentation, page or item stream | By signature |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation, page or item stream | JSON, Markdown, JSONL or SSE |
-| [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
+| [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict`, optional `segmented` | ImportReport or ImportProgress | JSON |
+| [`POST /-/imports/{token}`](#segmented-import) | Next JSONL segment at supplied URL | ImportReport or ImportProgress | JSON |
 
 See [pages](#pages) for bounded delivery and the optional `bdp-page-size` control.
 
@@ -544,6 +545,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 | `Vary` | Response | Request headers affecting the representation |
 | `Cache-Control` | Response | Reuse policy |
 | `Retry-After` | Response | Suggested delay where retry is permitted |
+| `BDP-Import-Key` | Request | Retry identity of the initial segmented import POST |
 
 Send `Vary: Accept` on negotiated responses. Include all other
 representation-selecting request headers in `Vary`, even when the request
@@ -826,7 +828,7 @@ For cross-origin clients, explicitly allow the request headers a supported
 read needs and expose response headers a reader needs for continuation.
 An origin policy cannot confer permission to read or invoke a resource.
 
-For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose every response header specified by this protocol when present,
+For allowed browser origins, answer preflight for the supported methods and necessary headers, including `BDP-Import-Key` for segmented import. Expose every response header specified by this protocol when present,
 including on errors. In particular, expose `BDP-Call-Id`, `BDP-Cause`, `Link`, `ETag`, `Allow`,
 `Cache-Control`, `Vary`, `Retry-After`, `WWW-Authenticate` and advertised metadata fields.
 Allow `If-None-Match`, `Cache-Control`, `BDP-Request-Metadata` and declared request fields on preflight
@@ -2301,7 +2303,9 @@ The two bags are independent, even when a key occurs in both.
 A relay forwarding the same backup MUST preserve both bags, including
 unknown keys and nested values. JSON spelling and object order may change.
 An importer MUST accept unfamiliar keys and ignore the contents for BDP
-processing. Removing both bags MUST leave authorization, snapshot and
+processing. The encoded bags count toward the import request byte
+limit like all other bytes. Once admitted for transfer, removing both
+bags MUST leave authorization, snapshot and
 continuation selection, validation, conflict handling, counts and restored
 state unchanged. Never copy these values into resource metadata or
 provenance. A later export need not reproduce them.
@@ -2407,7 +2411,9 @@ closing segment. Only a cleanly completed final segment can settle the file.
 
 ### 6.3  Import · `POST /-/import` <a id="s6-3"></a>
 
-Send one complete backup as `application/jsonl`. Preserve source IDs.
+Send one complete backup as `application/jsonl` in one request by default.
+Where advertised, send the same file in [segments](#segmented-import).
+Preserve source IDs.
 Do not follow arbitrary references or rewrite identifiers during import.
 Apply the same authorization, type and integrity rules that govern the
 destination. Report results in JSON. A client cannot infer completion
@@ -2416,6 +2422,7 @@ from the number of bytes uploaded.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `dryRun` | `false` | Validate and report what would happen without publishing any changes |
+| `segmented` | `false` | Start a resumable import of one file |
 | `conflict` | `fail` | Stop on conflict, `skip` the conflicting record or request `replace` |
 
 ##### Requirements
@@ -2432,7 +2439,7 @@ never change what an existing pin means.
 
 ###### [import-file] Require valid framing
 
-Receive `records` as one JSONL file. The other controls are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
+Receive `records` as one logical JSONL file. Initial import options are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
 A current-state file MUST NOT repeat a logical ID, even with identical
 content or different source revisions. Reject a second occurrence with
@@ -2443,6 +2450,104 @@ nothing on this error. A non-atomic import stops on detection and may
 retain only an already committed valid prefix under the progress rules
 below. This restriction is per file. It permits replay of the entire
 file and does not apply to multiple revisions in a history file.
+
+###### [import-segments] Transfer one backup over several requests <a id="segmented-import"></a>
+
+An importer MUST advertise any fixed per-request resource record and
+byte ceilings in `intrinsics.import.maxRecords` and `maxBytes`. These
+positive bounds apply to a single-file request and to each segment.
+Count resource records only. Count UTF-8 JSONL bytes after content
+decoding, including framing and line endings. Reject an oversized request
+with 413 `request-too-large` before accepting any part of it. Preserve
+earlier progress. A 413 consumes neither the first key nor a continuation
+position. The sender may repartition that unaccepted input at whole
+line boundaries and send a smaller segment at the same position.
+Never split a line to fit a bound.
+
+Only the presence of `intrinsics.import.segmented` offers segmented
+upload. Otherwise reject `segmented=true` with 501
+`capability-not-supported` before effects. Keep the single-file route.
+Start with `POST /-/import?segmented=true` and exactly one fresh
+`BDP-Import-Key` header using the [IdempotencyKey](packages/core/wire.lumen.md#idempotencykey)
+syntax only. The recovery interval below applies instead of the Call
+retry window. The key identifies the first request for retry only.
+Reject a missing,
+malformed or repeated key, or its use outside that first request or
+its retries, with 400 `invalid-parameter`.
+
+Send consecutive whole lines of the original file as `application/jsonl`.
+Only the first segment contains the opener. Only the last contains the
+trailer. A single segment may contain both, even for an empty backup.
+Each nonfinal segment contains at least one resource record. The final
+segment may consist of the trailer alone. A sender MAY relay export
+segments unchanged or regroup whole lines within the destination limits.
+Concatenation MUST yield exactly one file, including both metadata bags.
+Keep one set of record positions and one closing count across all parts.
+
+After a clean nonfinal request return 202 and a JSON
+[ImportProgress](packages/core/wire.lumen.md#importprogress). Its
+`receivedThrough` is the last consecutive resource position retained
+for recovery. For a non-atomic commit include `acceptedThrough`, using
+the progress rule below. It cannot exceed `receivedThrough`. Omit it
+for a preview or atomic upload. Acknowledgement alone proves neither
+publication nor completion.
+
+```json
+{"receivedThrough":100,"acceptedThrough":99,"next":"https://example.org/blog/-/imports/t2"}
+```
+
+POST the next part to that exact absolute URL under the same origin
+and scope mount at `/-/imports/{token}`. The token is a single opaque
+segment. Reject userinfo, fragments and a changed origin or mount before
+sending data. Never append options, follow a redirect or use a Page GET.
+Bind the transfer to the initiating account and scope, selected version,
+source snapshot, effective request context and original options. Check
+authorization anew before each acceptance, publication and replay.
+Client-supplied credentials terminate at the addressed service. Send
+`Cache-Control: no-store` on all import responses.
+
+Apply the existing conflict, history, preview, atomicity and partial
+failure rules to the concatenation. A segment boundary never closes a
+source transaction or permits publishing an invalid prefix. Carry pending
+references and unfinished transactions across requests. Never require
+an open database transaction between requests. Only a verified trailer
+and clean transport end can complete the backup. Return one final 200
+ImportReport for the whole evaluation. A failed evaluation may stop early
+under the existing rules. Never count such a stop as complete delivery.
+Without the trailer an abandoned transfer remains incomplete even if
+every resource has been published.
+
+###### [import-segment-retry] Recover the same step without repeating effects
+
+Before sending, retain the first key or supplied URL, exact decoded body
+bytes and request options. After a lost acknowledgement retry that same
+POST, including for the first and final segments. Each issued URL addresses
+a single position. Serialize contenders for each position. Bind the first
+key within the destination scope, caller and version. Persist accepted
+progress and its retry evidence consistently with any effects. Within
+the advertised recovery interval an identical retry MUST return the
+original status, progress and same next URL, final report or terminal
+failure without advancing or republishing anything. A conflicting reuse
+of a bound position or key returns 400 `invalid-parameter` without
+changing the saved response. A truncated request never consumes a
+position. Reject attempts to change options. Acknowledging a later
+position never resets the transfer to an earlier one.
+
+Advertise a positive `segmented.minLifetimeSeconds`. Protect the first
+key from initial acceptance, each next URL from first issuance and
+each saved response from settlement for at least that interval.
+Keep the key or URL usable for replay until its saved response loses
+protection, even if the original admission deadline has passed.
+For example, with a 60-second guarantee, a URL issued at second 0
+and settled at 59 MUST replay the final report at second 61.
+Keep unsettled attempts protected. Clients measure conservatively from the
+start of the corresponding POST. A retry does not extend a deadline.
+Refuse expired continuations with 410 `cursor-expired`. Never replace an
+expired or uncertain transfer automatically. After losing recovery
+protection, reconcile published state before starting over with a new
+key. Discard abandoned staging without rolling back valid published
+prefixes. A server unable to prove the result of accepted work MUST
+report uncertainty under [§3.6](#s3-6), never silently execute it again.
 
 ###### [import-current-counts] Count current-state outcomes <a id="import-current-counts"></a>
 

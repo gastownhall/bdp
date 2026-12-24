@@ -478,8 +478,11 @@ operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPol
 #### [core-import-binding] Preserve import controls
 
 Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
-Send the original JSONL backup as the body and supplied `dryRun` and
-`conflict` as query parameters. Return the JSON report directly. Never
+Send the original JSONL backup with supplied `dryRun` and `conflict`
+as query parameters on the initial request. For an advertised
+[segmented import](../../protocol.lumen.md#segmented-import), follow
+the returned upload URLs. Treat each ImportProgress as transfer state.
+Only the final ImportReport is the operation result. Never
 retry an interrupted upload as a new import without reconciling accepted
 records. Both backup bindings follow Protocol availability and refusal
 rules. Neither uses Call framing or changes the binding of a same-named

@@ -2899,6 +2899,27 @@
         }
       ]
     },
+    "core.ImportProgress": {
+      "type": "object",
+      "properties": {
+        "receivedThrough": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "acceptedThrough": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 0
+        },
+        "next": {
+          "$ref": "#/$defs/model.AbsoluteUri"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "receivedThrough",
+        "next"
+      ]
+    },
     "core.Capabilities": {
       "type": "object",
       "properties": {
@@ -3026,6 +3047,27 @@
             },
             "atomic": {
               "type": "boolean"
+            },
+            "maxRecords": {
+              "$ref": "#/$defs/model.integer",
+              "minimum": 1
+            },
+            "maxBytes": {
+              "$ref": "#/$defs/model.integer",
+              "minimum": 1
+            },
+            "segmented": {
+              "type": "object",
+              "properties": {
+                "minLifetimeSeconds": {
+                  "$ref": "#/$defs/model.integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "minLifetimeSeconds"
+              ]
             }
           },
           "additionalProperties": false,

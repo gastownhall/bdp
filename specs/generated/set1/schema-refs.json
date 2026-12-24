@@ -372,6 +372,10 @@
     "model.integer"
   ],
   "core.ImportPolicy": [],
+  "core.ImportProgress": [
+    "model.AbsoluteUri",
+    "model.integer"
+  ],
   "core.Capabilities": [
     "core.IntrinsicCapabilities",
     "core.PageCapabilities",
@@ -385,7 +389,8 @@
     "core.StorageClass"
   ],
   "core.IntrinsicCapabilities": [
-    "core.ReadLimits"
+    "core.ReadLimits",
+    "model.integer"
   ],
   "core.ReadLimits": [
     "model.integer"
