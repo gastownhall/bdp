@@ -518,4 +518,69 @@ module.exports = (wire, schema) => {
   assert.throws(() => project({}, ["--output-format", "text"]), /invalid mode/);
   valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
   valid("Capabilities", { scope: caps.scope, intrinsics: caps.intrinsics });
+
+  // #1175. This fixed public JSON response is fresh for the duration of
+  // the example. The cache matches Vary, without knowing BDP field rules.
+  const fields = [
+    { name: "locale", type: { kind: "scalar", of: "string" }, required: false, default: "en" },
+  ];
+  const cache = [];
+  const called = [];
+  function fetchPublic(url, headers, reusable = true) {
+    const hit = cache.find(
+      ({ target, vary, sent }) =>
+        target === url && vary.every((key) => sent.get(key) === headers.get(key)),
+    );
+    if (hit) return structuredClone(hit.value);
+    called.push(url);
+    const fieldsIn = {};
+    for (const [name, raw] of headers) {
+      if (!name.startsWith("bdp-meta-")) continue;
+      if (name !== "bdp-meta-locale") return [400, "invalid-parameter"];
+      fieldsIn.locale = JSON.parse(raw);
+    }
+    const { locale } = bind(fields, fieldsIn);
+    const extra = getExtras(fields, headers);
+    const vary = ["accept", "bdp-meta-locale", "bdp-request-metadata"];
+    const value = [200, { id: "posts/8", locale, compact: extra.compact ?? false }];
+    if (reusable) {
+      assert.deepEqual(vary, ["accept", "bdp-meta-locale", "bdp-request-metadata"]);
+      cache.push({ target: url, sent: new Map(headers), vary, value: structuredClone(value) });
+    }
+    return value;
+  }
+  for (const base of ["https://example.org/", "https://example.org/blog/"]) {
+    const url = base + "posts/8";
+    const read = (h, n, result, reusable = true) => {
+      const before = called.length;
+      const entries = [
+        ["accept", "application/json"],
+        ...Object.entries(h).map(([k, v]) => [k.toLowerCase(), JSON.stringify(v)]),
+      ];
+      assert.deepEqual(fetchPublic(url, new Map(entries), reusable), result);
+      assert.deepEqual(called.slice(before), n ? [url] : []);
+    };
+    const en = [200, { id: "posts/8", locale: "en", compact: false }];
+    const fr = [200, { id: "posts/8", locale: "fr", compact: false }];
+    const unknown = { "BDP-Meta-Other": true };
+    const french = { "BDP-Meta-Locale": "fr" };
+    const compact = { "BDP-Request-Metadata": { compact: true, id: "posts/9" } };
+    const small = [200, { id: "posts/8", locale: "en", compact: true }];
+    read(unknown, 1, [400, "invalid-parameter"]);
+    read({}, 1, en, false);
+    read({}, 1, en);
+    read(unknown, 0, en);
+    read({ ...unknown, ...french }, 1, [400, "invalid-parameter"]);
+    read(french, 1, fr);
+    read({ "bdp-meta-locale": "fr" }, 0, fr);
+    read(compact, 1, small);
+    read(compact, 0, small);
+    const both = [200, { id: "posts/8", locale: "fr", compact: true }];
+    read({ ...french, ...compact }, 1, both);
+    read({ ...compact, ...french }, 0, both);
+    read({ ...french, ...unknown }, 0, fr);
+    read({ "BDP-Request-Metadata": { Other: true } }, 1, en);
+    read({ "BDP-Request-Metadata": { Other: true } }, 0, en);
+    read({}, 0, en);
+  }
 };
