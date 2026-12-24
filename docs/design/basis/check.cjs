@@ -363,6 +363,7 @@ try {
   require("./rc8.cjs")(validate);
   require("./bootstrap.cjs")(validate, require("./discovery.cjs").choose);
   require("./terminal.cjs")(validate);
+  require("./root-reads.cjs")();
   require("./reads.cjs")(validate, require("./discovery.cjs").choose);
   require("./conditional-call.cjs")(validate);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);

@@ -98,20 +98,41 @@ binding. Core import and export use the specialized backup endpoints.
 
 ### Root Show and List
 
-Resolve compatible installed Core members by authority and member name.
-Prefer direct [Show](protocol.lumen.md#s4-2) for equivalent reads,
-including pins and selectors. For List use the installed Call or lower
-to [intrinsic List](protocol.lumen.md#s4-3) only if all requested
-semantics, permissions, limits and output features are preserved.
-Where no installation exists, use the intrinsic for supported requests.
-In `bd`, prefer native v0 or asbuilt where available. For these reads an absent
-native route can fall back to the corresponding BDP intrinsic.
+Root Show and List are built in. Resolve each command independently
+for this caller and mount. In automatic mode, `bdp` MUST complete
+[visible operation discovery](protocol.lumen.md#s4-7), including any
+remaining pages, before deciding that the requested Core member is
+absent. Denied, malformed or incomplete discovery stops selection.
+
+Count visible bindings of the requested Core authority and member name,
+including a visible member of a hidden Package. An invisible member is
+indistinguishable from absence. Never probe a guessed ID or infer that
+a hidden installation exists.
+
+| Visible bindings | Automatic route |
+|---|---|
+| None | Use the independently authorized intrinsic only if it supports the entire request. A visible List does not displace intrinsic Show, or vice versa. |
+| One | Check compatibility before dispatch. For equivalent reads prefer direct [Show](protocol.lumen.md#s4-2), including pins and selectors. For List use the installed Call unless [intrinsic List](protocol.lumen.md#s4-3) preserves all semantics, permissions, limits and output features. |
+| Multiple | Refuse ambiguity before dispatch, even if only one signature appears compatible. |
+
+An incompatible binding stops selection. Never drop a projection, sort,
+filter or other option, enrich a result or widen an Issue listing to
+make it fit an intrinsic.
+
+For native `bd` in automatic mode, use v0 or asbuilt where supported,
+preserving Issue and Dependency arguments, flags, aliases, direction,
+defaults and output. Only established absence of that native route
+before dispatch permits the corresponding read through an independently
+supported BDP intrinsic. An unsupported argument is not proof of absence.
+Explicit package commands remain bound to their requested members.
 
 A client offering an explicit choice MUST document the spelling and
 supported routes in command help. Choose before the application request.
 An explicit choice either uses that route or fails. Ambiguity, denial,
 unsupported options, execution errors and missing results never trigger a
-second route. Never send a route choice as an argument, metadata or URL
+second route. This includes empty results, timeouts and resource 404s.
+Count application requests per operand, separately from bootstrap and
+requested continuations. Never send a route choice as an argument, metadata or URL
 parameter.
 
 ### Installed operations
@@ -352,7 +373,8 @@ the selector object. Preserve explicit empty selections.
 
 | Read | Where the selector goes |
 |---|---|
-| [Show](protocol.lumen.md#s4-2) | Encode the selector once as the UTF-8 JSON value of the `select` query parameter. Use one GET per operand in order, preserving the mount and any pin. |
+| [Direct Show](protocol.lumen.md#s4-2) | Encode the selector once as the UTF-8 JSON value of the `select` query parameter. Use one GET per operand in order, preserving the mount and any pin. |
+| [Installed Core Show](packages/core/core.lumen.md#show) by Call | Bind the selector as `select` alongside `target` in the one Call per operand. On POST these are `arguments.select` and `arguments.target`. |
 | [Intrinsic List](protocol.lumen.md#s4-3) | Return whole visible resources. Reject projection flags locally before the application request. Never add `select`, change to a Call or start paging to obtain another presentation. |
 | [Installed Core List](packages/core/core.lumen.md#list) | When its signature and effective limits permit selection, send `arguments.select` in the one Call to the resolved operation. A false `ListLimits.selector` disables selection. An omitted restriction adds no prohibition. |
 | Other reads | Require support on the addressed route or in its own installed signature and limits. Never infer it from another operation. |
@@ -921,7 +943,9 @@ write, or hydrate the result with extra requests. The service performs
 the guard and lifecycle checks as part of the write.
 
 Count bootstrap separately. For [Core show](packages/core/core.lumen.md),
-send one GET per input, even with a selection. Preserve input order and
+send one application request per input, even with a selection. Use one
+GET for a direct resource read. If [§3](#3-route-selection) selects the
+installed Call, use its declared binding. Preserve input order and
 individual misses. This rule governs projected operations only. It does
 not change legacy v0 routing or the recovery rules after a failed attempt.
 
