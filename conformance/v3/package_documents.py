@@ -4,6 +4,7 @@ These placement and serialization conventions belong to the producer fixture.
 They do not prescribe a service's local IDs or require anonymous access.
 """
 from copy import deepcopy
+from decimal import Decimal
 from hashlib import sha256
 import json
 
@@ -37,6 +38,17 @@ def registry(header):
     return doc
 
 
+def value_key(item):
+    """Value comparison after decoding, independent of the document's byte check."""
+    if isinstance(item, list):
+        return tuple(map(value_key, item))
+    if isinstance(item, dict):
+        return frozenset((key, value_key(value)) for key, value in item.items())
+    if type(item) in (int, float, Decimal):
+        return Decimal, Decimal(str(item))
+    return type(item), item
+
+
 def record_contract(declarations, name, schema):
     """The reviewed domains refine local records rooted at model.Bead."""
     lineage = []
@@ -55,7 +67,8 @@ def record_contract(declarations, name, schema):
     require(len(actual) == len(schema["properties"]) and fields.keys() == actual.keys(),
             name + " effective properties")
     for key in ("title", "body", "list", "show"):
-        require(roles.get(key) == schema.get(key), name + " presentation " + key)
+        require((key in roles) == (key in schema) and
+                value_key(roles.get(key)) == value_key(schema.get(key)), name + " presentation " + key)
     for key, source in fields.items():
         prop = actual[key]
         label = name + "." + key
@@ -64,8 +77,29 @@ def record_contract(declarations, name, schema):
         require(("default" in prop) == ("default" in source), label + " default presence")
         if "default" in source:
             require(source.get("access") != "computed" and
-                    json.dumps(prop["default"], sort_keys=True) ==
-                    json.dumps(source["default"], sort_keys=True), label + " default value")
+                    value_key(prop["default"]) == value_key(source["default"]), label + " default value")
+    return lineage
+
+
+def check_ancestry(records, declarations, owner, model):
+    for key, body in records.items():
+        schema = body["bodySchema"]
+        lineage = record_contract(declarations, key, schema)
+        ancestors = [{"authority": owner, "type": base} for base in lineage[1:]]
+        ancestors.append({"authority": model, "type": "Bead"})
+        require(body.get("refines") == ancestors[0] and body.get("supertypes") == ancestors,
+                key + " declaring chain")
+        if len(lineage) == 1:
+            continue
+        # In this snapshot all non-root refinements are local. Compare the
+        # entire field, including nested reference authorities and bounds.
+        parent = records[lineage[1]]["bodySchema"]
+        fields = {row["name"]: row for row in schema["properties"]}
+        for inherited in parent["properties"]:
+            name = inherited["name"]
+            if name not in declarations[key]["properties"]:
+                require(value_key(fields[name]) == value_key(inherited),
+                        key + "." + name + " inherited field")
 
 
 def check_links(rows, name, owners, declaration, prose):
@@ -91,6 +125,7 @@ def check_links(rows, name, owners, declaration, prose):
     expected = {key: kind for kind, group in (("BeadType", "beadTypes"), ("Operation", "operations"))
                 for key in data[group]}
     require(expected.keys() == package["members"].keys(), name + " member inventory")
+    records = {}
     for row in rows:
         require(row["id"].keys() == {"id"}, name + " unversioned local ID")
         value = row["body"]
@@ -105,8 +140,9 @@ def check_links(rows, name, owners, declaration, prose):
         require(expected.pop(key, None) == row["type"] and package["members"][key] == row["id"],
                 name + " installed path")
         if row["type"] == "BeadType":
-            record_contract(data["beadTypes"], key, value["bodySchema"])
+            records[key] = value
     require(not expected, name + " missing member")
+    check_ancestry(records, data["beadTypes"], owners[name], owners["model"])
 
 
 def authored_prose(root, name):
@@ -188,11 +224,33 @@ def negative_controls(members, owners, payload, root):
                 row["body"]["definition"] = ref
         reject(bad, "incomplete definition")
 
+    # Exact inherited structure is independent of the concrete leaf's required fields.
+    for label in ("refines", "supertypes", "type", "constraint"):
+        bad = deepcopy(members["issue"])
+        bug = next(r["body"] for r in bad if r["body"].get("memberName") == "Bug")
+        fields = {p["name"]: p for p in bug["bodySchema"]["properties"]}
+        if label == "refines":
+            bug["refines"]["type"] = "Gate"
+        elif label == "supertypes":
+            bug["supertypes"][0]["authority"] = owners["memory"]
+        elif label == "type":
+            fields["priority"]["type"] = {"kind": "scalar", "of": "string"}
+        else:
+            fields["title"]["type"]["constraints"]["minLength"] = 0
+        try:
+            check_links(bad, "issue", owners, yaml.safe_load(payload["issue.yaml"]),
+                        authored_prose(root, "issue"))
+        except ValueError as exc:
+            require("Bug" in str(exc), str(exc))
+            continue
+        raise ValueError("accepted altered Bug " + label)
+
     declarations = {"Sample": {"refines": "model.Bead", "properties": {
         "amount": {"default": 0}, "color": {"optional": True, "default": None}}}}
     amount = {"name": "amount", "required": True, "default": 0}
     color = {"name": "color", "required": False, "default": None}
     record_contract(declarations, "Sample", {"properties": [amount, color]})
+    record_contract(declarations, "Sample", {"properties": [dict(amount, default=0.0), color]})
     for changed in ([amount], [amount, dict(color, required=True)],
                     [dict(amount, default=False), color], [amount, {"name": "color", "required": False}]):
         try:

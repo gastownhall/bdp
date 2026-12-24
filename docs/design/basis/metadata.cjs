@@ -84,7 +84,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
     "request-metadata": { type: "string" },
     limit: { type: "string" },
   };
-  const flags = flagsFor(fields, new Set(Object.keys(options)));
+  const flags = flagsFor(fields, new Set([...Object.keys(options), "output-mode"]));
   for (const flag of flags.keys()) options[flag] = { type: "string" };
   const args = argv.map((arg) =>
     flags.get(arg.slice(2))?.type.of === "bool" && arg.startsWith("--") ? arg + "=true" : arg,
@@ -182,6 +182,28 @@ module.exports = (wire, schema) => {
   const valid = (name, value) =>
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
+  // A hint cannot bring back a removed control or take over its replacement.
+  for (const flag of ["workspace", "output-mode", "output-format"]) {
+    const advertised = structuredClone(caps);
+    const field = advertised.requestMetadata.find((f) => f.name === "workspaceId");
+    field.metadata["extern.cli"].flag = flag;
+    valid("Capabilities", advertised);
+    const structured = ["--request-metadata", '{"workspaceId":"json"}'];
+    for (const isGet of [true, false]) {
+      for (const argv of [["--output-mode", "json"], ["--output-mode=json"]])
+        assert.throws(() => project(advertised, argv, isGet), /Unknown option/);
+      for (const explicit of [[], ["--output-format=json"]]) {
+        const { headers, request } = project(advertised, [...explicit, ...structured], isGet);
+        assert.equal(headers["BDP-Meta-workspaceId"], '"json"');
+        assert.equal(headers.Accept, explicit.length ? "application/json" : undefined);
+        if (isGet) assert.equal(request, undefined);
+        else {
+          assert.deepEqual(request.metadata, { workspaceId: "json" });
+          assert.equal(request.outputFormat, explicit.length ? "json" : undefined);
+        }
+      }
+    }
+  }
   const pages = { maxPageSize: 100, minLifetimeSeconds: 300 };
   valid("Capabilities", { ...caps, pages });
   const { intrinsics, ...rest } = caps;
