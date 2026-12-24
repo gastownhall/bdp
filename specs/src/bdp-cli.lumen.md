@@ -544,34 +544,28 @@ or impose generic defaults on them.
 **`create`.** Each body property is a flag whose long name is the property's own name, which a
 `cli.flag` hint may override (presentational only — e.g. `estimatedMinutes` renders `--estimate`;
 the property is NOT renamed); a short alias is added where `cli.alias` gives one, and positionals
-where `cli.positional` is set. `--type <type>` picks the concrete type (resolved by last segment —
-see **Type-name resolution** below); `--metadata <json>` sets the open metadata record. The
+where `cli.positional` is set. `--type <type>` picks the concrete type (see **Type and authority** below); `--metadata <json>` sets the open metadata record. The
 concrete type is required — there is no pack-shipped default (a scope `defaultType` or
 `$BDP_DEFAULT_TYPE` may supply one; a pack MUST NOT).
 
-**`--authority` — the package namespace, as a bare ref.** `--authority pkg/issue`, NOT the wire
-object. The wire member is a `PackageRef` (`{id, scope?, rev?}`), and mirroring that on a command
-line is the API layer's job, not the CLI's: every other ref here is bare (`--type issue/task`, a
-bare `<ref>` positional), and a lone JSON-object flag is both inconsistent and shell-quoting-prone.
-A value that looks like JSON is REFUSED rather than coerced — guessing what a leading `{` means
-would be guessing the namespace a reader resolves the type against, which must never be silent.
-`authority` is a writable `WriteBody` member and round-trips `create` → read-back (Lydia, 2026-12-01);
-it is a separate axis from the type path, so `kind == type` stands.
+**Type and authority.** On current Core commands, `--authority` supplies
+the exact authority URI. For example, the flags
+`--authority urn:example:issues:1 --type Task` use the relative member
+name `Task` with that authority.
+Do not send a Package bead ID or a reference object. Preserve omission.
+Only an explicit ad hoc choice may produce `authority: null`.
 
-> **Known limit, recorded rather than discovered twice.** A bare ref cannot express an authority in
-> a non-default scope or at a pinned revision, both of which `PackageRef` admits. Bare id is the
-> right default; a `scope/id` or pinned spelling extends it later without reopening the choice.
-
-**Type-name resolution (normative).** `--type` and every type-name argument accept a **leaf
-(last-segment) name**: the CLI matches the final `/`-segment of each known type's path. An
-unambiguous match resolves; an **ambiguous** leaf (two installed types share it) is **refused** —
-the error lists the candidates and the user re-runs with a longer, qualified path. There is **no
-`--kind` flag and no `kind` argument** for top-level constructs; the subtype selector is `--type`
-only.
+A type argument can be a leaf such as `Task` or a longer path. Apply
+[Model lookup](packages/model/model.lumen.md#type-lookup-resolve-shorthand-once).
+A shorthand matches whole trailing segments. Two mounts of the same
+authority and member count once. A client can report visible candidates
+to help disambiguate a name. It MUST NOT disclose hidden alternatives.
+Never silently qualify a shorthand from a partial inventory. The
+service may still find an ambiguity. Preserve an explicit qualification through dispatch.
+The subtype selector is `--type`. There is no top-level `--kind`.
 
 **Write modifiers — the canonical 5 + 5.** `create` and `update` share ONE modifier set over
-the two open sub-trees, `/body` (properties) and `/metadata` — five operations each, all
-lowering to root-addressed JSON-Patch:
+the two open sub-trees, `/body` (properties) and `/metadata` — five forms each. Lower them according to the selected route.
 
 | property flag | metadata flag | effect |
 |---|---|---|
@@ -584,7 +578,15 @@ lowering to root-addressed JSON-Patch:
 The **typed per-property `--<prop>` flags** (from the type's cli hints) are sugar over
 `--set-property` on `/body`.
 
-**Lowering.** Every modifier lowers to the root-addressed `patch` primitive:
+**Current Core lowering.** Bind the initial body and metadata on create.
+For update, produce one atomic Call with separate `body` and `metadata`
+edits as needed. JSON Patch pointers in an edit, including `from`, start
+at that edit's document. For example, removing metadata key `a/b` uses
+`/a~1b`. Never send `/metadata/a~1b` in the metadata edit. See
+[Core examples](packages/core/core.lumen.md#cli-examples). If a requested
+combination cannot be represented atomically, refuse before dispatch.
+
+**Legacy lowering.** On the historical root-addressed `patch` route:
 `--set-property k=v` → `add /body/k` · `--unset-property k` → `remove /body/k` ·
 `--properties J` → one `add /body/<key>` per key (a shallow **merge-set**, NOT whole-replace) ·
 `--replace-properties J` → `replace /body` · `--patch-properties A` → `A` with every path
@@ -603,7 +605,7 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 `--type`. The **mutators** (`--replace-*` / `--unset-*` /
 `--patch-*`, and raw `--patch`) presume existing state and are `update`-only.
 
-**RC7 guards.** On Core update and delete, send `--if-revision <rev>`
+**Core revision guards.** On Core update and delete, send `--if-revision <rev>`
 once as `arguments.ifRevision` in the Call request. Omit the argument
 when the flag is absent. Repeating `--if-revision` is a usage error
 even when the revisions are identical. This leaves repeatable flags,
@@ -615,6 +617,11 @@ See [Core writes](packages/core/core.lumen.md#writes).
 `--dry-run=true`. Only `--dry-run=false` requests a commit, subject to
 authorization, guards and cascade consent. A direct Call omitting
 `dryRun` still requests execution under the [Core rule](packages/core/core.lumen.md#write-delete-apply-graph-policy-once-per-resource).
+
+The force examples in [Core client integration notes](packages/core/core.lumen.md#client-integration-notes)
+describe adapters for commands that already define confirmation that way.
+Never infer a projected Core flag from a product command. A preview
+remains a preview and force alone never supplies cascade consent.
 
 **Legacy patch and put.** The compatibility routes use `If-Match` for
 whole-resource revision checks. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
@@ -657,7 +664,7 @@ type CliShortName is string
 
 ---: The package's hints, in its front matter.
 type CliPackageHints {
-  ---: The command path every operation of the package sits under. Absent means `/`, the root.
+  ---: The package's command subtree. An explicit `/` requests the global root.
   mount?: PathString
 }
 
@@ -762,13 +769,17 @@ type CliSelector {
 }
 ```
 
-> **Open** — [Package mount discovery](https://github.com/gastownhall/bdp/issues/910).
-> A client with only Operation descriptors may lack the package front
-> matter that declares `CliPackageHints.mount`. The compatibility catalog
-> copies it to each operation's `metadata.extern.cli.mount`. That copy is
-> not an authorable `CliOperationHints` key. Dropping it can collapse the
-> `ops purge` and `purge` commands into one. The portable carrier remains
-> undecided. An installed resource path does not establish a command mount.
+An authored hint describes a relative command or an explicit placement.
+Installation resolves the complete path for each command. A service
+MUST expose that effective path on the visible installed Operation,
+including whether each spelling requests placement outside the package
+subtree. This information must suffice for command discovery even when
+the Package is hidden. Do not require a client to inspect another bead
+or reconstruct module nesting. Keep the authored hints intact.
+
+The compatibility catalog's copy of `mount` alone cannot establish a
+complete path. It does not add a key to `CliOperationHints`. The precise
+encoding of resolved paths remains open in [#910](https://github.com/gastownhall/bdp/issues/910).
 
 ##### Requirements
 
@@ -811,7 +822,23 @@ module issue {
   is ambiguous, stop before dispatch and report the candidates.
 
 - **The command is the path without its package, each segment lowered.** A segment is camelCase. It lowers to its command word by splitting before each capital, lowercasing, and joining with `-`: `addWaiter` is `add-waiter`. Each folder is a command group. `extern.cli.name` overrides the derived words.
-- **Packages mount at the root** unless their front matter names a `mount`. So commands from different packages may share a group: `stdlib/dep/relate` is `dep relate` and `issue/dep/add` is `dep add`.
+- **Start at the package CLI root.** Relative words resolve within that
+  subtree. Never promote them to global commands when mount information
+  is missing. An explicit `/` mount lets packages share the global root.
+  For example, Stdlib and Issue request it, so `stdlib/dep/relate` and
+  `issue/dep/add` give `dep relate` and `dep add`.
+- **Keep outside placements separate.** With Memory under `memory`,
+  `remember` gives `memory remember`. Its absolute alias `/remember`
+  requests an additional top-level command. A client MAY decline an
+  outside placement without losing the qualified command. A client
+  claiming native Issue and Dependency compatibility still owes
+  [the complete native surface](#cli-native-issue-parity-preserve-native-issue-and-dependency-commands).
+- **Bind help and execution together.** Present only accepted, visible
+  spellings in help, respecting `hidden`. When two installations or a
+  built-in and a projected command compete for the same spelling, apply
+  any specified route precedence. Refuse remaining ambiguity before
+  dispatch. Never resolve it by discovery order or the spelling of the
+  installed ID.
 
 > **Open** — Lumen's file-level module header (`module issue` with no braces) is not in the language yet. Until it is, each top-level module is one block inside one `lumen!` fence, and a block cannot span fences.
 
@@ -819,7 +846,7 @@ module issue {
 
 - [cli-path-from-modules] An operation's path is its module nesting and its name joined by `/`, unless `bdp.path` gives one. An operation outside every module with no `bdp.path` fails the build, and so does a path two operations share.
 - [cli-identifier-round-trip] An operation or module name is camelCase with acronyms written as words (`getUrl`, not `getURL`). So its command word lowers back to the same name.
-- [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
+- [cli-command-derived] Derive relative words from the member path without the package, lowering each segment to a dashed word, unless `extern.cli.name` gives the words. Check collisions on complete paths after placement. Two operations in the same build with the same effective command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
 - [cli-array-spelling] For an array parameter or property, read each flag occurrence as a CSV record and append its elements in occurrence order. For example, `--labels a --labels b,c` supplies `["a","b","c"]`. Use CSV double quotes around an element containing a comma, as in `--labels '"a,b",c'`. Each positional argument supplies one whole element, including any commas. This rule applies to package arguments and properties. Core's duplicate-key rule still applies to service request metadata.
@@ -859,9 +886,9 @@ local IDs. A slash in a member name belongs to the key. A hidden Package
 can still have visible members. Do not reconstruct its full binding map
 from those members or infer CLI mounts from their resource paths.
 
-Package lifecycle commands and the carrier for package-wide CLI hints
-remain open (see §6.1). A service need not provide a package inventory to support
-member discovery.
+Package lifecycle commands remain open. See §6.1 for effective command
+paths. A service need not provide a package inventory to support member
+discovery.
 
 #### [cli-command-round-trips] Dispatch a projected command once
 
@@ -983,9 +1010,9 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - **The `Outcome` kinds mapped onto those statuses**, which the list above left implicit:
   `success` → `0` · `failure` → `4` (it IS the "domain failure" that row names) ·
   `fault` → the Problem's own status, by the same mapping a pre-dispatch Problem takes, so one
-  Problem gets one exit status whichever side of dispatch raised it · `canceled` → `0`. Canceled
-  is a SETTLED fate the caller asked for, not a breakage; exiting non-zero on it would make
-  cancellation indistinguishable from failure to a script.
+  Problem gets one exit status whichever side of dispatch raised it · `canceled` → `0`. Preserve
+  the canceled outcome so callers can distinguish it from success.
+  A disconnect alone cannot establish cancellation or rollback.
 - A **usage error** exits `1`. This includes an unknown command or flag, a missing required
   argument, an extra argument, or an invalid flag value (such as a malformed `--arg` or an
   unknown `--output-format` value). The same rule applies whether the parser or the command rejects the

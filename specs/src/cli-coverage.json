@@ -6,9 +6,8 @@
       "route": "GET /{id}",
       "fields": {
         "revision": {
-          "disp": "open",
-          "reason": "read-at-revision spelling unsettled: `--revision <token>` flag vs `[id]@token` bracket sugar (the `@` delimiter collides with `@` inside an id)",
-          "ref": "cli1 / donnabox/bdp-rs#18"
+          "disp": "spelled",
+          "via": "id@rev on each Show operand (cli-reference-input)"
         },
         "include": {
           "disp": "spelled",

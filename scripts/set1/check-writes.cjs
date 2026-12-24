@@ -232,28 +232,38 @@ function project(verb, flags, idempotencyKey) {
   return JSON.parse(JSON.stringify({ arguments: args, idempotencyKey }));
 }
 
+// project() above models a product adapter with a native force switch.
+// A projected Core command has its own delete preview contract.
 // A small reference adapter for the illustrated flags, independent of
 // the installed product's (different) issue/create and issue/update calls.
 function command(verb, args) {
   const string = { type: "string" };
   const boolean = { type: "boolean" };
   const options = {
-    create: { type: string, title: string, id: string, metadata: string },
-    update: { priority: string, "unset-metadata": string, "if-revision": string },
-    delete: { force: boolean, cascade: boolean, "dry-run": boolean },
+    create: { type: string, title: string, id: string, metadata: string, authority: string },
+    update: { target: string, priority: string, "unset-metadata": string, "if-revision": string },
+    delete: { target: string, "if-revision": string, cascade: boolean, "dry-run": string },
   };
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
+    tokens: true,
     args,
     options: options[verb],
     allowPositionals: true,
   });
-  assert.equal(positionals.length, verb === "create" ? 0 : 1);
-  const target = { id: positionals[0] };
+  for (const key of ["target", "if-revision", "dry-run"]) {
+    assert.ok(
+      tokens.filter((t) => t.kind === "option" && t.name === key).length <= 1,
+      "repeated option",
+    );
+  }
+  const ids = values.target === undefined ? positionals : [...positionals, values.target];
+  assert.equal(ids.length, verb === "create" ? 0 : 1, "target count");
   if (verb === "create") {
     return project(
       verb,
       {
         type: values.type,
+        authority: values.authority,
         body: { title: values.title },
         requestedId: values.id && { kind: "exact", value: values.id },
         metadata: values.metadata && JSON.parse(values.metadata),
@@ -261,14 +271,19 @@ function command(verb, args) {
       "retry-1",
     );
   }
+  const target = { id: ids[0] };
+  // These fixtures bind local shorthand to an unpinned parameter.
+  assert.ok(target.id && !target.id.includes("@"), "unpinned target");
+  const change = { target };
+  if (values["if-revision"] !== undefined) change.ifRevision = values["if-revision"];
   if (verb === "delete") {
-    return project(
-      verb,
-      { target, force: values.force, cascade: values.cascade, dryRun: values["dry-run"] },
-      "retry-1",
-    );
+    const dryRun = values["dry-run"] ?? "true";
+    assert.ok(["true", "false"].includes(dryRun), "invalid preview value");
+    return {
+      arguments: { ...change, cascade: values.cascade === true, dryRun: dryRun === "true" },
+      idempotencyKey: "retry-1",
+    };
   }
-  const change = { target, ifRevision: values["if-revision"] };
   if (values.priority !== undefined) {
     assert.match(values.priority, /^[0-4]$/);
     change.body = { kind: "merge", value: { priority: Number(values.priority) } };
@@ -403,6 +418,20 @@ function exercise(schema) {
   const task = command("create", ["--type", recipe.type, "--title", recipe.body.title]);
   assert.deepEqual(task.arguments, recipe);
   check("create", recipe);
+  const declared = command("create", [
+    "--authority",
+    "urn:example:issues:1",
+    "--type",
+    "Task",
+    "--title",
+    "Plan",
+  ]);
+  assert.deepEqual(declared.arguments, {
+    type: "Task",
+    authority: "urn:example:issues:1",
+    body: { title: "Plan" },
+  });
+  assert.ok(schema("Args_create")(declared.arguments));
   check("create", { ...recipe, scope: null }, false);
   // The example installs create at actions/new in each scope. Bind the
   // actual CLI envelope to the declared arguments before recording dispatch.
@@ -444,7 +473,7 @@ function exercise(schema) {
   ]);
   assert.deepEqual(changed, expectedUpdate);
   check("update", changed.arguments);
-  assert.throws(() => command("delete", [target.id, "work/43", "--force"]));
+  assert.throws(() => command("delete", [target.id, "work/43", "--dry-run=false"]), /target count/);
   check("create", full);
   check("create", { ...create, requestedId: { kind: "prefix", value: "work/" } });
   check("create", { ...create, idempotencyKey: "inner" }, false);
@@ -499,15 +528,75 @@ function exercise(schema) {
       [{ dryRun: true }, true],
       [{ force: true, dryRun: true }, true],
     ]) {
-      const argv = [target.id];
-      if (flags.force) argv.push("--force");
-      if (flags.dryRun) argv.push("--dry-run");
-      if (cascade) argv.push("--cascade");
-      const wire = command("delete", argv);
+      const wire = project("delete", { target, cascade, ...flags }, "retry-1");
       assert.deepEqual(wire.arguments, { target, cascade, dryRun: expected });
       check("delete", wire.arguments);
     }
   }
+  // Independently bind the two projected commands. Observe dispatch
+  // after parsing, including refused attempts with the same arguments.
+  for (const verb of ["update", "delete"]) {
+    const calls = [];
+    const invoke = (args) => {
+      const request = command(verb, args);
+      assert.ok(schema("Args_" + verb)(request.arguments));
+      calls.push(request);
+    };
+    const edit = verb === "update" ? ["--priority", "0"] : [];
+    const positional = [target.id, ...edit];
+    for (const [left, right] of [
+      ["007", "006"],
+      ["006", "007"],
+      ["007", "007"],
+    ]) {
+      assert.throws(
+        () => invoke([...positional, "--if-revision", left, "--if-revision=" + right]),
+        /repeated option/,
+      );
+    }
+    for (const args of [
+      [...positional, "--target", target.id],
+      [...positional, "--if-revision"],
+      [...positional, "--if-revision", "--target", target.id],
+      [target.id + "@r1", ...edit],
+      ["--target", target.id + "@r1", ...edit],
+    ])
+      assert.throws(() => invoke(args));
+    assert.deepEqual(calls, []);
+    invoke(positional);
+    invoke(["--target", target.id, ...edit, "--if-revision", "007@x"]);
+    const expected =
+      verb === "update"
+        ? { target, body: { kind: "merge", value: { priority: 0 } } }
+        : { target, dryRun: true, cascade: false };
+    assert.deepEqual(calls, [
+      { arguments: expected, idempotencyKey: "retry-1" },
+      { arguments: { ...expected, ifRevision: "007@x" }, idempotencyKey: "retry-1" },
+    ]);
+  }
+  for (const cascade of [false, true]) {
+    for (const value of [undefined, "true", "false"]) {
+      const argv = [target.id];
+      if (cascade) argv.push("--cascade");
+      if (value !== undefined) argv.push("--dry-run=" + value);
+      const wire = command("delete", argv);
+      assert.deepEqual(wire.arguments, { target, cascade, dryRun: value !== "false" });
+      assert.ok(schema("Args_delete")(wire.arguments));
+    }
+  }
+  assert.throws(() => command("delete", [target.id, "--dry-run=0"]), /invalid preview/);
+  assert.throws(() => command("delete", [target.id, "--force"]), /Unknown option/);
+  // The current operation rejects a following flag as a missing value.
+  // Inline equals syntax still preserves a literal that looks like an option.
+  assert.throws(
+    () => command("update", [target.id, "--if-revision", "--priority", "0"]),
+    /ambiguous/,
+  );
+  assert.deepEqual(
+    command("update", [target.id, "--if-revision=--priority", "--priority", "0"]).arguments,
+    { target, ifRevision: "--priority", body: { kind: "merge", value: { priority: 0 } } },
+  );
+  assert.throws(() => command("delete", [target.id, "--if-revision", "--cascade"]), /ambiguous/);
   check("delete", { target, force: true }, false);
   check("delete", { target, ifRevision: "007", precondition: [guard], dryRun: true });
   const receipt = { affected: [target], cascadeRequired: false, dryRun: true };

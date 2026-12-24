@@ -70,6 +70,117 @@ class CliHints(unittest.TestCase):
         doc["requestMetadata"] = [hinted(flag="scope")]
         self.assertEqual(self.errors(doc), [])
 
+    def test_command_placement(self):
+        # These tuples describe behavior, not a proposed Operation field.
+        import json
+        import yaml
+        directory = CLI.parents[1] / "generated/combined"
+        document = yaml.safe_load((directory / "memory.yaml").read_text())
+        member, = (row for row in json.loads((directory / "memory.members.json").read_text())
+                   if row["type"] == "Operation" and row["body"]["memberName"] == "remember")
+        authored = member["metadata"]["extern.cli"]
+        self.assertEqual(document["$metadata"]["extern.cli"]["mount"], "/memory")
+        self.assertEqual(authored, {"name": "remember", "aliases": ["/remember"]})
+
+        def install(root, address):
+            # The installer knows the root. The client sees only effective
+            # spellings, placement and an independently allocated Call ID.
+            paths = [((root, authored["name"]), False)]
+            paths.extend((tuple(alias[1:].split("/")), True) for alias in authored["aliases"])
+            return address, paths
+
+        first = install("memory", "actions/42")
+        second = install("archive", "tools/add")
+        calls = []
+
+        def commands(visible, outside=False, builtins=()):
+            index = {key: {"builtin"} for key in builtins}
+            for address, paths in visible:
+                for words, external in paths:
+                    if external and not outside:
+                        continue
+                    index.setdefault(words, set()).add(address)
+            return index
+
+        def dispatch(index, words):
+            matches = index.get(words, set())
+            if len(matches) != 1:
+                raise ValueError("ambiguous" if matches else "unknown")
+            calls.append(next(iter(matches)))
+
+        qualified = ("memory", "remember")
+        other = ("archive", "remember")
+        alias = ("remember",)
+        both = commands([first, second])
+        self.assertEqual(set(both), {qualified, other})
+        self.assertEqual(both[qualified], {"actions/42"})
+        self.assertEqual(both[other], {"tools/add"})
+        self.assertEqual(commands([second, first]), both)
+        self.assertEqual(commands([first, second], True)[alias], {"actions/42", "tools/add"})
+        self.assertEqual(commands([first], True, [alias])[alias], {"builtin", "actions/42"})
+        dispatch(both, qualified)
+        dispatch(both, other)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            dispatch(both, alias)
+        self.assertEqual(set(commands([first], True)), {qualified, alias})
+        dispatch(commands([first], True), alias)
+        for index in (commands([first, second], True), commands([second, first], True),
+                      commands([first], True, [alias])):
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                dispatch(index, alias)
+        self.assertEqual(calls, ["actions/42", "tools/add", "actions/42"])
+
+    def test_references_by_type(self):
+        # Offline consumer of the examples in cli-reference-input.
+        from urllib.parse import quote, urlencode
+
+        bindings = {"east": "https://example.org/blog/"}
+
+        def lower(value, *, reference=True, local=False, pinned=True):
+            if not reference or not isinstance(value, str):
+                return value
+            ref = {}
+            if value.startswith("//"):
+                name, _, value = value[2:].partition("/")
+                if local or name not in bindings:
+                    raise ValueError("foreign or unknown")
+                ref["scope"] = bindings[name]
+            resource, sep, revision = value.partition("@")
+            if any(part in ("", ".", "..", "-") for part in resource.split("/")):
+                raise ValueError("invalid id")
+            if sep:
+                if not pinned:
+                    raise ValueError("unpinned")
+                ref["rev"] = revision
+            return dict(ref, id=resource)
+
+        for mount in ("/", "/blog/"):
+            reads = []
+            for operand in ["A@r1", "B@r2@x", "C", "A@r1"]:
+                ref = lower(operand)
+                path = mount + quote(ref["id"], safe="/")
+                if "rev" in ref:
+                    path += "?" + urlencode({"revision": ref["rev"]})
+                reads.append(path)
+            self.assertEqual(reads, [mount + tail for tail in
+                                     ("A?revision=r1", "B?revision=r2%40x", "C", "A?revision=r1")])
+        remote = "//east/issues/42@r1"
+        values = array_values([remote + ",local", remote])
+        pinned = {"scope": bindings["east"], "id": "issues/42", "rev": "r1"}
+        self.assertEqual([lower(v) for v in values], [pinned, {"id": "local"}, pinned])
+        self.assertEqual(lower(remote, reference=False), remote)
+        self.assertEqual(lower("local", local=True), {"id": "local"})
+        self.assertEqual(lower("a/b", pinned=False), {"id": "a/b"})
+        self.assertEqual(lower("//east/A"), {"id": "A", "scope": bindings["east"]})
+        explicit = {"id": "text", "rev": "a@b"}
+        self.assertEqual(lower(explicit), {"id": "text", "rev": "a@b"})
+        with self.assertRaisesRegex(ValueError, "foreign"):
+            lower(remote, local=True)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            lower("//unknown/issues/42")
+        with self.assertRaisesRegex(ValueError, "unpinned"):
+            lower(remote, pinned=False)
+
     def test_array_values(self):
         self.assertEqual(array_values(["a", "b,c"]), ["a", "b", "c"])
         self.assertEqual(array_values(['"a,b",c', '"a""b"']), ["a,b", "c", 'a"b'])
