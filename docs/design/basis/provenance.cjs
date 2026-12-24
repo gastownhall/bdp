@@ -52,6 +52,38 @@ module.exports = (schema) => {
   }
   const empty = { arguments: {} };
   const request = { ...empty, provenance: supplied };
+
+  // Read a prior pin after a later edit. The test checks retained
+  // evidence, including a caller identity different from the channel.
+  for (const withKey of [false, true]) {
+    const claim = { id: "urn:example:editor", roles: ["author"] };
+    const input = {
+      arguments: {},
+      provenance: { principals: [claim], message: "import", metadata: { flag: false, count: 0 } },
+      ...(withKey ? { idempotencyKey: "once" } : {}),
+    };
+    const proof = {
+      principals: [
+        { id: "urn:example:editor", roles: ["author"], basis: "writer-supplied" },
+        { id: "urn:example:alice", basis: "channel-authenticated" },
+      ],
+      message: "import",
+      metadata: { flag: false, count: 0 },
+      committedAt: t1,
+    };
+    const first = commit(versioned, input, alice, t1, "create");
+    const log = new Map([["r1", structuredClone(first)]]);
+    log.set("r2", structuredClone(commit(versioned, empty, bob, t2, "create", first)));
+    assert.deepEqual(log.get("r2"), {
+      principals: [{ id: "urn:example:bob", basis: "channel-authenticated" }],
+      committedAt: t2,
+      inception: "create",
+      creation: proof,
+    });
+    assert.deepEqual(log.get("r1"), { ...proof, inception: "create", creation: proof });
+    assert.deepEqual(project(log.get("r1")), { updatedAt: t1 });
+    assert.equal(log.size, 2);
+  }
   assert.ok(!schema("CallerProvenance")({ principals: [alice] }));
   assert.throws(() => commit(optedOut, request, alice, t1, "create"), /unsupported/);
   assert.deepEqual(project(commit(optedOut, empty, alice, t1, "create")), {});

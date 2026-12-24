@@ -336,6 +336,7 @@ try {
   assert.ok(!depot({ ...body, label: 3 }));
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
   require("./rc8.cjs")(validate);
+  require("./bootstrap.cjs")(validate, require("./discovery.cjs").choose);
   require("./reads.cjs")(validate, require("./discovery.cjs").choose);
   require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
   assert.ok(validate("IntrinsicCapabilities")(inventory));
@@ -368,6 +369,7 @@ try {
   ].map((match) => JSON.parse(match[1]));
   assert.equal(examples.length, 3);
   const [publicRoot, challenge, denied] = examples;
+  require("./access.cjs")(validate, challenge, denied);
   assert.equal(publicRoot.version, root.version);
   assert.ok(validate("ServiceDescriptor")(root));
   assert.ok(
