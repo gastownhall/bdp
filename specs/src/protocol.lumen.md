@@ -1422,7 +1422,9 @@ Read the visible installed type descriptions. The only route parameter is [bdp-p
 
 ###### [types-installed] Return each visible installation once
 
-Include each visible installed type once per installed ID. Return complete
+Include each visible installed [GraphType](packages/model/model.lumen.md#graphtype)
+once per installed ID. Include BeadType and RelationshipType descriptors,
+even for abstract declarations. Exclude ordinary Type projections. Return complete
 representations in JSON and JSONL. Check access to each descriptor independently.
 
 ###### [discovery-index] Link each visible installed member
