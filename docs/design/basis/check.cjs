@@ -253,6 +253,9 @@ try {
   caps.properties.intrinsics = { $ref: "#/$defs/IntrinsicCapabilities" };
   caps.required = caps.required.map((key) => (key === "basis" ? "intrinsics" : key));
   caps.properties.pages = { $ref: "#/$defs/PageCapabilities" };
+  for (const name of ["PackageMember", "BeadType", "Operation"]) {
+    original[name].properties.definition = { $ref: "#/$defs/ResourceRef" };
+  }
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -363,6 +366,7 @@ try {
   assert.ok(validate("ProblemCode")("committed-result-unavailable"));
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
+  require("./package-definition.cjs")(validate);
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
   const aware = { ...base, limitsFor: "1.2.0" };

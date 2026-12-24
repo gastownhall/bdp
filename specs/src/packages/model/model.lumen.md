@@ -615,6 +615,7 @@ The identity and documentation common to installed members.
 
 ```lumen!
 type PackageMember is Bead {
+  definition?:       ResourceRef
   packageAuthority?: Authority
   memberName:        PathString
   about?:            Markdown
@@ -937,12 +938,37 @@ An installation answers two different questions. Which authority defined
 this member? Which local ID can I use to read or call it here? Two scopes
 can install the same definition at different IDs.
 
+### PackageDefinition
+
+The complete immutable [package document](distribution.lumen.md#package-document-read-declarations-once)
+is a durable bead. Its local ID addresses this copy. Its package authority
+identifies the definition independently of the ID and of the publisher's
+location.
+
+```lumen!
+type PackageDefinition is Bead {
+  packageAuthority: Authority
+  document: Markdown
+}
+```
+
+Preserve the assembled Markdown with its complete declaration mapping,
+module structure, metadata, import requirements and prose. Resolve includes
+as for the [assembled contract](distribution.lumen.md#package-bundle-preserve-the-assembled-contract)
+and retain the included normative sections in their declaration contexts.
+Do not inline imports or replace the document with only the YAML bundle.
+An explicit authority in the document MUST match the bead's package
+authority. An omitted one is supplied by the installing scope under the
+existing distribution rule. Never change the definition for an established
+authority.
+
 ### Package
 
 The installed bindings for one package version.
 
 ```lumen!
 type Package is Bead {
+  definition: ResourceRef
   name: LocalName
   version: SemVer
   packageAuthority: Authority
@@ -963,9 +989,34 @@ type Package is Bead {
    across member kinds, a missing import or an ambiguous or unknown target.
    Resolve relative names in their defining package. Resolve value schemas,
    check refinements and validate each signature before exposing a member.
-3. Allocate an installed resource ID per member. Publish the Package and
-   its complete set of bindings together. An unsuccessful installation
-   MUST leave the previous installation visible and unchanged.
+3. Allocate an installed resource ID per member. Publish the Package,
+   its complete set of bindings and the referenced PackageDefinition
+   together. An existing identical definition MAY be reused.
+   An unsuccessful installation MUST leave the previous installation visible and unchanged.
+
+The installed Package and each whole installed PackageMember MUST
+supply `definition` on point reads and discovery. An uninstalled declaration can omit it.
+This requirement does not turn a transient operation into an installed member. Use a
+local ResourceRef with no scope. Pin the observed definition revision
+when versioned. On unversioned stores omit the pin and keep that ID
+bound to the same immutable document. A retained reference MUST NOT
+silently resolve to a different document. Reject inconsistent authority,
+package name, version or member path before publication.
+
+Record the local installation on the Package bead under
+[Protocol provenance](../../protocol.lumen.md#s2-4). For a new installation
+with provenance enabled, preserve the installing principals in
+`provenance.creation.principals` across later edits in that period of
+existence. Keep each principal's basis. A writer-supplied claim supplies
+no channel authentication. The latest principals describe the latest
+write. Reuse of a PackageDefinition does not transfer installer evidence
+between installations. A failed install establishes no new evidence.
+
+When evidence is unsupported, unavailable or withheld, report no inferred
+installer. An empty authorized principals list supplies no attribution.
+Never substitute the definition's author, authority URI, import actor
+or a subsequent editor. Apply ordinary authorization to the Package
+read and preserve the Protocol rules for restore and revival.
 
 The keys of `imports` are local aliases. A pinned import selects the
 Package revision used to resolve declarations. Imported members remain
@@ -994,6 +1045,13 @@ and omit the Package from enumeration. Never remove entries from the
 stored map or return a partial map. Independently visible members remain
 readable and discoverable where offered.
 
+Check access to the PackageDefinition separately from access to the
+local binding map. Use ordinary authorized bead reads, revision semantics
+and visibility rules for the definition. Reading a definition grants
+no access to local bindings, installer evidence, instances or execution.
+A denied or unavailable read gives no license to use a namesake or an
+unverified copy.
+
 #### [package-reflection] Read the whole member
 
 Use the installed member ID for a point read. Where offered,
@@ -1010,6 +1068,20 @@ unknown tool annotations and the representation's own metadata separately.
 The package authority identifies the defining package. The envelope
 authority describes the descriptor's own type. Neither is the call target.
 Use the operation's installed ID for invocation.
+
+Follow the member's `definition` reference with ordinary Show, honoring
+the pin. Verify the returned PackageDefinition and matching package
+authority. Resolve `memberName` by its exact module segments in the
+document. Resolve named value schemas there, without assigning each
+one a resource address. Follow references into other packages only
+under the verified import closure. Never derive an address from the
+authority, member path or CLI command.
+
+For example, `tools/rename` can be served at `actions/42`. Its definition
+reference can be `{"id":"docs/7","rev":"r2"}`. Read that revision and find
+`modules.tools.operations.rename` in its document. The binding map can
+remain hidden. An unrelated local installation can use another document
+ID and another installer for the same authority.
 
 ### Acceptance examples
 
