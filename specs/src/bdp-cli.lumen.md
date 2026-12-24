@@ -921,12 +921,17 @@ does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories
 
-Use [GET /-/types](protocol.lumen.md#s4-6) for visible BeadType resources
+Use [GET /-/types](protocol.lumen.md#s4-6) for visible BeadType and RelationshipType resources
 and [GET /-/operations](protocol.lumen.md#s4-7) for visible Operation
 resources. Request JSON for arrays of complete representations. Accept
 `[]` as a successful empty index. A failed read is not an empty result.
 Apply the Protocol bootstrap rules to internal reads. Discovery requires
 neither a reflection Call nor an installed domain package.
+
+Narrow type operands by their declared use. Creation takes concrete
+BeadTypes. Bead filters can name abstract BeadType ancestors. A relationship
+creation operand takes an applicable concrete RelationshipType. Never
+offer ordinary value types from the package document in this inventory.
 
 `bdp type list` renders the visible type inventory. For `bdp type show`,
 resolve the requested type unambiguously and read its installed ID.

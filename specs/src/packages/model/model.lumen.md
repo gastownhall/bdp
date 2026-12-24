@@ -22,8 +22,8 @@ package can be read without a Lumen implementation. Start with the
 The declaration of a type, operation or installed member can be read
 without the application data operations.
 
-A type describes a resource body. An operation describes an invocation.
-The types and operations indexes return whole BeadType and Operation
+A type describes a value. An operation describes an invocation.
+The types and operations indexes return whole GraphType and Operation
 representations in JSON and JSONL. Their [Markdown indexes](../../protocol.lumen.md#s4-6)
 link to individual installed members.
 
@@ -40,22 +40,27 @@ A single name segment matching `^[A-Za-z][A-Za-z0-9_-]*$`.
 type LocalName is string
 ```
 
-### TypeRef
+### MemberId
 
-A type path resolved relative to its defining authority.
+Every named declaration has an identity within its immutable package,
+including declarations without a local resource address. Resolve authoring
+names through the declaring module and its bound imports. Reflect the exact
+authority and package-relative path, never an import alias or installed ID.
+On an installed PackageMember these are the existing flat fields
+`packageAuthority` and `memberName`.
 
 ```lumen!
-type TypeRef {
-  authority?: Authority
-  type:       PathString
+type MemberId {
+  authority: Authority
+  memberName: PathString
 }
 ```
 
 ### TypeTest
 
 The operand of a type predicate. Only the test admits an explicit null
-authority. Keep schema references such as `refines`, `Ref.to` and
-`Link.relationship` on TypeRef.
+authority. Use MemberId in `Ref.to`, `Link.relationship` and the `id` of
+a TypeRef, including a named parent in `refines`.
 
 ```lumen!
 type TypeTest {
@@ -201,17 +206,46 @@ The base description for content resources.
 type Content {}
 ```
 
-### BeadType
+### Type
 
-A descriptor for a bead body, its ancestry and its presentation.
+A named value declaration. The effective schema describes its values.
+The optional refinement preserves the immediate base expression separately.
+For example, `type Inches is number` refines a Scalar. A named parent
+uses the TypeRef arm even when its effective schema is also scalar.
 
 ```lumen!
-type BeadType is PackageMember {
-  refines?:       TypeRef
-  abstract?:      bool
-  bodySchema:     BeadSchema
-  computed supertypes: [ TypeRef ]
+type Type is PackageMember {
+  refines?: BeadSchema
+  bodySchema: BeadSchema
 }
+```
+
+### GraphType
+
+The shared descriptor for bead and relationship declarations.
+
+```lumen!
+abstract type GraphType is Type {
+  abstract?: bool
+  computed supertypes: [ MemberId ]
+}
+```
+
+### BeadType
+
+A bead body descriptor includes the effective record and its presentation roles.
+
+```lumen!
+type BeadType is GraphType {}
+```
+
+### RelationshipType
+
+A relationship descriptor describes owned values. Its own descriptor ID
+never gives an occurrence independent identity, provenance or revision.
+
+```lumen!
+type RelationshipType is GraphType {}
 ```
 
 ### BeadSchema
@@ -238,8 +272,10 @@ type BeadSchema is union {
     Sequence { element: BeadSchema }
     Stream   { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
-    Ref     { to?: TypeRef }
-    Link    { relationship: TypeRef, compact: bool }
+    TypeRef { id: MemberId, arguments?: [BeadSchema] }
+    Rep     { body: BeadSchema }
+    Ref     { to?: MemberId }
+    Link    { relationship: MemberId, compact: bool }
     JsonType { jsonSchema: JsonSchemaSource, id?: string }
 }
 ```
@@ -259,9 +295,23 @@ type JsonSchemaSource is union {
 
 #### [type-ancestry] Report the declared ancestry
 
+For GraphType, a present `refines` MUST be a TypeRef naming a parent
+in the same hierarchy. Bead and Relationship are distinct roots and
+omit `refines`. Include the root in each descendant's nearest-first
+`supertypes`. These identities describe declarations. They do not
+introduce resource references, inverse links or deletion constraints.
+
 A service MUST resolve the parent at definition time, reject cycles and report the ancestor chain in `supertypes`. Membership follows these references, never a path-prefix test.
 
 #### [bead-schema-wire-form] Preserve schema structure
+
+Use TypeRef for a named type in a schema expression. Check the member
+kind and ordered argument count against the declaration. Omission means
+zero arguments. Resolve each argument in its declaring context. Follow
+recursive references only as the finite value requires. Reject expansion
+cycles that consume no value and unbounded specialization. Preserve
+`rep<T>` as Rep with the schema of T, including Any for `rep<any>`.
+Never infer Rep from an ordinary record with matching fields.
 
 A descriptor MUST carry the declared BeadSchema arm, including constraints, element schemas, property access and requiredness. A `Ref` without `to` requires only reference shape. Outside relationship endpoint declarations, a source `ref<T>` documents intent. Only an explicit target constraint may populate `Ref.to`. The JSON Schema projection is a separate artifact.
 
@@ -314,7 +364,7 @@ property to the same reflected record.
 
 A descendant of `model.Relationship` is a named value schema in
 `beadSchemas`. Use ordinary single inheritance. The sentinel itself
-cannot be instantiated. Resolve the `Link.relationship` TypeRef to that
+cannot be instantiated. Resolve the `Link.relationship` MemberId to that
 schema in the installed package closure. Preserve its parent, properties
 and type metadata. A BeadType uses Link at the occurrence in its body
 schema, including inside a set or nested record. Reject an unresolved
@@ -479,6 +529,8 @@ must preserve that value.
 | `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
 | `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
+| `type-ref` | A value of the named type under the supplied ordered type arguments |
+| `rep` | A resource representation with a body described by the nested schema, subject to the applicable selection and retirement rules |
 | `ref` | A ResourceRef. An explicit target requires [membership on assignment](#relationship-occurrence-traverse-stored-references-once). Checking its identity shape alone cannot establish membership. |
 | `link` | A value of the named relationship schema. Compact links encode only the target reference. |
 | `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
@@ -1058,7 +1110,12 @@ type Package is Bead {
    across member kinds, a missing import or an ambiguous or unknown target.
    Resolve relative names in their defining package. Resolve value schemas,
    check refinements and validate each signature before exposing a member.
-3. Allocate an installed resource ID per member. Publish the Package,
+3. Allocate an installed resource ID for each Operation and each GraphType,
+   including abstract declarations. An ordinary Type MAY have an intrinsic
+   projection. Include exactly the projected members in the binding map.
+   Resolve every declaration through PackageDefinition whether projected
+   or not. Synthesized projections obey the same identity and read rules
+   as stored descriptors. Publish the Package,
    its complete set of bindings and the referenced PackageDefinition
    together. An existing identical definition MAY be reused.
    An unsuccessful installation MUST leave the previous installation visible and unchanged.
@@ -1124,7 +1181,7 @@ unverified copy.
 #### [package-reflection] Read the whole member
 
 Use the installed member ID for a point read. Where offered,
-[types](../../protocol.lumen.md#s4-6) includes installed BeadType descriptors
+[types](../../protocol.lumen.md#s4-6) includes only installed BeadType and RelationshipType descriptors
 and [operations](../../protocol.lumen.md#s4-7) includes installed
 callables. Apply visibility before enumeration. Include each visible
 installed ID once in its collection. Transient operations remain
@@ -1141,8 +1198,7 @@ Use the operation's installed ID for invocation.
 Follow the member's `definition` reference with ordinary Show, honoring
 the pin. Verify the returned PackageDefinition and matching package
 authority. Resolve `memberName` by its exact module segments in the
-document. Resolve named value schemas there, without assigning each
-one a resource address. Follow references into other packages only
+document. Resolve named value schemas there, without requiring a resource address for each one. Follow references into other packages only
 under the verified import closure. Never derive an address from the
 authority, member path or CLI command.
 

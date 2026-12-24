@@ -51,11 +51,27 @@ for (const [key, def] of Object.entries(schema.$defs)) {
   assert.deepEqual([...refs].sort(), graph[key]);
   for (const edge of [...source[key], ...refs]) assert.ok(schema.$defs[edge], edge);
 }
-const [pkg, ...members] = read("memory.members.json");
+const graphTypes = Object.hasOwn(schema.$defs, "model.GraphType");
+const [pkg, ...rows] = read("memory.members.json");
+const members = rows.filter((r) => r.type !== "PackageDefinition");
+if (graphTypes) {
+  const definitions = rows.filter((r) => r.type === "PackageDefinition");
+  assert.equal(definitions.length, 1);
+  assert.deepEqual(pkg.body.definition, definitions[0].id);
+  for (const row of members) assert.deepEqual(row.body.definition, definitions[0].id);
+  assert.deepEqual(
+    members
+      .filter((r) => r.type === "RelationshipType")
+      .map((r) => r.body.memberName)
+      .sort(),
+    ["Containment", "Governance", "Requires", "Supersession"],
+  );
+}
+const expectedCount = graphTypes ? 29 : 25;
 const operations = read("operations.json");
 assert.equal(pkg.type, "Package");
-assert.equal(Object.keys(pkg.body.members).length, 25);
-assert.equal(new Set(members.map((r) => r.id.id)).size, 25);
+assert.equal(Object.keys(pkg.body.members).length, expectedCount);
+assert.equal(new Set(members.map((r) => r.id.id)).size, expectedCount);
 assert.equal(members.filter((r) => r.type === "Operation").length, 19);
 assert.equal(members.filter((r) => r.type === "BeadType").length, 6);
 for (const rep of [pkg, ...members]) {
@@ -94,7 +110,10 @@ assert.deepEqual(
   ],
 );
 assert.equal(byName("Constraint").body.abstract, true);
-assert.equal(byName("Requirement").body.supertypes[1].type, "Memory");
+assert.deepEqual(byName("Requirement").body.supertypes[1], {
+  authority: manifest.authorities.memory,
+  [graphTypes ? "memberName" : "type"]: "Memory",
+});
 assert.equal(byName("Memory").body.bodySchema.title, "title");
 assert.equal(byName("Memory").body.bodySchema.body, "body");
 const memory = validator("memory.Memory");
@@ -135,5 +154,7 @@ assert.ok(validator("memory.SupersedeError")("would-cycle"));
 assert.ok(!validator("memory.SupersedeError")("unknown"));
 console.log(
   Object.keys(schema.$defs).length,
-  "definitions, 26 representations, Memory checks passed",
+  "definitions,",
+  rows.length + 1,
+  "representations, Memory checks passed",
 );

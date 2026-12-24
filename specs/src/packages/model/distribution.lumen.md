@@ -129,7 +129,7 @@ and bind by exact name.
 
 | Mapping | Entry | Installation |
 | --- | --- | --- |
-| `beadSchemas` | Value schema | Resolve by name |
+| `beadSchemas` | Value schema | One RelationshipType descriptor per Relationship descendant, optional Type projection otherwise |
 | `beadTypes` | BeadType declaration | One type descriptor |
 | `operations` | Operation including its Signature | One callable descriptor |
 
@@ -295,8 +295,7 @@ The Model vocabulary itself requires recursion. A record property in
 BeadSchema can contain another BeadSchema. Retain the named reference and
 check each finite child value. Blind expansion would never terminate.
 Reject alias cycles that consume no input, such as A naming B and B naming
-A. The installed representation of recursive definitions and the generic
-specialization rules remain open.
+A. Reflect named applications with the [TypeRef arm](model.lumen.md#beadschema) and ordered schema arguments.
 
 #### [package-bundle] Preserve the assembled contract
 
@@ -399,7 +398,7 @@ An author declares those parameters by name.
 | `items` | Schema of each array element |
 | `const` and `anyOf` | A literal and a choice of alternatives, respectively |
 | `arms` | Tagged union keyed by the exact wire discriminator |
-| `refines` | Parent bead type |
+| `refines` | Immediate base schema expression, a named parent for graph types |
 | `typeParameters` and `arguments` | Named formal parameters and ordered actual schema arguments |
 
 The draft example retains source annotations in `$metadata`. Its validator

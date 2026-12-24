@@ -17,6 +17,12 @@ def sensitive(parameter):
     return marker
 
 
+def reflected_sensitivity(parameter):
+    """Absence and explicit false have equal effect but distinct authored metadata."""
+    present = "sensitive" in parameter.get("metadata", parameter.get("$metadata", {}))
+    return present, sensitive(parameter)
+
+
 def query(parameters, raw):
     """Decode form components once, then bind the resolved types used here."""
     def scalar(kind, text):
@@ -125,9 +131,11 @@ def check_calls(payload, catalog, owners, protocol):
                 op = compact[member["body"]["memberName"]]
                 for parameter in member["body"]["signature"].get("parameters", []):
                     source = op["parameters"][parameter["name"]]
-                    need(sensitive(parameter) == sensitive(source), "sensitivity reflection")
+                    need(reflected_sensitivity(parameter) == reflected_sensitivity(source),
+                         "sensitivity reflection")
     for key in ("metadata", "$metadata"):
-        need(not sensitive({key: {"sensitive": False}}), "explicit false")
+        need(reflected_sensitivity({key: {"sensitive": False}}) == (True, False), "explicit false")
+        need(reflected_sensitivity({key: {}}) == (False, False), "missing marker")
         for invalid in (0, 1, None, "true", [], {}):
             try:
                 sensitive({key: {"sensitive": invalid}})

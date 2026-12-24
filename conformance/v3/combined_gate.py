@@ -15,7 +15,7 @@ from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls
 
-INDEX = "352901339b2d1a0a56afe1a72079dff4e1a5ee4d34cdf38d5ddee24e09f53b8d"
+INDEX = "951206f52d6716c32c32fb958fc7fd4765fb0f56982bc59e626580c75e35cb2a"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -36,8 +36,8 @@ def check_type_tests(schema):
 
 
 def check(directory):
-    index, expected = reviewed_index(HERE / "combined-identities.json", INDEX)
-    manifest, actual = expected_members(directory, index["manifest"], definitions=True)
+    index, expected = reviewed_index(HERE / "combined-identities.json", INDEX, graph=True)
+    manifest, actual = expected_members(directory, index["manifest"], definitions=True, graph=True)
     need(expected == actual, "changed domain inventory")
     sources = manifest["sources"]
     need(index["sources"] == sources and not any(source_gaps(sources).values()), "source drift")
@@ -107,8 +107,8 @@ def check(directory):
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
     check_documents(ROOT, members, owners, payload, definitions)
     negative_controls(members, owners, payload, ROOT)
-    result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation")
-    need(result == {"links": {"issue": 240, "memory": 42, "annotation": 7}, "failures": []},
+    result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation", graph=True)
+    need(result == {"links": {"issue": 28, "memory": 22, "annotation": 3}, "failures": []},
          "relationship resolution")
     print("Verified combined draft", index["manifest"])
 

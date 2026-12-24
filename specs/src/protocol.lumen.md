@@ -62,7 +62,7 @@ implementing an unrelated operation.
 |---|---|
 | Every service | [ServiceDescriptor](packages/core/wire.lumen.md#servicedescriptor), [SupportedVersion](packages/core/wire.lumen.md#supportedversion), [Authentication](packages/core/wire.lumen.md#authentication) and its offered methods, [Problem](packages/core/wire.lumen.md#problem) and ProblemCode. Use [Capabilities](packages/core/wire.lumen.md#capabilities), ScopeCapabilities, IntrinsicCapabilities and the [request and reply metadata declarations](packages/core/wire.lumen.md#service-metadata-describe-the-keys-understood-by-this-service), including defaults and required fields. |
 | Show and List | [Resource](packages/core/wire.lumen.md#resource), [rep](packages/core/wire.lumen.md#rep), [ResourceId](packages/model/values.lumen.md#resourceid), [ref](packages/core/wire.lumen.md#ref), [Authority](packages/model/values.lumen.md#authority), [PathString](packages/model/values.lumen.md#pathstring), [revision](packages/core/wire.lumen.md#revisionmodel) and [storage](packages/core/wire.lumen.md#storageclass) rules, [selection](packages/core/core.lumen.md#show) for Show, [value equality](packages/model/values.lumen.md#value-equality-compare-values-in-their-declared-context) and [Page](packages/core/wire.lumen.md#page). |
-| Types and Operations | Return both indexes, even when independently empty. Decode actual members through [type descriptors](packages/model/model.lumen.md#beadtype) and [operation descriptors](packages/model/model.lumen.md#operation), including authority, member name and signature. These indexes do not imply Call. |
+| Types and Operations | Return both indexes, even when independently empty. Decode actual members through [graph type descriptors](packages/model/model.lumen.md#graphtype) and [operation descriptors](packages/model/model.lumen.md#operation), including authority, member name and signature. These indexes do not imply Call. |
 | Call, when offered | [Signature](packages/model/model.lumen.md#signature) and [parameter declarations](packages/model/model.lumen.md#parameterdeclaration) determine safety, sensitivity, defaults and sequence versus array framing. Use [Request](packages/core/wire.lumen.md#request), [IdempotencyKey](packages/core/wire.lumen.md#idempotencykey), [Outcome](packages/core/wire.lumen.md#outcome), [Reply](packages/core/wire.lumen.md#reply), CallId, Cause and Transaction. |
 | Historical reads and Changes, when offered | Retained resource identities, [Epoch](packages/core/wire.lumen.md#epoch), Ordinal, [ChangeEvent](packages/core/wire.lumen.md#changeevent), change content and applicable Call records. |
 | Backup, per offered direction | [Cursor](packages/core/wire.lumen.md#cursor), Epoch, Ordinal, [ExportBegin](packages/core/wire.lumen.md#exportbegin), ExportRecord and ExportEnd, including for zero resources. For restore add ImportPolicy, ImportConflict and [ImportReport](packages/core/wire.lumen.md#importreport). Segmented restore also uses IdempotencyKey syntax and [ImportProgress](packages/core/wire.lumen.md#importprogress). |
@@ -1483,7 +1483,9 @@ Read the visible installed type descriptions. The only route parameter is [bdp-p
 
 ###### [types-installed] Return each visible installation once
 
-Include each visible installed type once per installed ID. Return complete
+Include each visible installed [GraphType](packages/model/model.lumen.md#graphtype)
+once per installed ID. Include BeadType and RelationshipType descriptors,
+even for abstract declarations. Exclude ordinary Type projections. Return complete
 representations in JSON and JSONL. Check access to each descriptor independently.
 
 ###### [discovery-index] Link each visible installed member
