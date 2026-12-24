@@ -146,7 +146,7 @@ same ambiguous lookup before any comparison.
 
 #### [ad-hoc-type-test] Bind the operand once before scanning
 
-An ad hoc bead has a name and no defining authority. Its name consists
+An ad hoc bead has a name, a record body and no defining authority. Its name consists
 of nonempty slash-separated segments. It has no schema, inherited members,
 computed fields or type-specific handlers. A declared open record keeps
 all its declared behavior even when every property is optional.
@@ -357,7 +357,9 @@ advances to r8.
 }
 ```
 
-With `compact: true` the stored and returned value is just the target
+With `compact: true` the stored, exported and unexpanded value is just
+the target reference. An explicit [Core read projection](../core/core.lumen.md#selector)
+can substitute the target representation inline without changing that
 reference. Use `extern.bdp.relationship` on a stored reference property
 to name the family for that reference or each element of a reference
 set. Resolve the name like a package type. Reject a target mismatch or
@@ -449,6 +451,21 @@ and empty collections. Reject an invalid supplied value instead of
 substituting the default. Reads, live edits including retyping, and
 protected replay never apply these creation defaults. Changing a default
 does not rewrite existing data.
+
+When applying creation defaults within a `union` value, evaluate
+each option independently from the same input. Apply that option's
+creation defaults and retain only complete results that validate against
+it. Never carry a default from one option into another. Require exactly
+one distinct completed JSON value under [JSON equality](values.lumen.md#value-equality-compare-values-in-their-declared-context).
+Reject the write if no result validates or if valid results differ.
+Declaration order cannot break a tie. This rule governs default
+insertion only. It does not choose an option for relationship policy.
+
+For example, given `{}` and two record options that both supply
+`priority: 2`, store `{"priority":2}`. If the other option instead supplies
+`priority: 3`, reject the ambiguous creation. With an explicit
+`priority: null`, only options accepting null can succeed and each
+must preserve that value.
 
 | Tag | Values admitted |
 | --- | --- |

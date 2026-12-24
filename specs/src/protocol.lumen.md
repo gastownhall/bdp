@@ -1118,9 +1118,13 @@ false means unavailable. Reject a malformed selector with 400
 refusal with a broader read. An installed operation's limits do not
 advertise intrinsic support.
 
-Resolve the requested state, enforce visibility and apply `select`
-before rendering. Render the visible properties as UTF-8 using the installed type’s
-presentation metadata when available. Without it, preserve the structured
+Resolve the requested state and enforce visibility. Apply the
+[Core selector](packages/core/core.lumen.md#show) before rendering.
+Expand authorized local references inline one hop before inclusion
+and omission. If an individual target is unavailable or unreadable,
+leave its reference in place for selection. This does not relax the
+refusal for unsupported expansion. Render the visible properties as
+UTF-8 using the installed type’s presentation metadata when available. Without it, preserve the structured
 front matter without inferring presentation selectors. A tombstone keeps
 its selected retirement fields, including `$bdp.body: null` for a selected
 null body, with neither a body marker nor a summary. Rendering
@@ -2854,6 +2858,12 @@ Every scope MUST declare the boolean `scope.provenance`. A versioned
 scope MUST set it to true. An unversioned scope MUST explicitly declare
 true for [stored-state provenance](#s2-4) or false to opt out. Recording
 provenance does not require offering revision history.
+
+Advertise admission of new ad hoc resources with `scope.adHoc: true`.
+False or omission disables admission. This service capability applies
+equally to [Core writes](packages/core/core.lumen.md#ad-hoc-write-preserve-ad-hoc-identity-across-edits)
+and Markdown authoring. It grants no permission and says nothing about
+the presence or visibility of existing ad hoc resources.
 
 ### 7.3  Intrinsic capabilities <a id="s7-3"></a>
 

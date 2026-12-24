@@ -648,6 +648,17 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 `--type`. The **mutators** (`--replace-*` / `--unset-*` /
 `--patch-*`, and raw `--patch`) presume existing state and are `update`-only.
 
+For projected Core create, `--properties <json-object>` is the canonical
+initializer for a bead. The alternative `--body <json-value>` supplies
+the entire body. It MUST be an object for declared and ad hoc beads.
+A non-bead resource may accept another JSON value under its contract.
+Both spellings supply `arguments.body` directly, preserving nested values
+including null, false and zero. Neither wraps the value in another
+property. Refuse both spellings together in either order before dispatch,
+even for equal values. A whole body excludes other body initializers.
+Omitting all body initializers omits the argument. This create rule does
+not add an Update alias or change native Issue flags.
+
 **Core revision guards.** On Core update and delete, send `--if-revision <rev>`
 once as `arguments.ifRevision` in the Call request. Omit the argument
 when the flag is absent. Repeating `--if-revision` is a usage error

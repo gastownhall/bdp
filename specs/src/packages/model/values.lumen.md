@@ -132,6 +132,27 @@ Run `python3 docs/design/basis/equality.py` to check the examples.
 ]
 ```
 
+## Explicit sort keys
+
+### Requirements
+
+#### [sort-key-order] Compare keys in sequence
+
+Use this order for explicit keys on [Core List](../core/core.lumen.md#list)
+and [Stdlib Query](../stdlib/stdlib.lumen.md#query). Compare keys in
+request order, starting with the first. An omitted direction means
+`asc`. In ascending order an absent value, an array and an object all
+tie for the first position. Next come null, false, true, numbers by
+exact mathematical value, then strings by Unicode scalar sequence.
+A proper prefix sorts before the longer string. Use literal strings for
+timestamps as well. Reverse the comparison of that key for `desc`.
+
+On a tie continue to the next key. The service MUST resolve remaining
+ties deterministically and choose a deterministic order when no keys
+are supplied. Keep this order across delivery pages. No particular
+tie-breaker or resource ID order is required. Tying on a sort key does
+not establish equality or permit comparing unlike kinds in predicates.
+
 ## State and revisions
 
 ### Rev
