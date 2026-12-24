@@ -48,11 +48,15 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`1f857099a1396cb3fa86e6e49a7ef5010d9389bee7d562fd0d49eaded00cf772`.
+`bcec0d45be7311e0565980a1b307dde26c4c93aebcb304ca8366332c43d7bb0a`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
-and transfer behavior. The combined schema describes materialized values.
+and preferred bindings. For RC8, determine GET Call eligibility from
+the resolved safe declaration and supplied inputs under [Protocol §5](../../specs/src/protocol.lumen.md#s5-2).
+The catalog gives one transport per member. Core Show's GET describes
+direct Show, with its own offers. Both installed Show and List also
+support ordinary Call. Export and Import retain their backup routes. The combined schema describes materialized values.
 Four standalone sequence hints are absent there. All shared operation
 entries agree. The three member files describe reference installations.
 Use the actual service's discovery results for installed addresses.
@@ -76,7 +80,7 @@ outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requi
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect 1f857099a1396cb3fa86e6e49a7ef5010d9389bee7d562fd0d49eaded00cf772
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect bcec0d45be7311e0565980a1b307dde26c4c93aebcb304ca8366332c43d7bb0a
 diff -qr specs/generated/combined OUT
 ```
 

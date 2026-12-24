@@ -44,7 +44,7 @@ module.exports = (schema, choose) => {
       ["", [md, json]],
       ["-/types", [md, json, "application/jsonl", machine]],
       ["-/operations", [md, json, "application/jsonl", machine]],
-      ["-/list", [json, "application/jsonl", machine]],
+      ["-/list", [md, json, "application/jsonl", machine]],
       ["-/changes", ["application/jsonl", "text/event-stream"]],
       ["-/pages/live", [machine, md]],
     ]);
@@ -62,7 +62,7 @@ module.exports = (schema, choose) => {
       if (resource && rev === null) return { status: 410 };
       const offers = resource ? [json, md] : offersByPath.get(path);
       if (!offers || (resource && !pins.has(rev))) return { status: 404 };
-      const formats = params.getAll("format");
+      const formats = params.getAll("bdp-format");
       if (formats.length > 1 || formats[0] === "") return { status: 400 };
       const names = new Map([
         ["markdown", md],
@@ -72,22 +72,22 @@ module.exports = (schema, choose) => {
         ["sse", "text/event-stream"],
       ]);
       const override = names.get(formats[0]);
-      const sizes = params.getAll("pageSize");
+      const sizes = params.getAll("bdp-page-size");
       if (sizes.length > 1 || (sizes.length && !/^[1-9][0-9]*$/.test(sizes[0])))
         return { status: 400 };
       const bounded = sizes.length && ["-/list", "-/types", "-/operations"].includes(path);
       if (sizes.length && !bounded) return { status: 400 };
-      const candidates = bounded && path === "-/list" ? [...offers, md] : offers;
-      if (formats.length && !candidates.includes(override)) return { status: 406 };
+      if (formats.length && !offers.includes(override)) return { status: 406 };
       const previous = path === "-/pages/live";
       const fallback = previous ? machine : bounded ? md : undefined;
       // Only explicit Page ranges opt in on initial reads. A URL
       // override selects independently. A continuation already opted in.
       const explicit = accept?.split(",").some((range) => range.trim().split(";q=")[0] === machine);
-      const initial = previous || explicit ? candidates : candidates.filter((v) => v !== machine);
+      const initial = previous ? offers : offers.filter((v) => v !== machine);
+      if (!previous && explicit && offers.includes(machine)) initial.unshift(machine);
       const media =
         override ?? (accept === undefined && fallback ? fallback : choose(initial, accept));
-      if (bounded && media === json) return { status: 400 };
+      if (bounded && ![md, machine, 406].includes(media)) return { status: 400 };
       if (media === 406) return { status: 406 };
       const headers = { media, version, vary: "Accept, BDP-Version" };
       if (resource) {
@@ -113,7 +113,9 @@ module.exports = (schema, choose) => {
       ["markdown", md, json],
     ]) {
       for (const rev of ["old", "end"]) {
-        const read = request("GET", root + "x?revision=" + rev + "&format=" + format, { accept });
+        const read = request("GET", root + "x?revision=" + rev + "&bdp-format=" + format, {
+          accept,
+        });
         assert.equal(read.media, expected);
         assert.deepEqual(read.body, rev === "old" ? old : tomb);
       }
@@ -122,9 +124,9 @@ module.exports = (schema, choose) => {
     for (const [format, status] of [
       ["jsonl", 406],
       ["", 400],
-      ["json&format=json", 400],
+      ["json&bdp-format=json", 400],
     ]) {
-      assert.equal(request("GET", pin + "&format=" + format).status, status);
+      assert.equal(request("GET", pin + "&bdp-format=" + format).status, status);
     }
     for (const [accept, media] of [
       [undefined, md],
@@ -155,30 +157,38 @@ module.exports = (schema, choose) => {
       assert.deepEqual(actions, before);
     }
     for (const [path, accept, status, media] of [
-      ["?format=json", md, 200, json],
+      ["?bdp-format=json", md, 200, json],
       ["-/types", "application/json;q=0,application/jsonl;q=0,text/markdown;q=0,*/*;q=1", 406],
-      ["-/list", "application/json;q=0,application/jsonl;q=0,*/*;q=1", 406],
+      ["-/list", undefined, 200, md],
+      ["-/list", "*/*", 200, md],
+      ["-/list", "text/html,*/*;q=0.8", 200, md],
+      ["-/list", "text/html", 406],
+      ["-/list", "text/markdown;q=0,*/*", 200, json],
+      ["-/list", "application/json;q=0,application/jsonl;q=0,*/*;q=1", 200, md],
       ["-/list", "application/*", 200, json],
-      ["-/list", "application/json;q=0.5,application/jsonl;q=0.1,*/*;q=1", 200, json],
+      ["-/list", "application/json;q=0.5,application/jsonl;q=0.1,*/*;q=1", 200, md],
       ["-/list", "application/json;q=0.5,application/jsonl;q=0.1,application/*;q=1", 200, json],
       ["-/changes?epoch=e1&after=42", undefined, 200, "application/jsonl"],
-      ["-/list", machine + ";q=0,*/*", 200, json],
+      ["-/list", machine + ";q=0,*/*", 200, md],
       ["-/types", machine, 200, machine],
       ["-/list", machine, 200, machine],
-      ["-/list?format=page", json, 200, machine],
+      ["-/list", machine + "," + json, 200, machine],
+      ["-/list", machine + ";q=0.5," + md, 200, md],
+      ["-/list?bdp-page-size=1", machine + ";q=0.5," + json, 400],
+      ["-/list?bdp-format=page", json, 200, machine],
       ["-/pages/live", "*/*", 200, machine],
       ["-/pages/live", machine + ";q=0,*/*", 200, md],
-      ["-/types?format=json", md, 200, json],
-      ["-/types?pageSize=8&format=page", md, 200, machine],
-      ["-/operations?pageSize=8&format=markdown", json, 200, md],
-      ["-/list?type=Post&body.published=true&pageSize=8&format=markdown", json, 200, md],
-      ["-/list?pageSize=8", undefined, 200, md],
-      ["-/types?pageSize=8&format=json", md, 400],
-      ["-/types?format=json&format=json", md, 400],
-      ["-/pages/live?format=page", md, 200, machine],
-      ["-/pages/live?format=markdown", json, 200, md],
-      ["-/pages/live?format=jsonl", json, 406],
-      ["-/changes?format=sse", json, 200, "text/event-stream"],
+      ["-/types?bdp-format=json", md, 200, json],
+      ["-/types?bdp-page-size=8&bdp-format=page", md, 200, machine],
+      ["-/operations?bdp-page-size=8&bdp-format=markdown", json, 200, md],
+      ["-/list?type=Post&body.published=true&bdp-page-size=8&bdp-format=markdown", json, 200, md],
+      ["-/list?bdp-page-size=8", undefined, 200, md],
+      ["-/types?bdp-page-size=8&bdp-format=json", md, 400],
+      ["-/types?bdp-format=json&bdp-format=json", md, 400],
+      ["-/pages/live?bdp-format=page", md, 200, machine],
+      ["-/pages/live?bdp-format=markdown", json, 200, md],
+      ["-/pages/live?bdp-format=jsonl", json, 406],
+      ["-/changes?bdp-format=sse", json, 200, "text/event-stream"],
     ]) {
       const before = actions.slice();
       const probe = request("HEAD", root + path, { accept });
@@ -212,76 +222,6 @@ module.exports = (schema, choose) => {
     assert.deepEqual(request("GET", page), first);
     assert.deepEqual(actions.slice(before.length), ["-/pages/live", "-/pages/live"]);
 
-    // Two internal rows per scan window. The late matches are separated by hidden rows.
-    const data = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((id, i) =>
-      row(id, `r${i}`, { hit: i >= 5 }),
-    );
-    const original = structuredClone(data);
-    const visible = new Set(["a", "b", "c", "d", "e", "f", "h", "k"]);
-    const pages = new Map();
-    const tokens = new Map();
-    const checked = [];
-    const predicate = (v) => {
-      assert.ok(visible.has(v.id.id));
-      return v.body.hit;
-    };
-    const list = (url, { enumerate = true, supported = true, match = predicate } = {}) => {
-      if (!supported) return 501;
-      if (!enumerate) return 403;
-      const after = url === start ? "" : pages.get(url);
-      if (after === undefined) return 410;
-      const offset = data.findIndex((item) => item.id.id > after);
-      if (offset === -1) return { items: [] };
-      const found = [];
-      for (let i = offset; i < data.length; i += 2) {
-        for (const item of data.slice(i, i + 2)) {
-          if (!visible.has(item.id.id)) continue;
-          checked.push(item.id.id);
-          if (match(item)) found.push(item);
-        }
-        if (found.length > 1) break;
-      }
-      const out = { items: found.slice(0, 1) };
-      if (found.length > 1) {
-        const startAfter = found[0].id.id;
-        if (!tokens.has(startAfter)) tokens.set(startAfter, `${root}-/pages/token${tokens.size}`);
-        out.next = tokens.get(startAfter);
-        pages.set(out.next, startAfter);
-      }
-      assert.ok(schema("Page")(out));
-      return out;
-    };
-    const start = `${root}-/list`;
-    assert.equal(list(start, { supported: false }), 501);
-    assert.equal(list(start, { enumerate: false }), 403);
-    assert.deepEqual(checked, []);
-    assert.deepEqual(list(start, { match: () => false }), { items: [] });
-    const received = [];
-    let url = start;
-    while (url) {
-      const result = list(url);
-      assert.equal(list(url, { enumerate: false }), 403);
-      assert.deepEqual(list(url), result);
-      assert.equal(result.items.length, 1);
-      received.push(...result.items);
-      assert.ok(received.length <= 3);
-      if (result.next !== undefined) {
-        const next = new URL(result.next);
-        assert.equal(next.origin, new URL(root).origin);
-        assert.ok(next.pathname.startsWith(mount + "-/pages/"));
-        assert.match(next.pathname.slice((mount + "-/pages/").length), /^[^/]+$/);
-        assert.equal(next.username + next.password + next.hash, "");
-      }
-      url = result.next;
-    }
-    assert.deepEqual(received, [original[5], original[7], original[10]]);
-    assert.ok(checked.every((id) => visible.has(id)));
-    const resume = list(start).next;
-    assert.ok(resume);
-    visible.delete("h");
-    assert.deepEqual(list(resume), { items: [data[10]] });
-    assert.deepEqual(data, original);
-    visible.clear();
-    assert.deepEqual(list(start), { items: [] });
+    require("./list.cjs")(schema, root, row);
   }
 };

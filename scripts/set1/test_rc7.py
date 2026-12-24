@@ -479,10 +479,10 @@ class Model(unittest.TestCase):
 
         cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
         protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
-        row = re.search(r"JSON Reply with canceled \| HTTP ([0-9]+)", protocol)
+        row = re.search(r"JSON Outcome with canceled \| HTTP ([0-9]+)", protocol)
         self.assertEqual(row[1], "200")
         errors = " ".join(cli.split("## 10. Errors", 1)[1].split())
-        self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Reply", errors)
+        self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Outcome", errors)
         self.assertIn("`canceled` → `0`", errors)
         self.assertNotIn("202-settled", errors)
 

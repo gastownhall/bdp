@@ -1099,9 +1099,6 @@
             }
           ]
         },
-        "pure": {
-          "type": "boolean"
-        },
         "safe": {
           "type": "boolean"
         },
