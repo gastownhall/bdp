@@ -85,7 +85,15 @@ unqualified until explicitly adopted.
 An authority MUST identify one immutable definition including its resolved
 imports. Verify the closure against trusted installation inputs. Reject
 conflicting definitions for one URI. Never fetch a URI merely to compare
-types. A legacy ResourceRef needs an explicit mapping for its complete
+types. An authority can be a URN. The service MUST make the installed
+definition available to authorized readers independently of whether
+the URI is retrievable. A reader MAY use a verified offline copy or
+retrieve a definition from a trusted authority URL. Before use, verify
+the definition and its full resolved import closure against the trusted
+installation inputs. On mismatch reject the candidate and retain the
+installed binding. A matching URI alone proves neither content nor trust.
+
+A legacy ResourceRef needs an explicit mapping for its complete
 identity including scope and revision. Dropping the pin is unsafe.
 
 #### [type-lookup] Resolve shorthand once
@@ -334,7 +342,13 @@ do not distinguish pairs. Siblings share ancestor constraints. Unrelated
 families do not. No endpoint degree bound follows from uniqueness.
 
 Validate the complete final graph under the write serialization boundary,
-including generic edits, type changes and concurrent writes. Fail closed
+including generic edits, type changes and concurrent writes. A full scan
+is unnecessary. An incremental check MUST give the same decision as
+checking the complete resulting graph. Account for removed and added
+occurrences, inbound and outbound links of retyped endpoints, and every
+affected ancestor family. Removing the last occurrence must clear its
+contribution. Two writers cannot each rely on a snapshot that omits the
+other's committed edge. Revalidate or abort on conflict. Fail closed
 when validation is incomplete. A refusal leaves every owner unchanged.
 A restricted target fails both preview and commit with
 `referential-integrity`, even with cascade consent. Recheck at commit.
