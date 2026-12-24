@@ -66,6 +66,24 @@ module.exports = (schema) => {
   assert.deepEqual(remove(db, preview, { supported: false }), report);
   assert.deepEqual(db, fixture());
   const commit = { target: { id: "A" }, cascade: true, dryRun: false, ifAffected: affectedToken };
+  // Unsupported membership guards fail at binding, even when execution
+  // would discover a missing target, stale revision or denied dependent.
+  const inaccessible = {
+    get rows() {
+      throw new Error("evaluated state before guard admission");
+    },
+    get events() {
+      throw new Error("evaluated events before guard admission");
+    },
+  };
+  for (const args of [
+    commit,
+    { ...commit, target: { id: "missing" } },
+    { ...commit, ifRevision: "stale" },
+  ])
+    assert.equal(remove(inaccessible, args, { supported: false, denied: "B" }), 501);
+  assert.equal(remove(db, { ...commit, target: { id: "missing" } }), 404);
+  assert.deepEqual(db, fixture());
   const late = { id: "C", birth: "c1", rev: "r1" };
   const add = (state) => state.rows.push(late);
   for (const [modify, args, options, status] of [
@@ -100,6 +118,7 @@ module.exports = (schema) => {
     ],
     [null, { cascade: false }, {}, 409],
     [null, {}, { denied: "B" }, 403],
+    [null, { cascade: false }, { denied: "B" }, 403],
     [null, {}, { supported: false }, 501],
   ]) {
     const state = fixture();

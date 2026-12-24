@@ -32,7 +32,7 @@ function markdown({ type, body, ...envelope }) {
       if (key === "type" || key === "$bdp") {
         envelope.fields ??= {};
         envelope.fields[key] = value;
-      } else front[key] = value;
+      } else Object.defineProperty(front, key, { value, enumerable: true });
     }
   }
   return `---\n${JSON.stringify(front, null, 2)}\n---\n`;
@@ -140,6 +140,14 @@ module.exports = (schema) => {
     } else assert.deepEqual(JSON.parse(bytes), item);
   }
 
+  for (const data of [false, { nested: true }]) {
+    const entry = { ...identity, body: { ["__proto__"]: data, other: "excluded" } };
+    const selected = project(entry, { include: ["/body/__proto__"] });
+    assert.deepEqual(selected, { ...identity, body: { ["__proto__"]: data } });
+    const fields = JSON.parse(markdown(selected).split("---\n")[1]);
+    assert.deepEqual(fields, { type: "note", $bdp: { id: identity.id }, ["__proto__"]: data });
+  }
+
   // The same local ID names different resources on these mounts.
   // Vary request context independently of the route for current and pinned reads.
   const addresses = ["https://example.org/", "https://example.org/blog/"];
@@ -148,11 +156,12 @@ module.exports = (schema) => {
     const calls = [];
     const cap = new URL("-/capabilities", base);
     assert.equal(cap.pathname, i === 0 ? "/-/capabilities" : "/blog/-/capabilities");
-    const show = (ref, select, context, offer) => {
+    const show = (ref, requested, context, offer) => {
       const url = new URL(ref.id, base);
       if (ref.rev) url.searchParams.set("revision", ref.rev);
-      url.searchParams.set("select", JSON.stringify(select));
+      url.searchParams.set("select", JSON.stringify(requested));
       calls.push(url.href);
+      const select = JSON.parse(url.searchParams.get("select"));
       const mount = routes.get(url.origin + url.pathname);
       if (context.account !== mount || context.workspace !== mount) return 403;
       if (!schema("selector")(select)) return 400;
@@ -198,11 +207,28 @@ module.exports = (schema) => {
           });
         else assert.equal(expanded, 501);
         assert.equal(calls.length, before + 8);
-        for (const call of calls.slice(before)) {
+        const ordinary = { include: ["/body"], omit: ["/body/private"] };
+        const expectedRequests = [
+          ordinary,
+          ordinary,
+          ordinary,
+          ordinary,
+          { expand: [false] },
+          { include: ["body/title"] },
+          { omit: ["/body/a~"] },
+          { ...ordinary, expand: ["peer"] },
+        ];
+        assert.equal(new Set(calls.slice(before, before + 4)).size, 1);
+        for (const [n, call] of calls.slice(before).entries()) {
           const url = new URL(call);
           assert.equal(url.origin + url.pathname, `${base}post`);
           assert.equal(url.searchParams.get("revision"), ref.rev ?? null);
           assert.equal(url.searchParams.getAll("select").length, 1);
+          assert.deepEqual(JSON.parse(url.searchParams.get("select")), expectedRequests[n]);
+          assert.deepEqual(
+            [...url.searchParams.keys()].sort(),
+            ref.rev ? ["revision", "select"] : ["select"],
+          );
         }
       }
     }
@@ -250,8 +276,13 @@ module.exports = (schema) => {
     submit("list", { where: [{ kind: "has", field: [name] }] });
   submit("list", { where: [valid], sort: [{ field: ["body", "color"] }] });
   submit("groupCount", { by: valid.field });
+  submit("update", {
+    target,
+    body: { kind: "merge", value: { title: "added" } },
+    precondition: [valid],
+  });
   submit("delete", { target, dryRun: true, precondition: [valid] });
-  assert.deepEqual(executions.slice(-3), ["list", "groupCount", "delete"]);
+  assert.deepEqual(executions.slice(-4), ["list", "groupCount", "update", "delete"]);
   const missing = (field) => {
     checkPath(field);
     let current = resource;
