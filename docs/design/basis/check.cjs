@@ -135,6 +135,7 @@ try {
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
   require("./discovery.cjs")(protocol);
+  require("./owner.cjs")(read("specs/src/packages/model/model.lumen.md"));
   const files = ["model", "core"].flatMap((name) => {
     const root = `specs/src/packages/${name}`;
     const manifest = join(root, `${name}.lumen.md`);

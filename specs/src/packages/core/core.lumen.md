@@ -85,7 +85,9 @@ Storage and computation affect how a property participates in revision history.
 #### [core-computed-properties] Separate computed values from stored state
 
 A read-only property can be stored. A computed property derives its value at
-read time. Both appear in representations. Exclude computed values from
+read time. Both appear in representations except for the computed
+[source of a managed link](../model/model.lumen.md#relationship-definition-bind-a-relationship-by-name),
+which belongs to its occurrence. Exclude computed values from
 stored revision identity. A change in a computed value alone creates no
 history entry or resource change event. The response validator accounts
 for the value returned. Evaluate list, query, count and write predicates

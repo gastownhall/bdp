@@ -287,10 +287,34 @@ outer bead even inside a collection. In this profile managed targets are
 local and unpinned. Refuse unsupported endpoints without dropping any
 scope or revision.
 
-With `compact: false` store the record including its target and payload.
-Never accept or store source. On reads derive it from the owning ID and
-observed revision, omitting the revision in unversioned scopes. A
-detached value without an owner cannot supply that computation.
+The computed `source` is occurrence context. Derive it from the outer
+owner's ID and observed revision, even inside a nested collection. Use
+the requested revision on a pinned read and omit the revision in an
+unversioned scope. Never substitute a later head or a response validator.
+
+With `compact: false` store and return the record with its target and
+payload. Reject a supplied `source` on every write, including restore.
+Never store it. As an exception to ordinary computed properties, omit
+it inside the link on reads, Call results and exports. Selection cannot
+synthesize a nested `source`.
+
+When returning a detached occurrence, carry the authorized source exactly
+once on the enclosing entry or edge, including in a reverse traversal.
+A bare link value projected without its owner carries no source. Never
+infer ownership from its target.
+
+For example, these fragments show the same occurrence in a read of A at
+r7, a detached entry and an edge. They still apply to that pin after A
+advances to r8.
+
+```json
+{
+  "owner": {"id":{"id":"A","rev":"r7"},"body":{"links":[{"target":{"id":"B"},"weight":7}]}},
+  "entry": {"source":{"id":"A","rev":"r7"},"arc":{"target":{"id":"B"},"weight":7}},
+  "edge": {"source":{"id":"A","rev":"r7"},"target":{"id":"B"},"pointer":"/links/0/target","type":"links/target"}
+}
+```
+
 With `compact: true` the stored and returned value is just the target
 reference. Use `extern.bdp.relationship` on a stored reference property
 to name the family for that reference or each element of a reference
