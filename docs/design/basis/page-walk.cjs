@@ -40,6 +40,7 @@ module.exports = (validate, records) => {
       for (let i = 1; i < records.length; i++) {
         const issued = (i - 1) * 8;
         assert.equal(url, base + "-/pages/opaque" + i + "?format=" + format);
+        assert.deepEqual(positions.get(url), { start: i, expires: issued + 10 });
         const positionsBefore = structuredClone(positions);
         assert.equal(get(url, issued + 7, false), 403);
         assert.deepEqual(positions, positionsBefore);
@@ -52,6 +53,7 @@ module.exports = (validate, records) => {
         const retry = get(url, issued + 9);
         assert.deepEqual(retry, result);
         assert.deepEqual(retry.items, [records[i]]);
+        assert.deepEqual(get(url, issued + 9.999), retry);
         assert.equal(get(url, issued + 10), 410);
         assert.deepEqual(positions, afterIssue);
         url = receive(JSON.stringify(retry));

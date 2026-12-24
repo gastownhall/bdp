@@ -47,6 +47,27 @@ module.exports = (validate) => {
   const dispatches = [];
   const frames = [];
   const receipts = new Map();
+  // Each call delivery below issues its own opaque URLs. Store whole
+  // remaining pages, so GET resumes the actual delivery after a retry.
+  const tails = new Map();
+  function paginate(values, count) {
+    const first = { items: structuredClone(values.slice(0, count)) };
+    let previous = first;
+    for (let i = count; i < values.length; i += count) {
+      previous.next = "https://example.org/-/pages/t" + (tails.size + 1);
+      const page = { items: structuredClone(values.slice(i, i + count)) };
+      tails.set(previous.next, page);
+      previous = page;
+    }
+    return first;
+  }
+  function resume(url, permitted = true) {
+    if (!permitted) return 403;
+    if (!tails.has(url)) return 410;
+    const page = structuredClone(tails.get(url));
+    assert.ok(validate("Page")(page));
+    return page;
+  }
   const attempts = [];
   // Inputs below are already parsed media preferences for the five fixture offers.
   function call({
@@ -91,7 +112,7 @@ module.exports = (validate) => {
     if (!wanted && picked === 406) return 406;
     const format = wanted ?? Object.keys(media).find((key) => media[key] === picked);
     if (size !== undefined && !["markdown", "page"].includes(format)) return 400;
-    if (slot === "array" && format === "page") return 406;
+    if (slot === "array" && !offers.includes(media[format])) return 406;
     const paged = format === "page" || (format === "markdown" && size !== undefined);
     if (
       slot === "stream" &&
@@ -114,8 +135,7 @@ module.exports = (validate) => {
       // to two items and has a maximum of three per delivery.
       const amount = BigInt(size ?? "2");
       const count = amount > 3n ? 3 : Number(amount);
-      const page = { items: result.slice(0, count) };
-      if (count < result.length) page.next = "https://example.org/-/pages/next";
+      const page = paginate(result, count);
       assert.ok(validate("Page")(page));
       deliveries.push(page);
     }
@@ -191,6 +211,24 @@ module.exports = (validate) => {
   ])
     assert.equal(call(input), status);
   assert.equal(dispatches.length, 0);
+  for (const wanted of ["jsonl", "sse"]) {
+    const slot = "array";
+    assert.equal(call({ slot, accepted: media[wanted] }), 406);
+    assert.equal(call({ slot, wanted, accepted: json }), 400);
+    for (const accepted of [media[wanted], undefined, "*/*"])
+      assert.equal(call({ slot, wanted, accepted, key: "unavailable" }), 406);
+  }
+  assert.deepEqual(
+    { dispatches, attempts, frames, deliveries, receipts, tails },
+    {
+      dispatches: [],
+      attempts: [],
+      frames: [],
+      deliveries: [],
+      receipts: new Map(),
+      tails: new Map(),
+    },
+  );
   assert.equal(call({}), 200);
   assert.equal(call({ wanted: "markdown", accepted: md, outcome: "failure" }), 409);
   assert.equal(call({ wanted: "jsonl", slot: "stream", opened: true, outcome: "failure" }), 200);
@@ -295,6 +333,14 @@ module.exports = (validate) => {
     assert.equal(frames.at(-2).outputFormat, resolved);
     assert.equal(frames.at(-1).outputFormat, resolved);
   }
+  for (const wanted of ["jsonl", "sse", "json", "markdown"]) {
+    const count = dispatches.length;
+    const slot = ["json", "markdown"].includes(wanted) ? "array" : "sequence";
+    assert.equal(call({ slot, wanted, accepted: media[wanted] }), 200);
+    assert.deepEqual(dispatches.slice(count), [{ arguments: {}, outputFormat: wanted }]);
+    assert.equal(frames.at(-2).outputFormat, wanted);
+    assert.equal(frames.at(-1).outputFormat, wanted);
+  }
   for (const [wanted, opened, actual] of [
     ["page", false, "json"],
     ["jsonl", true, "jsonl"],
@@ -388,10 +434,23 @@ module.exports = (validate) => {
     expected.push({ ...request, outputFormat: format });
     assert.deepEqual(attempts.slice(requestCount), expected);
     assert.deepEqual({ receipts, frames, dispatches }, history);
-    assert.deepEqual(
-      deliveries.slice(savedCount),
-      format === "page" ? [{ items: [0, false], next: "https://example.org/-/pages/next" }] : [],
-    );
+    if (format === "json") {
+      assert.equal(deliveries.length, savedCount);
+      continue;
+    }
+    assert.equal(deliveries.length, savedCount + 1);
+    const page = deliveries[savedCount];
+    assert.deepEqual(page.items, [0, false]);
+    assert.match(page.next, /^https:\/\/example\.org\/-\/pages\/[^/?#]+$/);
+    const beforeRead = structuredClone({ tails, deliveries });
+    assert.equal(resume(page.next, false), 403);
+    const last = resume(page.next);
+    assert.deepEqual(last, { items: [null, ["a", "b"]] });
+    assert.deepEqual([...page.items, ...last.items], results);
+    assert.deepEqual(resume(page.next), last);
+    assert.deepEqual({ tails, deliveries }, beforeRead);
+    assert.deepEqual({ receipts, frames, dispatches }, history);
+    assert.deepEqual(attempts.slice(requestCount), expected);
   }
   require("./page-walk.cjs")(validate, reply.outcome.value);
 
