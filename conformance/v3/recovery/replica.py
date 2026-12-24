@@ -56,6 +56,9 @@ class Receiver:
     def __init__(self, writer, markers, atomic):
         self.writer = writer
         self.pending = []
+        (self.epoch,) = writer.execute(
+            "SELECT value FROM replica WHERE key='epoch'"
+        ).fetchone()
         self.decision = "receiving" if markers and atomic else "decline"
 
     def stop(self):
@@ -65,6 +68,8 @@ class Receiver:
     def receive(self, event):
         if self.decision != "receiving":
             return
+        if event.get("epoch") != self.epoch:
+            return self.stop()
         if "lastInTransaction" not in event or (
             self.pending and self.pending[0]["transaction"] != event["transaction"]
         ):
@@ -88,16 +93,16 @@ class Receiver:
 
 def source_commit(db):
     db.execute("CREATE TABLE resources (id PRIMARY KEY, value)")
-    db.execute("CREATE TABLE log (ordinal INTEGER PRIMARY KEY, event)")
+    db.execute("CREATE TABLE log (epoch TEXT, ordinal INTEGER PRIMARY KEY, event)")
     with db:
         db.executemany("INSERT INTO resources VALUES (?, 'old')", [("A",), ("B",)])
-        db.execute("INSERT INTO log VALUES (42, NULL)")
+        db.execute("INSERT INTO log VALUES ('e1', 42, NULL)")
     with db:
         db.execute("BEGIN")
         snapshot = dict(db.execute("SELECT id, value FROM resources"))
-        snapshot["checkpoint"] = db.execute("SELECT max(ordinal) FROM log").fetchone()[
-            0
-        ]
+        snapshot["epoch"], snapshot["checkpoint"] = db.execute(
+            "SELECT epoch, ordinal FROM log ORDER BY ordinal DESC LIMIT 1"
+        ).fetchone()
     # The post-images and their log records commit together after the cut.
     with db:
         for name, pos in (("A", 45), ("B", 49)):
@@ -109,19 +114,23 @@ def source_commit(db):
             event = {
                 "kind": "updated",
                 "transaction": "T",
+                "epoch": snapshot["epoch"],
                 "ordinal": pos,
                 "at": "2026-12-19T00:00:00Z",
                 "subject": ref,
                 "content": {"kind": "full", "representation": row},
                 "lastInTransaction": name == "B",
             }
-            db.execute("INSERT INTO log VALUES (?,?)", (pos, encode(event)))
+            db.execute(
+                "INSERT INTO log VALUES (?,?,?)", (snapshot["epoch"], pos, encode(event))
+            )
     return snapshot
 
 
-def page(db, after):
+def page(db, epoch, after):
     row = db.execute(
-        "SELECT event FROM log WHERE ordinal>? ORDER BY ordinal LIMIT 1", (after,)
+        "SELECT event FROM log WHERE epoch=? AND ordinal>? ORDER BY ordinal LIMIT 1",
+        (epoch, after),
     ).fetchone()
     return json.loads(row[0])
 
@@ -130,7 +139,7 @@ def summarize(event):
     return {
         **{
             k: event[k]
-            for k in ("transaction", "ordinal", "lastInTransaction")
+            for k in ("transaction", "epoch", "ordinal", "lastInTransaction")
             if k in event
         },
         "subject": event["subject"]["id"],
@@ -152,11 +161,14 @@ def replicate(directory, fixture, schemas):
         position = obs["baseline"]["checkpoint"]
         for step in fixture["delivery"]:
             if isinstance(step, dict):
-                event = page(source, position)
+                event = page(source, receiver.epoch, position)
                 schemas["ChangeEvent"].validate(event)
                 # Inject specified source defects only after validating the original.
                 if "lastInTransaction" not in step:
                     del event["lastInTransaction"]
+                if step["epoch"] != event["epoch"]:
+                    event["epoch"] = step["epoch"]
+                    schemas["ChangeEvent"].validate(event)
                 if step["transaction"] == "other":
                     event["transaction"] = "other"
                 position = event["ordinal"]
@@ -174,9 +186,10 @@ def replicate(directory, fixture, schemas):
                 (cut,) = writer.execute(
                     "SELECT value FROM replica WHERE key='checkpoint'"
                 ).fetchone()
+                obs["resumeEpoch"] = receiver.epoch
                 obs["resumeAfter"] = cut
                 obs["durablePrefix"] = list(receiver.pending)
-                recovered = page(source, cut)
+                recovered = page(source, receiver.epoch, cut)
                 schemas["ChangeEvent"].validate(recovered)
                 obs["refetched"] = [summarize(recovered)]
                 receiver.receive(recovered)

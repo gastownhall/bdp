@@ -28,6 +28,7 @@ function refusal(response, status, code, phase) {
   const problem = dispatched ? body.outcome.problem : body;
   validate("Problem", problem);
   assert.equal(problem.status, status);
+  assert.equal(problem.retry, status === 412 ? "after-state-change" : "never");
   assert.equal(problem.code, code);
   assert.equal(problem.type, `tag:bdp.dev,2026:problem/${code}`);
 }
@@ -75,8 +76,11 @@ function check(t) {
   assert.equal(first.body.title, t.create.arguments.body.title);
   assert.deepEqual(t.retryRequest, t.create);
   const unknown = t.retry.status === 503;
-  if (unknown) refusal(t.retry, 503, "temporarily-unavailable", "bare");
-  else assert.deepEqual(t.retry, t.first);
+  if (unknown) {
+    const code = t.retry.body.code;
+    assert.ok(["outcome-unknown", "committed-result-unavailable"].includes(code));
+    refusal(t.retry, 503, code, "bare");
+  } else assert.deepEqual(t.retry, t.first);
   return {
     guard: unsupported ? "unsupported" : "matched and rejected stale value",
     create: unknown ? "unknown" : "replayed",
@@ -95,7 +99,13 @@ function reply(id, title) {
 function error(status, code) {
   return {
     status,
-    body: { type: `tag:bdp.dev,2026:problem/${code}`, title: code, status, code, retry: "never" },
+    body: {
+      type: `tag:bdp.dev,2026:problem/${code}`,
+      title: code,
+      status,
+      code,
+      retry: status === 412 ? "after-state-change" : "never",
+    },
   };
 }
 const expectedScope = "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765";
@@ -107,9 +117,8 @@ const create = {
 const example = {
   expectedScope,
   discovery: {
-    version: "0.2.3",
+    version: "0.2.3-rc.8",
     scope: expectedScope,
-    links: { serviceMeta: "https://example.org/sys/capabilities" },
   },
   matchRequest: update,
   raceRequest: { ...update, idempotencyKey: "sync-race-1" },
@@ -140,9 +149,17 @@ else {
     match: unsupported,
     race: unsupported,
     afterMatch: "Draft",
-    retry: error(503, "temporarily-unavailable"),
+    retry: error(503, "outcome-unknown"),
   });
+  check({ ...example, retry: error(503, "committed-result-unavailable") });
   for (const delta of [
+    {
+      discovery: {
+        ...example.discovery,
+        links: { serviceMeta: "https://example.org/sys/capabilities" },
+      },
+    },
+    { retry: error(503, "temporarily-unavailable") },
     { createdCount: 2 },
     {
       raceRequest: { ...update, arguments: { target: { id: "42" }, body: update.arguments.body } },
@@ -155,5 +172,5 @@ else {
   ]) {
     assert.throws(() => check({ ...example, ...delta }), assert.AssertionError);
   }
-  console.log("Synthetic traces only: replay, refusal and seven negative controls passed");
+  console.log("Synthetic traces only: replay, refusal and nine negative controls passed");
 }

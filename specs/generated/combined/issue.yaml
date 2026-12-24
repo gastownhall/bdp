@@ -1,15 +1,15 @@
 package: issue
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:62e877f4436052f4e99b02386d78422b5b6fe9a17719e568355da481ba00ebab:issue
+authority: urn:bdp:rc7:a1822b84c23eacdd7b3ac5849aa90209db190626c0bf50aca84095b10dad6a30:issue
 imports:
   model:
-    authority: urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:model
+    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core
+    authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core
     version: 0.2.3
   annotation:
-    authority: urn:bdp:rc7:69f7f8e1adb403e6149b2cdea28ef73bd1803123cc1738a126c4efbdf10ee4d7:annotation
+    authority: urn:bdp:rc7:5bbab67118726a9b014fa1ee0b719339f845f5b14877e16e50be79754b903f37:annotation
     version: 0.1.0
 $metadata:
   extern.cli:
@@ -544,15 +544,16 @@ beadTypes:
         access: computed
       createdBy:
         type: text
+        optional: true
         access: computed
         $metadata:
-          description: The create actor, projected from provenance. Never authored.
+          description: The unique creation principal URI when evidenced. Never authored.
       updatedAt:
         type: core.Timestamp
+        optional: true
         access: computed
         $metadata:
-          description: The current revision's `provenance.committedAt`, the last-write
-            time. Never authored.
+          description: The stored state's commit time when available. Never authored.
       closedBySession:
         type: text
         optional: true

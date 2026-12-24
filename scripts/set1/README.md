@@ -3,6 +3,20 @@
 For the current public bundle and release procedure, see
 [Public Set 1](PUBLIC.md). Consumers need no Lumen checkout.
 
+## RC8 engineering snapshot
+
+Use the [combined producer pin and dependencies](../../conformance/v3/COMBINED.md#reproduction-by-maintainers)
+for both profiles. From the repository root run the following command
+twice with distinct empty output directories and compare all bytes.
+
+```sh
+python3.11 -B -m lumen.backends.packages . OUT --profile set1 --expect ca71665060c9558cf86cc18ad5b30ed58fe9c0b6e7a2fba46eb4feb8a4b745b6
+diff -qr specs/generated/set1 OUT
+```
+
+Retain the historical profile identifier and authority namespace. Select
+the Protocol by the exact descriptor version, never the URI prefix.
+
 ## RC7 working tree
 
 Run `python3.11 -B scripts/set1/test_rc7.py` and

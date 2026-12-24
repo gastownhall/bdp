@@ -139,7 +139,7 @@ On any record, including bead bodies, write `title`, `body`, `show` and
 `list` alongside `properties`. The first two contain property names and
 the other two contain ordered name arrays. These keys never occupy the
 property namespace. Preserve the distinction between omission and `[]`.
-Apply [Markdown Projection](model.lumen.md#markdown-projection) to these selectors. Derive computed
+Apply [Markdown Projection](../../protocol.lumen.md#markdown-projection) to these selectors. Derive computed
 supertypes after binding. Do not accept an author's computed chain.
 
 #### [package-metadata] Keep annotations with their declaration
@@ -180,6 +180,33 @@ stays on that parameter. Preserve a parameter’s `default` verbatim, including
 explicit null, independently of `optional`. Apply the [default rule](model.lumen.md#parameterdeclaration)
 when binding an invocation. The installed Signature still uses an ordered
 array of declarations.
+
+On a stored property, carry `default` verbatim into the corresponding
+[record property](model.lumen.md#schema-values-check-the-declared-value).
+An absent key declares no default. A present null is a literal. Keep
+`optional` independent of this key. For example, this record requires
+a stored integer priority even when creation omits it.
+
+```yaml
+properties:
+  priority: {type: integer, default: 2}
+  note: {type: any, optional: true, default: null}
+  comment: {type: any, optional: true}
+```
+
+Its reflected record has the following shape.
+
+```json
+{
+  "kind": "record",
+  "open": false,
+  "properties": [
+    {"name":"priority","type":{"kind":"scalar","of":"integer"},"required":true,"default":2},
+    {"name":"note","type":{"kind":"any"},"required":false,"default":null},
+    {"name":"comment","type":{"kind":"any"},"required":false}
+  ]
+}
+```
 
 #### [package-operation-limits] Operation limits declaration
 
@@ -239,8 +266,20 @@ An import introduces a separate package. The proposed `imports` mapping
 binds a local alias to an authority and exact version. Resolve names in
 the current module and then enclosing modules. A qualified name such as
 `issue.Issue` selects a declaration within a module or imported package.
-Reject ambiguous qualifiers. The installed path spelling of nested members
-remains open.
+Reject ambiguous qualifiers. Preserve that qualified spelling in source.
+For installation, follow [member-path](model.lumen.md#member-path-derive-the-relative-member-name)
+and [member-target](model.lumen.md#member-target-resolve-the-installed-address).
+
+For example, an operation named `member` in module `module` has
+`memberName` equal to `module/member`. The installed Package body may
+contain the following binding fragment.
+
+```json
+{"members":{"module/member":{"id":"actions/42"}}}
+```
+
+The JSON Pointer `/members/module~1member` selects the address in this
+body. Use the mapped ID `actions/42` regardless of the CLI mount.
 
 #### [package-value-reference] Distinguish reuse from identity
 

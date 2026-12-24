@@ -20,7 +20,7 @@ class CliHints(unittest.TestCase):
 
     def test_table(self):
         self.assertTrue({"--scope", "--principal", "--select", "--include", "--omit",
-                         "--expand", "--if-revision", "--request-metadata", "--output-mode"} <= self.flags)
+                         "--expand", "--if-revision", "--request-metadata", "--output-format"} <= self.flags)
         text = CLI.read_text().replace("`--scope <uri>`", "`--future <uri>` / `-F`")
         doc = command(future={}, other=hinted(short="F"))
         self.assertEqual(len(list(collisions(doc, universal_flags(text)))), 2)
@@ -36,8 +36,21 @@ class CliHints(unittest.TestCase):
         self.assertEqual(self.errors(command(scope=hinted(positional=0),
                                              select=hinted(source={"stdin": True}),
                                              omit=hinted(filters={"from": "issue/Issue"}))), [])
-        for flag in ("output-mode", "request-metadata"):
+        for flag in ("output-format", "request-metadata"):
             self.assertTrue(self.errors(command(arg=hinted(flag=flag))))
+
+    def test_output_format_is_client_owned(self):
+        for doc in (command(outputFormat={}), command(value=hinted(flag="output-format")),
+                    command(value=hinted(aliases=["output-format"])),
+                    command(value=hinted(source={"file": "output-format"}))):
+            self.assertIn("reserved --output-format", self.errors(doc)[0])
+
+    def test_retired_output_spelling_is_unavailable(self):
+        self.assertNotIn("--output-mode", self.flags)
+        for doc in (command(outputMode={}), command(value=hinted(flag="output-mode")),
+                    command(value=hinted(aliases=["output-mode"])),
+                    command(value=hinted(source={"file": "output-mode"}))):
+            self.assertIn("reserved --output-mode", self.errors(doc)[0])
 
     def test_indirect_flags(self):
         doc = command(value=hinted(aliases=["expand"], source={"file": "include"}))

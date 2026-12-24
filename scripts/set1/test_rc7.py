@@ -9,6 +9,102 @@ import yaml
 from rc7 import ROOT, build, selectors, sources
 
 
+class ProviderExamples(unittest.TestCase):
+    def test_member_binding_example(self):
+        from member_paths import declarations, pointer, relative, resolve
+
+        text = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
+        example = text.split("contain the following binding fragment.", 1)[1]
+        body = json.loads(example.split("```json", 1)[1].split("```", 1)[0])
+        module = {"operations": {"member": {}}}
+        (declaration,) = declarations({"modules": {"module": module}})
+        name = relative(declaration[0])
+        self.assertEqual(name, "module/member")
+        self.assertEqual(pointer("members", name), "/members/module~1member")
+        self.assertIn(f"`{pointer('members', name)}`", example)
+        self.assertEqual(resolve(body["members"], name), "actions/42")
+        with self.assertRaises(KeyError):
+            resolve(body["members"], "module.member")
+        module["beadTypes"] = {"member": {}}
+        with self.assertRaisesRegex(ValueError, "duplicate member module/member"):
+            list(declarations({"modules": {"module": module}}))
+
+    def test_publication_schedule(self):
+        from datetime import datetime, timezone
+
+        core = (ROOT / "specs/src/packages/core/core.lumen.md").read_text()
+        table = core.split("| Post | published | publishedUtc |\n")[1].split("\n\n")[0]
+        posts = {}
+        for row in table.splitlines()[1:]:
+            name, written, key = row.strip("| ").split(" | ")
+            utc = datetime.fromisoformat(written).astimezone(timezone.utc)
+            self.assertEqual(key, utc.isoformat(timespec="milliseconds").replace("+00:00", "Z"))
+            self.assertNotEqual(written, key)
+            posts[name] = (written, key)
+        cutoff = core.split("With a cutoff of `")[1].split("`")[0]
+        for field, expected in [(0, ["A", "B"]), (1, ["B", "A"])]:
+            result = sorted(posts, key=lambda name: posts[name][field])
+            self.assertEqual(result, expected)
+            self.assertEqual([name for name in result if posts[name][field] <= cutoff], expected[:1])
+
+    def test_export_scope_and_continuation(self):
+        protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+        table = protocol.split("| Readable current states | Readable retained history | Request | Result |\n")[1]
+        cases = table.split("\n\n")[0].splitlines()[1:]
+        self.assertEqual(len(cases), 5)
+        scope = {"published", "draft"}
+        views = {"both": scope, "published": {"published"}, "none": set()}
+
+        def deliver(mode, current, history, records):
+            required = {"current": scope}
+            if mode == "history":
+                required["history"] = scope
+            available = {"current": views[current], "history": views[history]}
+            if any(ids - available[kind] for kind, ids in required.items()):
+                return "refuse", []
+            return "complete", records
+
+        for case in cases:
+            current, history, mode, expected = case.strip("| ").split(" | ")
+            for records in (["export-begin", "published"], ["draft", "export-end"]):
+                result, data = deliver(mode, current, history, records)
+                self.assertEqual(result, expected)
+                self.assertEqual(data, records if expected == "complete" else [])
+        # A previously readable opening segment grants no rights on retry or resume.
+        start = ["export-begin", "published"]
+        self.assertEqual(deliver("current", "both", "none", start)[1], start)
+        for segment in (start, ["draft", "export-end"]):
+            self.assertEqual(deliver("current", "published", "none", segment), ("refuse", []))
+
+    def test_declared_type_examples(self):
+        text = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        table = text.split("| Authority | Name | exact | is-a |\n")[1].split("\n\n")[0]
+        rows = [line.strip("| ").split(" | ") for line in table.splitlines()[1:]]
+        self.assertEqual(len(rows), 5)
+        child = ("A", "Bug")
+        parent = ("A", "Ticket")
+        package = [child, parent, ("A", "TicketNote")]
+        installed = package + package + [("B", "Bug")]
+        for allowed in (set(package), set(installed)):
+            for authority, name, exact, isa in rows:
+                with self.subTest(allowed=allowed, authority=authority, name=name):
+                    if authority == "null":
+                        # The example subject is declared, never ad hoc.
+                        result = ("false", "false")
+                    else:
+                        matches = {(a, path) for a, path in installed
+                                   if (authority == "omitted" and
+                                       (path == name or path.endswith("/" + name)))
+                                   or (a == authority and path == name)}
+                        if len(matches) != 1 or not matches <= allowed:
+                            result = ("reject", "reject")
+                        else:
+                            operand, = matches
+                            result = (str(operand == child).lower(),
+                                      str(operand in (child, parent)).lower())
+                    self.assertEqual(result, (exact, isa))
+
+
 class AccessSchema(unittest.TestCase):
     def test_bead_type(self):
         from projection import Projection
@@ -118,7 +214,7 @@ class Model(unittest.TestCase):
             ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
             ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
              "ifRevision", "if-revision", "model.Rev"),
-            ("core", "delete", "target ifRevision precondition cascade dryRun",
+            ("core", "delete", "target ifRevision precondition cascade ifAffected dryRun",
              "ifRevision", "if-revision", "model.Rev"),
         ):
             with self.subTest(operation=operation):
@@ -130,6 +226,99 @@ class Model(unittest.TestCase):
                 self.assertEqual(field["type"], typ)
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
+
+    def test_core_cli_operands_and_preview(self):
+        operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
+        for name in ("show", "update", "delete"):
+            with self.subTest(operation=name):
+                target = operations[name]["parameters"]["target"]
+                self.assertEqual(target["type"], "ref" if name == "show" else "unpinned")
+                self.assertFalse(target.get("optional", False))
+                hint = target["$metadata"]["extern.cli"]
+                self.assertEqual(hint, {"flag": "target", "positional": 0})
+                self.assertIs(type(hint["positional"]), int)
+        guard = operations["delete"]["parameters"]["ifAffected"]
+        self.assertIs(guard["optional"], True)
+        self.assertEqual(guard["type"], "string")
+        self.assertNotIn("default", guard)
+        preview = operations["delete"]["parameters"]["dryRun"]
+        self.assertIs(preview["optional"], True)
+        self.assertNotIn("default", preview)
+        self.assertIs(preview["$metadata"]["extern.cli"]["default"], True)
+
+    def test_cli_cancellation(self):
+        import re
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+        row = re.search(r"JSON Reply with canceled \| HTTP ([0-9]+)", protocol)
+        self.assertEqual(row[1], "200")
+        errors = " ".join(cli.split("## 10. Errors", 1)[1].split())
+        self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Reply", errors)
+        self.assertIn("`canceled` → `0`", errors)
+        self.assertNotIn("202-settled", errors)
+
+    def test_cli_literal_addresses(self):
+        import re
+        from urllib.parse import quote, unquote
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        table = cli.split("| Operand | POST path or local refusal |", 1)[1].split("\n\n")[0]
+        self.assertIn("| `actions/-` | Refuse locally, no POST |", table)
+        examples = re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|$", table, re.MULTILINE)
+        self.assertIn("| `actions/a@b` | Refuse locally, no POST |", table)
+        names = {"actions/" + part for part in ("%", "a%40b", "%2D", "%2d", "%61", "a", "a-b", "--")}
+        self.assertEqual({name for name, _ in examples}, names)
+        self.assertEqual(len(examples), len(names))
+
+        def invoke(operand, mount, post):
+            segments = operand.split("/")
+            if any(part in ("", ".", "..", "-") or "@" in part for part in segments):
+                raise ValueError("invalid resource ID")
+            address = "/".join(quote(part, safe="") for part in segments)
+            return post(mount + address + "/-/call")
+
+        for mount in ("/", "/blog/"):
+            posts = []
+
+            def post(path):
+                posts.append(path)
+                self.assertTrue(path.startswith(mount))
+                target, fence, action = path[len(mount):].partition("/-/")
+                self.assertEqual((fence, action), ("/-/", "call"))
+                resolved = unquote(target)
+                self.assertIn(resolved, names)
+                return resolved
+
+            for invalid in ("-", "-/call", "actions/-", "actions/-/run", "actions/a@b",
+                            "actions//run", "actions/./run", "actions/../run"):
+                with self.assertRaisesRegex(ValueError, "invalid resource ID"):
+                    invoke(invalid, mount, post)
+            self.assertEqual(posts, [])
+            for name, documented in examples:
+                with self.subTest(mount=mount, operand=name):
+                    self.assertTrue(documented.startswith("/blog/"))
+                    self.assertEqual(invoke(name, mount, post), name)
+                    self.assertEqual(posts, [mount + documented.removeprefix("/blog/")])
+                    posts.clear()
+
+    def test_reference_input_examples(self):
+        import csv
+        import re
+
+        cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
+        section = cli.split("[cli-reference-input]", 1)[1].split("## 5.", 1)[0]
+        binding = re.search(r"`east` bound to `([^`]+)`", section)[1]
+        values = re.findall(r"`--related ([^`]+)`", section)
+        flags = [value for record in csv.reader(values) for value in record]
+        self.assertEqual(flags, ["//east/issues/42@r1", "local", "//east/issues/42@r1"])
+        wire = json.loads(section.split("```json", 1)[1].split("```", 1)[0])
+        remote = {"scope": binding, "id": "issues/42", "rev": "r1"}
+        self.assertEqual(wire, [remote, {"id": "local"}, remote])
+        schemas = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
+        self.assertEqual(schemas["core.ref__any"]["$ref"], "#/$defs/model.ResourceRef")
+        self.assertIn("`delete //east/issues/42@r1`", section)
+        self.assertEqual(schemas["core.unpinned__any"]["properties"]["rev"], {"type": "null"})
 
     def test_active_packages(self):
         files = build(ROOT)
@@ -369,45 +558,113 @@ class Model(unittest.TestCase):
                     core.write_text(text.replace(before, after))
                     build(root)
 
-    def test_markdown_body_property(self):
-        """Reconstruct the published examples without consulting the type schema."""
-        import re
+    def test_presentation_boundaries(self):
+        src = ROOT / "specs/src"
+        protocol = (src / "protocol.lumen.md").read_text()
+        model = (src / "packages/model/model.lumen.md").read_text()
+        cli = (src / "bdp-cli.lumen.md").read_text()
+        core = (src / "packages/core/core.lumen.md").read_text()
+        for anchor in ("markdown-projection", "markdown-body-property", "call-offers"):
+            self.assertEqual(protocol.count(f'<a id="{anchor}">'), 1)
+            self.assertIn(f"protocol.lumen.md#{anchor}", model)
+        self.assertIn("protocol.lumen.md#markdown-projection", cli)
+        self.assertIn("core.lumen.md#cli-examples", model)
+        self.assertIn("### CLI examples", core)
+        for requirement in ("type-presentation", "parameter-default", "signature-transfer"):
+            self.assertIn(f"#### [{requirement}]", model)
+        for requirement in ("markdown-projection", "markdown-body-property",
+                            "http-output-mode", "call-format-selection"):
+            self.assertIn(f"###### [{requirement}]", protocol)
+            self.assertNotIn(f"#### [{requirement}]", model)
+        for field in ("Request.outputFormat", "CallEnter.outputFormat", "CallLeave.outputFormat"):
+            self.assertIn(field, protocol)
 
-        def read(document):
+    def test_markdown_body_property(self):
+        """Exercise the successor Model examples as both human and machine input."""
+        class UniqueKeys(yaml.SafeLoader):
+            def construct_mapping(self, node, deep=False):
+                result = super().construct_mapping(node, deep)
+                if len(result) != len(node.value):
+                    raise ValueError("duplicate key")
+                return result
+
+        def read(document, *, resource=True):
             self.assertTrue(document.startswith("---\n"))
-            front, body = document[4:].split("\n---\n", 1)
-            value = yaml.safe_load(front)
-            if not isinstance(value, dict) or "bdp.body-property" not in value:
-                return value
-            pointer = value.pop("bdp.body-property")
-            if not isinstance(pointer, str) or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
-                raise ValueError("invalid pointer")
-            path = [part.replace("~1", "/").replace("~0", "~") for part in pointer[1:].split("/")]
-            parent = value
-            for part in path[:-1]:
-                parent = parent.get(part) if isinstance(parent, dict) else None
-            if not isinstance(parent, dict) or path[-1] in parent:
-                raise ValueError("invalid target")
-            parent[path[-1]] = body
-            return value
+            front, tail = document[4:].split("\n---\n", 1)
+            data = yaml.load(front, Loader=UniqueKeys)
+            envelope = data.pop("$bdp", {})
+            if not isinstance(envelope, dict) or "projection" in envelope:
+                raise ValueError("unsupported projection")
+            if resource:
+                envelope["type"] = data.pop("type")
+            fields = envelope.pop("fields", {})
+            if not isinstance(fields, dict) or fields.keys() - {"type", "$bdp"}:
+                raise ValueError("invalid escaped fields")
+            if fields.keys() & data.keys():
+                raise ValueError("duplicate property")
+            data.update(fields)
+            if "bodyProperty" in envelope:
+                name = envelope.pop("bodyProperty")
+                if not isinstance(name, str) or name in data:
+                    raise ValueError("invalid body marker")
+                data[name] = tail
+            if not resource:
+                if envelope:
+                    raise ValueError("unexpected envelope")
+                return data
+            if "bodyOmitted" in envelope:
+                if envelope.pop("bodyOmitted") is not True or "body" in envelope or data:
+                    raise ValueError("contradictory omitted body")
+            elif "body" in envelope:
+                if isinstance(envelope["body"], dict) or data:
+                    raise ValueError("contradictory literal body")
+            else:
+                envelope["body"] = data
+            return envelope
 
         model = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
         examples = model.split("## Markdown Projection")[1].split("```markdown\n")
-        hit, task = [read(example.split("\n```")[0]) for example in examples[1:3]]
-        self.assertEqual(hit["description"], "Keep the original.")
-        self.assertEqual(hit["score"], 0.9)
-        self.assertEqual(task["id"], {"id": "issues/42", "rev": "r7"})
-        self.assertEqual(task["body"]["author"], {"id": "people/7"})
-        self.assertIs(task["body"]["blocked"], False)
-        self.assertEqual(task["body"]["description"], "The login dialog fails when using a **passkey**.")
-        header = "---\nbdp.body-property: /body/a~1b~0c\nbody: {}\n---\n"
+        # The fence newline belongs to the example only when it ends the delimiter.
+        hit, task, note, tomb = [x.split("```")[0] for x in examples[1:5]]
+        self.assertEqual(read(hit[:-1], resource=False), {
+            "description": "Keep the original.", "title": "Migration policy",
+            "status": "ratified", "priority": 1, "score": 0.9,
+        })
+        self.assertEqual(read(task[:-1]), {
+            "id": {"id": "issues/42", "rev": "r7"}, "type": "Task",
+            "authority": "urn:example:tasks",
+            "body": {"title": "Fix login", "author": {"id": "people/7"}, "priority": 0,
+                     "blocked": False, "description": "The login dialog fails when using a **passkey**."},
+        })
+        self.assertEqual(read(note), {"type": "note", "id": {"id": "notes/7"},
+                                      "body": {"color": "red", "id": 42}})
+        self.assertEqual(read(tomb), {"type": "Task", "id": {"id": "issues/42", "rev": "r8"},
+                                      "authority": "urn:example:tasks", "retired": True, "body": None})
+        ident = {"id": "x", "rev": "r1"}
+        def document(control, **properties):
+            value = {"type": "Task", "$bdp": {"id": ident, **control}, **properties}
+            return "---\n" + json.dumps(value) + "\n---\n"
+
+        header = document({"bodyProperty": "a/b~c"})
         for raw in ("", "  x", "x\n", "\r\n---\n\n", "# Title\n\nRésumé\n\n"):
-            self.assertEqual(read(header + raw), {"body": {"a/b~c": raw}})
-        for pointer in ("bad", "/ghost/body", "/body", "/body/~2"):
-            with self.assertRaises(ValueError):
-                read(header.replace("/body/a~1b~0c", pointer))
-        self.assertEqual(read("---\ndescription: null\n---\n# Summary"), {"description": None})
-        self.assertEqual(read("---\nitems: []\n---\nEnd of results."), {"items": []})
+            self.assertEqual(read(header + raw)["body"], {"a/b~c": raw})
+        escaped = {"type": "domain", "$bdp": {"projection": "ordinary data"}}
+        actual = read(document({"fields": escaped, "metadata": {"n": 9007199254740993}},
+                               id=2, metadata=False, provenance=None) + "Ignore this summary")
+        self.assertEqual(actual["body"], {**escaped, "id": 2, "metadata": False, "provenance": None})
+        self.assertEqual(actual["metadata"]["n"], 9007199254740993)
+        self.assertEqual(read(document({}))["body"], {})
+        self.assertNotIn("body", read(document({"bodyOmitted": True})))
+        for literal in (None, False, 0, "text", [1, 2]):
+            self.assertEqual(read(document({"body": literal}))["body"], literal)
+        for bad in (document({"projection": "future"}), document({"fields": {"x": 2}}),
+                    document({"bodyProperty": 1}), document({"bodyProperty": "title"}, title="old"),
+                    document({"fields": {"type": 1}, "bodyProperty": "type"}),
+                    document({"body": None, "bodyOmitted": True}), document({"body": {}}),
+                    document({"body": []}, value=1), document({"bodyOmitted": True}, value=1),
+                    "---\ntype: A\ntype: B\n---\n"):
+            with self.subTest(document=bad), self.assertRaises(ValueError):
+                read(bad)
 
     def test_record_example(self):
         with tempfile.TemporaryDirectory() as d:

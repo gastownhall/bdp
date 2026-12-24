@@ -12,7 +12,7 @@ operations and their bindings.
 
 > **Compatibility scope.** The earlier route ledger in §3 and the
 > implementation examples based on it describe the frozen OpenAPI
-> catalog. For an RC7 service use the Protocol bindings and the installed
+> catalog. For a current BDP service use the Protocol bindings and the installed
 > signatures. Older examples of direct writes, enumeration, aliases and
 > projection flags do not establish service support. The pre-v0.2
 > [CLI design](../../docs/cli-design/legacy-beads-cli.md) is historical.
@@ -50,17 +50,17 @@ in v0 this is also the reachable base URL). Resolution order:
 > more specific instruction ("drive exactly this store"). `remote:<uri>` is the overlap, and
 > `--scope` is the better spelling for it.
 
-## 2. Universal flags (accepted on every command)
+## 2. Universal flags (reserved across commands)
 
-These are cross-cutting; they layer uniformly onto the generic verbs AND the typed pack
-commands (see §6).
+Reserve these spellings across generic verbs and projected commands (§6).
+Each flag applies only where the selected route supports its meaning.
 
 | flag | effect |
 |---|---|
 | `--scope <uri>` | the target scope (§1) |
 | `--principal <id>` | the acting principal — `call` ONLY, see below |
-| `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
-| `--output-mode <mode>` | Select the response format through Accept ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
+| `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection on supported routes (§5) |
+| `--output-format <format>` | Select Accept and mirror the choice in Request.outputFormat for Calls ([Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference)). |
 | `--request-metadata <json>` | Supply one request metadata object ([Core service flags](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)). |
 | `--if-revision <rev>` | Core update and delete bind the revision guard to `arguments.ifRevision` |
 
@@ -82,12 +82,36 @@ commands (see §6).
 > principal to fill an absent role". A `--principal` on `create`/`put` is therefore a usage error
 > rather than a silently dropped argument.
 
+Accept `--request-metadata` even when the service declares no keys.
+Apply [Core flag binding](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)
+and [Protocol §3.5](protocol.lumen.md#s3-5) on the user's requested
+operation. Invalid input, including malformed JSON, duplicate keys
+and conflicting metadata sources, is a usage error (§10). Exit 1
+without dispatching the requested operation or emitting a Problem.
+Internal bootstrap reads omit user values. An empty object adds no
+request metadata headers.
+
 ## 3. Route selection
 
 Resolve the selected operation in the addressed service. Use its declared
 binding. For example, Core show uses GET, Core list uses Call, and Core
 import and export use the backup endpoints. The flat Protocol walk at
 `GET /-/list` is separate from the filtered Core list command.
+
+### Root Show and List
+
+For root Show and List, `bdp` prefers the compatible installed Core
+operation. Only absence permits automatic selection of the corresponding
+intrinsic. Resolve the installed identity through its binding. In `bd`,
+prefer native v0 or asbuilt where available. For these reads an absent
+native route can fall back to the corresponding BDP intrinsic.
+
+A client offering an explicit choice MUST document the spelling and
+supported routes in command help. Choose before the application request.
+An explicit choice either uses that route or fails. Ambiguity, denial,
+unsupported options, execution errors and missing results never trigger a
+second route. Never send a route choice as an argument, metadata or URL
+parameter.
 
 ### Installed operations
 
@@ -116,6 +140,11 @@ The current `core/import` binding posts JSONL to
 [`/-/import`](protocol.lumen.md#s6-3) and returns an
 [ImportReport](packages/core/wire.lumen.md#importreport). The
 `ImportAck` name below applies only to the frozen catalog.
+
+For Core show, update and delete, accept the target at positional slot
+zero or by `--target`. Supplying both is a usage error. Update and delete
+take one unpinned target each. Only show accepts multiple positional
+targets. Each request still takes one target.
 
 For a [multi-ID show](packages/core/core.lumen.md#core-show-get-read-one-resource-by-get),
 read each input with its own GET. Preserve pins, order, duplicates and
@@ -147,8 +176,8 @@ table with the generated OpenAPI catalog. Use the
 ### Current Call binding
 
 For Call, derive request and response offers from the
-[signature](packages/model/model.lumen.md#signature). Use `Accept` for an
-explicit response preference. Keep `outputMode` out of request metadata.
+[signature](packages/model/model.lumen.md#signature). Express an explicit Call
+preference in `Request.outputFormat` and mirror it in `Accept`. Keep `outputMode` out of request metadata.
 For streamed responses check for a terminal error and verify clean completion.
 Missing settlement leaves the outcome unknown. Never retry a write merely
 because a stream ended early.
@@ -156,6 +185,29 @@ because a stream ended early.
 Check the addressed service's [capabilities](protocol.lumen.md#s7-1).
 Discovering an operation does not grant permission to invoke it. An
 unavailable optional intrinsic follows [Protocol §7.3](protocol.lumen.md#s7-3).
+
+The generic `call <path>` operand is a literal resource ID. Split it at
+slashes. Reject an invalid ID locally before sending any Call.
+This includes an `@` anywhere or a segment equal to `-`.
+Hyphens within names such as `a-b` or `--` are ordinary data.
+
+Never URL-decode the operand. Encode each segment once, including
+each literal `%` as `%25`. Preserve the selected mount and append the raw
+`/-/call` action under the [Protocol address rules](protocol.lumen.md#s3-1).
+For example, at the `/blog/` mount the following paths apply.
+
+| Operand | POST path or local refusal |
+|---|---|
+| `actions/-` | Refuse locally, no POST |
+| `actions/a@b` | Refuse locally, no POST |
+| `actions/a%40b` | `/blog/actions/a%2540b/-/call` |
+| `actions/%` | `/blog/actions/%25/-/call` |
+| `actions/%2D` | `/blog/actions/%252D/-/call` |
+| `actions/%2d` | `/blog/actions/%252d/-/call` |
+| `actions/%61` | `/blog/actions/%2561/-/call` |
+| `actions/a` | `/blog/actions/a/-/call` |
+| `actions/a-b` | `/blog/actions/a-b/-/call` |
+| `actions/--` | `/blog/actions/--/-/call` |
 
 **`call`'s arguments — the flag says the type.** `bdp call <path>` sends ONE request, and each argument sets one property of `Request.arguments` by name. Reject repeated names across both flags. With no arguments send `{}` for that field.
 
@@ -202,35 +254,119 @@ changes neither authentication nor the batch's execution guarantees.
 
 ## 4. Scope in a resource id
 
-A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common
-case) or the scope's **base URL** as an `AbsoluteUri` (a cross-scope ref). It is NEVER the
-internal scope *name* (`inmem`, …). `This`/absent and the base URL are the only legal forms.
+Use the [Protocol scope forms](protocol.lumen.md#s1-1). A local
+reference has absent or null scope. A cross-store reference carries a
+BDP scope URL. The special scope `"uri"` takes an absolute URI as its ID.
+Binding names and internal store names never go on the wire as scopes.
+
+### Requirements
+
+#### [cli-reference-input] Convert declared references at the CLI boundary
+
+A CLI MUST accept `id`, `id@rev`, `//remote/id` and `//remote/id@rev`
+wherever the declared reference permits the corresponding scope and
+revision. Keep the full ID including embedded slashes and preserve an
+explicit revision exactly. Apply the same conversion to positional
+operands, flag values and each typed reference element of an array
+after array parsing under `cli-array-spelling`. Preserve order and duplicates.
+
+Parse each shorthand reference separately. After any remote prefix, the
+first `@` separates the BDP ID from its revision. Preserve the entire
+revision suffix, including any further `@`. Never use a command-wide
+revision option. For example, `show A@r1 B@r2 C` reads A at r1, B at r2
+and C at its current state. A revision precondition such as
+`--if-revision` guards a write and does not select a historical target.
+
+Use the resolved parameter or element type, including `ref<T>` and
+constrained references, or an explicit equivalent marker in the inline
+schema. For example, a resolved schema reference to the package's
+`ResourceRef` declaration identifies a reference. A parameter called
+`target`, a matching object shape or a string starting with `//` alone
+cannot establish that intent. Preserve explicit wire JSON, including
+scope and revision. Never scan arbitrary JSON for shorthand.
+
+The `bd remote` package manages named bindings outside this specification.
+Resolve a name through a verified binding. Only an operation target may
+select the destination. For instance, `show //east/issues/42@r1`
+addresses the east service at the exact revision. A reference supplied
+as data MUST leave the operation's destination unchanged and carry
+the verified portable BDP scope URL, including the mount. Never derive
+a scope URL from a nickname or substitute a discovery identity URI.
+
+Check the declared constraints and all explicit components before
+application dispatch. Refuse unknown or unverified names, conflicting
+components, foreign data in a local-only parameter and pins on unpinned
+parameters. For example, `delete //east/issues/42@r1` must fail even
+when the east binding is available. Never fall back to a local store
+or to the current revision when a requested pin cannot be read.
+
+For example, with `east` bound to `https://example.org/blog/`, a
+reference array flag `--related //east/issues/42@r1,local` followed
+by `--related //east/issues/42@r1` supplies this data value.
+
+```json
+[
+  {"scope":"https://example.org/blog/","id":"issues/42","rev":"r1"},
+  {"id":"local"},
+  {"scope":"https://example.org/blog/","id":"issues/42","rev":"r1"}
+]
+```
+
+The same text in an ordinary string parameter stays literal.
 
 ## 5. Projection — read-shaping
 
-Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](https://github.com/gastownhall/bdp/blob/18a819a45d7d5a73072bb27a7b81c7f0684201e1/specs/src/core/core.lumen.md)):
+Choose the route before selecting properties. A selector changes the
+returned value. A terminal layout only presents the authorized result.
+Neither operation grants access to other data.
 
-- `--include <json-pointer>` — keep only these subtrees (repeatable).
-- `--omit <json-pointer>` — drop these subtrees (repeatable).
-- `--expand <name>` — inline a named reference instead of leaving it a ref.
-- `--select <spec>` — shorthand that lowers to the above.
+### Requirements
 
-`id` and `type` are never dropped. When honored **server-side** (a scope advertising
-`selector: true`), the selector is a query-string parameter, so a projected read has its own
-cacheable identity. When a scope advertises `selector: false`, the CLI applies
-`--include`/`--omit` as a **client-side projection** of the received rep (no cache benefit,
-same view); `--expand` (inlining a ref) requires server support. Local rendering rules apply only when the client renders a machine
-response. The service supplies the Markdown view when negotiated.
+#### [cli-read-projection] Bind selection to the chosen read
 
-**Local output shaping.** For a local human rendering, show identity
-and type first. Only consider hiding default-valued computed fields
-when the resolved [BeadType](packages/model/model.lumen.md#beadtype)
-identifies them as computed. Never infer that a property is computed
-because its value is `false`, zero or an empty collection. Preserve
-explicit selections and machine output. See §5.1 for service Markdown.
+Use the [Core selector](packages/core/core.lumen.md#selector).
+Repeated `--include` and `--omit` supply JSON Pointers into the resource
+envelope. Repeated `--expand` supplies local names. `--select` supplies
+the selector object. Preserve explicit empty selections.
 
-### Compatibility paging
+| Read | Where the selector goes |
+|---|---|
+| [Show](protocol.lumen.md#s4-2) | Encode the selector once as the UTF-8 JSON value of the `select` query parameter. Use one GET per operand in order, preserving the mount and any pin. |
+| [Intrinsic List](protocol.lumen.md#s4-3) | Return whole visible resources. Reject projection flags locally before the application request. Never add `select`, change to a Call or start paging to obtain another presentation. |
+| [Installed Core List](packages/core/core.lumen.md#list) | When its signature and effective limits permit selection, send `arguments.select` in the one Call to the resolved operation. A false `ListLimits.selector` disables selection. An omitted restriction adds no prohibition. |
+| Other reads | Require support on the addressed route or in its own installed signature and limits. Never infer it from another operation. |
+
+Apply the [Show rules](packages/core/core.lumen.md#show) on the service.
+Include first, then omit. Preserve `id` and `type` and expand only
+authorized local references. Reject known unsupported flags before
+dispatch. Propagate refusal without retrying the unselected read.
+Never emulate selection by fetching the whole resource and hiding
+parts of it. Never fetch a reference for decoration.
+
+For example, requesting priority and status sends one selector.
+
+```json
+{"include":["/body/priority","/body/status"]}
+```
+
+If the returned priority is zero, show zero. If the caller also omits
+status, leave it absent. A missing title or description stays absent
+even when the client has a more complete copy in its cache.
+
+### Collection bounds and ordering
+
+Preserve native `-n` and `--limit` on Issue commands. Respect the
+logical result limit independently of delivery size. Intrinsic List
+requires a positive supplied limit. Installed Core List accepts zero
+and carries `sort` when supported. Resolve the operation and check its
+limits. Never add sort to intrinsic List or sort each page independently
+to emulate ordering of a complete result. Follow Protocol Page links
+where available.
+
+### Compatibility paging (historical only)
+
+The following describes the retired cursor contract only. It imposes
+no defaults or continuation fields on current BDP reads.
 
 **Legacy pages** use a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
 when more items remain. Each item is a full representation unless the request selects
@@ -254,28 +390,76 @@ boolean than a field's presence.
 
 ##### [cli-human-output] Choose the representation before dispatch
 
-An explicit `--output-mode` MUST take precedence over terminal detection.
-Reject an unavailable explicit format under
-[Core output mode](packages/core/wire.lumen.md#service-output-mode-use-one-standard-format-preference).
-Otherwise choose from the route's offers or derive them from the installed
-signature before dispatch.
+An explicit output format MUST take precedence over terminal detection.
+Both `bd` and `bdp` MUST accept global `--output-format` before the
+command and after its command path. Reject the retired `--output-mode`
+as a usage error before application traffic. Never accept it as an
+alias or assign it to a projected option. On BDP, send the corresponding
+`Accept` on the addressed request. For a Call also set
+`Request.outputFormat`. GET has no Request body. Keep internal
+discovery in JSON. Do not add a query parameter, request metadata or
+an operation argument. Preserve native local presentation modes and
+legacy v0 command behavior. A local layout never becomes a media type.
+Local-only commands send no request.
+Treat `--json` where already supported as an explicit JSON choice.
+Follow the [route offers](protocol.lumen.md#s3-2) or the installed
+signature. Choose once before sending.
 
-- When standard output is a terminal, request `text/markdown` if offered
-  and display the service's Markdown on success. Otherwise request
-  `application/json` if offered and render the successful value locally.
-- When standard output is redirected or piped, request `application/json`
-  if offered and preserve the machine result without local formatting.
+| Choice | Successful output |
+|---|---|
+| Default terminal | Prefer Markdown when offered. When JSON is the available response, render the returned structured value locally. For ordinary JSON and JSONL List, request JSON and render a compact table. |
+| Default pipe or file | Prefer JSON when offered. Preserve the machine result without decoration or terminal escapes. |
+| Explicit JSON | Request only JSON. Preserve machine output even on a terminal. |
+| Explicit Page | Send `application/json;bdp=page`. Preserve the Page object and its continuation as machine output. |
+| Explicit Markdown | Request only Markdown. Render safely on a capable terminal. When redirected, preserve the source bytes, including front matter. Honor 406. |
 
-These defaults cover ordinary results and finite sequences, including
-`seq<T>` even when streaming encodings are also available. A `stream<T>`
-Call offers neither Markdown nor JSON. Keep its JSONL default or an
-explicit supported streaming choice for unpaged results. Follow [page links](protocol.lumen.md#pages) by GET without repeating a Call.
-Preserve the route default when neither preferred format is offered.
+These defaults cover ordinary results and finite sequences. Preserve
+the route default when neither preferred format is offered. Keep
+the unpaged stream default and explicit streaming choices. Follow
+[continuations](protocol.lumen.md#pages) by GET without repeating a Call.
 
-Choose once before sending. Never repeat an operation to obtain another
-format, even after a 406, a lost response or a rendering failure. Never
-issue an extra GET to enrich output. Preserve the original failure or
-unknown outcome.
+Preserve the server's status, outcome, Problem and applicable exit.
+A denial or rendering failure MUST NOT look like a successful empty
+result. Never retry to change format, recover missing fields or repair
+rendering. A lost settlement remains unknown.
+
+##### [cli-terminal-presentation] Present only returned information
+
+For structured Markdown use the [Protocol projection](protocol.lumen.md#markdown-projection).
+On a Page read `items` and optional `next` from front matter. Never
+scrape the summary for data. Preserve the continuation even on an
+empty intermediate page. Reserve an empty-result message for successful
+completion with no results.
+
+Use only the exact authorized type information available for this
+representation, including its authority and revision context. Do not
+guess a presentation role from a property name or fetch more data to
+format output. Keep explicit null, false, zero, empty strings and empty
+collections distinguishable from absence. Omitted or hidden properties
+stay absent, including their labels and links.
+
+For a singleton, prefer a property sheet bounded above and below by
+a rule. Lead with ID, Type and the designated title, where present.
+Keep the title in the sheet once. Show the remaining visible properties
+once, followed by the designated Markdown body when present. Without
+roles, present the returned properties generically.
+
+For a collection, retain row order and distinguish duplicate titles
+with complete IDs where available. Show ID and Type where present.
+An explicit include takes precedence over list defaults for user
+fields. Display the surviving selection, including requested nested
+values and expansions. Otherwise use the effective Model `list` in
+declared order. Honor an explicit empty list. Its default is the
+designated title or, without a title role, the non-body properties in
+Model order. Without the matching descriptor keep available identity
+columns and use labeled values without guessing roles.
+
+For mixed types keep common columns in a fixed order and label differing
+fields inline. Wrap long values on narrow terminals without losing
+identity, requested fields or link destinations. Keep hierarchy only
+where explicit relationships and result order allow it. Render
+untrusted controls as inert text. Support plain output without relying
+on color. Typography and themes are local choices.
 
 ##### [cli-product-compatibility] Preserve machine content independently of presentation
 
@@ -292,7 +476,7 @@ that request more detail.
 Default terminal output should preserve the recognizable sections, context
 and relationships of the native command. Layout, typography and wording
 can differ. A service can supply a different per-type
-[Markdown view](packages/model/model.lumen.md#markdown-projection).
+[Markdown view](protocol.lumen.md#markdown-projection).
 Defaults for including, omitting or expanding content in that view apply
 only to Markdown. They MUST NOT remove information from JSON or bypass
 visibility checks. This rule does not add a selector to Model.
@@ -315,19 +499,6 @@ Do not substitute the number of open blockers. These examples describe
 the Beads CLI compatibility target. They do not require additional
 properties on every Core resource.
 
-### Legacy local formatting
-
-`--output-mode text` renders by the **shape of the response**:
-
-- A **list / `Page`** → a **table**: one row per item; columns are the type's summary
-  properties (default: `id`, the title/name, `status`, `priority`; a type MAY later declare
-  its columns via a `cli.summary` hint). Long values truncate; `--limit`/`--cursor` page it.
-- A **single resource** → a **property view**: `id` and `type` first, then the body properties
-  as aligned `key: value` lines, grouped, with empty computed collections omitted.
-
-Both honor the default shaping (§5) and any `--include`/`--omit`. These legacy
-modes describe local formatting. For RC7, `text` is not a transfer format.
-
 ## 6. Typed commands — `create`, `update`, pack operations
 
 The **type drives the shape of the command**: the CLI reads a type's property declarations +
@@ -340,12 +511,35 @@ pack's declaration (issue.lumen's `cli` hints + op signatures) **exactly**: no c
 the pack does not declare, none it declares missing. The only additions are the **universal
 flags** (§2), which layer on uniformly, and (deferred) the stdin/`--file` input mechanics.
 
-**Native parity + superset (A/B).** Where a pack mirrors a native tool (Issue ↔ `bd`), its
-declared `cli` hints SHOULD use the SAME domain flag names/aliases as the native command, so
-`bdp` and `bd` are A/B-comparable on the domain surface. `bdp` is then a **superset**: the
-native domain flags (via the pack) PLUS the canonical universals — `--output-mode`, the
-filter/selector flags, the write-guard set — layered uniformly (§2). (This requires an
-issue.lumen ↔ `bd` flag diff to align the hints; tracked for the review.)
+### Requirements
+
+#### [cli-native-issue-parity] Preserve native Issue and Dependency commands
+
+For Issues and Dependencies the package declarations and client
+bindings MUST support the complete native `bd` command surface verbatim.
+Replacing only the executable with `bdp` MUST preserve nested verbs,
+aliases, positional order and arity, short and long flags, repeated
+values, defaults, literal IDs, target selection and guard behavior.
+Preserve effects, atomicity, graph direction, failures and the machine
+content required by [product compatibility](#cli-product-compatibility-preserve-machine-content-independently-of-presentation).
+Other types SHOULD follow the same conventions and MAY add meaningful
+options or refuse inapplicable ones.
+
+For example, `dep A --blocks B` and `dep add B A` both mean B depends
+on A. Compare the stored edge and readiness of both endpoints. Verify
+multiple IDs, aliases, missing values and failed guards against the
+same native release and equivalent initial data. Help text alone
+cannot establish compatibility.
+
+Use declared bindings for these forms. Missing declarations or client
+support are compatibility gaps. Never silently drop arguments, guess a
+different operation, split an atomic mutation or bypass authorization.
+A read-only client stays read-only and cannot claim full parity.
+
+### Generic typed commands
+
+The following generic forms do not replace the native Issue spellings
+or impose generic defaults on them.
 
 **`create`.** Each body property is a flag whose long name is the property's own name, which a
 `cli.flag` hint may override (presentational only — e.g. `estimatedMinutes` renders `--estimate`;
@@ -411,8 +605,16 @@ freely across them); a raw `--patch` is exclusive with all of the above.
 
 **RC7 guards.** On Core update and delete, send `--if-revision <rev>`
 once as `arguments.ifRevision` in the Call request. Omit the argument
-when the flag is absent. Do not send an `If-Match` header for this guard.
+when the flag is absent. Repeating `--if-revision` is a usage error
+even when the revisions are identical. This leaves repeatable flags,
+including array inputs, unchanged. Do not send an `If-Match` header for this guard.
 See [Core writes](packages/core/core.lumen.md#writes).
+
+**Core delete preview.** The projected command MUST explicitly send
+`arguments.dryRun` as `true` when the user omits `--dry-run` or supplies
+`--dry-run=true`. Only `--dry-run=false` requests a commit, subject to
+authorization, guards and cascade consent. A direct Call omitting
+`dryRun` still requests execution under the [Core rule](packages/core/core.lumen.md#write-delete-apply-graph-policy-once-per-resource).
 
 **Legacy patch and put.** The compatibility routes use `If-Match` for
 whole-resource revision checks. The value-level CAS guards `--expect-property <field>=<value>` / `--expect-metadata
@@ -483,9 +685,9 @@ type CliMode {
 
 ---: A parameter's hints, under the parameter's own `metadata.extern.cli`.
 type CliParameterHints {
-  ---: Read from this positional slot, counted from 0, instead of a flag.
+  ---: Read from this positional slot, counted from 0. An explicit flag hint also permits flag input.
   positional?: integer,
-  ---: The long flag. Absent means the parameter's name in kebab case.
+  ---: The long flag. Derive a name only as specified by cli-own-flags.
   flag?:       CliFlagName,
   ---: More long flags for the same value, such as `--body` for `--description`.
   aliases?:    [ CliFlagName ],
@@ -573,7 +775,7 @@ type CliSelector {
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
 - [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
-- [cli-universal-bind] Reserve the §2 spellings on every command. Reject collisions from derived parameter flags, property flags, aliases, file inputs, modes, filters and selectors, including short flags. A parameter with the same meaning as a universal flag can bind it once per command through an explicit `flag` hint. For example, `flag: select` binds the projection parameter to `--select`. A matching derived name never establishes a binding. The client handles `--output-mode` and `--request-metadata` directly. Neither can bind an operation argument. Service hints retain Core's built-in, operation, then service precedence.
+- [cli-universal-bind] Reserve the §2 spellings on every command. Reject collisions from derived parameter flags, property flags, aliases, file inputs, modes, filters and selectors, including short flags. A parameter with the same meaning as a universal flag can bind it once per command through an explicit `flag` hint. For example, `flag: select` binds the projection parameter to `--select`. A matching derived name never establishes a binding. The client handles `--output-format` and `--request-metadata` directly. Neither can bind an operation argument. Service hints retain Core's built-in, operation, then service precedence.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -629,11 +831,11 @@ module issue {
 
 #### [cli-scope-discovery] Inspect the addressed scope
 
-For `bdp scope`, render both discovery results. Read the public service root and follow
-`links.serviceMeta` to the capabilities document in that scope. Request
-JSON explicitly for machine discovery. The root is a ServiceDescriptor.
+For `bdp scope`, render both discovery results. Read the public root
+and resolve `-/capabilities` under the trusted mount. Request JSON
+explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is the direct Core Capabilities record.
-Check the [wire version](protocol.lumen.md#s4-1) before following the link. Preserve the mount path. A challenge on the second read
+Check the [wire version](protocol.lumen.md#s4-1) before using the capabilities route. Preserve the mount path. A challenge on the second read
 does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories
@@ -767,7 +969,10 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 - A primitive returns its value or **faults** with an RFC 9457 `Problem` (the non-2xx body).
 - A `call` returns an `Outcome`, internally `kind`-tagged: `success` (200) · `failure` (409,
-  a declared domain `E`) · `fault` (the Problem's status) · `canceled` (202-settled async).
+  a declared domain `E`) · `fault` (the Problem's status) · `canceled` (HTTP 200
+  for a settled JSON Reply, with or without a reason). Preserve the canceled
+  Outcome. [Protocol §5.5](protocol.lumen.md) separately covers cancellation
+  during stream delivery.
 - Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,
   domain failure) · `5` other. The Problem/Outcome body is always emitted.
 - When `--conflict=skip` completes with HTTP 200 and a valid `ImportReport`,
@@ -783,8 +988,13 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   cancellation indistinguishable from failure to a script.
 - A **usage error** exits `1`. This includes an unknown command or flag, a missing required
   argument, an extra argument, or an invalid flag value (such as a malformed `--arg` or an
-  unknown `--mode`). The same rule applies whether the parser or the command rejects the
+  unknown `--output-format` value). The same rule applies whether the parser or the command rejects the
   invocation. The command does not dispatch the requested operation or emit a Problem.
+- When a built-in, projected or service flag requires a value, a separate
+  token recognized as an option leaves the value missing. Treat this as
+  a usage error. For example, `--edge-types --select` lacks an edge type.
+  Use `--edge-types=--select` to supply the literal string `--select`.
+  Apply the usual value rules, including CSV parsing for array flags.
 - Other local failures, such as an unterminated import stream, and transport failures, such
   as an unreachable server, exit `5`.
 
@@ -795,16 +1005,6 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - The local `ids` view, the `cli.summary` table-column hint and stdin/`--file` input remain deferred.
 - `pack install`/`uninstall` lifecycle capability.
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
-- `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
-  missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
-  offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
-  (measured at `e4c687ef`: `sort` occurs exactly twice in each file, both times in that one
-  schema), and nothing carries it implicitly — `ConditionKind` is eight predicates, and every
-  `order` in core is stream/commit order in export/import. A deployed scope advertises
-  `"sort": true` today. Tracked for 0.2.4 as a wire fix; **not** a CLI gap, and a flag added here
-  would have nothing to send. Sorting also interacts with cursor paging, since `after`-continuation
-  is only defined relative to an ordering, so the carrier is an ordering model and not one
-  parameter.
 - `alias` precedence sugar and the reverse-lookup filter comparison (§8).
 - §9's client/service split — `bdp serve` exists today; see the note in §9.
 - Package-wide CLI hint discovery remains open under [#910](https://github.com/gastownhall/bdp/issues/910).
@@ -812,6 +1012,10 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 ---
 
 ## Appendix A — beads 1.3.4 v0 HTTP protocol parity
+
+> Historical comparison only. The A-001 assessment predates the
+> installed Core List sort parameter. Use §5 for current ordering
+> and §6 for the required native compatibility surface.
 
 **Why this exists.** The end goal is `bd connect` speaking BDP alongside the `bdp` client, so
 **every operation in beads 1.3's v0 HTTP protocol must be expressible over BDP** without losing a

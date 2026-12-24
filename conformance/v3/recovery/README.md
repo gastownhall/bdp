@@ -53,7 +53,7 @@ python3 -B run.py --grade observations.json
 ```
 
 The grader uses the standard library. It exports case definitions, exercises
-synthetic observations and 190 damaging mutations, or checks a complete
+synthetic observations and 222 damaging mutations, or checks a complete
 capture. Exit 1 means a mismatch and exit 2 an invalid bundle or source pin.
 Current sources must match the public Set 1 manifest and its checked-in
 digest. The report binds observations to that manifest. The original
@@ -64,7 +64,7 @@ Keep the existing RC6 scores separate.
 ## Evidence format
 
 Copy the exported `pin` and `corpus` into a JSON object with `observations`
-keyed by all 15 case IDs. Each value is one normalized capture. See
+keyed by all 16 case IDs. Each value is one normalized capture. See
 `controls.example` for exact field layouts. Never use these synthetic values
 to fill gaps in measured evidence. Keep raw observations and the adapter,
 source, consumer and destination build digests separately for review.
@@ -104,9 +104,13 @@ means incomplete evidence. Never manufacture observations to obtain a score.
    request the externally saved pin for `externalRead`. Both must return
    A's original state. Do not substitute a report or the latest A.
 
-## #982 · Nine delivery schedules
+## #982 · Ten delivery schedules
 
-Use a stable caller view and complete export at cut 42. Verify that
+Use a stable caller view and complete export at epoch `e1`, cut 42.
+Record the epoch in every observation of a checkpoint, on each delivered
+event and as `resumeEpoch` on restart. The reset case replaces the epoch
+on B with `e2` but preserves its ordinal and transaction ID. The receiver
+must discard the pending prefix and publish nothing. Verify that
 the source marks the last visible resource event and that the destination
 can atomically publish both resources and the checkpoint. Without either
 guarantee require a decline before delivery.

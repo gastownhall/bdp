@@ -151,12 +151,19 @@ class Controls(unittest.TestCase):
         self.assertEqual(len(inventory(self.rows)), 25)
         self.assertGreaterEqual(len(self.rows), 361)
         self.assertGreaterEqual(sum(1 for c in self.rows for _ in steps(c)), 2779)
-        spec = (SPEC / "issue.lumen.md").read_text()
+        from identities import historical_input
+
+        spec = historical_input("specs/src/packages/issue/rc7/issue.lumen.md").decode()
         requirements = set(re.findall(r"^#### \[(issue-.*?)\]", spec, re.MULTILINE))
         self.assertEqual(len(requirements), 12)
         self.assertEqual(
             requirements,
             {c["rule"] for c in self.rows if c["rule"].startswith("issue-")},
+        )
+        current = (SPEC / "issue.lumen.md").read_text()
+        self.assertEqual(
+            set(re.findall(r"^#### \[(issue-.*?)\]", current, re.MULTILINE)),
+            requirements | {"issue-creation-evidence"},
         )
         kinds = re.findall(
             r'"([\w-]+)"',
@@ -219,10 +226,20 @@ class Controls(unittest.TestCase):
 
     def test_problem_codes_match_wire(self):
         from grade import PROBLEM_CODES
+        from identities import historical_input
 
-        wire = (SPEC.parents[1] / "core" / "wire.lumen.md").read_text()
-        declaration = re.search(r"^type ProblemCode is (.+)$", wire, re.MULTILINE)
-        self.assertEqual(PROBLEM_CODES, set(re.findall(r'"([^"]+)"', declaration[1])))
+        def codes(wire):
+            declaration = re.search(r"^type ProblemCode is (.+)$", wire, re.MULTILINE)
+            return set(re.findall(r'"([^"]+)"', declaration[1]))
+
+        # The historical grader must still reject codes introduced after C0.
+        frozen = historical_input("specs/src/packages/core/wire.lumen.md").decode()
+        current = (SPEC.parents[1] / "core" / "wire.lumen.md").read_text()
+        self.assertEqual(codes(frozen), PROBLEM_CODES)
+        self.assertNotIn("outcome-unknown", PROBLEM_CODES)
+        added = {"outcome-unknown", "unsupported-version", "method-not-allowed"}
+        self.assertTrue(added.isdisjoint(PROBLEM_CODES))
+        self.assertEqual(codes(current), PROBLEM_CODES | added)
 
     def test_required_problem_fields(self):
         for path in ("bare", "missing", "refuse", "fault"):

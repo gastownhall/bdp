@@ -50,7 +50,7 @@ def collisions(doc, reserved):
 
         def check(flag, source, *, short=False):
             spelling = ("-" if short else "--") + flag
-            if spelling in reserved:
+            if spelling in reserved or spelling == "--output-mode":
                 yield f"{path}: {source} claims reserved {spelling}"
 
         cli = hints(member)
@@ -75,7 +75,7 @@ def collisions(doc, reserved):
                 flag = h["flag"]
                 spelling = "--" + flag
                 if (op and "filters" not in h and spelling in reserved
-                        and spelling not in ("--output-mode", "--request-metadata")):
+                        and spelling not in ("--output-format", "--output-mode", "--request-metadata")):
                     if spelling in bound:
                         yield f"{path}: {bound[spelling]} and {name} both bind {spelling}"
                     bound[spelling] = name

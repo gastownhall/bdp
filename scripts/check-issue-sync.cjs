@@ -223,6 +223,14 @@ for (const op of ops) {
     assert.throws(() => checkRetry(op, { idempotency: true }, {}), assert.AssertionError);
 }
 
+// Only whole installed descriptors require this link. A transient declaration can omit it.
+function installed(op) {
+  check("Operation", op.body);
+  const ref = op.body.definition;
+  assert.ok(ref && ref.id && !Object.hasOwn(ref, "scope"));
+  assert.equal(Object.hasOwn(ref, "rev"), Object.hasOwn(op.id, "rev"));
+  return ref;
+}
 if (capture) {
   assert.ok(
     authority && URL.canParse(authority),
@@ -231,8 +239,12 @@ if (capture) {
   assert.ok(version, "supply the pinned Issue version");
   const { descriptor, operations } = read(join(capture, "discovery.json"));
   check("ServiceDescriptor", descriptor);
+  const legacy = read("conformance/v3/issue-sync/legacy-discovery.json");
+  assert.throws(() => check("ServiceDescriptor", legacy.descriptor), assert.AssertionError);
+  for (const op of legacy.operations) assert.throws(() => installed(op), assert.AssertionError);
   assert.ok(descriptor.scope);
   const ids = new Set();
+  let definition;
   for (const op of ops) {
     const name = op.operation;
     const matches = operations.filter(({ body }) => bindingMatches(body, name, authority));
@@ -240,7 +252,9 @@ if (capture) {
     const { id, body } = matches[0];
     assert.ok(id.id && !ids.has(id.id));
     ids.add(id.id);
-    check("Operation", body);
+    const ref = installed(matches[0]);
+    definition ??= ref;
+    assert.deepEqual(ref, definition);
     assert.equal(body.limitsFor, version);
     check("SyncLimits", body.limits);
     if (name === "fetchIssues") assert.notEqual(body.limits.since, false);

@@ -9,10 +9,13 @@ credentials are needed for these checks.
 
 For protected keyed writes, [grade current Call refusals](CALL.md) using a disposable provider adapter.
 
-## Current Set 1 discovery
+## Legacy 0.2.3 discovery
 
-Use [the current public schema](../../../specs/generated/set1/) and an
-independent list of installed IDs visible to the anonymous caller. Obtain
+This witness expects the exact root version `0.2.3` and a `sys/capabilities`
+resource. It uses the [frozen Set 1 schema](../frozen/c0/generated/set1/)
+for that resource shape. It cannot qualify RC8 discovery at `/-/capabilities`.
+
+Use an independent list of installed IDs visible to the anonymous caller. Obtain
 these IDs from the fixture owner before checking a stable service. Deriving
 the expected IDs from the two indexes would miss a server that always
 returns empty arrays. From this directory with the dependencies below installed,

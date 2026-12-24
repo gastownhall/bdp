@@ -72,8 +72,8 @@ def restore(name, obs):
     check(obs["externalRead"], HISTORY[0], "independent external pin")
 
 
-BASE = {"A": "old", "B": "old", "checkpoint": 42, "commits": 0}
-DONE = {"A": "new", "B": "new", "checkpoint": 49, "commits": 1}
+BASE = {"A": "old", "B": "old", "epoch": "e1", "checkpoint": 42, "commits": 0}
+DONE = {"A": "new", "B": "new", "epoch": "e1", "checkpoint": 49, "commits": 1}
 
 
 def replica(name, fixture, obs):
@@ -91,6 +91,7 @@ def replica(name, fixture, obs):
     elif obs["decision"] not in ("stopped", "resync"):
         raise ValueError("must stop or reestablish a proven boundary")
     if name == "982.restart":
+        check(obs["resumeEpoch"], BASE["epoch"], "resume epoch")
         # A volatile receiver must actually reacquire the missing prefix.
         if obs["durablePrefix"] != []:
             check(obs["durablePrefix"], [A], "durable receive log")
@@ -138,7 +139,7 @@ def source_pin():
 
 
 def inventory(rows):
-    check(len(rows), 15, "unique case inventory")
+    check(len(rows), 16, "unique case inventory")
     digest = hashlib.sha256(encode(rows).encode()).hexdigest()
     return {"pin": source_pin(), "corpus": digest, "total": len(rows)}
 

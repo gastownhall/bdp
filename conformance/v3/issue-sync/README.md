@@ -3,8 +3,13 @@
 This exercise pairs an independent [adapter](adapter.py) with a
 [provider](provider.py) through the experimental
 [Issue sync module](../../../specs/src/packages/issue/modules/sync.lumen.md).
-It starts from the five public synthetic JSON files in this directory.
-The recorded URL is inert. The program never opens a socket. No credentials,
+It starts from the four recorded successes and a synthetic RC8 catalog.
+The [legacy recording](legacy-discovery.json) is a negative control.
+The RC8 fixture keeps the same scope, operation addresses, module identity
+and signatures. It removes the historical service link and specification
+revision, supplies a local definition reference and uses fresh descriptor
+revisions. This exercises the wire shape only. It does not prove that
+a service stores or exposes that definition. The program never opens a socket. No credentials,
 live tracker, product checkout or running database is needed.
 
 The first scope uses the recorded discovery and issue inventory. A second
@@ -38,7 +43,7 @@ for folder in "$out/fresh" "$out/fresh/second"; do
 done
 ```
 
-CI checks the original recordings separately, then checks every generated
+CI checks the recorded exchanges against this catalog separately, then checks every generated
 successful exchange against the installed ID, argument and result schemas,
 retry declaration and GitHub profile. The primary directory includes the
 independent primary scenarios, each starting with fresh stores, plus the

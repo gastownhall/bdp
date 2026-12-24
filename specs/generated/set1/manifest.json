@@ -1,27 +1,27 @@
 {
   "profile": "rc7-model-experiment",
   "sources": {
-    "specs/src/protocol.lumen.md": "4335647e04c94dbf687a14d77604fbfec19dcf3039571c227ca11677a1d08e27",
-    "specs/src/packages/model/model.lumen.md": "8fc11e6dbb11d904df56227e9891210bd8b27db75bf05c93d51e5267cbb10a26",
-    "specs/src/packages/model/values.lumen.md": "a4737bb792c951ad9be0f2fd53832ea73f69a7cd9e9116caff2930b2d5e4f70f",
-    "specs/src/packages/model/expressions.lumen.md": "b728572805a9d0813ffab0d3d3f72cce4d8f557efa235233a76501e81ddb951b",
-    "specs/src/packages/model/distribution.lumen.md": "06e7e69c39af3c4d45f6859a70e4b724242bf00aa798b69abc13177684f7f880",
-    "specs/src/packages/core/core.lumen.md": "6bd126634eea1a5655f337d2c27e3fc11f56342ad2e2415d0690b6b0700ca51d",
-    "specs/src/packages/core/wire.lumen.md": "b028f60c15be8124c82303f4a9144f502fadf5d9a0db7192a2cdddced1e65aae",
-    "specs/src/packages/stdlib/stdlib.lumen.md": "c27ac6661f611ae45cb3c532ca147e04b15a02395c6aae8620acb3128eb2f356"
+    "specs/src/protocol.lumen.md": "9e61d0336dbc5d96d2f9027e2661a9f0604b3751c5bf13e24d8103936f49a858",
+    "specs/src/packages/model/model.lumen.md": "c686dee3a26633a304b8d765d7d2f9b0135beef22da00902cf29b332383c3c23",
+    "specs/src/packages/model/values.lumen.md": "ed3de132992e437d3b17bd757eb035c70f3c2509d4cc7a388d288c277282e0b4",
+    "specs/src/packages/model/expressions.lumen.md": "e73fc678ebc7b2a177dde69d522e60eb728c3c331a6d4822545253216bed0bb7",
+    "specs/src/packages/model/distribution.lumen.md": "d7cf5550e62c35fe2a9755f74fda78153261e3a251a0a287a3e17e0322d80ee1",
+    "specs/src/packages/core/core.lumen.md": "44ba420ad8d90fdc3131b6fc8d29cd3d0e7ac7b2e472f5e48a0b2a2728446a02",
+    "specs/src/packages/core/wire.lumen.md": "4bd17ae405d8062b6abe93a46019d96c3a30cb970858bbffacb7301bd33886e6",
+    "specs/src/packages/stdlib/stdlib.lumen.md": "a1d64050d00641345f490122f1ac5f7f80276b252fd9616c85b5d9fa3bb5ee99"
   },
   "authorities": {
-    "model": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:model",
-    "core": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:core",
-    "stdlib": "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:stdlib"
+    "model": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model",
+    "core": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:core",
+    "stdlib": "urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:stdlib"
   },
   "sha256": {
-    "model.yaml": "cf77c27044b3d9e9f93c4923fbd191938ef783c9720503d7df433e852bebd790",
-    "core.yaml": "d3ff77a3ad7d12dbc01d4c7b9995ba41b00e3f5ec08e15f4fa1c88c59b2c8758",
-    "stdlib.yaml": "a6254c62f256a669c6664228419fb0c372f0f0a3cbd5b605a0b64db876f2a060",
-    "set1.schema.json": "d19dd9c5aed75edca5d87aef1957e95a6903255401cf4ff0ff447f17efc28010",
-    "operations.json": "2c767093ae6742b57e761ebea3dd2d02a31c2d86ca78d44cec58d65940a648f5",
-    "closure.json": "e7b5ea4893d7cdba2eb35e85378bf698103573886050b958603304e7eb2a46aa",
-    "schema-refs.json": "e5b4a451fc15fd0afb42966fdece2b134dcca2ed45fba1c287f9cd0255c5b58f"
+    "model.yaml": "ff20e7ebc3ae138116397c720c016e74db76256c1803254dea68a62b36e3666a",
+    "core.yaml": "d4ce004a322e6986e1ff5ccd14305648a2fe16c6e5d80568db52fa10b74d6b80",
+    "stdlib.yaml": "8717f635f73d3caa11fc55857a5c207b86d20fa248c58f31418d31ccdcdc1011",
+    "set1.schema.json": "fcf2b3e504b0f9560ed3170514ead4ce5aaa6a9e37bcc0a45527f1dc60d3e8e3",
+    "operations.json": "80ed4dace61ad8c3d9679c35f26c3b9670be7eaafa804e476c14fcb8806faf6b",
+    "closure.json": "323f09365ef5401e8032f6bc48275201abbd7d9d6b0e7c74cbdff0a287689637",
+    "schema-refs.json": "4d1671c3355e96ca0e7b0a07e06e4312190e251c81acd342d0bcd62d1ccd0faf"
   }
 }

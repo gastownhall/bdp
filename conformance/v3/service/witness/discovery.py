@@ -1,4 +1,4 @@
-"""Current Set 1 discovery, using an independent visible inventory as the oracle."""
+"""Legacy 0.2.3 discovery, using an independent visible inventory as the oracle."""
 
 import argparse
 import http.client
@@ -23,8 +23,10 @@ INDEXES = {"types": "model.BeadType", "operations": "model.Operation"}
 
 @cache
 def schema():
+    # This witness checks the original sys/capabilities resource and basis.
+    frozen = V3 / "frozen/c0"
     _, payloads = load(
-        V3.parents[1] / "specs/generated/set1", (V3 / "set1.sha256").read_text().strip()
+        frozen / "generated/set1", (frozen / "set1.sha256").read_text().strip()
     )
     return json.loads(payloads["set1.schema.json"])["$defs"]
 

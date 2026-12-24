@@ -210,6 +210,8 @@ def service(row, obs):
             }.get(got["status"])
             if code:
                 equal(doc["code"], code, "Problem code")
+                hint = "after-state-change" if code == "forbidden" else "never"
+                equal(doc["retry"], hint, "Problem retry hint")
             continue
         mode = want["mode"]
         equal(got["media"], MEDIA[mode], "response media")

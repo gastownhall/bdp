@@ -779,10 +779,11 @@ PROJ_MEMO = {}            # def name -> name to reference (itself when nothing i
 # `type X is Base { members }` lowered to allOf[{$ref Base}, {members}], and each branch is a
 # CLOSED object (additionalProperties:false). Closedness does not compose under allOf: every branch
 # judges the whole instance, so the base rejects the members X adds and NO document validates.
-# So X is emitted as ONE closed object: the base chain's members, then X's own. A member both
-# declare (a narrowing) keeps both constraints, allOf[base's, X's], so X still only narrows; an
-# open base (additionalProperties not false) keeps X open. A base that is not a record cannot be
-# merged into: that def stays as it was and is reported.
+# Emit one effective object with all declared members and their constraints. Only the
+# concrete declaration admits extra keys, even for an empty refinement of an open base.
+# Historical bundles inherited free extras (notably from rel<T>). Reproduce that behavior
+# only on explicit request from the compatibility pipeline.
+LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
 FLAT_MEMO = {}
 def _merge_member(prev, new):
     """A member both a base and its refinement declare. The same schema apart from its description
@@ -836,7 +837,9 @@ def flat_record(name, seen=()):
         if req: flat["required"] = req
         for k, v in own.items():
             if k not in ("type", "properties", "required", "additionalProperties"): flat.setdefault(k, v)
-        flat["additionalProperties"] = own.get("additionalProperties", False) if base.get("additionalProperties") is False else base.get("additionalProperties", True)
+        flat["additionalProperties"] = own.get("additionalProperties", False)
+        if LEGACY_INHERIT_REST and base["additionalProperties"]:
+            flat["additionalProperties"] = True
         if name in REL_MODIFIERS:
             flat["$comment"] = "store-enforced, not expressible here: " + ", ".join(REL_MODIFIERS[name])
         FLAT_MEMO[name] = flat; return flat

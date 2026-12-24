@@ -34,14 +34,57 @@ function bind(fields, supplied) {
   return effective;
 }
 
+function ascii(value) {
+  return JSON.stringify(value).replace(
+    /[^\x20-\x7e]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+
+// Parse syntax first, then check original object tokens before using the decoded object.
+// JSON.parse alone loses repeated keys, including escaped spellings.
+function objectInput(text) {
+  const value = JSON.parse(text);
+  assert.ok(value && typeof value === "object" && !Array.isArray(value), "expected object");
+  const stack = [];
+  for (const [token, key] of text.matchAll(/("(?:[^"\\]|\\.)*")\s*:?|[{}]/g)) {
+    if (token === "{") stack.push(new Set());
+    else if (token === "}") stack.pop();
+    else if (token.endsWith(":")) {
+      const name = JSON.parse(key);
+      assert.ok(!stack.at(-1).has(name), "duplicate key");
+      stack.at(-1).add(name);
+    }
+  }
+  return value;
+}
+
+function checkExtra(fields, key) {
+  const lower = key.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  assert.notEqual(lower, "outputmode", "reserved metadata");
+  assert.ok(!fields.some((f) => f.name === key), "declared key");
+}
+
+function getExtras(fields, entries) {
+  let extras;
+  for (const [header, text] of entries) {
+    if (header.toLowerCase() !== "bdp-request-metadata") continue;
+    assert.equal(extras, undefined, "repeated field");
+    assert.match(text, /^[\x20-\x7e]+$/, "ASCII JSON");
+    extras = objectInput(text);
+    for (const key of Object.keys(extras)) checkExtra(fields, key);
+  }
+  return extras ?? {};
+}
+
 function project(caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
-    "output-mode": { type: "string" },
+    "output-format": { type: "string" },
     "request-metadata": { type: "string" },
     limit: { type: "string" },
   };
-  const flags = flagsFor(fields, new Set(Object.keys(options)));
+  const flags = flagsFor(fields, new Set([...Object.keys(options), "output-mode"]));
   for (const flag of flags.keys()) options[flag] = { type: "string" };
   const args = argv.map((arg) =>
     flags.get(arg.slice(2))?.type.of === "bool" && arg.startsWith("--") ? arg + "=true" : arg,
@@ -60,10 +103,9 @@ function project(caps, argv, get = false, offers, terminal = true) {
     assert.ok(!seen.has(name), "duplicate flag");
     seen.add(name);
     if (name === "limit") inputs.limit = Number(value);
-    else if (name === "output-mode") mode = value;
+    else if (name === "output-format") mode = value;
     else if (name === "request-metadata") {
-      const raw = JSON.parse(value);
-      assert.ok(raw && typeof raw === "object" && !Array.isArray(raw));
+      const raw = objectInput(value);
       for (const [key, item] of Object.entries(raw)) supply(key, item);
     } else {
       const field = flags.get(name);
@@ -74,10 +116,12 @@ function project(caps, argv, get = false, offers, terminal = true) {
   const headers = {};
   const media = new Map([
     ["json", "application/json"],
+    ["page", "application/json;bdp=page"],
     ["jsonl", "application/jsonl"],
     ["markdown", "text/markdown"],
     ["sse", "text/event-stream"],
   ]);
+  const explicit = mode;
   if (offers) {
     if (mode !== undefined) assert.ok(offers.includes(mode), "unsupported format");
     else
@@ -87,18 +131,25 @@ function project(caps, argv, get = false, offers, terminal = true) {
     assert.ok(media.has(mode), "invalid mode");
     headers.Accept = media.get(mode);
   }
+  const extras = Object.create(null);
   for (const [key, value] of Object.entries(metadata)) {
-    if (fields.some((f) => f.name === key)) {
-      headers["BDP-Meta-" + key] = JSON.stringify(value).replace(
-        /[^\x20-\x7e]/g,
-        (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-      );
-    } else assert.ok(!get, "unbound GET metadata");
+    if (fields.some((f) => f.name === key)) headers["BDP-Meta-" + key] = ascii(value);
+    else if (get) {
+      checkExtra(fields, key);
+      extras[key] = value;
+    }
   }
+  if (Object.keys(extras).length) headers["BDP-Request-Metadata"] = ascii(extras);
   return {
     headers,
     effective,
-    request: get ? undefined : { arguments: inputs, metadata: { ...metadata } },
+    request: get
+      ? undefined
+      : {
+          arguments: inputs,
+          metadata: { ...metadata },
+          ...(explicit === undefined ? {} : { outputFormat: explicit }),
+        },
   };
 }
 
@@ -106,6 +157,7 @@ function checkMirrors(fields, body, entries) {
   const names = new Map(fields.map(({ name }) => ["bdp-meta-" + name.toLowerCase(), name]));
   for (const [header, text] of entries) {
     const lower = header.toLowerCase();
+    assert.notEqual(lower, "bdp-request-metadata", "GET only");
     if (!lower.startsWith("bdp-meta-")) continue;
     const key = names.get(lower);
     assert.ok(key && Object.hasOwn(body, key), "unknown, repeated or absent mirror");
@@ -123,10 +175,46 @@ module.exports = (wire, schema) => {
       .map((s) => s.split("\n```")[0]);
   const [caps, reply] = blocks("json").map(JSON.parse);
   const [post, get] = blocks("http");
-  const command = blocks("sh")[0].split(" ").slice(2);
+  const [client, globalFlag, format, verb, ...listArgs] = blocks("sh")[0].trim().split(/\s+/);
+  assert.deepEqual([client, globalFlag, format, verb], ["bdp", "--output-format", "json", "list"]);
+  const command = [globalFlag, format, ...listArgs];
+  assert.deepEqual(project(caps, command), project(caps, [...listArgs, globalFlag, format]));
   const valid = (name, value) =>
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
+  // A hint cannot bring back a removed control or take over its replacement.
+  for (const flag of ["workspace", "output-mode", "output-format"]) {
+    const advertised = structuredClone(caps);
+    const field = advertised.requestMetadata.find((f) => f.name === "workspaceId");
+    field.metadata["extern.cli"].flag = flag;
+    valid("Capabilities", advertised);
+    const structured = ["--request-metadata", '{"workspaceId":"json"}'];
+    for (const isGet of [true, false]) {
+      for (const argv of [["--output-mode", "json"], ["--output-mode=json"]])
+        assert.throws(() => project(advertised, argv, isGet), /Unknown option/);
+      for (const explicit of [[], ["--output-format=json"]]) {
+        const { headers, request } = project(advertised, [...explicit, ...structured], isGet);
+        assert.equal(headers["BDP-Meta-workspaceId"], '"json"');
+        assert.equal(headers.Accept, explicit.length ? "application/json" : undefined);
+        if (isGet) assert.equal(request, undefined);
+        else {
+          assert.deepEqual(request.metadata, { workspaceId: "json" });
+          assert.equal(request.outputFormat, explicit.length ? "json" : undefined);
+        }
+      }
+    }
+  }
+  const pages = { maxPageSize: 100, minLifetimeSeconds: 300 };
+  valid("Capabilities", { ...caps, pages });
+  const { intrinsics, ...rest } = caps;
+  assert.ok(!schema("Capabilities")({ ...rest, basis: intrinsics }));
+  for (const key of Object.keys(pages)) {
+    for (const value of [null, 0, -1, 1.5, "1", undefined]) {
+      const policy = { ...pages, [key]: value };
+      if (value === undefined) delete policy[key];
+      assert.ok(!schema("Capabilities")({ ...caps, pages: policy }));
+    }
+  }
   valid("Reply", reply);
 
   // [service-actor-hint] Use the advertised key without forging provenance.
@@ -156,7 +244,7 @@ module.exports = (wire, schema) => {
     if (
       terminal &&
       headers.Accept === "application/json" &&
-      !argv.some((arg) => arg === "--output-mode" || arg.startsWith("--output-mode="))
+      !argv.some((arg) => arg === "--output-format" || arg.startsWith("--output-format="))
     )
       return `Local: ${value.target}`;
     return value;
@@ -172,25 +260,25 @@ module.exports = (wire, schema) => {
     "Local: issues/42",
   );
   assert.equal(
-    run(finite, ["--output-mode", "json"], () => result),
+    run(finite, ["--output-format", "json"], () => result),
     result,
   );
-  run(finite, ["--output-mode", "jsonl"]);
+  run(finite, ["--output-format", "jsonl"]);
   assert.equal(
     run(finite, [], () => result, false),
     result,
   );
   run(["markdown", "json"], [], undefined, false);
-  run(finite, ["--output-mode=markdown"], undefined, false);
+  run(finite, ["--output-format=markdown"], undefined, false);
   assert.equal(
-    run(["json"], ["--output-mode=json"], () => result),
+    run(["json"], ["--output-format=json"], () => result),
     result,
   );
   run(["jsonl", "sse"]);
   run(["jsonl", "sse"], [], undefined, false);
-  run(["jsonl", "sse"], ["--output-mode=sse"], undefined, false);
-  assert.throws(() => run(["jsonl", "sse"], ["--output-mode=json"]), /unsupported format/);
-  assert.throws(() => run(["json"], ["--output-mode", "markdown"]), /unsupported format/);
+  run(["jsonl", "sse"], ["--output-format=sse"], undefined, false);
+  assert.throws(() => run(["jsonl", "sse"], ["--output-format=json"]), /unsupported format/);
+  assert.throws(() => run(["json"], ["--output-format", "markdown"]), /unsupported format/);
   for (const reason of ["406", "unknown"]) {
     assert.throws(
       () =>
@@ -233,7 +321,7 @@ module.exports = (wire, schema) => {
   ]) {
     const start = sent.length;
     const rich = { ...value, extra: true };
-    const reply = run(finite, ["--output-mode=json"], () => rich);
+    const reply = run(finite, ["--output-format=json"], () => rich);
     assert.deepEqual(counts(reply), expected);
     assert.deepEqual(reply.labels, ["blue", "red"]);
     assert.equal(reply.extra, true);
@@ -260,16 +348,18 @@ module.exports = (wire, schema) => {
   assert.throws(() => check(workspace, ["BDP-Meta-workspaceId", workspace[1]]), /repeated/);
   assert.throws(() => check([workspace[0], "false"]), /mismatch/);
   assert.throws(() => check(["BDP-Meta-budget", "10"]), /absent/);
-  for (const mode of ["json", "jsonl", "sse", "markdown"]) {
-    const projected = project({}, ["--output-mode", mode]);
+  for (const mode of ["json", "jsonl", "sse", "markdown", "page"]) {
+    const projected = project({}, ["--output-format", mode]);
     valid("Request", projected.request);
+    assert.equal(projected.request.outputFormat, mode);
+    if (mode === "page") assert.equal(projected.headers.Accept, "application/json;bdp=page");
     assert.deepEqual(Object.keys(projected.headers), ["Accept"]);
     assert.deepEqual(projected.request.metadata, {});
   }
   const [head, body] = post.split("\n\n");
   assert.deepEqual(request, JSON.parse(body));
   assert.ok(head.includes("Content-Length: " + Buffer.byteLength(body)));
-  const read = project(caps, ["--workspace", "engineering", "--output-mode", "markdown"], true);
+  const read = project(caps, ["--workspace", "engineering", "--output-format", "markdown"], true);
   assert.equal(read.request, undefined);
   for (const [text, values] of [
     [head, headers],
@@ -288,6 +378,37 @@ module.exports = (wire, schema) => {
   assert.equal(read.effective.trace, true);
   assert.equal(bind(caps.replyMetadata, reply.metadata).traceId, "t1");
   assert.throws(() => bind(caps.replyMetadata, {}), /missing/);
+  const [, , initial, resume, final] = blocks("http");
+  assert.ok(initial.includes("Content-Type: application/json;bdp=page\n"));
+  const first = JSON.parse(initial.split("\n\n")[1]);
+  assert.deepEqual(first, { items: [], next: "https://example.org/-/pages/p2" });
+  assert.ok(resume.startsWith(`GET ${new URL(first.next).pathname} HTTP/1.1\n`));
+  assert.equal(final.split("---")[1].trim(), "items: []");
+  function pageMetadata(response) {
+    const supplied = {};
+    for (const line of response.split("\n\n")[0].split("\n")) {
+      const match = /^BDP-Meta-traceId: (.+)$/i.exec(line);
+      if (!match) continue;
+      assert.ok(!Object.hasOwn(supplied, "traceId"), "duplicate");
+      supplied.traceId = JSON.parse(match[1]);
+    }
+    return bind(caps.replyMetadata, supplied);
+  }
+  for (const [response, id] of [
+    [initial, "t1"],
+    [final, "t2"],
+  ]) {
+    const field = `BDP-Meta-traceId: "${id}"`;
+    assert.deepEqual(pageMetadata(response), { traceId: id });
+    assert.throws(() => pageMetadata(response.replace(field, "")), /missing/);
+    for (const bad of ["7", "null"]) {
+      assert.throws(
+        () => pageMetadata(response.replace(field, `BDP-Meta-traceId: ${bad}`)),
+        /invalid/,
+      );
+    }
+    assert.throws(() => pageMetadata(response.replace(field, `${field}\n${field}`)), /duplicate/);
+  }
   for (const outcome of [
     { kind: "canceled" },
     { kind: "failure", error: "conflict" },
@@ -320,16 +441,72 @@ module.exports = (wire, schema) => {
   );
   const extra = ["--request-metadata", '{"other":[1,null]}'];
   valid("Request", project({}, extra).request);
-  assert.throws(() => project({}, extra, true), /unbound/);
+  assert.deepEqual(getExtras([], Object.entries(project({}, extra, true).headers)), {
+    other: [1, null],
+  });
+  const field = "BDP-Request-Metadata";
+  const pairs = (headers) => Object.entries(headers);
+  const mixed = { track: { tags: ["π", null] }, dry: false };
+  const argsMixed = ["--workspace", "engineering", "--request-metadata", JSON.stringify(mixed)];
+  const getHeaders = project(caps, argsMixed, true).headers;
+  assert.equal(getHeaders["BDP-Meta-workspaceId"], '"engineering"');
+  assert.equal(getHeaders[field], '{"track":{"tags":["\\u03c0",null]},"dry":false}');
+  assert.deepEqual(getExtras(caps.requestMetadata, pairs(getHeaders)), mixed);
+  const call = project(caps, argsMixed);
+  assert.ok(!Object.hasOwn(call.headers, field));
+  assert.deepEqual(call.request.metadata, { workspaceId: "engineering", ...mixed });
+  assert.throws(() => check(...pairs(getHeaders)), /GET only/);
+  assert.deepEqual(project({}, ["--request-metadata", "{}"], true).headers, {});
+  assert.deepEqual(project(caps, base, true).headers, { "BDP-Meta-workspaceId": '""' });
+  const distinct = project(
+    caps,
+    [...base, "--request-metadata", '{"WorkspaceId":"alternative"}'],
+    true,
+  );
+  assert.deepEqual(getExtras(caps.requestMetadata, pairs(distinct.headers)), {
+    WorkspaceId: "alternative",
+  });
+  const raw = '{"π":{"key":"a{}","n":0},"A":"","a":false}';
+  const unicode = project({}, ["--request-metadata", raw], true);
+  assert.deepEqual(getExtras([], pairs(unicode.headers)), JSON.parse(raw));
+  assert.deepEqual(getExtras([], [[field.toLowerCase(), '{"x":1}']]), { x: 1 });
+  assert.throws(
+    () =>
+      getExtras(
+        [],
+        [
+          [field, "{}"],
+          [field.toLowerCase(), "{}"],
+        ],
+      ),
+    /repeated/,
+  );
+  assert.throws(() => getExtras([], [[field, raw]]), /ASCII/);
+  for (const text of [
+    "null",
+    "[]",
+    "{",
+    "{},{}",
+    '{"outputMode":"json"}',
+    '{"workspaceId":""}',
+    '{"x":0,"x":0}',
+    '{"a":[{"k":1,"\\u006b":1}]}',
+  ]) {
+    assert.throws(() => getExtras(caps.requestMetadata, [[field, text]]));
+    assert.throws(() => project(caps, [...base, "--request-metadata", text], true));
+  }
+
   assert.throws(() => project({}, base), /Unknown option/);
   const hint = (flag) => ({ metadata: { "extern.cli": { flag } } });
   assert.equal(
-    flagsFor(["output-mode", "limit", "team", "team"].map(hint), new Set(["output-mode", "limit"]))
-      .size,
+    flagsFor(
+      ["output-format", "limit", "team", "team"].map(hint),
+      new Set(["output-format", "limit"]),
+    ).size,
     0,
   );
   assert.throws(() => project({}, ["--request-metadata", '{"outputMode":"json"}']), /reserved/);
-  assert.throws(() => project({}, ["--output-mode", "text"]), /invalid mode/);
+  assert.throws(() => project({}, ["--output-format", "text"]), /invalid mode/);
   valid("ParameterDeclaration", { name: "tags", type: { kind: "any" }, default: ["one"] });
-  valid("Capabilities", { scope: caps.scope, basis: caps.basis });
+  valid("Capabilities", { scope: caps.scope, intrinsics: caps.intrinsics });
 };

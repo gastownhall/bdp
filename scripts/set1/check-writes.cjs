@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "80869fe1ea70b7cf2243d1cde42990d37db25b23fef26fd49a4d88d3915eb82e";
+  const sourceDigest = "6a45fe109f66854b9ad7117d4779cc28fced205bfd9a56a5ed2247850401a0c5";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -333,7 +333,12 @@ function exercise(schema) {
   ]);
   assert.deepEqual(made.arguments, { ...full, body: { title: "A" } });
   check("create", made.arguments);
-  const example = read("specs/src/packages/model/model.lumen.md").split("### CLI examples")[1];
+  const example = read("specs/src/packages/core/core.lumen.md").split("### CLI examples")[1];
+  const recipe = JSON.parse(example.split("| Create a task with a title |")[1].split("`")[1]);
+  const task = command("create", ["--type", recipe.type, "--title", recipe.body.title]);
+  assert.deepEqual(task.arguments, recipe);
+  check("create", recipe);
+  check("create", { ...recipe, scope: null }, false);
   const expectedUpdate = JSON.parse(example.split("```json\n")[1].split("```")[0]);
   const changed = command("update", [
     target.id,

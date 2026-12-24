@@ -1,17 +1,13 @@
 {
   "descriptor": {
-    "version": "0.2.3",
-    "revision": "02486238b82b9c41fe9bc6a6de13597902feda11",
-    "scope": "urn:github:repository:77",
-    "links": {
-      "serviceMeta": "http://127.0.0.1:64542/sys/capabilities"
-    }
+    "version": "0.2.3-rc.8",
+    "scope": "urn:github:repository:77"
   },
   "operations": [
     {
       "id": {
         "id": "sys/packages/issue/sync/createIssue",
-        "rev": "7a2b4042f5495af9"
+        "rev": "sync-rc8-1"
       },
       "body": {
         "idempotency": true,
@@ -69,13 +65,17 @@
             },
             "kind": "json-type"
           }
+        },
+        "definition": {
+          "id": "fixtures/sync-definition",
+          "rev": "d1"
         }
       }
     },
     {
       "id": {
         "id": "sys/packages/issue/sync/fetchIssue",
-        "rev": "a95d1f3d8db7bae6"
+        "rev": "sync-rc8-2"
       },
       "body": {
         "idempotency": false,
@@ -126,13 +126,17 @@
             },
             "kind": "json-type"
           }
+        },
+        "definition": {
+          "id": "fixtures/sync-definition",
+          "rev": "d1"
         }
       }
     },
     {
       "id": {
         "id": "sys/packages/issue/sync/fetchIssues",
-        "rev": "4a99f54110f92d70"
+        "rev": "sync-rc8-3"
       },
       "body": {
         "idempotency": false,
@@ -184,13 +188,17 @@
             },
             "kind": "json-type"
           }
+        },
+        "definition": {
+          "id": "fixtures/sync-definition",
+          "rev": "d1"
         }
       }
     },
     {
       "id": {
         "id": "sys/packages/issue/sync/updateIssue",
-        "rev": "3e474e7595d53489"
+        "rev": "sync-rc8-4"
       },
       "body": {
         "idempotency": true,
@@ -285,6 +293,10 @@
             },
             "kind": "json-type"
           }
+        },
+        "definition": {
+          "id": "fixtures/sync-definition",
+          "rev": "d1"
         }
       }
     }

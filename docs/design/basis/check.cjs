@@ -74,6 +74,7 @@ function checkWrites(validator) {
       "ifRevision?:Rev",
       "precondition?:Filter",
       "cascade?:bool",
+      "ifAffected?:string",
       "dryRun?:bool",
     ],
   };
@@ -135,6 +136,7 @@ try {
   defs = lower([basis, draft]);
   const protocol = read("specs/src/protocol.lumen.md");
   require("./discovery.cjs")(protocol);
+  require("./owner.cjs")(read("specs/src/packages/model/model.lumen.md"));
   const files = ["model", "core"].flatMap((name) => {
     const root = `specs/src/packages/${name}`;
     const manifest = join(root, `${name}.lumen.md`);
@@ -184,8 +186,11 @@ try {
   // Compare against the frozen vocabulary after the two exact spelling changes.
   assert.ok(!Object.hasOwn(split, "OutputFormat"));
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
-  original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown"] };
+  original.TransferFormat = { enum: [...original.OutputFormat.enum, "markdown", "page"] };
   original.ParameterDeclaration.properties.default = {};
+  original.ScopeCapabilities.properties.provenance = { type: "boolean" };
+  original.ScopeCapabilities.required.push("provenance");
+  original.Provenance.properties.creation = { $ref: "#/$defs/CreationEvidence" };
   original.Request.properties.metadata = { $ref: "#/$defs/RequestMetadata" };
   for (const name of ["requestMetadata", "replyMetadata"]) {
     original.Capabilities.properties[name] = {
@@ -195,9 +200,23 @@ try {
   }
   original.ServiceDescriptor.properties.authentication = { $ref: "#/$defs/Authentication" };
   delete original.ServiceDescriptor.properties.base;
+  delete original.ServiceDescriptor.properties.links;
+  original.ServiceDescriptor.required = ["version"];
+  delete original.ServiceLinks;
+  assert.ok(!Object.hasOwn(split, "ServiceLinks"));
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
-  original.ProblemCode.enum.push("committed-result-unavailable", "upstream-failure");
+  original.ProblemCode.enum.push(
+    "committed-result-unavailable",
+    "upstream-failure",
+    "outcome-unknown",
+    "method-not-allowed",
+  );
+  original.ProblemCode.enum.splice(
+    original.ProblemCode.enum.indexOf("not-acceptable") + 1,
+    0,
+    "unsupported-version",
+  );
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
@@ -229,19 +248,61 @@ try {
     shape.properties.lastInTransaction = { type: "boolean" };
     shape.required.splice(shape.required.indexOf("subject"), 0, "lastInTransaction");
   }
+  // RC8 binds every position to one continuous source log.
+  for (const name of [
+    "ChangeEnvelope",
+    "CallEnter",
+    "CallLeave",
+    "ResourceChange",
+    "Created",
+    "Updated",
+    "Deleted",
+  ]) {
+    const shape = original[name];
+    shape.properties.epoch = { $ref: "#/$defs/Epoch" };
+    shape.required.splice(shape.required.indexOf("ordinal"), 0, "epoch");
+  }
+  const delta = original.ChangeContent.oneOf.find((arm) => arm.properties.kind.const === "patch");
+  delta.properties.base = { $ref: "#/$defs/Rev" };
+  delta.required.splice(delta.required.indexOf("patch"), 0, "base");
+  original.ExportBegin.properties.changeEpoch = { $ref: "#/$defs/Epoch" };
+  // RC8 separates optional preference from resolved and actual formats.
+  original.Request.properties.outputFormat = { $ref: "#/$defs/TransferFormat" };
+  for (const [name, next] of [
+    ["CallEnter", "operation"],
+    ["CallLeave", "outcome"],
+  ]) {
+    const shape = original[name];
+    shape.properties.outputFormat = { $ref: "#/$defs/TransferFormat" };
+    assert.ok(shape.required.includes(next));
+    shape.required.splice(shape.required.indexOf(next), 0, "outputFormat");
+  }
   original.CallLeave.properties.streamed = { type: "boolean" };
   for (const name of ["ExportBegin", "ExportEnd"])
     original[name].properties.metadata = { $ref: "#/$defs/Metadata" };
   original.ExportBegin.properties.history = { type: "boolean" };
   for (const name of ["created", "updated", "unchanged", "identities", "revisions"])
     original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
-  original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal" };
+  original.ImportReport.properties.acceptedThrough = { $ref: "#/$defs/Ordinal", minimum: 0 };
   for (const [route, field] of [
     ["changes", "tracing"],
     ["export", "continuation"],
     ["import", "atomic"],
   ]) {
     original.BasisCapabilities.properties[route].properties[field] = { type: "boolean" };
+  }
+  original.Problem.properties.partialReport = { $ref: "#/$defs/ImportReport" };
+  original.Problem.properties.offendingRecord = { type: "integer", minimum: 1 };
+  original.BasisCapabilities.properties.show.properties.expand = { type: "boolean" };
+  original.IntrinsicCapabilities = original.BasisCapabilities;
+  delete original.BasisCapabilities;
+  const caps = original.Capabilities;
+  delete caps.properties.basis;
+  caps.properties.intrinsics = { $ref: "#/$defs/IntrinsicCapabilities" };
+  caps.required = caps.required.map((key) => (key === "basis" ? "intrinsics" : key));
+  caps.properties.pages = { $ref: "#/$defs/PageCapabilities" };
+  for (const name of ["PackageMember", "BeadType", "Operation"]) {
+    original[name].properties.definition = { $ref: "#/$defs/ResourceRef" };
   }
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
@@ -255,16 +316,40 @@ try {
   const validator = new Ajv({ strict: false, validateFormats: false });
   validator.addSchema({ $defs: split }, "urn:bdp:split");
   const validate = (name) => validator.getSchema(`urn:bdp:split#/$defs/${name}`);
+  // Lower the illustrative descendants separately from the installed Model.
+  const model = read("specs/src/packages/model/model.lumen.md");
+  const sample = model.split("#### [type-refinement]")[1].split("```lumen\n")[1].split("```")[0];
+  const fixture = join(dir, "refinement.lumen.md");
+  writeFileSync(fixture, `\`\`\`lumen!\ntype Bead {}\n${sample}\`\`\`\n`);
+  const example = lower([fixture]);
+  assert.deepEqual(example.Bead, split.Bead);
+  assert.ok(validate("Bead")({}));
+  assert.ok(!validate("Bead")({ label: "A" }));
+  const station = validator.compile(example.Station);
+  const depot = validator.compile(example.Depot);
+  const body = { label: "A", aisle: "B", extra: 1 };
+  assert.ok(station({ label: "A" }));
+  assert.ok(!station({ label: "A", aisle: "B" }));
+  assert.ok(depot(body));
+  assert.ok(!depot({ aisle: "B" }));
+  assert.ok(!depot({ label: "A" }));
+  assert.ok(!depot({ ...body, label: 3 }));
   const inventory = { show: {}, list: {}, types: {}, operations: {} };
-  assert.ok(validate("BasisCapabilities")(inventory));
+  require("./rc8.cjs")(validate);
+  require("./problems.cjs")(protocol, split.ProblemCode.enum, validate);
+  assert.ok(validate("IntrinsicCapabilities")(inventory));
+  for (const expand of [true, false, null, "true", 1])
+    assert.equal(
+      validate("IntrinsicCapabilities")({ ...inventory, show: { expand } }),
+      typeof expand === "boolean",
+    );
   for (const key of Object.keys(inventory)) {
     const partial = { ...inventory };
     delete partial[key];
-    assert.ok(!validate("BasisCapabilities")(partial));
+    assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3-rc.7.0",
-    links: { serviceMeta: "https://example.org/stores/a/-/capabilities" },
+    version: "0.2.3-rc.8",
   };
   assert.ok(
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
@@ -272,12 +357,28 @@ try {
   assert.ok(!validate("ServiceDescriptor")({ ...root, base: "https://example.org/" }));
   const login = (methods) =>
     validate("ServiceDescriptor")({ ...root, authentication: { methods } });
+  require("./stored-defaults.cjs")(
+    validate("BeadSchema"),
+    read("specs/src/packages/model/distribution.lumen.md"),
+  );
   // Exercise the published login examples with the same schema as the reader.
   const examples = [
     ...read("specs/guidance/authentication.md").matchAll(/^```json\n([\s\S]*?)\n```$/gm),
   ].map((match) => JSON.parse(match[1]));
   assert.equal(examples.length, 3);
   const [publicRoot, challenge, denied] = examples;
+  assert.equal(publicRoot.version, root.version);
+  assert.ok(validate("ServiceDescriptor")(root));
+  assert.ok(
+    validate("ServiceDescriptor")({
+      ...root,
+      about: "",
+      revision: "r8",
+      scope: "urn:example:scope",
+    }),
+  );
+  for (const invalid of [{ about: null }, { scope: null }, { revision: 3 }, { links: {} }])
+    assert.ok(!validate("ServiceDescriptor")({ ...root, ...invalid }));
   assert.ok(validate("ServiceDescriptor")(publicRoot));
   assert.ok(
     validate("ServiceDescriptor")({ ...publicRoot, metadata: { "vendor.example/new": 0 } }),
@@ -348,9 +449,17 @@ try {
     [{ ...device, flow: "manual" }],
   ])
     assert.ok(!login(methods), JSON.stringify(methods));
-  assert.ok(validate("ProblemCode")("committed-result-unavailable"));
+  for (const code of [
+    "temporarily-unavailable",
+    "outcome-unknown",
+    "committed-result-unavailable",
+  ]) {
+    assert.ok(validate("ProblemCode")(code));
+    assert.ok(protocol.split("###### [call-create-retry]")[1].includes(`\`${code}\``));
+  }
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
+  require("./package-definition.cjs")(validate);
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");
   const base = { memberName: "search", signature: {} };
   const aware = { ...base, limitsFor: "1.2.0" };
@@ -392,6 +501,35 @@ try {
   assert.ok(request({ arguments: {}, idempotencyKey: "legacy-opaque" }));
   assert.ok(!request({ arguments: {}, idempotencyKey: null }));
   assert.ok(!request({ idempotencyKey: "missing-args" }));
+  // [call-input] Use the lowered envelope and a single required text parameter.
+  const input = protocol.split("###### [call-input]")[1].split("###### ")[0].replace(/\s+/g, " ");
+  assert.ok(
+    input.includes("Each supplied `calledBy`, `causedBy` or `idempotencyKey` MUST be a string"),
+  );
+  assert.ok(input.includes("a bare `400 malformed-request` before dispatch"));
+  assert.ok(input.includes("a bare `400 invalid-parameter`"));
+  const effects = [];
+  const submit = (envelope) => {
+    if (!request(envelope)) return "malformed-request";
+    if (typeof envelope.arguments.title !== "string") return "invalid-parameter";
+    effects.push(envelope.arguments.title);
+    return "success";
+  };
+  const validInput = { arguments: { title: "example" } };
+  for (const field of ["calledBy", "causedBy", "idempotencyKey"]) {
+    for (const value of [42, {}, [], false, null]) {
+      const before = effects.length;
+      assert.equal(submit({ ...validInput, [field]: value }), "malformed-request");
+      assert.equal(effects.length, before);
+    }
+    assert.equal(submit({ ...validInput, [field]: "parent" }), "success");
+  }
+  assert.equal(submit(validInput), "success");
+  for (const invalid of [{}, { arguments: null }, { arguments: [] }])
+    assert.equal(submit(invalid), "malformed-request");
+  for (const args of [{}, { title: 42 }])
+    assert.equal(submit({ arguments: args }), "invalid-parameter");
+  assert.deepEqual(effects, Array(4).fill("example"));
   for (const name of ["UpdateLimits", "DeleteLimits"]) {
     const guard = validator.getSchema(`urn:bdp:split#/$defs/${name}`);
     assert.ok(guard({}));
@@ -404,6 +542,7 @@ try {
   require("./metadata.cjs")(read("specs/src/packages/core/wire.lumen.md"), (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );
+  require("./provenance.cjs")(validate);
   require("./sequences.cjs")(protocol, (name) =>
     validator.getSchema(`urn:bdp:split#/$defs/${name}`),
   );

@@ -1,6 +1,6 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40:model
+authority: urn:bdp:rc7:f6337381d6c6db41519d5a8bbf4f23b3a26ab2aa0254af1ad176a7453a371254:model
 beadSchemas:
   LocalName:
     $metadata:
@@ -12,6 +12,15 @@ beadSchemas:
     properties:
       authority:
         type: Authority
+        optional: true
+      type:
+        type: PathString
+  TypeTest:
+    properties:
+      authority:
+        anyOf:
+        - type: Authority
+        - type: 'null'
         optional: true
       type:
         type: PathString
@@ -80,6 +89,9 @@ beadSchemas:
                   type: BeadSchema
                 required:
                   type: bool
+                default:
+                  type: any
+                  optional: true
                 access:
                   anyOf:
                   - const: computed
@@ -289,6 +301,7 @@ beadSchemas:
     - const: jsonl
     - const: sse
     - const: markdown
+    - const: page
   LocalNode:
     typeParameters:
       E: {}
@@ -312,7 +325,7 @@ beadSchemas:
       isType:
         properties:
           type:
-            type: TypeRef
+            type: TypeTest
           match:
             anyOf:
             - const: exact
@@ -396,6 +409,9 @@ beadTypes:
   PackageMember:
     refines: Bead
     properties:
+      definition:
+        type: ResourceRef
+        optional: true
       packageAuthority:
         type: Authority
         optional: true
@@ -434,9 +450,18 @@ beadTypes:
       atomic:
         type: bool
         optional: true
+  PackageDefinition:
+    refines: Bead
+    properties:
+      packageAuthority:
+        type: Authority
+      document:
+        type: Markdown
   Package:
     refines: Bead
     properties:
+      definition:
+        type: ResourceRef
       name:
         type: LocalName
       version:

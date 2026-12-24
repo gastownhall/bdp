@@ -99,8 +99,10 @@ node scripts/check-issue-sync.cjs "$out/split/split.schema.json" \
 The [fixture](../../conformance/v3/issue-sync/) contains the discovery
 descriptor, the four installed IDs and operation bodies, and one successful
 request and reply per operation. Unrelated operations, outer operation
-envelopes and HTTP headers are excluded. The local URL is recorded data.
-The checker does not contact it. The fixture URI and version select the
+envelopes and HTTP headers are excluded. The catalog is a synthetic RC8 adaptation.
+The [earlier catalog](../../conformance/v3/issue-sync/legacy-discovery.json)
+is retained for negative tests. Its recorded URL is inert. The checker
+verifies consistent local definition references but never follows them. The fixture URI and version select the
 experimental contract at `5f099ada` and carry no release designation.
 
 A Go adapter and a Rust provider using a simulated GitHub repository

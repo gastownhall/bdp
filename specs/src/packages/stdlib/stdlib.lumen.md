@@ -242,7 +242,7 @@ Neither Protocol List nor Core `list` supplies limits for Stdlib reads.
 An unsupported condition faults `query-capability-unsupported`. An unsupported
 `matches.using` mode faults `match-mode-unsupported`.
 
-A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
+For an absent field only the `missing` field test succeeds ([[core.lumen#listCondition]]). So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
 
 ### Requirements
 
@@ -270,13 +270,25 @@ truncate a successful sequence.
 
 A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
 
+#### [query-dynamic] Share predicates across reads and guards
+
+Apply Core field tests and Model TypeTest unchanged inside `cond`, including
+under negation and at a traversal endpoint. Use envelope paths such as
+`["body","level"]` here. The equivalent Model LocalNode path is `["level"]`.
+Query and count must agree on membership at the same snapshot. Dynamic
+paths remain eligible for selection, ordering and grouping under each
+operation's existing rules. Never infer edges from arbitrary JSON.
+
 #### [query-order] Apply the requested sort keys
 
 Apply [[core.lumen#SortKey]] entries in order, primary key first. An omitted
 `direction` means `asc`. In ascending order, missing fields and structured
 values precede all scalars. Order scalars as `null` < `false` < `true` <
 numbers < strings. Compare numbers numerically and strings by Unicode code
-point. Reverse the order for `desc`.
+point. Reverse the order for `desc`. Apply this same string comparison to
+timestamps in filters and sort keys.
+For chronological order, sort on a normalized key as in the
+[publication example](../core/core.lumen.md#list).
 
 #### [query-delivery] Verify completion
 

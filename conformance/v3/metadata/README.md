@@ -229,10 +229,15 @@ their case counts unchanged.
   commit evidence requires a bare 503 `committed-result-unavailable`.
   Two simultaneous peers also exercise a pending invocation. A barrier
   holds the first after durable acceptance. Its retry returns a bare 503
-  `temporarily-unavailable`. One run then completes the original request.
+  `outcome-unknown`. One run then completes the original request.
   Another kills that process before its first effect and retries against
-  the surviving peer. The observer must see one dispatch in each run,
-  with one and zero effects respectively.
+  both the surviving peer and a new process. The observer must see one
+  dispatch in each run, with one and zero effects respectively.
+- **#1203** distinguishes these cases from known non-execution. A bare
+  503 `temporarily-unavailable` permits a delayed retry with the same key.
+  An unsupported key produces a bare 501 before dispatch. A separate
+  unkeyed operation commits after its caller disconnects. The observer
+  verifies the effect and the absence of any receipt without resubmitting.
 - **Timing** uses injected seconds, with acceptance seven seconds after
   the client's first attempt. The test checks a 60-second client margin,
   clock uncertainty, a copy still in flight one second before the server

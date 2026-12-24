@@ -1,11 +1,11 @@
-# RC7 export metadata draft for implementers
+# RC8 Protocol review build
 
 Use a single trusted checkout for the [combined directory](../../specs/generated/combined/),
 [identity index](combined-identities.json) and [verification gate](combined_gate.py).
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
-The Protocol is outside the package system. Its root descriptor advertises
-`0.2.3-rc.7.0` and links to the mounted `/-/capabilities` record. Model,
+The RC8 review build uses the exact Protocol version
+`0.2.3-rc.8` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
@@ -13,8 +13,19 @@ is a separate product distribution outside this build.
 The draft adds optional metadata on both export boundaries. Omit these
 fields for older readers with closed schemas. The wire version alone
 does not establish support. Candidate 0 replay uses its original
-[inputs](frozen/c0/) from the tagged commit `674abd79`, including the two
-source documents changed here. The other source files still match that pin.
+[inputs](frozen/c0/) from the tagged commit `674abd79`, including every
+source document that differs here. Keep C0 and C1 pins unchanged.
+Use each candidate’s exact source commit, manifest and authority map
+together. The moving branch previously advertised the C0 version after
+the export change. Use the frozen C0 commit for C0 interoperability.
+A strict reader of either frozen candidate can reject annotated exports.
+
+The producer includes the Protocol source digest in the shared Set 1
+inputs and every domain closure. Changing even the root version text
+therefore changes all six authority URIs. The engineering prefix
+`urn:bdp:rc7:` and declaration versions are independent of the wire
+version. Compare whole URIs. Never rewrite prefixes, substitute a new
+authority for a stored reference or infer installation from this bundle.
 
 Compared with the initial draft at `90bc586a`, Annotation owns
 `addComment` with a generic target. Issue exposes
@@ -37,7 +48,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`d8202e7c11348934208bdd6c818cc3f10decbbb4d8b1b057f6fc7012b07074a9`.
+`32e6e4ba38ff5ab2ca9ff28ac4118504de89d278376217ceaa5b372104bfcacf`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -45,16 +56,27 @@ and transfer behavior. The combined schema describes materialized values.
 Four standalone sequence hints are absent there. All shared operation
 entries agree. The three member files describe reference installations.
 Use the actual service's discovery results for installed addresses.
+Each reference installation contains one Package and one PackageDefinition
+in addition to the members. The gate validates 76 bodies and all 73
+links, reconstructs each document from its declaration and prose, and
+checks inherited fields, roles and the 289 resulting relationship positions.
+It cannot verify who installed a package on a server. Test the provenance
+of the installed Package separately. The three documents use unversioned,
+content-addressed fixture IDs. Deployed IDs can differ.
+
+For finite safe Call sequences, derive bounded delivery independently of
+the catalog's unpaged offers. A sequence of items and an array value have
+different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#pages).
 
 ## Reproduction by maintainers
 
-The inputs at BDP `2caa3945fdac9d9e748ee4f25b8656d1b4d7f8e3` and
-Lumen `e965e2923fd6be5932eb0a23a537fd50a142378e` produced two identical
-outputs with Python 3.11 and PyYAML 6.0.5. Regeneration requires access
+The unissued Protocol review sources in this tree and
+Lumen `0a188e571ec1108aac929a2b0ec46403697bacdd` produced two identical
+outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requires access
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect d8202e7c11348934208bdd6c818cc3f10decbbb4d8b1b057f6fc7012b07074a9
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect 32e6e4ba38ff5ab2ca9ff28ac4118504de89d278376217ceaa5b372104bfcacf
 diff -qr specs/generated/combined OUT
 ```
 
