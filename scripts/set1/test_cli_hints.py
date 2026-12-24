@@ -137,22 +137,32 @@ class CliHints(unittest.TestCase):
         bindings = {"east": "https://example.org/blog/"}
 
         def lower(value, *, reference=True, local=False, pinned=True):
-            if not reference or not isinstance(value, str):
+            if not reference:
                 return value
-            ref = {}
-            if value.startswith("//"):
-                name, _, value = value[2:].partition("/")
-                if local or name not in bindings:
-                    raise ValueError("foreign or unknown")
-                ref["scope"] = bindings[name]
-            resource, sep, revision = value.partition("@")
-            if any(part in ("", ".", "..", "-") for part in resource.split("/")):
-                raise ValueError("invalid id")
-            if sep:
-                if not pinned:
-                    raise ValueError("unpinned")
-                ref["rev"] = revision
-            return dict(ref, id=resource)
+            if isinstance(value, str):
+                ref = {}
+                if value.startswith("//"):
+                    name, _, value = value[2:].partition("/")
+                    if name not in bindings:
+                        raise ValueError("unknown")
+                    ref["scope"] = bindings[name]
+                ref["id"], sep, revision = value.partition("@")
+                if sep:
+                    ref["rev"] = revision
+            else:
+                # Explicit ResourceRef objects were already shape-checked.
+                # Preserve the value but enforce the parameter constraints.
+                ref = value
+            if local and ref.get("scope") is not None:
+                raise ValueError("foreign")
+            if not pinned and ref.get("rev") is not None:
+                raise ValueError("unpinned")
+            if ref.get("scope") != "uri":
+                resource = ref["id"]
+                if "@" in resource or any(part in ("", ".", "..", "-")
+                                          for part in resource.split("/")):
+                    raise ValueError("invalid id")
+            return ref
 
         for mount in ("/", "/blog/"):
             reads = []
@@ -180,6 +190,18 @@ class CliHints(unittest.TestCase):
             lower("//unknown/issues/42")
         with self.assertRaisesRegex(ValueError, "unpinned"):
             lower(remote, pinned=False)
+
+        with self.assertRaisesRegex(ValueError, "unpinned"):
+            lower(explicit, pinned=False)
+        with self.assertRaisesRegex(ValueError, "foreign"):
+            lower(pinned, local=True)
+        with self.assertRaisesRegex(ValueError, "invalid id"):
+            lower({"id": "A@r1"})
+        self.assertEqual(lower({"id": "x", "scope": None}, local=True), {"id": "x", "scope": None})
+        self.assertEqual(lower({"id": "x", "rev": None}, pinned=False), {"id": "x", "rev": None})
+        self.assertEqual(lower({"id": "A@r1"}, reference=False), {"id": "A@r1"})
+        uri = {"scope": "uri", "id": "mailto:a@example.org"}
+        self.assertEqual(lower(uri), {"scope": "uri", "id": "mailto:a@example.org"})
 
     def test_array_values(self):
         self.assertEqual(array_values(["a", "b,c"]), ["a", "b", "c"])

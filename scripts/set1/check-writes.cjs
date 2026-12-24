@@ -241,7 +241,12 @@ function command(verb, args) {
   const boolean = { type: "boolean" };
   const options = {
     create: { type: string, title: string, id: string, metadata: string, authority: string },
-    update: { target: string, priority: string, "unset-metadata": string, "if-revision": string },
+    update: {
+      target: string,
+      priority: string,
+      "unset-metadata": { ...string, multiple: true },
+      "if-revision": string,
+    },
     delete: { target: string, "if-revision": string, cascade: boolean, "dry-run": string },
   };
   const { values, positionals, tokens } = parseArgs({
@@ -250,11 +255,21 @@ function command(verb, args) {
     options: options[verb],
     allowPositionals: true,
   });
-  for (const key of ["target", "if-revision", "dry-run"]) {
+  for (const [key, option] of Object.entries(options[verb])) {
+    if (option.multiple) continue;
     assert.ok(
       tokens.filter((t) => t.kind === "option" && t.name === key).length <= 1,
       "repeated option",
     );
+  }
+  // The fixture receives decoded local IDs only. Remote binding belongs
+  // before this step. Never reinterpret a failed remote lookup locally.
+  function localId(id) {
+    assert.ok(
+      !id.includes("@") && id.split("/").every((part) => !["", ".", "..", "-"].includes(part)),
+      "invalid local ID",
+    );
+    return id;
   }
   const ids = values.target === undefined ? positionals : [...positionals, values.target];
   assert.equal(ids.length, verb === "create" ? 0 : 1, "target count");
@@ -265,15 +280,14 @@ function command(verb, args) {
         type: values.type,
         authority: values.authority,
         body: { title: values.title },
-        requestedId: values.id && { kind: "exact", value: values.id },
+        requestedId:
+          values.id === undefined ? undefined : { kind: "exact", value: localId(values.id) },
         metadata: values.metadata && JSON.parse(values.metadata),
       },
       "retry-1",
     );
   }
-  const target = { id: ids[0] };
-  // These fixtures bind local shorthand to an unpinned parameter.
-  assert.ok(target.id && !target.id.includes("@"), "unpinned target");
+  const target = { id: localId(ids[0]) };
   const change = { target };
   if (values["if-revision"] !== undefined) change.ifRevision = values["if-revision"];
   if (verb === "delete") {
@@ -289,8 +303,13 @@ function command(verb, args) {
     change.body = { kind: "merge", value: { priority: Number(values.priority) } };
   }
   if (values["unset-metadata"] !== undefined) {
-    const key = values["unset-metadata"].replaceAll("~", "~0").replaceAll("/", "~1");
-    change.metadata = { kind: "jsonpatch", operations: [{ op: "remove", path: `/${key}` }] };
+    const keys = values["unset-metadata"];
+    assert.equal(new Set(keys).size, keys.length, "duplicate removal");
+    const operations = keys.map((key) => ({
+      op: "remove",
+      path: "/" + key.replaceAll("~", "~0").replaceAll("/", "~1"),
+    }));
+    change.metadata = { kind: "jsonpatch", operations };
   }
   return project(verb, change, "retry-1");
 }
@@ -472,6 +491,35 @@ function exercise(schema) {
     "a/b",
   ]);
   assert.deepEqual(changed, expectedUpdate);
+  const edits = [
+    ["a/b", "/a~1b"],
+    ["c~d", "/c~0d"],
+  ];
+  for (const pair of [edits, edits.slice().reverse()]) {
+    const request = command("update", [
+      "--target",
+      target.id,
+      "--priority",
+      "0",
+      "--if-revision",
+      "007",
+      ...pair.flatMap(([key]) => ["--unset-metadata", key]),
+    ]);
+    assert.deepEqual(request, {
+      ...expectedUpdate,
+      arguments: {
+        ...expectedUpdate.arguments,
+        metadata: {
+          kind: "jsonpatch",
+          operations: pair.map(([, path]) => ({ op: "remove", path })),
+        },
+      },
+    });
+    assert.ok(schema("Args_update")(request.arguments));
+  }
+  for (const id of ["", "x/", "x/-", "//unknown/work/42", "../work", "a//b", "..", ".", "x@y"]) {
+    assert.throws(() => command("create", ["--type", "Task", "--id", id]), /invalid local ID/);
+  }
   check("update", changed.arguments);
   assert.throws(() => command("delete", [target.id, "work/43", "--dry-run=false"]), /target count/);
   check("create", full);
@@ -562,9 +610,33 @@ function exercise(schema) {
       ["--target", target.id + "@r1", ...edit],
     ])
       assert.throws(() => invoke(args));
+    const write = verb === "delete" ? ["--dry-run=false"] : edit;
+    for (const id of ["", "x/", "x/-", "//unknown/work/42", "../work", "a//b", "..", ".", "x@y"]) {
+      for (const operand of [[id], ["--target", id]]) {
+        assert.throws(() => invoke([...operand, ...write]), /invalid local ID/);
+      }
+    }
+    assert.throws(
+      () => invoke(["--target", target.id, "--target=" + target.id, ...write]),
+      /repeated option/,
+    );
+    if (verb === "delete") {
+      for (const flag of ["true", "false"])
+        assert.throws(
+          () => invoke([...positional, "--dry-run=true", "--dry-run=" + flag]),
+          /repeated option/,
+        );
+    } else {
+      assert.throws(() => invoke([...positional, "--priority", "1"]), /repeated option/);
+      assert.throws(
+        () => invoke([...positional, "--unset-metadata", "a/b", "--unset-metadata=a/b"]),
+        /duplicate removal/,
+      );
+    }
     assert.deepEqual(calls, []);
     invoke(positional);
     invoke(["--target", target.id, ...edit, "--if-revision", "007@x"]);
+    invoke(["x/%2D", ...edit]);
     const expected =
       verb === "update"
         ? { target, body: { kind: "merge", value: { priority: 0 } } }
@@ -572,6 +644,7 @@ function exercise(schema) {
     assert.deepEqual(calls, [
       { arguments: expected, idempotencyKey: "retry-1" },
       { arguments: { ...expected, ifRevision: "007@x" }, idempotencyKey: "retry-1" },
+      { arguments: { ...expected, target: { id: "x/%2D" } }, idempotencyKey: "retry-1" },
     ]);
   }
   for (const cascade of [false, true]) {
