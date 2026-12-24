@@ -179,8 +179,18 @@ table with the generated OpenAPI catalog. Use the
 Use POST Call for the full contract. A client MAY choose
 [GET Call](protocol.lumen.md#s5-2) for a known safe operation and
 query-compatible arguments, including installed Show and List. Use
-POST for provenance, parent links, retry keys or sensitive inputs. Resolve
-client remote names locally before constructing any URL. Never send
+POST for provenance, parent links and retry keys.
+
+Before constructing a URL, check the resolved input declarations. Choose
+POST for any supplied `metadata.sensitive: true` parameter or other input
+known to be sensitive. Never infer sensitivity from names or construct a
+GET URL to decide whether POST is needed. A required marked parameter
+without a default excludes GET. Leave omitted optional or defaulted
+parameters absent. Never switch methods on refusal.
+
+For GET Call use form encoding, including for local reference pins.
+Encode a literal plus as `%2B`. Both `+` and `%20` represent space.
+Resolve client remote names locally before constructing any URL. Never send
 them as HTTP scope. Use GET metadata fields and `Accept` without a
 Request. Validate the whole JSON Outcome with its correlation fields.
 Keep `bdp-format` and `bdp-page-size` as HTTP controls, separate from

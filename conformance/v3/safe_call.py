@@ -1,7 +1,7 @@
 """Offline RC8 HTTP examples. Exercise generated contracts, not a live service."""
 import json
 import re
-from urllib.parse import unquote
+from urllib.parse import unquote_plus, urlencode
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -9,8 +9,16 @@ from jsonschema import Draft202012Validator
 from grade import need
 
 
+def sensitive(parameter):
+    """Check the semantic constraint inside the open metadata map."""
+    metadata = parameter.get("metadata", parameter.get("$metadata", {}))
+    marker = metadata.get("sensitive", False)
+    need(type(marker) is bool, "sensitive must be boolean")
+    return marker
+
+
 def query(parameters, raw):
-    """Resolved types used in these examples. No form decoding or JSON sniffing."""
+    """Decode form components once, then bind the resolved types used here."""
     def scalar(kind, text):
         if kind == "string":
             return text
@@ -24,13 +32,14 @@ def query(parameters, raw):
             return text == "true"
         raise ValueError("not a supported scalar")
 
-    need(not re.search(r"\+|%(?![0-9a-fA-F]{2})", raw), "query encoding")
+    need(not re.search(r"%(?![0-9a-fA-F]{2})", raw), "query encoding")
     args = {}
     for pair in raw.split("&") if raw else ():
         name, sep, value = pair.partition("=")
-        name, value = unquote(name, errors="strict"), unquote(value, errors="strict")
+        name, value = unquote_plus(name, errors="strict"), unquote_plus(value, errors="strict")
         need(sep and name in parameters and not name.startswith("bdp-"), "unexpected argument")
         param = parameters[name]
+        need(not sensitive(param), "input requires POST")
         if param["type"] == "array":
             args.setdefault(name, []).append(scalar(param["items"]["type"], value))
         else:
@@ -45,8 +54,11 @@ def query(parameters, raw):
 
 def permits_get(op):
     def compatible(name, field):
+        marked = sensitive(field)
         if "default" in field or field.get("optional"):
             return True
+        if marked:
+            return False
         item = field["items"] if field["type"] == "array" else field
         return not name.startswith("bdp-") and item["type"] in ("string", "model.integer", "bool", "ref")
 
@@ -105,6 +117,24 @@ def check_calls(payload, catalog, owners, protocol):
         validate("Reply", reply)
         return reply
 
+    # Compare installed metadata with compact $metadata for every input.
+    for package in ("annotation", "issue", "memory"):
+        compact = yaml.safe_load(payload[package + ".yaml"])["operations"]
+        for member in json.loads(payload[package + ".members.json"]):
+            if member["type"] == "Operation":
+                op = compact[member["body"]["memberName"]]
+                for parameter in member["body"]["signature"].get("parameters", []):
+                    source = op["parameters"][parameter["name"]]
+                    need(sensitive(parameter) == sensitive(source), "sensitivity reflection")
+    for key in ("metadata", "$metadata"):
+        need(not sensitive({key: {"sensitive": False}}), "explicit false")
+        for invalid in (0, 1, None, "true", [], {}):
+            try:
+                sensitive({key: {"sensitive": invalid}})
+            except ValueError:
+                continue
+            raise ValueError("accepted a nonboolean sensitivity marker")
+
     show = core["show"]
     need(permits_get(show) and permits_get(core["list"]), "compatible Core reads")
     need(permits_get(core["export"]), "backup exception must override compatible inputs")
@@ -129,7 +159,46 @@ def check_calls(payload, catalog, owners, protocol):
     pin = "target=issues%2F42%40r7"
     need(invoke("core/show", show, "GET", pin, allowed=False) == 403, "access")
     need(invoke("core/show", show, "GET", pin, replacement=forget) == 405, "rebound writer")
+
+    def client(op, args, private=False):
+        # Choose before encoding. An attempted GET would expose the value
+        # even if the service refused it.
+        if private or not permits_get(op) or any(sensitive(op["parameters"][k]) for k in args):
+            return "POST", "", {"arguments": args}
+        return "GET", urlencode(args), None
+
+    # Exercise a hypothetical marked scalar using the ordinary List argument
+    # shape. No installed Core parameter acquires a marker from this example.
     need(not calls, "refusal dispatched")
+    for key in ("metadata", "$metadata"):
+        before = len(calls)
+        marked = {"type": "model.integer", key: {"sensitive": True}}
+        variants = [dict(core["list"], parameters={"limit": marked | extra})
+                    for extra in ({}, {"optional": True}, {"default": 8})]
+        required, optional, defaulted = variants
+        for raw in ("", "limit="):
+            need(invoke("core/list", required, "GET", raw) == 405, "GET unavailable")
+        for operation in (optional, defaulted):
+            for raw in ("limit=", "%6Cimit=8", "limit=8&limit=8"):
+                need(invoke("core/list", operation, "GET", raw) == 400, "marked input in query")
+        need(len(calls) == before, "refusal dispatched")
+        for operation, effective in [(optional, {}), (defaulted, {"limit": 8})]:
+            invoke("core/list", operation, "GET", "")
+            need(calls[-1][2] == effective, "omitted marked input")
+        for operation in variants:
+            need(operation["safe"] is True, "sensitivity changed safety")
+            invoke("core/list", operation, "POST", {"arguments": {"limit": 8}})
+            need(calls[-1][0] == "POST" and calls[-1][2] == {"limit": 8}, "POST binding")
+
+        for operation in variants:
+            method, search, request = client(operation, {"limit": 8})
+            need(method == "POST" and not search and request["arguments"] == {"limit": 8},
+                 "marked input exposed")
+        need(client(defaulted, {}) == ("GET", "", None), "client supplied default")
+    need(client(core["list"], {"limit": 8}, private=True)[0] == "POST", "other sensitive data")
+    ordinary = dict(show, parameters={"token": {"type": "string", "metadata": {"sensitive": False}}})
+    need(client(ordinary, {"token": "a+b c"}) == ("GET", "token=a%2Bb+c", None),
+         "inferred sensitivity from name")
     for name, op, raw, args in [
         ("show", show, pin, {"target": {"id": "issues/42", "rev": "r7"}}),
         ("show", show, "target=issues/42@end", {"target": {"id": "issues/42", "rev": "end"}}),
@@ -146,10 +215,19 @@ def check_calls(payload, catalog, owners, protocol):
               "format": {"type": "string", "optional": True}}
     need(query(fields, "") == query(fields, "trace=false&count=8") == {"count": 8, "trace": False},
          "implicit/explicit defaults")
+    section = protocol.split("###### [call-safe-get]", 1)[1].split("###### ", 1)[0]
+    raw = re.search(r"`\?([^`]+)`", section)[1]
+    expected = json.loads(section.split("```json\n", 1)[1].split("\n```", 1)[0])
+    example_fields = {"target": fields["target"], "label": {"type": "string"}, "tag": fields["tag"]}
+    need(query(example_fields, raw) == expected == {
+        "target": {"id": "x/%2D", "rev": "r 1+@a%2B"},
+        "label": "x@r 1+", "tag": ["a b", "a+b", "a b"],
+    }, "GET form example")
+    need(query({"a b": {"type": "string"}}, "a+b=%252B") == {"a b": "%2B"}, "form name")
     args = query(fields, "tag=a%20b&format=false&tag=&tag=a%20b&target=x%2F%252D%40r%40a%2B")
     need(args["tag"] == ["a b", "", "a b"] and args["format"] == "false"
          and args["target"] == {"id": "x/%2D", "rev": "r@a+"}, "typed query")
-    for raw in ("count=01", "count=1&%63ount=2", "tag=a+b", "tag=%", "trace=False", "tag=%ff"):
+    for raw in ("count=01", "count=1&%63ount=2", "tag=%", "trace=False", "tag=%ff"):
         try:
             query(fields, raw)
         except ValueError:

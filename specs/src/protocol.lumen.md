@@ -163,7 +163,8 @@ Leave ordinary strings unchanged. This rule creates no routes and does
 not by itself authorize GET Call.
 
 Use `id` for current state or `id@rev` for an exact pin. Decode the query
-value exactly once under [§3.1](#s3-1), then split at the first `@`.
+value exactly once under [§3.1](#s3-1), using [form decoding](#s5-2)
+for GET Call, then split at the first `@`.
 Bind the part before it, or the whole value if absent, as `id`. Omit
 `scope`. Without a separator omit `rev`. Otherwise preserve the entire
 suffix as the opaque `rev`, including any further `@`. Never decode
@@ -1689,10 +1690,13 @@ checked. If the binding changes, refuse or repeat validation, including
 authorization, against the replacement before execution. Never retry a
 refused GET as POST or through another binding.
 
-For GET require no body. Split query pairs at `&` and each pair at
-its first `=` before UTF-8 percent decoding names and values once.
-Encode spaces as `%20` and literal plus as `%2B`. Reject raw `+`
-with 400 `invalid-parameter` to avoid ambiguous form decoding.
+For GET Call require no body. Use UTF-8 form decoding. Split the raw
+query at `&` and each pair at its first `=`. In each name and value
+replace raw `+` with space, then percent-decode once and decode as
+UTF-8. Thus `+` and `%20` both yield space, `%2B` yields literal plus
+and `%252B` yields the three characters `%2B`. Apply this before type
+binding, including the split between ID and opaque revision. Never
+decode again or apply form decoding to path segments.
 Separate Protocol controls, then bind exact declared names. Use literal
 strings (including empty strings), lowercase `true` and `false`, JSON
 number syntax for numeric types and [local references](#s1-2) for typed
@@ -1700,6 +1704,30 @@ references. Enforce declared formats, ranges and constraints. Resolve
 aliases first. Repeat a name for elements of a one-dimensional array
 of these types, preserving order and duplicates even for a single element.
 Apply the same omission, default and requiredness rules as POST.
+
+For example, given a reference `target`, a string `label` and a string
+array `tag`, this GET Call query binds the following POST arguments.
+
+`?target=x%2F%252D%40r+1%2B%40a%252B&label=x%40r+1%2B&tag=a+b&tag=a%2Bb&tag=a%20b`
+
+```json
+{
+  "target": {"id": "x/%2D", "rev": "r 1+@a%2B"},
+  "label": "x@r 1+",
+  "tag": ["a b", "a+b", "a b"]
+}
+```
+
+An input marked `metadata.sensitive: true` under
+[Model](packages/model/model.lumen.md#parameterdeclaration) has no URL
+encoding. If required without a default, GET is unavailable for the
+operation (405). Otherwise GET may omit it and normal defaults apply.
+Reject any supplied occurrence of such an input on an otherwise eligible
+GET with 400 `invalid-parameter` before dispatch, even if empty or equal
+to its default. Do not echo the value in diagnostics. Clients MUST choose
+POST before constructing a URL for any supplied sensitive argument,
+including other data known to be sensitive. Never probe with GET first.
+Supply it in POST `arguments`. The operation retains its safety guarantee.
 
 A required input without a default must have a query encoding.
 A name starting with `bdp-` cannot bind an argument on GET. A required

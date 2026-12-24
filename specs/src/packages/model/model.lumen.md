@@ -720,6 +720,21 @@ Never infer safety from a legacy `pure` marker alone.
 
 An absent effect marker means unknown. Reject contradictory declarations. Parameter names MUST be distinct. An operation with a declared domain error reports it separately from its success schema.
 
+#### [parameter-sensitivity] Declare sensitive operation inputs
+
+On an operation input, `ParameterDeclaration.metadata.sensitive` is an
+optional boolean. Reject a declaration with any other value, including
+null. Reflect the Lumen parameter attribute `---sensitive: true` as
+`"sensitive": true` in that parameter’s `metadata`. Preserve an explicit
+false. The marker applies to the entire supplied argument, including
+every array element. It leaves the type, default and requiredness intact.
+
+True excludes the argument from URLs under [GET Call](../../protocol.lumen.md#s5-2).
+False or absence adds no restriction and gives no assurance that a value
+is safe to disclose. Never infer sensitivity from a parameter name.
+This input rule changes neither operation safety nor the rules for
+service metadata. It supplies no general confidentiality guarantee.
+
 #### [parameter-default] Apply literal defaults at the service
 
 A parameter may declare a `default` containing any JSON value that satisfies
