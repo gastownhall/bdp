@@ -5,6 +5,10 @@ import unittest
 
 def resolve(uri, trusted, installed, offline, retrieve=None):
     # Each fixture value includes definition bytes and transitive import pins.
+    if uri not in trusted:
+        raise ValueError("untrusted authority")
+    if uri in installed and installed[uri] != trusted[uri]:
+        raise ValueError("conflicting installation")
     candidate = offline.get(uri, installed.get(uri))
     if candidate is None and retrieve is not None and uri.startswith("https://"):
         candidate = retrieve(uri)
@@ -22,6 +26,34 @@ class Authority(unittest.TestCase):
         self.assertNotEqual((urn, "Task"), (url, "Task"))
         self.assertEqual(resolve(urn, trusted, installed, {}, self.fail), copy)
         self.assertEqual(resolve(url, trusted, installed, {url: copy}, self.fail), copy)
+
+        calls = []
+
+        def retrieve(key):
+            calls.append(key)
+            return copy
+
+        wrong = (b"Tasks", (("common", "a"), ("base", "c")))
+        for known, bindings, cache in [
+            ({}, {}, {}),
+            (trusted, {url: wrong}, {url: copy}),
+            (trusted, {url: wrong}, {}),
+            (trusted, {url: copy}, {url: wrong}),
+        ]:
+            before = bindings.copy()
+            with self.assertRaises(ValueError):
+                resolve(url, known, bindings, cache, retrieve)
+            self.assertEqual(calls, [])
+            self.assertEqual(bindings, before)
+        self.assertEqual(resolve(url, trusted, installed, {}, retrieve), copy)
+        self.assertEqual(calls, [url])
+
+        def unreachable(uri):
+            raise ConnectionError(uri)
+
+        with self.assertRaises(ConnectionError):
+            resolve(url, trusted, installed, {}, unreachable)
+        self.assertEqual(resolve(url, trusted, installed, {url: copy}, unreachable), copy)
         self.assertEqual(resolve(url, trusted, installed, {}, trusted.get), copy)
         for bad in [(b"Other", copy[1]), (copy[0], (("common", "a"), ("base", "c")))]:
             with self.assertRaises(ValueError):

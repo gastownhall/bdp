@@ -101,20 +101,79 @@ module.exports = (schema) => {
   );
 
   const principal = (id, basis = "channel-authenticated") => ({ id: `urn:test:${id}`, basis });
-  const installed = (installer) => ({
-    inception: "create",
-    committedAt: "2026-12-23T12:00:00Z",
-    principals: [principal("editor")],
-    creation: { principals: [principal(installer), principal("publisher", "writer-supplied")] },
-  });
   const evidence = (p) =>
     p?.creation?.principals?.filter((v) => v.basis === "channel-authenticated");
-  for (const who of ["B", "C"]) {
-    const p = installed(who);
+  const authored = { ...envelope(definition), metadata: { author: "A" } };
+  const scopes = new Map();
+  function install(scope, installer, candidate) {
+    if (!schema("Package")(candidate)) throw new Error("invalid binding");
+    assert.deepEqual(candidate.definition, authored.id);
+    const principals = [principal(installer), principal("A", "writer-supplied")];
+    const provenance = {
+      inception: "create",
+      committedAt: "2026-12-23T12:00:00Z",
+      principals,
+      creation: { principals },
+    };
+    assert.ok(schema("Provenance")(provenance));
+    scopes.set(scope, { body: candidate, provenance });
+  }
+  const expected = new Map();
+  for (const [scope, who] of [
+    ["east", "B"],
+    ["west", "C"],
+  ]) {
+    assert.throws(() => install(scope, "failed", missing), /invalid binding/);
+    assert.ok(!scopes.has(scope));
+    assert.deepEqual(scopes, expected);
+    const candidate = structuredClone(binding);
+    candidate.members[memberName].id = `actions/${scope}/42`;
+    const principals = [
+      { id: `urn:test:${who}`, basis: "channel-authenticated" },
+      { id: "urn:test:A", basis: "writer-supplied" },
+    ];
+    const initial = {
+      body: structuredClone(candidate),
+      provenance: {
+        inception: "create",
+        committedAt: "2026-12-23T12:00:00Z",
+        principals,
+        creation: { principals },
+      },
+    };
+    expected.set(scope, initial);
+    install(scope, who, candidate);
+    assert.deepEqual(scopes, expected);
+    const record = scopes.get(scope);
+    assert.deepEqual(evidence(record.provenance), [principal(who)]);
+    const before = structuredClone(record);
+    assert.throws(() => install(scope, "replacement", missing), /invalid binding/);
+    assert.deepEqual(scopes.get(scope), before);
+    assert.deepEqual(scopes, expected);
+    record.metadata = { label: "edited" };
+    record.provenance = {
+      ...record.provenance,
+      committedAt: "2026-12-23T13:00:00Z",
+      principals: [principal("editor")],
+    };
+    expected.set(scope, {
+      body: initial.body,
+      metadata: { label: "edited" },
+      provenance: {
+        ...initial.provenance,
+        committedAt: "2026-12-23T13:00:00Z",
+        principals: [{ id: "urn:test:editor", basis: "channel-authenticated" }],
+      },
+    });
+    assert.deepEqual(scopes, expected);
+    const p = scopes.get(scope).provenance;
     assert.ok(schema("Provenance")(p));
+    assert.deepEqual(p.creation, before.provenance.creation);
     assert.deepEqual(evidence(p), [principal(who)]);
     assert.equal(evidence({ ...p, creation: undefined }), undefined);
     assert.deepEqual(evidence({ ...p, creation: { principals: [] } }), []);
   }
+  assert.deepEqual(scopes.get("east").body.definition, scopes.get("west").body.definition);
+  assert.deepEqual(evidence(scopes.get("east").provenance), [principal("B")]);
   assert.equal(evidence(undefined), undefined);
 };

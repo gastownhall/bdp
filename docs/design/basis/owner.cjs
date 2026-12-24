@@ -52,6 +52,38 @@ module.exports = (model) => {
   // The revision in an otherwise valid entry must match the observed owner.
   const matches = (value, observed) =>
     detached(value) && value.source.id === observed.id && value.source.rev === observed.rev;
+  // Select stored fields from this one occurrence. A requested source
+  // cannot materialize a nested property, even on a pinned read.
+  const select = (value, names) =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => names.includes(key)));
+  assert.deepEqual(select(link, ["target", "source"]), { target: link.target });
+  assert.deepEqual(select(link, ["source"]), {});
+  assert.deepEqual(select(link, ["weight"]), { weight: 7 });
+
+  // Reversing the walk changes the next endpoint, never the edge.
+  const expectedEntry = structuredClone(entry);
+  const expectedEdge = structuredClone(edge);
+  const walk = (start) => {
+    if (start === edge.target.id) return { next: edge.source, entry, edge };
+    if (start === edge.source.id) return { next: edge.target, entry, edge };
+    throw new Error("not incident");
+  };
+  const forward = walk("A");
+  const reverse = walk("B");
+  assert.deepEqual(forward.next, { id: "B" });
+  assert.deepEqual(reverse.next, { id: "A", rev: "r7" });
+  for (const result of [forward, reverse]) {
+    assert.deepEqual(result.entry, expectedEntry);
+    assert.deepEqual(result.edge, expectedEdge);
+  }
+  assert.deepEqual(reverse.next, owner.id);
+  assert.deepEqual(reverse.edge, walk("A").edge);
+  assert.ok(matches(reverse.entry, owner.id));
+  assert.ok(!matches({ ...entry, source: link.target }, owner.id));
+  assert.deepEqual(reverse.edge.target, link.target);
+  assert.equal(reverse.edge.pointer, "/links/0/target");
+  assert.ok(!Object.hasOwn(reverse.entry.arc, "source"));
+
   const current = { id: "A", rev: "r8" };
   const unversioned = { id: "A" };
   assert.ok(matches(entry, owner.id));

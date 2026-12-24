@@ -36,6 +36,34 @@ module.exports = (schema, chapter) => {
   assert.throws(() => install([{ ...note, access: "computed" }]), /computed default/);
   const defaults = install(record.properties);
   assert.deepEqual(defaults, { priority: 2, note: null });
+  const settled = new Map();
+  function write(key, mode, body, currentDefaults) {
+    if (settled.has(key)) return settled.get(key);
+    const fresh = mode === "create" || mode === "revive";
+    const candidate = fresh ? { ...currentDefaults, ...body } : { ...body };
+    if (!valid(candidate)) throw new Error("invalid stored body");
+    settled.set(key, candidate);
+    return candidate;
+  }
+  const expected = new Map([
+    ["one", { priority: 2, note: null }],
+    ["two", { priority: 0, note: null }],
+  ]);
+  assert.deepEqual(write("one", "create", {}, defaults), expected.get("one"));
+  assert.deepEqual(write("two", "create", { priority: 0 }, defaults), expected.get("two"));
+  assert.deepEqual(settled, expected);
+  assert.throws(() => write("three", "create", { priority: null }, defaults), /invalid stored/);
+  assert.deepEqual(settled, expected);
+  const changed = install([{ ...priority, default: 3 }, note, comment]);
+  expected.set("four", { priority: 3, note: null });
+  assert.deepEqual(write("four", "revive", {}, changed), expected.get("four"));
+  assert.deepEqual(settled, expected);
+  assert.deepEqual(write("one", "create", {}, changed), expected.get("one"));
+  assert.deepEqual(settled, expected);
+  for (const mode of ["replace", "retype"]) {
+    assert.throws(() => write(mode, mode, { note: null }, changed), /invalid stored/);
+    assert.deepEqual(settled, expected);
+  }
   assert.ok(valid(defaults));
   assert.ok(!valid({ ...defaults, priority: null }));
   assert.ok(!valid({})); // Missing on live replacement or retype.

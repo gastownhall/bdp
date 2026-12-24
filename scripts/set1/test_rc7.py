@@ -130,6 +130,83 @@ class ProviderExamples(unittest.TestCase):
                 self.assertEqual(compare((None, name), (None, "game/character"), all_types),
                                  (exact, isa))
 
+    def test_ad_hoc_authoring_before_install(self):
+        # This fixture admits ad hoc writes. Existing values are never
+        # re-resolved by a later change to the installed bindings.
+        mounts = {}
+        document = yaml.safe_load("type: game/character\nname: Merlin\n")
+
+        def bind(data):
+            name = data["type"]
+            if "authority" in data:
+                uri = data["authority"]
+                if uri is None:
+                    return None, name
+                if (uri, name) not in mounts.values():
+                    raise ValueError("unresolved authority or member")
+                return uri, name
+            if name in mounts:
+                return mounts[name]
+            if any(key.split("/")[0] == name.split("/")[0] for key in mounts):
+                raise ValueError("unknown bound member")
+            return None, name
+
+        stored = bind(document)
+        mounts["game/character"] = ("urn:example:game", "character")
+        self.assertEqual(bind(document), ("urn:example:game", "character"))
+        self.assertEqual(stored, (None, "game/character"))
+        self.assertEqual(bind(document | {"authority": None}), stored)
+        self.assertEqual(bind({"type": "character", "authority": "urn:example:game"}),
+                         mounts["game/character"])
+        with self.assertRaises(ValueError):
+            bind({"type": "game/charcter"})
+        with self.assertRaises(ValueError):
+            bind(document | {"authority": "urn:example:game"})
+
+    def test_edit_through_recognized_ancestor(self):
+        bundle = ROOT / "specs/generated/combined"
+        members = json.loads((bundle / "issue.members.json").read_text())
+        records = {row["body"]["memberName"]: row["body"] for row in members
+                   if row["type"] == "BeadType"}
+        issue, gate = records["Issue"], records["Gate"]
+        parent = {"authority": issue["packageAuthority"], "type": "Issue"}
+        self.assertIn(parent, gate["supertypes"])
+        fields = {p["name"]: p for p in issue["bodySchema"]["properties"]}
+        effective = {p["name"]: p for p in gate["bodySchema"]["properties"]}
+        self.assertEqual((len(fields), len(effective)), (39, 45))
+        for name, field in fields.items():
+            self.assertEqual(effective[name], field)
+        self.assertNotIn("awaitId", fields)
+        self.assertIn("awaitId", effective)
+        original = {"type": "Gate", "authority": gate["packageAuthority"], "body": {
+            "title": "before", "priority": 0, "status": "open", "dependencies": [], "awaitId": "job-7"}}
+
+        def edit(changes):
+            for key in changes:
+                if key not in fields or fields[key].get("access") in ("readonly", "computed"):
+                    raise ValueError("not writable through Issue")
+            return original | {"body": original["body"] | changes}
+
+        # Snapshot before the helper can modify nested values. JSON distinguishes
+        # false from zero and preserves the presence of every child field.
+        def snapshot(record):
+            return json.dumps(record, sort_keys=True, allow_nan=False)
+
+        before = snapshot(original)
+        expected = json.loads(before)
+        expected["body"]["title"] = "after"
+        changed = edit({"title": "after"})
+        self.assertEqual(snapshot(changed), snapshot(expected))
+        self.assertEqual(snapshot(original), before)
+        self.assertEqual(effective["ready"]["access"], "computed")
+        self.assertEqual(effective["dependencies"]["access"], "readonly")
+        for key, attempted in [("ready", True), ("dependencies", []), ("awaitId", "job-8")]:
+            with self.subTest(field=key):
+                with self.assertRaisesRegex(ValueError, "not writable through Issue"):
+                    edit({"title": "partial", key: attempted})
+                self.assertEqual(snapshot(original), before)
+                self.assertEqual(snapshot(changed), snapshot(expected))
+
     def test_shared_type_filter_contract(self):
         defs = json.loads((ROOT / "specs/generated/set1/set1.schema.json").read_text())["$defs"]
         for verb, field in [("list", "where"), ("update", "precondition"), ("delete", "precondition")]:
