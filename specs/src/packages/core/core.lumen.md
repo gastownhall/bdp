@@ -66,6 +66,13 @@ type Alias is Bead {
 
 ##### [alias-single-hop] Resolve an alias once
 
+An alias MUST identify a non-alias target in the same scope. Enforce
+this invariant on writes as well as resolution. A create, retarget or
+type change MUST NOT introduce a foreign target, a chain or a cycle,
+including by turning the current target of an unpinned alias into
+another Alias. Check the resulting state atomically. A refused write
+leaves every affected resource and its revision unchanged.
+
 Ordinary Show of an Alias returns the Alias bead at its own identity.
 Its target is reference data. Reading or writing the alias by ID MUST
 NOT implicitly redirect the operation to the target.
