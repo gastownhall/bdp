@@ -508,9 +508,14 @@ module.exports = (validate) => {
     creations: created,
   });
   assert.deepEqual(executions, Array(6).fill("r5"));
+  // Pins are opaque. A lexically greater token must fail too.
+  const retired = state();
+  assert.deepEqual(revive("z-other", { title: "wrong" }), [412, "revision-mismatch"]);
+  assert.deepEqual(state(), retired);
+  assert.deepEqual(executions.slice(6), ["z-other"]);
   // Acquiring the new pin is a separate decision from a stale retry.
   assert.deepEqual(revive("r8", { title: "three" }), [200, "r9"]);
-  assert.deepEqual(executions, [...Array(6).fill("r5"), "r8"]);
+  assert.deepEqual(executions, [...Array(6).fill("r5"), "z-other", "r8"]);
   assert.deepEqual(state(), {
     head: "r9",
     pins: new Map([

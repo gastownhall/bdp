@@ -541,10 +541,10 @@ module.exports = (wire, schema) => {
     }
     const { locale } = bind(fields, fieldsIn);
     const extra = getExtras(fields, headers);
-    const vary = ["accept", "bdp-meta-locale", "bdp-request-metadata"];
+    const vary = ["accept", "bdp-version", "bdp-meta-locale", "bdp-request-metadata"];
     const value = [200, { id: "posts/8", locale, compact: extra.compact ?? false }];
     if (reusable) {
-      assert.deepEqual(vary, ["accept", "bdp-meta-locale", "bdp-request-metadata"]);
+      assert.deepEqual(vary, ["accept", "bdp-version", "bdp-meta-locale", "bdp-request-metadata"]);
       cache.push({ target: url, sent: new Map(headers), vary, value: structuredClone(value) });
     }
     return value;
@@ -555,6 +555,7 @@ module.exports = (wire, schema) => {
       const before = called.length;
       const entries = [
         ["accept", "application/json"],
+        ["bdp-version", "0.2.3-rc.8"],
         ...Object.entries(h).map(([k, v]) => [k.toLowerCase(), JSON.stringify(v)]),
       ];
       assert.deepEqual(fetchPublic(url, new Map(entries), reusable), result);
@@ -569,6 +570,21 @@ module.exports = (wire, schema) => {
     read(unknown, 1, [400, "invalid-parameter"]);
     read({}, 1, en, false);
     read({}, 1, en);
+    // Same selected contract, different header presence. The generic
+    // cache must miss, just as for a different Accept range. Only the
+    // origin recognizes the otherwise unknown metadata field.
+    for (const selection of [
+      [["accept", "application/json"]],
+      [
+        ["accept", "application/json;q=0.9"],
+        ["bdp-version", "0.2.3-rc.8"],
+      ],
+    ]) {
+      const before = called.length;
+      const changed = new Map([...selection, ["bdp-meta-other", "true"]]);
+      assert.deepEqual(fetchPublic(url, changed), [400, "invalid-parameter"]);
+      assert.deepEqual(called.slice(before), [url]);
+    }
     read(unknown, 0, en);
     read({ ...unknown, ...french }, 1, [400, "invalid-parameter"]);
     read(french, 1, fr);
