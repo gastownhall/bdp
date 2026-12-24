@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:core
+authority: urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:core
 imports:
   model:
-    authority: urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model
+    authority: urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -463,6 +463,7 @@ beadSchemas:
     - const: not-acceptable
     - const: committed-result-unavailable
     - const: upstream-failure
+    - const: outcome-unknown
   ServiceDescriptor:
     properties:
       version:

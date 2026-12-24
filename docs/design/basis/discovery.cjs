@@ -54,10 +54,9 @@ function index(title, base, members) {
   const entries = new Map();
   for (const { id, name, about, visible, installed } of members) {
     if (!visible || !installed) continue;
-    const path = id
-      .split("/")
-      .map((part) => (part === "-" ? "%2D" : encodeURIComponent(part)))
-      .join("/");
+    const parts = id.split("/");
+    assert.ok(!parts.includes("-"), "invalid ID segment");
+    const path = parts.map(encodeURIComponent).join("/");
     const url = new URL(base);
     url.pathname += path;
     const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
@@ -77,6 +76,34 @@ module.exports = (protocol) => {
   const root = JSON.parse(example("s4-1", "json"));
   assert.ok(!Object.hasOwn(root, "base"));
   const publicRoot = "https://example.org/stores/a/";
+  // Split the raw route before decoding the target. An encoded hyphen
+  // cannot introduce an action, even at the mount root.
+  for (const mount of ["/", "/stores/a/"]) {
+    const calls = [];
+    function route(raw) {
+      assert.ok(raw.startsWith(mount));
+      const parts = raw.slice(mount.length).split("/");
+      const fence = parts.indexOf("-");
+      const target = (fence < 0 ? parts : parts.slice(0, fence)).map(decodeURIComponent);
+      if (target.includes("-")) return [400, "invalid-parameter"];
+      calls.push([target.join("/"), fence < 0 ? "show" : parts[fence + 1]]);
+      return [200];
+    }
+    for (const escape of ["%2D", "%2d"]) {
+      for (const path of [escape, `${escape}/list`, `op/${escape}/-/call`]) {
+        assert.deepEqual(route(mount + path), [400, "invalid-parameter"]);
+      }
+    }
+    assert.deepEqual(calls, []);
+    route(`${mount}-/list`);
+    route(`${mount}op/%252D/-/call`);
+    route(`${mount}a-b/--/-x`);
+    assert.deepEqual(calls, [
+      ["", "list"],
+      ["op/%2D", "call"],
+      ["a-b/--/-x", "show"],
+    ]);
+  }
   const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
   assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8");
   assert.equal(root.version, "0.2.3-rc.8");
@@ -215,10 +242,13 @@ module.exports = (protocol) => {
     index("Operations", publicRoot, [rich]),
     "# Operations\n\n- [go\\]\\(other\\) \\# More](https://example.org/stores/a/actions/42) — \\*Now\\* \\[extra\\]\\(here\\) \\<b\\>",
   );
-  const twin = { ...member, id: "sys/packages/team/-/rename" };
+  for (const id of ["-", "-/list", "op/-/call", "op/-"]) {
+    assert.throws(() => index("Operations", publicRoot, [{ ...member, id }]), /invalid ID segment/);
+  }
+  const twin = { ...member, id: "sys/packages/a-b/--/%2D/rename" };
   assert.equal(
     index("Operations", publicRoot, [member, twin]),
     example("s4-7") +
-      "\n- [rename](https://example.org/stores/a/sys/packages/team/%2D/rename) — Rename a ticket.",
+      "\n- [rename](https://example.org/stores/a/sys/packages/a-b/--/%252D/rename) — Rename a ticket.",
   );
 };

@@ -225,9 +225,11 @@ governs its use. Clients can interpret the Problem without the extension.
 ### ProblemCode
 
 This code lets clients recognize a fault without parsing its human-readable detail.
+For a 503 refusal, distinguish known non-execution, an uncertain outcome
+and a known commit with a lost result under the [Call retry rules](../../protocol.lumen.md#s5-8).
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable" | "upstream-failure"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "committed-result-unavailable" | "upstream-failure" | "outcome-unknown"
 ```
 
 ## Discovery · `GET /`

@@ -200,7 +200,11 @@ try {
   delete original.ServiceDescriptor.properties.base;
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
-  original.ProblemCode.enum.push("committed-result-unavailable", "upstream-failure");
+  original.ProblemCode.enum.push(
+    "committed-result-unavailable",
+    "upstream-failure",
+    "outcome-unknown",
+  );
   delete original.OutputFormat;
   const fields = original.Operation.properties;
   delete fields.produces;
@@ -360,7 +364,14 @@ try {
     [{ ...device, flow: "manual" }],
   ])
     assert.ok(!login(methods), JSON.stringify(methods));
-  assert.ok(validate("ProblemCode")("committed-result-unavailable"));
+  for (const code of [
+    "temporarily-unavailable",
+    "outcome-unknown",
+    "committed-result-unavailable",
+  ]) {
+    assert.ok(validate("ProblemCode")(code));
+    assert.ok(protocol.split("###### [call-create-retry]")[1].includes(`\`${code}\``));
+  }
   assert.ok(validate("UpdateLimits")({ ifAbsent: false }));
   assert.ok(!validate("DeleteLimits")({ ifAbsent: true }));
   const operation = validator.getSchema("urn:bdp:split#/$defs/Operation");

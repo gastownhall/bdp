@@ -4,11 +4,11 @@
       "id": "sys/packages/annotation"
     },
     "type": "Package",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
       "name": "annotation",
       "version": "0.1.0",
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "imports": {
         "model": {
           "id": "sys/packages/model"
@@ -61,18 +61,18 @@
       "id": "sys/packages/annotation/Annotation"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "Annotation",
       "about": "A separately identified resource attached to a bead.",
       "refines": {
-        "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+        "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
         "type": "Bead"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+          "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
           "type": "Bead"
         }
       ],
@@ -86,7 +86,7 @@
               "kind": "link",
               "compact": true,
               "relationship": {
-                "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+                "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
                 "type": "AnnotationTarget"
               }
             },
@@ -106,22 +106,22 @@
       "id": "sys/packages/annotation/Label"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "Label",
       "about": "One application of a name to a target.",
       "refines": {
-        "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+        "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
         "type": "Annotation"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+          "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
           "type": "Annotation"
         },
         {
-          "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+          "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
           "type": "Bead"
         }
       ],
@@ -147,22 +147,22 @@
       "id": "sys/packages/annotation/Comment"
     },
     "type": "BeadType",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "Comment",
       "about": "A distinct contribution to a target's discussion.",
       "refines": {
-        "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+        "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
         "type": "Annotation"
       },
       "supertypes": [
         {
-          "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+          "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
           "type": "Annotation"
         },
         {
-          "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+          "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
           "type": "Bead"
         }
       ],
@@ -206,9 +206,9 @@
       "id": "sys/packages/annotation/comment"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "addComment",
       "signature": {
         "parameters": [
@@ -334,7 +334,7 @@
                       "kind": "link",
                       "compact": true,
                       "relationship": {
-                        "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+                        "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
                         "type": "AnnotationTarget"
                       }
                     },
@@ -720,9 +720,9 @@
       "id": "sys/packages/annotation/comments"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "listComments",
       "signature": {
         "parameters": [
@@ -827,7 +827,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+                          "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -1213,9 +1213,9 @@
       "id": "sys/packages/annotation/label/add"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "addLabels",
       "signature": {
         "parameters": [
@@ -1340,7 +1340,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+                          "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -1708,9 +1708,9 @@
       "id": "sys/packages/annotation/label/remove"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "removeLabels",
       "signature": {
         "parameters": [
@@ -1780,9 +1780,9 @@
       "id": "sys/packages/annotation/label/rename"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "renameLabel",
       "signature": {
         "parameters": [
@@ -1903,9 +1903,9 @@
       "id": "sys/packages/annotation/label/propagate"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "propagateLabel",
       "signature": {
         "parameters": [
@@ -2024,7 +2024,7 @@
                         "kind": "link",
                         "compact": true,
                         "relationship": {
-                          "authority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+                          "authority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
                           "type": "AnnotationTarget"
                         }
                       },
@@ -2392,9 +2392,9 @@
       "id": "sys/packages/annotation/label/removeByPrefix"
     },
     "type": "Operation",
-    "authority": "urn:bdp:rc7:f520c95361518b36d406c2d870db3c408191255f2ba337d234c55b696d8140a6:model",
+    "authority": "urn:bdp:rc7:c4d1788f4d077676f34c8ac3c6429a37145d79b8bdd739fb31aaa315e211a408:model",
     "body": {
-      "packageAuthority": "urn:bdp:rc7:cb2a23352b693787e29c0a2327bbbf5e45b277acda155bcf61e86c17a171eff7:annotation",
+      "packageAuthority": "urn:bdp:rc7:c85b1a442532e79729c921bf6e8a5b48548a55af08147f24ce9c9c1aa0e31b94:annotation",
       "memberName": "removeLabelsByPrefix",
       "signature": {
         "parameters": [

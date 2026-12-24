@@ -40,7 +40,10 @@ def problem(status, code):
         "type": "tag:bdp.dev,2026:problem/" + code,
         "title": code,
         "code": code,
-        "retry": "never",
+        "retry": (
+            "after-delay" if code in ("temporarily-unavailable", "outcome-unknown")
+            else "never"
+        ),
     }
 
 
@@ -116,7 +119,9 @@ class Peer(BaseHTTPRequestHandler):
         db = self.server.db
         caller = "writer"  # A single fixed test principal, with independently controlled rights.
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        key = body["idempotencyKey"]
+        key = body.get("idempotencyKey")
+        if "idempotencyKey" in body and not isinstance(key, str):
+            return self.refuse(400, "malformed-request")
         body.setdefault("metadata", {})
         signature = json.dumps([self.path, body], sort_keys=True)
         media = self.headers["Accept"]
@@ -145,11 +150,15 @@ class Peer(BaseHTTPRequestHandler):
                         503,
                         "committed-result-unavailable"
                         if committed
-                        else "temporarily-unavailable",
+                        else "outcome-unknown",
                     )
                 result = json.loads(saved)
                 status = result["outcome"].get("problem", {}).get("status", 200)
                 return self.send(status, wire(result, media), media)
+            if key is not None and config.get("unsupported"):
+                return self.refuse(501, "capability-not-supported")
+            if config.get("unavailable"):
+                return self.refuse(503, "temporarily-unavailable")
             # A replacement owner only accepts its own new signature.
             if self.server.upgraded or not safe and self.path != "/" + CALL:
                 return self.refuse(400, "invalid-parameter")
@@ -164,10 +173,11 @@ class Peer(BaseHTTPRequestHandler):
             effective.update(body["metadata"])
             token = uuid4().hex
             identity = {"callId": token, "cause": token}
-            db.execute(
-                "INSERT INTO keys(caller,key,signature,accepted,invocation) VALUES (?,?,?,?,?)",
-                (caller, key, signature, config["clock"], token),
-            )
+            if key is not None:
+                db.execute(
+                    "INSERT INTO keys(caller,key,signature,accepted,invocation) VALUES (?,?,?,?,?)",
+                    (caller, key, signature, config["clock"], token),
+                )
             db.execute(
                 "INSERT INTO dispatch VALUES (?,?,?)",
                 (token, dumps(args), dumps(effective)),
@@ -181,7 +191,9 @@ class Peer(BaseHTTPRequestHandler):
             while not (root / "continue").exists() and time.monotonic() < until:
                 time.sleep(0.01)
             if not (root / "continue").exists():
-                return self.refuse(503, "temporarily-unavailable")
+                # Already dispatched. A fixture timeout cannot become a refusal.
+                self.close_connection = True
+                return
 
         reply = dict(
             identity,

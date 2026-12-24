@@ -23,7 +23,7 @@ module.exports = function sequences(protocol, schema) {
   assert.throws(() => upload('{"arguments":{}}\n\n'));
   const response = block(sections[1], "jsonl");
   const marker = "urn:bdp:stream:error";
-  const read = (text) => {
+  const read = (text, complete = true) => {
     const items = [];
     let settled = "success";
     if (text) {
@@ -41,6 +41,7 @@ module.exports = function sequences(protocol, schema) {
         assert.ok(["failure", "fault", "canceled"].includes(settled));
       }
     }
+    if (!complete && settled === "success") settled = "unknown";
     return { items, settled };
   };
   const lines = response.split("\n");
@@ -56,6 +57,11 @@ module.exports = function sequences(protocol, schema) {
   assert.deepEqual(read(""), { items: [], settled: "success" });
   assert.deepEqual(read("17\n23\n"), { items: [17, 23], settled: "success" });
   assert.deepEqual(read(`${response}\n`), { items: [17, 23], settled: "canceled" });
+  assert.deepEqual(read("17\n23\n", false), { items: [17, 23], settled: "unknown" });
+  const { $bdp, ...canceled } = JSON.parse(lines.at(-1));
+  assert.equal($bdp, marker);
+  assert.ok(schema("Reply")(canceled));
+  assert.doesNotMatch(canceled.outcome.reason, /caller/i);
   const ordinary = [{ nested: { $bdp: marker } }, { $bdp: "other" }, null];
   assert.deepEqual(read(`${ordinary.map((x) => JSON.stringify(x)).join("\n")}\n`).items, ordinary);
   assert.throws(() => read(response));

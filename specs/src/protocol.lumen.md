@@ -36,8 +36,13 @@ An intrinsic is a protocol entry point with a fixed HTTP binding.
 Call invokes a callable resource at its resource ID when the service
 offers Call and the caller has permission.
 The [Core wire formats](packages/core/wire.lumen.md) define the exact
-record shapes. Each requirement below has a stable ID. Examples illustrate
-the requirements. Blocks marked **Open** describe unsettled choices.
+record shapes. Each requirement below has a stable ID. Within a requirement,
+an unqualified instruction to an implementation has the force of MUST.
+An unqualified prohibition has the force of MUST NOT. Conditions and
+explicit qualifications still apply. SHOULD expresses a recommendation
+and MAY grants permission. Examples, explanatory walkthroughs and
+blocks marked **Open** impose no requirements, even when they give
+instructions to the reader.
 
 ## Contents
 
@@ -108,6 +113,16 @@ An identifier is unique within its scope. Use the pair of scope and ID when comp
 ###### [scope-three-forms] Resolve an ID in its stated scope
 
 A reader MUST interpret absent or null scope locally, a BDP URL relative to that store, and `"uri"` as an absolute URI in the ID. Never silently substitute the local store for another scope.
+
+###### [id-no-hyphen-segment] Reserve the action fence
+
+A resource ID within a BDP scope MUST NOT contain a segment equal to
+`-`. This applies to assigned and requested IDs, installed addresses,
+references and imported IDs. Reject such IDs before use. Migrate
+existing IDs explicitly before exposure. Never silently rename them
+or reinterpret them as actions.
+Names such as `a-b` and `--` remain valid. This rule does not constrain
+the path of an absolute URI with scope `"uri"`.
 
 ### 1.2  References and representations <a id="s1-2"></a>
 
@@ -244,8 +259,8 @@ returns 304. Each route below adds its own parameters and failure cases.
 
 A bare `-` segment on the raw path separates a target from an intrinsic.
 An empty left side addresses the scope. Match the fence before decoding
-segments. Encode a literal hyphen-only ID segment as `%2D`. Preserve the
-scope's path prefix when constructing a URL. A scope hosted at
+segments. Preserve the scope prefix when constructing a URL.
+A scope hosted at
 `https://example.org/stores/a/` lists at `https://example.org/stores/a/-/list`.
 
 The reserved `sys/` prefix holds system resources, including installed
@@ -260,7 +275,17 @@ Reject unknown actions with 404. An unsupported method on a known target returns
 
 ###### [url-action-fence] Distinguish IDs from actions
 
-A service MUST NOT treat an ID as a Protocol action or artifact solely because it begins with `bdp/`. Match a raw hyphen segment before decoding. A percent-encoded hyphen MUST remain part of the target ID. Preserve the scope prefix.
+A service MUST NOT treat an ID as a Protocol action or artifact solely
+because it begins with `bdp/`. Preserve the scope prefix. Recognize
+actions only at the raw fence, then decode each target segment once.
+Reject a segment decoding to `-` (including `%2D` or `%2d`) with 400
+`invalid-parameter` before dispatch. Never rematch the decoded path.
+Intermediaries MUST preserve this distinction or reject the request
+before normalization.
+
+For example, `GET /stores/a/%2D/list` cannot invoke List.
+`POST /stores/a/op/%252D/-/call` addresses the literal ID `op/%2D` in
+that mount. Percent signs in ID data do not introduce another escape.
 
 ### 3.2  Media types and content negotiation <a id="s3-2"></a>
 
@@ -451,7 +476,7 @@ the stable code. The retry hint does not override invocation safety.
 | 501 | Recognized capability absent from this scope |
 | 502 | Upstream fault with no more specific mapping (`upstream-failure`) |
 
-A dispatched domain failure uses 409 with a Reply as defined in [§5.4](#s5-4). An unavailable service can return 503. A status alone cannot establish whether invocation occurred.
+A dispatched domain failure uses 409 with a Reply as defined in [§5.4](#s5-4). For the three Call recovery cases that use 503, see [§5.8](#s5-8). A status alone cannot establish whether invocation occurred.
 
 ##### Requirements
 
@@ -933,6 +958,15 @@ caught up. Neither format carries a terminal `Reply`. Send
 
 A resource event MUST be durable with its change. Publish exactly one event per changed resource per commit. Publish none for an uncommitted change. Expose post-images sufficient for replay. Apply a patch only to its matching predecessor.
 
+When a write revives a retired permanent ID, publish a single
+`created` resource event with the full fresh representation. Retain
+the identity and any original `createdAt`. Do not inherit the retired
+body, metadata or type. Where provenance is supported, record fresh
+creation evidence with `inception: "revive"`. In a versioned scope
+`previousRevision` names the tombstone. An edit to a live resource
+produces `updated` even when it uses upsert. A new allocation at a
+reusable ID produces `created` with inception `create` when recorded.
+
 ###### [changes-transaction-end] Identify the final visible resource event
 
 For a fixed authorized view, publish a commit's visible resource events
@@ -1323,7 +1357,7 @@ outcome with correlation and optional transaction and metadata fields.
 
 | Observation | Meaning |
 |---|---|
-| Bare Problem before dispatch | The operation never ran |
+| Bare Problem before dispatch | This attempt did not run. A retry refusal alone says nothing about the original attempt. |
 | JSON Reply with success | HTTP 200, including a call that created a resource |
 | Markdown success | HTTP 200 with a projected, settled value |
 | JSON Reply with canceled | HTTP 200 with `outcome.kind` equal to `canceled` |
@@ -1344,7 +1378,10 @@ check for a terminal error and verify transport completion.
 
 Protocol determines HTTP status. Operations cannot override it. A settled
 JSON cancellation MUST use HTTP 200 with a canceled Reply, including
-required reply metadata. Missing settlement is never cancellation.
+required reply metadata. Cancellation is a settled outcome. This
+protocol defines no portable request to initiate it. A timeout,
+disconnect or lost terminal record proves neither cancellation nor
+rollback. For a missing settlement see [§5.8](#s5-8).
 
 ##### Requirements
 
@@ -1471,7 +1508,7 @@ shown here. Omit it entirely for success.
 ```jsonl
 17
 23
-{"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Canceled by caller"}}
+{"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Execution canceled"}}
 ```
 
 The corresponding SSE response ends each event with a blank line.
@@ -1482,7 +1519,7 @@ data: 17
 data: 23
 
 event: failure
-data: {"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Canceled by caller"}}
+data: {"$bdp":"urn:bdp:stream:error","callId":"c7","cause":"a1","outcome":{"kind":"canceled","reason":"Execution canceled"}}
 
 ```
 
@@ -1522,7 +1559,9 @@ A caller MAY supply an opaque string `idempotencyKey` on any Call.
 The operation descriptor advertises support through `idempotency`.
 If the service cannot honor a supplied key, refuse before dispatch
 with a bare 501 `capability-not-supported` Problem. Never ignore a key.
-Without a key the caller has no duplicate suppression guarantee.
+For non-idempotent work, callers SHOULD supply a supported key.
+Without one, resubmission after a lost response can duplicate effects.
+Never drop a refused key to repeat a request.
 
 For every accepted key the service MUST prevent duplicate effects for
 at least seven days (168 hours) from first acceptance, including across
@@ -1535,8 +1574,9 @@ response preferences do not matter.
 Compare the remaining metadata as an open object, treating an omitted
 object as empty. Preserve the original effective arguments and metadata
 for an accepted key. Never reapply changed defaults on a retry.
-Array order, omission versus null and changed caller context do. Refuse
-conflicting reuse before dispatch with a bare 400 `invalid-parameter`.
+Array order, omission versus null and changed caller context matter
+when comparing inputs. Refuse conflicting reuse before dispatch with a
+bare 400 `invalid-parameter`.
 Authenticate and look up the existing binding before validating a retry
 against a replacement signature or routing to a new owner. Compare
 using the saved contract even after removal or upgrade. Reauthorize
@@ -1550,27 +1590,46 @@ dispatch. If this cannot be guaranteed, refuse the key before dispatch.
 
 ###### [call-create-retry] Reconcile a lost reply
 
-Return the original logical result, call ID, cause, transaction and reply
-metadata. When switching supported formats, encode that result under
+A lost connection, an incomplete stream or a generic intermediary 503
+does not establish whether a Call ran. Without a protected key,
+reconcile an uncertain write against authoritative state before acting.
+Never resubmit it just to discover the outcome.
+
+On a matching retry, if settlement is recoverable, return the original logical
+result, call ID, cause, transaction and reply metadata. When switching
+supported formats, encode that result under
 [§5.5](#s5-5). Preserve every item in order, reconstruct the sequence
 in JSON and preserve clean completion in a successful stream. Never
 redispatch to recreate missing items. Project a renegotiated Markdown
 success from the saved result under the original contract. Never present a prefix as complete.
 
-If a complete result cannot be recovered, refuse the retry before
-dispatch with a bare 503 Problem. Use `committed-result-unavailable`
-when at least one effect is known to have committed. This establishes
-neither complete success nor the outcome of later work. Use
-`temporarily-unavailable` when commitment remains unknown. Neither
-response authorizes a fresh key. Reconcile against authoritative state.
-A service may wait for an in-flight invocation to finish before replying.
+The service MAY wait for an in-flight invocation to settle. A refusal
+before dispatch of a retry establishes only that the retry did not run.
+When temporarily unavailable or unable to recover a complete result,
+including while execution is pending, refuse this attempt before
+dispatch with a bare 503 Problem. Choose the code using
+evidence about the original logical request.
 
-Before the first attempt, a retrying client MUST persist the key, logical
-request and first attempt time. Use the same key for retries and never
+| Code | Evidence | Caller action |
+|---|---|---|
+| `temporarily-unavailable` | The service knows the logical request did not execute. | Respect the retry hint and back off before retrying. |
+| `outcome-unknown` | Execution is still pending or commitment remains uncertain. | Reconcile or recover with the same protected key and identical logical inputs. |
+| `committed-result-unavailable` | At least one effect committed but the complete result is unavailable. | Reconcile committed state. Neither full success nor the outcome of later work follows. |
+
+Use `committed-result-unavailable` even if later effects are uncertain.
+Honor `retry: "never"` and any required delay or state change. No retry
+hint or `Retry-After` value authorizes a fresh execution to recover a
+possibly committed write.
+For a pending result, `after-delay` permits another recovery attempt
+only while the same key and inputs are protected.
+
+Before the first attempt, a client relying on keyed recovery MUST
+persist the key, logical request and first attempt time. Use the same key for retries and never
 reuse it for another invocation. Stop automatic retries before the
 seven-day window measured from the first attempt expires, allowing for
-delivery delay. If elapsed time is uncertain or the window has elapsed,
-reconcile the outcome before initiating any new write. An opaque key
+delivery delay. If elapsed time or continuity of protection is uncertain,
+or the window has elapsed, stop recovery attempts and reconcile
+against authoritative state. Do not send an expired key again. An opaque key
 carries no expiry evidence once the service forgets it. Never substitute
 a new key just because an earlier outcome is unknown.
 

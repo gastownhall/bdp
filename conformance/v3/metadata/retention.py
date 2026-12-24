@@ -132,6 +132,14 @@ def observe(folder, port, req):
 def refuse(obs, status, code, schemas):
     problem = decode(obs["body"])
     schemas["Problem"].validate(problem)
+    equal(problem["type"], "tag:bdp.dev,2026:problem/" + code, "Problem URI")
+    if status == 503:
+        expected = "never" if code == "committed-result-unavailable" else "after-delay"
+        equal(problem["retry"], expected, "recovery hint")
+        require(
+            not schemas["Problem"].is_valid(dict(problem, code="unknown-code")),
+            "Problem code vocabulary is open",
+        )
     equal(
         [obs["status"], obs["media"], problem["status"], problem["code"]],
         [status, "application/problem+json", status, code],
@@ -310,7 +318,7 @@ def held(folder, schemas, crash):
             while counts(folder) == (0, 0) and time.monotonic() < until:
                 time.sleep(0.01)
             equal(counts(folder), (1, 0), "reservation before effect")
-            refuse(observe(folder, other, req), 503, "temporarily-unavailable", schemas)
+            refuse(observe(folder, other, req), 503, "outcome-unknown", schemas)
             if not crash:
                 (folder / "continue").touch()
                 with client.getresponse() as received:
@@ -319,11 +327,50 @@ def held(folder, schemas, crash):
         # The first process is now gone. Its unresolved claim may not be reused.
         later = observe(folder, other, req)
         if crash:
-            refuse(later, 503, "temporarily-unavailable", schemas)
+            refuse(later, 503, "outcome-unknown", schemas)
+            with peer(folder, owner="new") as restarted:
+                refuse(observe(folder, restarted, req), 503, "outcome-unknown", schemas)
             equal(counts(folder), (1, 0), "crashed handler")
         else:
             equal(decode(later["body"]), original, "pair replay")
             equal(counts(folder), (1, 1), "paired dispatch")
+
+
+def admission(folder, schemas):
+    with peer(folder) as port:
+        settings(folder, unsupported=True)
+        refuse(
+            observe(folder, port, call("unsupported", 5)),
+            501,
+            "capability-not-supported",
+            schemas,
+        )
+        settings(folder, unavailable=True)
+        req = call("delayed", 6)
+        refuse(observe(folder, port, req), 503, "temporarily-unavailable", schemas)
+        equal(counts(folder), (0, 0), "unexecuted requests")
+        settings(folder)
+        accepted = observe(folder, port, req)
+        equal(accepted["status"], 200, "retry after non-execution")
+        schemas["Reply"].validate(decode(accepted["body"]))
+        equal(counts(folder), (1, 1), "one execution after backoff")
+
+
+def unkeyed(folder, schemas):
+    settings(folder, drop=True)
+    with peer(folder) as port:
+        req = call(None, 7, "jsonl")
+        require("idempotencyKey" not in decode(req["body"]), "unexpected key")
+        opened = lost_tail(port, req)
+        # The interrupted caller gets no settlement. Observe the effect
+        # independently, without resubmitting the write.
+        events = feed(port, schemas)
+        equal([e["kind"] for e in events], ["updated"], "unkeyed effects")
+        equal(events[0]["callId"], opened["callId"], "unkeyed invocation")
+        equal(counts(folder), (1, 1), "unkeyed dispatch")
+        equal(current(folder), 7, "unkeyed commit after disconnect")
+        with closing(sqlite3.connect(folder / "ledger.db")) as db:
+            equal(db.execute("SELECT count(*) FROM keys").fetchone()[0], 0, "no receipt")
 
 
 def automatic(path, now, margin=60):
@@ -456,8 +503,9 @@ def main():
     for crash in (False, True):
         with tempfile.TemporaryDirectory() as temp:
             held(Path(temp), schemas, crash)
-    with tempfile.TemporaryDirectory() as temp:
-        durable(Path(temp), schemas)
+    for exercise in (admission, unkeyed, durable):
+        with tempfile.TemporaryDirectory() as temp:
+            exercise(Path(temp), schemas)
     print(
         json.dumps(
             {
@@ -469,6 +517,8 @@ def main():
                 "controls": controls,
                 "overlap": "pass",
                 "pendingCrash": "pass",
+                "admission": "pass",
+                "unkeyedDisconnect": "pass",
                 "lostTail": "pass",
                 "clock": "injected",
             },

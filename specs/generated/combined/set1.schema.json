@@ -1922,6 +1922,9 @@
         },
         {
           "const": "upstream-failure"
+        },
+        {
+          "const": "outcome-unknown"
         }
       ]
     },
