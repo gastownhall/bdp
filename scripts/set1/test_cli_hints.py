@@ -203,6 +203,59 @@ class CliHints(unittest.TestCase):
         uri = {"scope": "uri", "id": "mailto:a@example.org"}
         self.assertEqual(lower(uri), {"scope": "uri", "id": "mailto:a@example.org"})
 
+    def test_graph_missing_option_value(self):
+        """One reflected command, after discovery. No server or path lookup."""
+        import argparse
+        import json
+        import yaml
+
+        class Parser(argparse.ArgumentParser):
+            def error(self, message):
+                raise ValueError(message)
+
+        op = yaml.safe_load((CLI.parents[1] / "generated/set1/stdlib.yaml").read_text())
+        edge = op["operations"]["graph"]["parameters"]["edgeTypes"]
+        flag = "--" + edge["$metadata"]["extern.cli"]["flag"]
+        self.assertEqual(flag, "--edge-types")
+        parser = Parser(allow_abbrev=False, add_help=False)
+        parser.add_argument("roots", nargs="+")
+        parser.add_argument(flag, action="append")
+        parser.add_argument("--output-format", choices=["json", "markdown"])
+        # A small reflected argv fixture. The legacy option is never registered.
+        for mount in ("/", "/blog/"):
+            calls = []
+
+            def invoke(argv):
+                try:
+                    parsed = parser.parse_args(argv)
+                except ValueError:
+                    return 1
+                args = {"roots": [{"id": root} for root in parsed.roots]}
+                if parsed.edge_types:
+                    args["edgeTypes"] = array_values(parsed.edge_types)
+                request = {"arguments": args}
+                if parsed.output_format:
+                    request["outputFormat"] = parsed.output_format
+                calls.append((mount + "actions/walk/-/call", "application/json",
+                              json.loads(json.dumps(request))))
+                return 0
+
+            for name in ("--output-format", "--output-mode"):
+                for argv in (["one", flag, name, "json"], ["one", name, "json", flag]):
+                    self.assertEqual(invoke(argv), 1)
+            self.assertEqual(calls, [])
+            for argv, edges in [
+                (["--edge-types=--output-format"], ["--output-format"]),
+                (["--edge-types=--output-mode"], ["--output-mode"]),
+                ([flag, '"a,b",c', flag, 'd'], ["a,b", "c", "d"]),
+            ]:
+                calls.clear()
+                self.assertEqual(invoke(["one", *argv, "--output-format", "json"]), 0)
+                self.assertEqual(calls, [(mount + "actions/walk/-/call", "application/json",
+                                          {"arguments": {"roots": [{"id": "one"}],
+                                                         "edgeTypes": edges},
+                                           "outputFormat": "json"})])
+
     def test_array_values(self):
         self.assertEqual(array_values(["a", "b,c"]), ["a", "b", "c"])
         self.assertEqual(array_values(['"a,b",c', '"a""b"']), ["a,b", "c", 'a"b'])
