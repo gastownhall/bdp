@@ -7,7 +7,7 @@
     {
       "id": {
         "id": "sys/packages/issue/sync/createIssue",
-        "rev": "sync-rc8-1"
+        "rev": "sync-rc8-read-1"
       },
       "body": {
         "idempotency": true,
@@ -31,7 +31,6 @@
         "limitsFor": "0.2.3",
         "memberName": "sync/createIssue",
         "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
-        "pure": false,
         "safe": false,
         "signature": {
           "parameters": [
@@ -75,7 +74,7 @@
     {
       "id": {
         "id": "sys/packages/issue/sync/fetchIssue",
-        "rev": "sync-rc8-2"
+        "rev": "sync-rc8-read-2"
       },
       "body": {
         "idempotency": false,
@@ -103,7 +102,6 @@
         "limitsFor": "0.2.3",
         "memberName": "sync/fetchIssue",
         "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
-        "pure": false,
         "safe": true,
         "signature": {
           "parameters": [
@@ -136,7 +134,7 @@
     {
       "id": {
         "id": "sys/packages/issue/sync/fetchIssues",
-        "rev": "sync-rc8-3"
+        "rev": "sync-rc8-read-3"
       },
       "body": {
         "idempotency": false,
@@ -165,7 +163,6 @@
         "limitsFor": "0.2.3",
         "memberName": "sync/fetchIssues",
         "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
-        "pure": false,
         "safe": true,
         "signature": {
           "parameters": [
@@ -198,7 +195,7 @@
     {
       "id": {
         "id": "sys/packages/issue/sync/updateIssue",
-        "rev": "sync-rc8-4"
+        "rev": "sync-rc8-read-4"
       },
       "body": {
         "idempotency": true,
@@ -226,7 +223,6 @@
         "limitsFor": "0.2.3",
         "memberName": "sync/updateIssue",
         "packageAuthority": "urn:bdp:issue-sync:fixture:5f099ada",
-        "pure": false,
         "safe": false,
         "signature": {
           "parameters": [
