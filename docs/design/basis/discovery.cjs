@@ -80,7 +80,7 @@ module.exports = (protocol) => {
   // cannot introduce an action, even at the mount root.
   for (const mount of ["/", "/stores/a/"]) {
     const calls = [];
-    function route(raw) {
+    const route = (raw) => {
       assert.ok(raw.startsWith(mount));
       const parts = raw.slice(mount.length).split("/");
       const fence = parts.indexOf("-");
@@ -88,9 +88,9 @@ module.exports = (protocol) => {
       if (target.includes("-")) return [400, "invalid-parameter"];
       calls.push([target.join("/"), fence < 0 ? "show" : parts[fence + 1]]);
       return [200];
-    }
-    for (const escape of ["%2D", "%2d"]) {
-      for (const path of [escape, `${escape}/list`, `op/${escape}/-/call`]) {
+    };
+    for (const encoded of ["%2D", "%2d"]) {
+      for (const path of [encoded, `${encoded}/list`, `op/${encoded}/-/call`]) {
         assert.deepEqual(route(mount + path), [400, "invalid-parameter"]);
       }
     }
