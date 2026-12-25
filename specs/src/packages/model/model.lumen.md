@@ -101,6 +101,23 @@ installed binding. A matching URI alone proves neither content nor trust.
 A legacy ResourceRef needs an explicit mapping for its complete
 identity including scope and revision. Dropping the pin is unsafe.
 
+#### [core-recognition] Verify the selected installation before specialized dispatch
+
+A client MAY recognize a local Core installation through a mapping trusted
+independently for the addressed service. Before sending a specialized Core
+invocation, the client MUST verify the exact authority, definition and
+resolved import closure, package-relative operation and selected installed
+binding against trusted inputs. Resolve the address through that binding's
+member map and check the descriptor at the mapped ID. Verify again on
+rebind. Two verified mounts may expose different IDs for the same member.
+Trust in one service or mount does not transfer to another.
+
+A name, matching schema, URL prefix or service assertion alone is
+insufficient. Without an unambiguous verified match, refuse specialized
+dispatch before sending the invocation. Never substitute a namesake or
+treat different authorities as equal. Independently eligible intrinsic
+reads remain available.
+
 #### [type-lookup] Resolve shorthand once
 
 For each request, resolve type operands against one snapshot of **all**
