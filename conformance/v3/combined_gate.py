@@ -13,7 +13,8 @@ from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
-from safe_call import check_calls
+from safe_call import check_calls, permits_get
+from model_installation import check_kernel
 from public_set1 import check_core_tags, check_revision_targets
 
 INDEX = "25509968a4409665fd52d5994eabf74512417bfb8327eb37640bd6d04e77bf12"
@@ -74,6 +75,9 @@ def check(directory):
             check_type_tests(subset)
             check_type_tests(combined)
             subset, combined = subset["$defs"], combined["$defs"]
+            for definitions in (subset, combined):
+                check_kernel({k: v for k, v in definitions.items() if k.startswith("model.")},
+                             owners["model"], permits_get)
             # Only the standalone projection adds these non-asserting transfer hints.
             for operation in ("core.list", "core.export", "stdlib.query"):
                 need(subset[operation + ".success"].pop("x-bdp-sequence") is True, operation)
