@@ -10,7 +10,7 @@ class ReaderTests(unittest.TestCase):
     def setUp(self):
         self.cases = {}
         self.rows = []
-        self.pins = {"commit": "candidate"}
+        self.pins = {"commit": "candidate", "python": "3.11.9", "jsonschema": "4.25.1"}
         for p in shadow.PROFILES:
             for k, _, _, expected in shadow.vectors():
                 key = f"1329-{p}-{k}"
@@ -18,7 +18,9 @@ class ReaderTests(unittest.TestCase):
                 self.add(key, "schema", {"accepted": expected})
             self.add(f"1329-{p}-shared", "schema", "passed")
         for layer in shadow.BLOCKED:
-            self.add("1329-" + layer, layer, None)
+            self.add("1329-" + layer, layer, "Requires separate public evidence")
+            self.rows[-1].update(expected=shadow.GAPS[layer], command=None)
+            self.rows[-1]["evidence"]["references"] = []
         shadow.compare(self.rows, self.pins, self.cases)
 
     def add(self, key, layer, result):
@@ -46,6 +48,21 @@ class ReaderTests(unittest.TestCase):
                 e["observations"] = "failed"
             else:
                 e["verdict"] = "passed"
+            with self.assertRaises(ValueError):
+                shadow.compare(rows, self.pins, self.cases)
+
+    def test_blocked_shape(self):
+        for field in ("references", "observations", "contradiction", "python", "jsonschema", "text"):
+            rows = deepcopy(self.rows)
+            evidence = rows[-1]["evidence"]
+            if field in ("python", "jsonschema"):
+                evidence["inputs"][field] = "0.0.0"
+            elif field == "contradiction":
+                evidence["observations"] = "passed"
+            elif field == "text":
+                rows[-1]["expected"] = "skip"
+            else:
+                del evidence[field]
             with self.assertRaises(ValueError):
                 shadow.compare(rows, self.pins, self.cases)
 
@@ -87,10 +104,22 @@ class ReaderTests(unittest.TestCase):
                 shadow.replay("b" * 40)
 
     def test_incomplete(self):
-        jobs = [dict(name=name, head_sha="candidate", conclusion="success",
-                     steps=[dict(name=s, conclusion="success") for s in steps])
-                for name, steps in shadow.STEPS.items()]
+        jobs = [dict(name=name, id=index, run_id=123, run_attempt=1, status="completed",
+                     workflow_name="Revision evidence pilot", head_sha="candidate", conclusion="success",
+                     steps=[dict(name=s, status="completed", conclusion="success") for s in steps])
+                for index, (name, steps) in enumerate(shadow.STEPS.items(), 1)]
         shadow.inventory(jobs, "candidate")
+        for field, bad in (("run_attempt", None), ("run_attempt", 0), ("run_attempt", True),
+                           ("run_attempt", 1.5), ("id", 2), ("status", "in_progress"),
+                           ("run_id", shadow.parse("123.00000000000000000001"))):
+            broken = deepcopy(jobs)
+            broken[0][field] = bad
+            with self.assertRaises(ValueError):
+                shadow.inventory(broken, "candidate")
+        broken = deepcopy(jobs)
+        broken[0]["steps"][0]["status"] = "in_progress"
+        with self.assertRaises(ValueError):
+            shadow.inventory(broken, "candidate")
         for j in range(2):
             with self.assertRaises(ValueError):
                 shadow.inventory(jobs[j:j+1], "candidate")
