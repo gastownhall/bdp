@@ -316,6 +316,12 @@
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
     },
     {
+      "path": "conformance/v3/issue/native-compat/test_operands.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline paired native and projected Issue operand observations."
+    },
+    {
       "path": "conformance/v3/issue/test_candidate_cases.py",
       "runner": "python",
       "lane": "artifact",
@@ -350,6 +356,12 @@
       "runner": "node",
       "lane": "current",
       "reason": "Array call negotiation, incremental JSON Lines and SSE delivery, settlement and truncation."
+    },
+    {
+      "path": "scripts/rc8-client.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Offline RC8 installed signature, inline schema and Call settlement fixtures."
     },
     {
       "path": "scripts/wire-discrimination.node-test.mjs",

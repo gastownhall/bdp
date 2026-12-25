@@ -103,7 +103,14 @@ impl<S: BdpScope> Server<S> {
         // Every response names the request's cause: the caller's `BDP-Cause`, or one minted here
         // (core.lumen D.6).
         let cause = req.header("bdp-cause").map(str::to_string).unwrap_or_else(mint_cause);
-        let resp = problem_content_type(self.dispatch(req).await);
+        let mut resp = problem_content_type(self.dispatch(req).await);
+        // Even a request without a caller cause needs a distinct cache key
+        // from the same read with an explicit cause. Preserve negotiation.
+        if let Some((_, vary)) = resp.headers.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("vary")) {
+            vary.push_str(", BDP-Cause");
+        } else {
+            resp = resp.header("Vary", "BDP-Cause");
+        }
         if resp.header_value("BDP-Cause").is_some() {
             return resp;
         }
