@@ -102,6 +102,8 @@ module.exports = (schema) => {
     head: envelope(definition),
   });
   function verifyLinks({ binding: pkg, members, head }) {
+    // This exact-import fixture retains the publication authority locally.
+    assert.deepEqual(pkg.members, { "tools/rename": { id: "actions/42" } });
     assert.ok(head.id.rev);
     assert.equal(pkg.packageAuthority, head.body.packageAuthority);
     assert.deepEqual(pkg.definition, head.id);
@@ -115,6 +117,9 @@ module.exports = (schema) => {
     }
   }
   verifyLinks(JSON.parse(image));
+  const incomplete = JSON.parse(image);
+  incomplete.binding.members = {};
+  assert.throws(() => verifyLinks(incomplete), assert.AssertionError);
   const unpinned = JSON.parse(image);
   for (const ref of [
     unpinned.head.id,

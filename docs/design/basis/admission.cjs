@@ -113,6 +113,9 @@ module.exports = (schema) => {
     const destination = unchanged
       ? { type, ...previous, body }
       : create(caps, { ...request, type }, [entry]);
+    const { isDeepStrictEqual } = require("node:util");
+    if (live && isDeepStrictEqual({ ...destination, metadata, rev: current.rev }, current))
+      return 200;
     pins.push({ ...destination, metadata, rev: "r" + (pins.length + 1) });
     return 200;
   }
@@ -157,13 +160,18 @@ module.exports = (schema) => {
     assert.equal(writeHead(caps, pins, { ...change, ifRevision: "old" }), 412);
     assert.deepEqual(pins, [legacy]);
     assert.equal(writeHead(caps, pins, { ...change, ifRevision: "r1" }), 200);
-    assert.equal(writeHead(caps, pins, { ...change, type: entry.type, ifRevision: "r2" }), 200);
-    assert.deepEqual(pins, [
+    const next = { ...change, body: { level: 2 } };
+    assert.equal(writeHead(caps, pins, { ...next, type: entry.type, ifRevision: "r2" }), 200);
+    const retainedPins = [
       legacy,
-      ...["r2", "r3"].map((rev) => ({ type: entry.type, ...change, rev })),
-    ]);
-    assert.equal(writeHead(caps, pins, { ...change, ...resolvedEntry, ifRevision: "r3" }), 200);
-    assert.deepEqual(pins.at(-1), { ...resolvedEntry, ...change, rev: "r4" });
+      { type: entry.type, ...change, rev: "r2" },
+      { type: entry.type, ...next, rev: "r3" },
+    ];
+    assert.deepEqual(pins, retainedPins);
+    assert.equal(writeHead(caps, pins, { ...next, ifRevision: "r3" }), 200);
+    assert.deepEqual(pins, retainedPins);
+    assert.equal(writeHead(caps, pins, { ...next, ...resolvedEntry, ifRevision: "r3" }), 200);
+    assert.deepEqual(pins, [...retainedPins, { ...resolvedEntry, ...next, rev: "r4" }]);
   }
   const hero = {
     prefix: "elsewhere",

@@ -127,6 +127,7 @@ module.exports = (schema) => {
   }
   assert.deepEqual(remove(keyed, preview, { limits: disabled, key: "fresh" }), report);
   assert.deepEqual(reserved, new Set(["used", "fresh"]));
+  assert.deepEqual({ rows: keyed.rows, events: keyed.events }, fixture());
   for (const guard of [
     { ifRevision: "old" },
     { precondition: [{ kind: "missing", field: ["body", "title"] }] },

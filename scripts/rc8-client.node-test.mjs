@@ -199,6 +199,16 @@ function automatic({ command, mount, origin, discovery, intrinsicAllowed, equiva
     if (!Array.isArray(page.items)) return stop;
     matches.push(...page.items.filter((m) => m.authority === core && m.memberName === command));
     if (page.next === null) break;
+    // Check the issued token before the URL parser can shorten the path.
+    const start = `${origin}${mount}/-/pages/`;
+    if (typeof page.next !== "string" || !page.next.startsWith(start)) return stop;
+    const raw = page.next.slice(start.length).split("?", 1)[0];
+    try {
+      const token = decodeURIComponent(raw);
+      if (!token || token === "." || token === ".." || /[/\\]/.test(token)) return stop;
+    } catch {
+      return stop;
+    }
     if (!URL.canParse(page.next)) return stop;
     const url = new URL(page.next);
     const prefix = `${mount}/-/pages/`;
@@ -245,6 +255,9 @@ for (const fixture of rootReads()) {
         valid.replace("scope.example", "user@scope.example"),
         `${valid}#fragment`,
         `${valid}/extra`,
+        ...["x/%2e%2e/opaque", "./opaque", "a%2Fb", "a%5cb", "a\\b", "", "%", "%2E"].map((token) =>
+          valid.replace("/opaque", `/${token}`),
+        ),
       ]) {
         const altered = structuredClone(fixture);
         altered.discovery[0].next = next;
