@@ -43,8 +43,8 @@ function ascii(value) {
 
 // Parse syntax first, then check original object tokens before using the decoded object.
 // JSON.parse alone loses repeated keys, including escaped spellings.
-function objectInput(text) {
-  const value = JSON.parse(text);
+function objectInput(text, reviver) {
+  const value = JSON.parse(text, reviver);
   assert.ok(value && typeof value === "object" && !Array.isArray(value), "expected object");
   const stack = [];
   for (const [token, key] of text.matchAll(/("(?:[^"\\]|\\.)*")\s*:?|[{}]/g)) {
@@ -65,13 +65,13 @@ function checkExtra(fields, key) {
   assert.ok(!fields.some((f) => f.name === key), "declared key");
 }
 
-function getExtras(fields, entries) {
+function getExtras(fields, entries, reviver) {
   let extras;
   for (const [header, text] of entries) {
     if (header.toLowerCase() !== "bdp-request-metadata") continue;
     assert.equal(extras, undefined, "repeated field");
     assert.match(text, /^[\x20-\x7e]+$/, "ASCII JSON");
-    extras = objectInput(text);
+    extras = objectInput(text, reviver);
     for (const key of Object.keys(extras)) checkExtra(fields, key);
   }
   return extras ?? {};
@@ -157,7 +157,7 @@ function checkMirrors(fields, body, entries) {
   const names = new Map(fields.map(({ name }) => ["bdp-meta-" + name.toLowerCase(), name]));
   for (const [header, text] of entries) {
     const lower = header.toLowerCase();
-    assert.notEqual(lower, "bdp-request-metadata", "GET only");
+    assert.notEqual(lower, "bdp-request-metadata", "invalid on POST Call");
     if (!lower.startsWith("bdp-meta-")) continue;
     const key = names.get(lower);
     assert.ok(key && Object.hasOwn(body, key), "unknown, repeated or absent mirror");
@@ -469,7 +469,7 @@ module.exports = (wire, schema) => {
   const call = project(caps, argsMixed);
   assert.ok(!Object.hasOwn(call.headers, field));
   assert.deepEqual(call.request.metadata, { workspaceId: "engineering", ...mixed });
-  assert.throws(() => check(...pairs(getHeaders)), /GET only/);
+  assert.throws(() => check(...pairs(getHeaders)), /invalid on POST Call/);
   assert.deepEqual(project({}, ["--request-metadata", "{}"], true).headers, {});
   assert.deepEqual(project(caps, base, true).headers, { "BDP-Meta-workspaceId": '""' });
   const distinct = project(
@@ -604,4 +604,30 @@ module.exports = (wire, schema) => {
     read({ "BDP-Request-Metadata": { Other: true } }, 0, en);
     read({}, 0, en);
   }
+};
+
+// Import fixture. Preserve decimal identity without narrowing through Number.
+// A Map is distinct from every JSON value and survives receipt snapshotting.
+function exactNumber(_key, value, context) {
+  if (typeof value !== "number") return value;
+  const [, sign, integer, fraction = "", exponent = "0"] =
+    /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(context.source);
+  const digits = (integer + fraction).replace(/^0+/, "");
+  const significant = digits.replace(/0+$/, "");
+  const power = BigInt(exponent) + BigInt(digits.length - significant.length - fraction.length);
+  return new Map([[digits ? sign + significant : "0", digits ? power : 0n]]);
+}
+
+// One declared boolean. Return the explicit input before defaulting for replay.
+module.exports.importFields = (entries) => {
+  const fields = [{ name: "trace", type: { of: "bool" }, default: true }];
+  const supplied = getExtras(fields, entries, exactNumber);
+  for (const [name, raw] of entries) {
+    if (!/^bdp-meta-/i.test(name)) continue;
+    assert.equal(name.toLowerCase(), "bdp-meta-trace");
+    assert.ok(!Object.hasOwn(supplied, "trace"));
+    assert.match(raw, /^[\x20-\x7e]+$/);
+    supplied.trace = JSON.parse(raw);
+  }
+  return { supplied, effective: bind(fields, supplied) };
 };

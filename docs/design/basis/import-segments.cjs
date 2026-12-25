@@ -2,6 +2,8 @@
 // tests the HTTP segment boundary. prefix.cjs covers conflict semantics.
 "use strict";
 const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { importFields } = require("./metadata.cjs");
 
 module.exports = (schema, begin, history) => {
   const policy = {
@@ -57,11 +59,20 @@ module.exports = (schema, begin, history) => {
         ...(!preview && !atomic ? { acceptedThrough: published.length } : {}),
       };
     };
-    function send(position, data, { authorized = true, now = 0, clean = true } = {}) {
+    function send(position, data, { authorized = true, now = 0, clean = true, headers = [] } = {}) {
       if (!authorized) return [403];
       // Transport interruption has no HTTP response in this fixture.
       // Even complete lines are private until the body is fully received.
       if (!clean) return undefined;
+      let metadata;
+      try {
+        metadata = importFields(headers).supplied;
+      } catch {
+        return [400, "invalid-parameter"];
+      }
+      const firstStep = steps.get(initial);
+      if (firstStep && !isDeepStrictEqual(firstStep.metadata, metadata))
+        return [400, "invalid-parameter"];
       const old = steps.get(position);
       if (now >= (old?.until ?? validUntil)) return [410];
       if (old) return old.data === data ? structuredClone(old.reply) : [400];
@@ -96,7 +107,7 @@ module.exports = (schema, begin, history) => {
       function settle(reply, next = null) {
         expected = next;
         validUntil = now + lifetime;
-        steps.set(position, { data, reply: structuredClone(reply), until: validUntil });
+        steps.set(position, { data, metadata, reply: structuredClone(reply), until: validUntil });
         return reply;
       }
       // Abbreviated refusals record the status and the details under test.
@@ -164,6 +175,101 @@ module.exports = (schema, begin, history) => {
   assert.equal(parts.length, 121);
   assert.equal(parts.join(""), encode(file));
   for (const base of ["https://example.org/", "https://example.org/blog/"]) {
+    {
+      // The same raw Import fields accompany single-file, first and subsequent POSTs.
+      const trace = ["BDP-Meta-trace", "true"];
+      const key = "BDP-Request-Metadata";
+      const extra = '{"run":{"tags":["night",null],"n":9007199254740993}}';
+      const headers = [trace, [key, extra]];
+      const equivalent = [
+        [key.toLowerCase(), '{"run":{"n":9007199254740993.0,"tags":["ni\\u0067ht",null]}}'],
+        ["bdp-meta-TRACE", " true "],
+      ];
+      const malformed = [
+        [trace, ["bdp-meta-TRACE", "false"]],
+        [trace, trace],
+        [["BDP-Meta-other", "true"]],
+        [["BDP-Meta-trace", '"true"']],
+        [[key, '{"trace":true}']],
+        [trace, [key, '{"trace":false}']],
+        [trace, [key, extra], [key, extra]],
+        [[key, '{"run":{"n":1,"\\u006e":1}}']],
+        [[key, "null"]],
+        [[key, "{"]],
+      ];
+      const changed = [
+        [[key, extra]], // missing explicit trace, even with the same effective default
+        [
+          ["BDP-Meta-trace", "false"],
+          [key, extra],
+        ],
+        [trace],
+        [trace, [key, extra.replace("993", "992")]],
+        [trace, [key, extra.replace(",null", "")]],
+        [trace, [key, extra.replace('"night",null', 'null,"night"')]],
+        [trace, [key, extra.replace("9007199254740993", '"9007199254740993"')]],
+      ];
+      const record = { ...row("x"), metadata: { trace: false } };
+      const first = encode([open, record]);
+      const last = encode([end(1)]);
+      const bytes = first + last;
+      const single = [];
+      const upload = (data, fields) => {
+        let context;
+        try {
+          context = importFields(fields);
+        } catch {
+          return [400, "invalid-parameter"];
+        }
+        single.push({ data, context });
+        return [200];
+      };
+      for (const fields of malformed)
+        assert.deepEqual(upload(bytes, fields), [400, "invalid-parameter"]);
+      assert.deepEqual(single, []);
+      assert.deepEqual(upload(bytes, headers), [200]);
+      const expected = {
+        trace: true,
+        run: { tags: ["night", null], n: new Map([["9007199254740993", 0n]]) },
+      };
+      assert.deepEqual(single, [
+        { data: bytes, context: { supplied: expected, effective: expected } },
+      ]);
+      assert.deepEqual(importFields([]), { supplied: {}, effective: { trace: true } });
+      const reject = (t, position, data, cases) => {
+        const saved = t.snapshot();
+        for (const fields of cases) {
+          assert.deepEqual(t.send(position, data, { headers: fields }), [400, "invalid-parameter"]);
+          assert.deepEqual(t.snapshot(), saved);
+        }
+      };
+      const t = transfer(base);
+      reject(t, initial, first, malformed);
+      const accepted = t.send(initial, first, { headers });
+      assert.equal(accepted[0], 202);
+      const next = accepted[1].next;
+      const saved = t.snapshot();
+      assert.deepEqual(saved.steps.get(initial).metadata, expected);
+      assert.equal(saved.steps.get(initial).data, first);
+      assert.deepEqual(saved.published, []);
+      const restarted = transfer(base, {}, structuredClone(saved));
+      const invalid = [...malformed, ...changed];
+      reject(restarted, initial, first, invalid);
+      assert.deepEqual(restarted.send(initial, first, { headers: equivalent }), accepted);
+      assert.deepEqual(restarted.snapshot(), saved);
+      reject(restarted, next, last, invalid);
+      const done = restarted.send(next, last, { headers: equivalent });
+      assert.equal(done[0], 200);
+      const settled = restarted.snapshot();
+      assert.equal(settled.steps.get(next).data, last);
+      assert.deepEqual(settled.published, [record]);
+      const retry = transfer(base, {}, structuredClone(settled));
+      reject(retry, next, last, invalid);
+      assert.deepEqual(retry.send(next, last, { headers }), done);
+      assert.deepEqual(retry.send(initial, first, { headers }), accepted);
+      assert.deepEqual(retry.send(next, " " + last, { headers }), [400]);
+      assert.deepEqual(retry.snapshot(), settled);
+    }
     {
       // A clean malformed opener is correctable. A 202 survives restart
       // including the exact replay and remaining window of the first URL.

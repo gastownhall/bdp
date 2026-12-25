@@ -836,9 +836,11 @@ publishing them. A metadata default must be a conforming scalar literal.
 ##### [service-metadata-binding] Apply the same policy to every Call
 
 Apply request declarations to every operation in the scope. Operations
-cannot opt out or override them. Start with the supplied `Request.metadata` on POST,
-the decoded [GET metadata fields](../../protocol.lumen.md#s3-5) on GET,
-or an empty object when absent. For a new Call the service applies
+cannot opt out or override them. Start with the supplied `Request.metadata` on
+POST Call, the decoded [HTTP metadata fields](../../protocol.lumen.md#s3-5)
+on GET and raw Import POST, or an empty object when absent. Preserve
+the supplied values separately for [segment retries](../../protocol.lumen.md#s6-3).
+For a new Call or Import request the service applies
 [parameter defaults](../model/model.lumen.md#parameterdeclaration) to
 omitted keys, then checks requiredness and types. Reject a missing
 required key or invalid supplied value before dispatch with a bare
@@ -870,7 +872,7 @@ over operation flags, which win over service flags. Suppress an invalid
 hint or every ambiguous service spelling. The underlying keys remain
 available through `--request-metadata`, which accepts one JSON object.
 It can also supply undeclared keys, including nested JSON, with or
-without request declarations. Retain them on GET and Call using
+without request declarations. Retain them on GET, Call and raw Import using
 [Protocol §3.5](../../protocol.lumen.md#s3-5).
 
 Parse values by the declared type. A bare boolean flag means true, and

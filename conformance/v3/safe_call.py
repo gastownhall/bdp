@@ -71,8 +71,39 @@ def permits_get(op):
     return op.get("safe") is True and all(compatible(k, v) for k, v in op["parameters"].items())
 
 
+def check_string_formats(schema):
+    """A format annotation cannot add a GET-only assertion."""
+    string = {"type": "string", "format": "uri"}
+    definitions = {**schema["$defs"], "trial.Link": string}
+    relative, absolute = "next/item", "https://example.org/next"
+    for field, accepts_relative in (
+        (string, True),
+        ({"$ref": "#/$defs/trial.Link"}, True),
+        ({"$ref": "#/$defs/model.AbsoluteUri"}, False),
+        ({**string, "pattern": "^https://"}, False),
+    ):
+        check = Draft202012Validator({"$defs": definitions, **field})
+        for value in (relative, absolute):
+            # All four declarations resolve to a string before query binding.
+            raw = urlencode({"link": value})
+            get = query({"link": {"type": "string"}}, raw)
+            post = json.loads(json.dumps({"arguments": {"link": value}}))["arguments"]
+            dispatched = []
+            for args in (get, post):
+                if check.is_valid(args["link"]):
+                    dispatched.append(args)
+                    result = 200
+                else:
+                    result = (400, "invalid-parameter")
+                allowed = value == absolute or accepts_relative
+                need(result == (200 if allowed else (400, "invalid-parameter")), "format assertion")
+            need(dispatched == ([{"link": value}] * 2 if allowed else []), "string dispatch")
+
+
 def check_calls(payload, catalog, owners, protocol):
-    validator = Draft202012Validator(json.loads(payload["set1.schema.json"]))
+    schema = json.loads(payload["set1.schema.json"])
+    check_string_formats(schema)
+    validator = Draft202012Validator(schema)
 
     def validate(name, value):
         validator.evolve(schema={"$ref": "#/$defs/core." + name}).validate(value)

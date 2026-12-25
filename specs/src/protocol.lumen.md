@@ -577,7 +577,7 @@ events use ordinary messages and a terminal error event named `failure` and have
 | `Content-Type` | Both | Actual body encoding |
 | `BDP-Meta-*` | Both | One declared scalar value per field |
 | `BDP-Call-Id`, `BDP-Cause` | Response | Correlation for a [GET Call Outcome](#s5-4) |
-| `BDP-Request-Metadata` | GET request | One JSON object for undeclared request keys |
+| `BDP-Request-Metadata` | GET or raw Import request | One JSON object for undeclared request keys |
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription at an epoch and ordinal |
@@ -661,9 +661,17 @@ before using any values. On failure stop dependent processing. If the
 declarations remain unavailable report metadata as unverified. Do not
 forward pending fields or infer successful protected discovery.
 
+On raw Import POSTs use the same request fields and validation as a
+non-bootstrap GET. Send declared values in `BDP-Meta-*` and undeclared
+keys together in `BDP-Request-Metadata`. Apply request defaults, types
+and requiredness. A client unable to carry all supplied metadata MUST
+refuse locally. The service MUST reject invalid metadata with a bare
+400 `invalid-parameter` before accepting records, reserving a key,
+consuming a position or returning a saved response. See [Import](#s6-3).
+
 On POST Call, send the complete supplied metadata in the Request and
 mirror explicitly supplied declared values in `BDP-Meta-*` fields.
-Keep undeclared POST metadata in the Request only. Reject
+Keep undeclared POST Call metadata in the Request only. Reject
 `BDP-Request-Metadata` on a POST Call with a bare 400 `invalid-parameter`
 before dispatch.
 Services MUST accept body-only clients. A mirror MUST have a corresponding
@@ -1825,10 +1833,20 @@ decode again or apply form decoding to path segments.
 Separate Protocol controls, then bind exact declared names. Use literal
 strings (including empty strings), lowercase `true` and `false`, JSON
 number syntax for numeric types and [local references](#s1-2) for typed
-references. Enforce declared formats, ranges and constraints. Resolve
-aliases first. Repeat a name for elements of a one-dimensional array
+references. After resolving aliases and decoding the argument, apply
+the same validation assertions on GET and POST. A JSON Schema `format`
+is an annotation on both routes. It MUST NOT by itself reject a value.
+Enforce explicit constraints, including patterns, ranges and the
+required scheme of an `AbsoluteUri`. Repeat a name for elements of a one-dimensional array
 of these types, preserving order and duplicates even for a single element.
 Apply the same omission, default and requiredness rules as POST.
+
+For an otherwise valid safe Call, a string annotated only with
+`format: uri` accepts `next/item` by either method, including through
+a named alias. Dispatch with the same decoded string. An `AbsoluteUri`
+argument rejects that relative value on either route with a bare
+400 `invalid-parameter` before dispatch. This does not relax GET query
+syntax, route eligibility or constraints defined by the argument type.
 
 For example, given a reference `target`, a string `label` and a string
 array `tag`, this GET Call query binds the following POST arguments.
@@ -1943,7 +1961,7 @@ A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
 arguments, send `"arguments": {}`. The optional `idempotencyKey` requests
 [retry protection](#s5-8). See the [complete request](#s5-5).
 
-On POST, provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
+On POST Call, provenance and metadata travel in the body. See [§3.5](#s3-5) for HTTP mirrors. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
 identity or service-set commit facts.
 
@@ -2563,6 +2581,20 @@ closing segment. Only a cleanly completed final segment can settle the file.
 
 Send one complete backup as `application/jsonl` in one request by default.
 Where advertised, send the same file in [segments](#segmented-import).
+Use the [service request metadata fields](#s3-5) on the single request,
+on every segment and on every retry. For example, with a declared
+boolean `trace` and an undeclared nested value, send both fields.
+
+```http
+BDP-Meta-trace: true
+BDP-Request-Metadata: {"run":{"tags":["night",null]}}
+```
+
+The body remains the original JSONL bytes. Never wrap the file in a
+Call Request, insert a metadata line or copy request metadata into a
+record, opener or trailer. Metadata already in the file is independent
+of these fields. A single-file POST gains no new retry guarantee.
+
 Preserve source IDs.
 Do not follow arbitrary references or rewrite identifiers during import.
 Apply the same authorization, type and integrity rules that govern the
@@ -2721,7 +2753,17 @@ every resource has been published.
 ###### [import-segment-retry] Recover the same step without repeating effects
 
 Before sending, retain the first key or supplied URL, exact decoded body
-bytes and request options. After a lost acknowledgement retry that same
+bytes, request options and explicitly supplied service request metadata.
+Bind that metadata at first acceptance for the entire segmented transfer.
+Every subsequent position and retry MUST supply the same keys and
+decoded values. Compare before applying defaults, so omission differs
+from an explicit default. Use [JSON value equality](#list-predicates)
+recursively, preserving types, null and array order. Object order and
+equivalent JSON escapes do not matter. A mismatch is a bare 400
+`invalid-parameter`. Keep the position, receipts and effects unchanged.
+The body still requires exact byte equality on retry.
+
+After a lost acknowledgement retry that same
 POST, including for the first and final segments. Each issued URL addresses
 a single position. Serialize contenders for each position. Bind the first
 key within the destination scope, caller and version. Persist accepted
