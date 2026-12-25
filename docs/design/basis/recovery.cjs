@@ -236,7 +236,14 @@ module.exports = (schema, protocol) => {
   const replay = { ...preview, imported: 2, unchanged: 2 };
   assert.ok(accepts(current, replay));
   assert.ok(!accepts(current, { ...replay, imported: 0 }));
-  const replace = { ...preview, imported: 3, created: 1, updated: 1, unchanged: 1 };
+  const replace = {
+    ...preview,
+    imported: 3,
+    created: 1,
+    updated: 1,
+    unchanged: 1,
+    conflicts: [{ ordinal: 2, id: { id: "B" }, reason: "different stored value" }],
+  };
   const skipped = {
     ...preview,
     imported: 2,
@@ -403,6 +410,30 @@ module.exports = (schema, protocol) => {
     }
     return decisions;
   }
+  // A completed current-state evaluation reports both what conflicted
+  // and what happened to it. A refusal is not a successful replacement.
+  function currentReport(records, decisions) {
+    assert.equal(records.length, decisions.length);
+    const report = { imported: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, conflicts: [] };
+    for (const [index, action] of decisions.entries()) {
+      if (["skip", "update", "revive"].includes(action)) {
+        const reason = action === "revive" ? "retired" : "different stored value";
+        report.conflicts.push({ ordinal: index + 1, id: { id: records[index][0] }, reason });
+      }
+      if (action === "skip") {
+        report.skipped++;
+        continue;
+      }
+      if (action === "create") report.created++;
+      else if (action === "unchanged") report.unchanged++;
+      else {
+        assert.ok(action === "update" || action === "revive");
+        report.updated++;
+      }
+      report.imported++;
+    }
+    return report;
+  }
   const live = { rev: "r1", body: { title: "old" } };
   const same = { rev: "r1", body: { title: "new" } };
   const tombstone = { rev: "r2", retired: true, body: null };
@@ -459,19 +490,56 @@ module.exports = (schema, protocol) => {
     assert.deepEqual(decisions, expected);
     assert.deepEqual(db, before);
     if (prediction) {
-      const count = (action) => decisions.filter((x) => x === action).length;
-      assert.deepEqual(
-        [prediction.created, prediction.updated, prediction.unchanged, prediction.skipped],
-        ["create", "update", "unchanged", "skip"].map(count),
-      );
+      assert.deepEqual(currentReport(input, decisions), prediction);
     }
-    assert.deepEqual(applyCurrent(db, input, policy), expected);
+    const committed = applyCurrent(db, input, policy);
+    assert.deepEqual(committed, expected);
+    if (prediction) assert.deepEqual(currentReport(input, committed), prediction);
     assert.deepEqual(db.get("A"), [{ rev: "r1", body: { title: "first" } }]);
     assert.deepEqual(
       db.get("B"),
       policy === "replace" ? [live, { rev: "r2", body: { title: "new" } }] : [live],
     );
     assert.deepEqual(db.get("C"), before.get("C"));
+  }
+
+  // #1339. File order, not sorted ID or destination revision order.
+  const five = ["A", "B", "z", "C", "D"].map((id) => [id, { title: "new" }]);
+  for (const retired of [false, true]) {
+    const before = new Map(five.map(([id]) => [id, [same]]));
+    before.set("z", retired ? [live, tombstone] : [live]);
+    const db = structuredClone(before);
+    const expected = {
+      imported: 5,
+      created: 0,
+      updated: 1,
+      unchanged: 4,
+      skipped: 0,
+      conflicts: [
+        { ordinal: 3, id: { id: "z" }, reason: retired ? "retired" : "different stored value" },
+      ],
+    };
+    for (const preview of [true, false]) {
+      const report = currentReport(five, applyCurrent(db, five, "replace", { preview }));
+      assert.ok(accepts(current, report, preview));
+      assert.deepEqual(report, expected);
+      if (preview) assert.deepEqual(db, before);
+    }
+    const after = structuredClone(before);
+    after.get("z").push({ rev: retired ? "r3" : "r2", body: { title: "new" } });
+    assert.deepEqual(db, after);
+    // A new evaluation compares with the new head. It is not a receipt retry.
+    const repeated = currentReport(five, applyCurrent(db, five, "replace"));
+    assert.ok(accepts(current, repeated));
+    assert.deepEqual(repeated, {
+      imported: 5,
+      created: 0,
+      updated: 0,
+      unchanged: 5,
+      skipped: 0,
+      conflicts: [],
+    });
+    assert.deepEqual(db, after);
   }
 
   // File-order insertion within each target. Preserve existing positions.

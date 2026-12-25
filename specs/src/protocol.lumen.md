@@ -2784,6 +2784,16 @@ For current state require `imported = created + updated + unchanged`,
 including predictions and partial reports. Count skipped conflicts
 separately. For a history file omit all three fields.
 
+Under `replace`, a completed evaluation MUST report the position of
+each conflicting record in `conflicts` in both preview and commit.
+Count each successful update or revival once in `updated` and never
+in `skipped`. A preview counts predicted successes the same way.
+For example, if only the third of five records differs or is retired,
+a successful replacement reports conflict ordinal 3, one update and
+four unchanged records. A fresh import against the resulting state
+reports five unchanged records and no conflicts. Replaying a protected
+segment receipt returns the original report without reevaluating it.
+
 For an evaluated `fail` conflict return HTTP 200 with the report, even
 when nothing can commit. For example, A is new, B differs and C is new.
 Only B exists initially. An atomic attempt and its preview leave B alone

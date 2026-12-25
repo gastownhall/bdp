@@ -712,7 +712,11 @@ type ImportPolicy is "fail" | "skip" | "replace"
 
 ### ImportConflict
 
-A conflict identifies the input record and explains why it could not be applied.
+A conflict identifies an input record and explains the conflict, regardless
+of how the policy resolves it. Its `ordinal` is the one-based position among
+resource records in the file, excluding the opening and closing records.
+For current state, a successful replacement or revival still appears in
+`conflicts`. See [current-state counts](../../protocol.lumen.md#import-current-counts).
 
 ```lumen!
 type ImportConflict {
