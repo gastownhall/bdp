@@ -40,6 +40,18 @@ A single name segment matching `^[A-Za-z][A-Za-z0-9_-]*$`.
 type LocalName is string
 ```
 
+### NameSegment
+
+One decoded BDP resource ID segment. Use a nonempty string without
+`/` or `@`, excluding the three complete strings `.`, `..` and `-`.
+Digits, embedded dots and hyphens, tilde and `--` are valid. The pattern
+handles one character, two characters and longer strings separately.
+
+```lumen!
+---jsonschema: { pattern: "^([^./@-]|[^./@][^/@]|[.][^./@]|[^/@]{3,})$" }
+type NameSegment is string
+```
+
 ### MemberId
 
 Every named declaration has an identity within its immutable package,
@@ -87,8 +99,8 @@ Two mounts of one definition give one type. A different URI gives a
 different type even when the schemas match. Keep an ad hoc name
 unqualified until explicitly adopted.
 
-An authority MUST identify one immutable definition including its resolved
-imports. Verify the closure against trusted installation inputs. Reject
+An installed authority MUST identify one immutable definition and its
+exact resolved imports. Verify the closure against trusted installation inputs. Reject
 conflicting definitions for one URI. Never fetch a URI merely to compare
 types. An authority can be a URN. The service MUST make the installed
 definition available to authorized readers independently of whether
@@ -100,6 +112,23 @@ installed binding. A matching URI alone proves neither content nor trust.
 
 A legacy ResourceRef needs an explicit mapping for its complete
 identity including scope and revision. Dropping the pin is unsafe.
+
+#### [core-recognition] Verify the selected installation before specialized dispatch
+
+A client MAY recognize a local Core installation through a mapping trusted
+independently for the addressed service. Before sending a specialized Core
+invocation, the client MUST verify the exact authority, definition and
+resolved import closure, package-relative operation and selected installed
+binding against trusted inputs. Resolve the address through that binding's
+member map and check the descriptor at the mapped ID. Verify again on
+rebind. Two verified mounts may expose different IDs for the same member.
+Trust in one service or mount does not transfer to another.
+
+A name, matching schema, URL prefix or service assertion alone is
+insufficient. Without an unambiguous verified match, refuse specialized
+dispatch before sending the invocation. Never substitute a namesake or
+treat different authorities as equal. Independently eligible intrinsic
+reads remain available.
 
 #### [type-lookup] Resolve shorthand once
 
@@ -262,10 +291,10 @@ type BeadSchema is union {
                               pattern?: string, format?: string } }
     Any {}
     Literal { value: any }
-    Record  { properties: [ { name: string, type: BeadSchema, required: bool,
+    Record  { properties: [ { name: NameSegment, type: BeadSchema, required: bool,
                               default?: any, access?: "computed" | "readonly",
                               about?: Markdown, metadata?: Metadata } ], open: bool,
-              title?: LocalName, body?: LocalName, show?: [LocalName], list?: [LocalName] }
+              title?: NameSegment, body?: NameSegment, show?: [NameSegment], list?: [NameSegment] }
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -480,6 +509,26 @@ when validation is incomplete. A refusal leaves every owner unchanged.
 A restricted target fails both preview and commit with
 `referential-integrity`, even with cascade consent. Recheck at commit.
 
+#### [relationship-union] Prove graph behavior before activation
+
+For each stored union, including nested and imported alternatives, resolve
+the effective schemas and inherited family policies before activation.
+Accept disjoint alternatives. For alternatives that can accept the same
+stored value, the installer MUST prove that every shared value produces
+the same occurrences at the same paths, with identical endpoint checks,
+direction, family identities and constraints, including retirement.
+Count each occurrence once. If neither disjointness nor equivalence can
+be established, refuse activation atomically and preserve the prior
+installation. A first match or the strictest matching policy cannot decide
+the behavior. Apply this check independently of creation defaults.
+
+For example, an ordinary reference and a compact managed parent link
+both admit `{"id":"B"}`. Reject that union in either order. Two managed
+families with the same shape also conflict even if both restrict deletion.
+Distinct required literal tags such as `"citation"` and `"parent"` disambiguate
+the alternatives. Two aliases resolving to the same parent link with
+identical occurrence semantics may overlap.
+
 #### [schema-values] Check the declared value
 
 Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
@@ -546,6 +595,13 @@ apply assertions alongside `$ref`. Never fetch a URL implicitly. A URL
 source requires an explicitly trusted resolution path. If a dialect,
 required vocabulary or reference cannot be evaluated, report the
 limitation before relying on the schema.
+
+Before activation verify the immutable content of every external schema
+dependency, including transitive dependencies, against the trusted
+installation closure. A URL alone does not pin content. Reject a missing
+or changed dependency without replacing the previous installation.
+Retain the verified closure for subsequent evaluation. A trusted offline
+copy with the same verified content suffices.
 
 A consumer unable to resolve or evaluate an opaque schema MUST report
 that limitation. It MUST NOT silently substitute `any`.
@@ -686,6 +742,15 @@ can summarize the same hits.
 ### Requirements
 
 #### [type-presentation] Bind selectors at installation
+
+Every declared record property name and every direct selector MUST be a
+[NameSegment](#namesegment). Match the exact string without URL decoding,
+case conversion or path traversal. For example, `a.b` selects one key
+even when `a` contains a property `b`. Reject invalid declarations before
+activation. Never silently rename stored keys. This restriction does not
+apply to dictionary entries, opaque JSON or undeclared extra keys in
+open records. Core separately checks top-level ad hoc bead properties.
+Member path components and `Set.on` still use LocalName.
 
 Lower the four type annotations to the corresponding fields on the
 `record` arm of BeadSchema, including a bead's body schema. Each subtype
@@ -1100,17 +1165,58 @@ type Package is Bead {
 
 ### Requirements
 
+#### [package-resolution] Preserve both publication and installed meaning
+
+`PackageDefinition.packageAuthority` identifies the immutable document
+with its authored requirements. `Package.packageAuthority` and the
+`packageAuthority` of its members identify the installed meaning used
+by MemberId. Bind that authority immutably to the definition and its
+complete resolved imports. Different closures of the same publication
+MUST have distinct installed authorities, even across scopes. An existing
+authority that already identifies that exact definition and closure may
+remain unchanged. A mount name or local ID cannot establish this identity.
+The [publication URL rule](distribution.lumen.md#package-document-read-declarations-once)
+does not require rewriting a published document for each installation.
+
+Record each alias and its exact selected version, authority and transitive
+bindings. Retain this evidence across remount, historical reads and
+transfer. Replay the recorded selections. Never resolve a range again
+to interpret an existing installation. Refuse an unresolved, incompatible
+or conflicting selection atomically. A new compatible release alone
+cannot change an installed meaning. This rule does not prescribe an
+authority allocation algorithm or a serialization for resolution evidence.
+
+#### [package-activation] Separate reading from execution
+
+A service MAY archive or analyze a definition without activating it.
+Do not advertise its operations as callable on that basis. Before activation
+or replacement the service MUST establish trusted implementation support
+for the exact resolved contract, including required behavior and effective
+limits. Identical signatures or successful structural validation alone
+are insufficient. If support cannot be established, refuse activation,
+retain the previous executable binding and never dispatch to the candidate.
+No particular trust mechanism is required.
+
+Private implementation material, including the steps of a service-side
+batch, is opaque by default. Discovery and invocation grant no right to
+inspect it. Keep that material separate from the complete definition.
+If an author publishes implementation text in the immutable document,
+authorized definition reads MUST return it intact. Never silently redact
+the definition to conceal implementation details.
+
 #### [package-install] Resolve before publishing
 
 1. Read the [distribution](distribution.lumen.md) and establish the
-   package authority. Reject conflicting explicit authorities. Bind each
+   publication authority. Reject conflicting explicit authorities. Bind each
    import alias to one specific Package resource satisfying its declared
-   requirement. Preserve the selected revision when available.
+   requirement. Preserve the selected revision when available. Verify
+   the installed authority against the definition and resolved closure.
 2. Index all member names before resolving references. Reject a duplicate
    across member kinds, a missing import or an ambiguous or unknown target.
    Resolve relative names in their defining package. Resolve value schemas,
    check refinements and validate each signature before exposing a member.
-3. Allocate an installed resource ID for each Operation and each GraphType,
+3. Check implementation support before activation as required above.
+   Allocate an installed resource ID for each Operation and each GraphType,
    including abstract declarations. An ordinary Type MAY have an intrinsic
    projection. Include exactly the projected members in the binding map.
    Resolve every declaration through PackageDefinition whether projected
@@ -1206,8 +1312,11 @@ authority describes the descriptor's own type. Neither is the call target.
 Use the operation's installed ID for invocation.
 
 Follow the member's `definition` reference with ordinary Show, honoring
-the pin. Verify the returned PackageDefinition and matching package
-authority. Resolve `memberName` by its exact module segments in the
+the pin. Verify the returned PackageDefinition and the association of
+its publication authority and exact closure with the member's installed
+authority. Use trusted evidence even when the local Package is hidden.
+If evidence is missing, do not assume a match or infer equivalence from
+the URI alone. Keep the independent Core recognition checks. Resolve `memberName` by its exact module segments in the
 document. Resolve named value schemas there, without requiring a resource address for each one. Follow references into other packages only
 under the verified import closure. Never derive an address from the
 authority, member path or CLI command.

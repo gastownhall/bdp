@@ -744,6 +744,12 @@ namespaces or authorization. When disabled, refuse new ad hoc creation,
 revival or conversion with 501 `capability-not-supported` before effects.
 Disabling admission alone does not prevent reading, editing or deleting
 an existing ad hoc bead. Never manufacture a declaration. Omit `authority` from the ad hoc representation.
+Validate each top-level property name in the resulting ad hoc bead body
+against [NameSegment](../model/model.lumen.md#namesegment) before committing
+a write. Reject invalid keys atomically. Never split, URL-decode or rename
+them. Nested dictionaries and opaque JSON retain arbitrary keys. This rule
+does not validate an ad hoc type name as a single segment.
+
 Store the JSON body under the ordinary Core rules. Generic authorization,
 write guards and revision checks still apply. An edit that retains the
 name and omits authority preserves ad hoc identity. To adopt an installed
