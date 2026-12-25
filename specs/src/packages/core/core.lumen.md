@@ -180,6 +180,9 @@ type JsonPointer is string
 ### ProjectedResource
 
 The result retains the resource identity and type. A projection can omit the body or individual fields.
+Even without a selector, Show and List exclude the backup envelope
+fields [current and transaction](wire.lumen.md#resource).
+Selecting `/body/current` still addresses the user's property.
 
 ```lumen!
 ---jsonschema: { projected: true }
@@ -332,6 +335,11 @@ type Filter is [ listCondition ]
 ```
 
 ### listCondition
+
+Apply the [Core union tags](wire.lumen.md#core-union-tags) to every
+condition, including inside `not`. List predicates, Update and Delete
+guards and the advertised [ConditionKind](#conditionkind) use
+`contains-any` and `is-type` for `containsAny` and `isType` respectively.
 
 A single predicate tests a field, checks the type or negates a condition.
 

@@ -14,6 +14,22 @@ The five data operations are declared in [Core](core.lumen.md).
 using model
 ```
 
+## Core union tags
+
+A tagged Core arm MUST carry one string `kind` alongside its payload
+fields. Use the exact wire spelling when the contract specifies one.
+Otherwise take the arm label, insert a hyphen before every noninitial
+ASCII uppercase letter, then lowercase ASCII letters. Match the result
+case-sensitively. Do not accept the source spelling as an alias.
+An arm included from another tagged union retains its original tag and
+payload. For example, `Outcome` carries `success` directly from `Result`,
+without an enclosing `result` tag.
+
+This convention applies to Core tagged arms, including the named
+[ChangeEvent](#changeevent) records below. It does not add a tag to
+every union of records. Preserve literal values, explicitly specified
+tags in other contracts and ordinary data such as property names.
+
 ## Scopes and identifiers
 
 ### AbsoluteHttpUrl
@@ -75,8 +91,10 @@ after revival.
 ##### [wire-backup-context] Keep snapshot facts out of stored state
 
 On history export, `current` identifies the head at the cut, including
-a retired head. Absence means unknown. `transaction` identifies the
-source commit. See [Protocol §6](../../protocol.lumen.md#s6-1).
+a retired head. `transaction` identifies the source commit. Both fields
+are required on history export and optional on current-state export.
+An absent marker never identifies a head. On Show and List omit both
+envelope fields as specified in [Protocol §6](../../protocol.lumen.md#s6-1).
 These are contextual fields. Neither changes stored revision identity
 nor grants permission to set commit facts through ordinary writes.
 
@@ -357,6 +375,10 @@ type Epoch is string
 ### ChangeEvent
 
 Each event describes a resource change or an invocation boundary.
+The concrete record supplies the [tag](#core-union-tags), alongside
+its inherited fields. `Created`, `Updated`, `Deleted`, `CallEnter` and
+`CallLeave` require `created`, `updated`, `deleted`, `call-enter` and
+`call-leave` respectively. A parent name is never the event tag.
 
 ```lumen!
 type ChangeEvent is union {

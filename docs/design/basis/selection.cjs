@@ -43,15 +43,51 @@ module.exports = (schema) => {
     },
   };
   const saved = structuredClone({
-    note: { ...visible, body: { ...visible.body, private: "not visible" } },
+    note: {
+      ...visible,
+      current: true,
+      transaction: "t7",
+      body: { ...visible.body, private: "not visible" },
+    },
     amy: { ...current, body: { ...current.body, private: "not visible" } },
     earlier,
     hidden,
   });
   const before = structuredClone(saved);
-  function authorized({ id, type, body: { private: _secret, ...body }, ...rest }) {
+  function authorized({
+    id,
+    type,
+    body: { private: _secret, ...body },
+    current: _marker,
+    transaction: _commit,
+    ...rest
+  }) {
     return { id, type, ...rest, body };
   }
+  // #1331. A pin selects a revision, not the head marker at an export cut.
+  const history = [false, true].map((head, i) => ({
+    id: ref("other", "r" + (i + 1)),
+    type: "Note",
+    body: { current: false, transaction: "user" },
+    current: head,
+    transaction: "t" + (i + 1),
+  }));
+  const retained = structuredClone(history);
+  for (const row of history) {
+    assert.ok(schema("ExportRecord")(row));
+    assert.ok(!schema("ProjectedResource")(row));
+    const whole = { id: row.id, type: "Note", body: { current: false, transaction: "user" } };
+    const result = authorized(row);
+    assert.deepEqual(result, whole);
+    assert.ok(schema("Resource")(result));
+    assert.ok(schema("ProjectedResource")(result));
+    assert.deepEqual(project(result, { include: ["/current", "/transaction", "/body/current"] }), {
+      id: row.id,
+      type: "Note",
+      body: { current: false },
+    });
+  }
+  assert.deepEqual(history, retained);
   // Resolve a pin by its exact pair. Never retry a missing pin as current.
   const heads = new Map([saved.note, saved.amy, saved.hidden].map((item) => [item.id.id, item]));
   const pins = new Map([
@@ -121,6 +157,7 @@ module.exports = (schema) => {
     }
   }
   check({}, visible);
+  check({ include: ["/current", "/transaction"] }, identity);
   check({ include: [] }, identity);
   assert.deepEqual(show({ expand: [], include: [] }, false), identity);
   assert.deepEqual(reads, []);
