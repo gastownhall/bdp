@@ -340,6 +340,12 @@
       "reason": "Issue Core close refusals and assignment recovery after restore."
     },
     {
+      "path": "scripts/domains/attribution.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Issue creator and independent Annotation evidence, restore permission and per-target order."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",
