@@ -164,9 +164,11 @@ class Projection:
 
         if "properties" in node:
             props, required, excluded = {}, [], []
+            inherited_extra = False
             if "refines" in node:
                 base = {"type": node["refines"], "arguments": node.get("arguments", [])}
                 parent = self.parent(self.instance(package, base, env, owner, False))
+                inherited_extra = parent.get("additionalProperties", True)
                 props.update(parent["properties"])
                 required.extend(parent.get("required", []))
                 excluded.extend(parent.get("propertyNames", {}).get("not", {}).get("enum", []))
@@ -190,6 +192,11 @@ class Projection:
                 if not managed and not field.get("optional") and name not in required:
                     required.append(name)
             extra = lower(node["additionalProperties"], True) if "additionalProperties" in node else False
+            # Closing the record or repeating the same constraint is safe.
+            # Do not guess at subtyping between arbitrary schemas.
+            if (isinstance(inherited_extra, dict) and inherited_extra
+                    and extra is not False and extra != inherited_extra):
+                raise ValueError(f"unproved typed rest refinement in {owner}")
             result = {"type": "object", "properties": props, "additionalProperties": extra}
             if excluded:
                 # Preserve denied keys across refinement, including an open child.
