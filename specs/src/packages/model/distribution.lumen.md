@@ -6,15 +6,16 @@ implementation: partial
 
 # Publishing a package
 
-A reader starts at the package authority's Markdown document. A human
-can keep reading for examples and rationale. An installer needs only the
-initial YAML front matter and any explicitly referenced declarations.
+A reader starts at the publication authority's Markdown document. A human
+can keep reading for examples and rationale. A reader can extract declarations from the initial YAML front matter
+and explicitly referenced fragments. Activation also requires trusted
+support for the normative behavior.
 The [Lumen manifest](model.lumen.md) assembles the specification itself.
 A package consumer needs no Lumen compiler.
 
 ## Publication layout
 
-The package authority points to the root Markdown document. A small
+The publication authority points to the root Markdown document. A small
 package can put all declarations and prose there. For example, the
 [Model vocabulary](model.lumen.md) has only the unnamed
 root module. For a larger package, publish one document per module.
@@ -139,7 +140,7 @@ A portable publication MUST supply its immutable authority explicitly.
 Preserve an assigned authority when exporting the installed definition.
 Identical source documents assigned different authorities remain distinct.
 
-For new BDP-defined package publications, the authority MUST be an
+For new BDP-defined packages, the publication authority MUST be an
 immutable URL under `https://github.com/gastownhall/bdp/` pointing to
 the generated Markdown specification for that exact package version.
 Verify the document, version and resolved closure before publishing.
@@ -294,8 +295,17 @@ and further includes only. Reject repeated documents, cycles and
 unresolved includes. Merge reopened modules by name and reject duplicate
 declarations across the assembled package.
 
-An import introduces a separate package. The proposed `imports` mapping
-binds a local alias to an authority and exact version. Resolve names in
+An import introduces a separate package. The `imports` mapping associates
+a local alias with a dependency requirement. Authors MAY specify a
+compatible semantic version range or an exact version. Honor explicit
+authority constraints. A range never makes two authorities interchangeable.
+The installing scope resolves every requirement, including transitive
+imports, to one exact selection per binding before activation. Preserve
+the authored requirements in the definition and the exact selections
+separately under [package installation](model.lumen.md#package-install-resolve-before-publishing).
+No range syntax or additional transfer format is specified here.
+
+Resolve names in
 the current module and then enclosing modules. A qualified name such as
 `issue.Issue` selects a declaration within a module or imported package.
 Reject ambiguous qualifiers. Preserve that qualified spelling in source.

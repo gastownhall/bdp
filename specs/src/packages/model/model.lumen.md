@@ -87,8 +87,8 @@ Two mounts of one definition give one type. A different URI gives a
 different type even when the schemas match. Keep an ad hoc name
 unqualified until explicitly adopted.
 
-An authority MUST identify one immutable definition including its resolved
-imports. Verify the closure against trusted installation inputs. Reject
+An installed authority MUST identify one immutable definition and its
+exact resolved imports. Verify the closure against trusted installation inputs. Reject
 conflicting definitions for one URI. Never fetch a URI merely to compare
 types. An authority can be a URN. The service MUST make the installed
 definition available to authorized readers independently of whether
@@ -1137,17 +1137,58 @@ type Package is Bead {
 
 ### Requirements
 
+#### [package-resolution] Preserve both publication and installed meaning
+
+`PackageDefinition.packageAuthority` identifies the immutable document
+with its authored requirements. `Package.packageAuthority` and the
+`packageAuthority` of its members identify the installed meaning used
+by MemberId. Bind that authority immutably to the definition and its
+complete resolved imports. Different closures of the same publication
+MUST have distinct installed authorities, even across scopes. An existing
+authority that already identifies that exact definition and closure may
+remain unchanged. A mount name or local ID cannot establish this identity.
+The [publication URL rule](distribution.lumen.md#package-document-read-declarations-once)
+does not require rewriting a published document for each installation.
+
+Record each alias and its exact selected version, authority and transitive
+bindings. Retain this evidence across remount, historical reads and
+transfer. Replay the recorded selections. Never resolve a range again
+to interpret an existing installation. Refuse an unresolved, incompatible
+or conflicting selection atomically. A new compatible release alone
+cannot change an installed meaning. This rule does not prescribe an
+authority allocation algorithm or a serialization for resolution evidence.
+
+#### [package-activation] Separate reading from execution
+
+A service MAY archive or analyze a definition without activating it.
+Do not advertise its operations as callable on that basis. Before activation
+or replacement the service MUST establish trusted implementation support
+for the exact resolved contract, including required behavior and effective
+limits. Identical signatures or successful structural validation alone
+are insufficient. If support cannot be established, refuse activation,
+retain the previous executable binding and never dispatch to the candidate.
+No particular trust mechanism is required.
+
+Private implementation material, including the steps of a service-side
+batch, is opaque by default. Discovery and invocation grant no right to
+inspect it. Keep that material separate from the complete definition.
+If an author publishes implementation text in the immutable document,
+authorized definition reads MUST return it intact. Never silently redact
+the definition to conceal implementation details.
+
 #### [package-install] Resolve before publishing
 
 1. Read the [distribution](distribution.lumen.md) and establish the
-   package authority. Reject conflicting explicit authorities. Bind each
+   publication authority. Reject conflicting explicit authorities. Bind each
    import alias to one specific Package resource satisfying its declared
-   requirement. Preserve the selected revision when available.
+   requirement. Preserve the selected revision when available. Verify
+   the installed authority against the definition and resolved closure.
 2. Index all member names before resolving references. Reject a duplicate
    across member kinds, a missing import or an ambiguous or unknown target.
    Resolve relative names in their defining package. Resolve value schemas,
    check refinements and validate each signature before exposing a member.
-3. Allocate an installed resource ID for each Operation and each GraphType,
+3. Check implementation support before activation as required above.
+   Allocate an installed resource ID for each Operation and each GraphType,
    including abstract declarations. An ordinary Type MAY have an intrinsic
    projection. Include exactly the projected members in the binding map.
    Resolve every declaration through PackageDefinition whether projected
@@ -1243,8 +1284,11 @@ authority describes the descriptor's own type. Neither is the call target.
 Use the operation's installed ID for invocation.
 
 Follow the member's `definition` reference with ordinary Show, honoring
-the pin. Verify the returned PackageDefinition and matching package
-authority. Resolve `memberName` by its exact module segments in the
+the pin. Verify the returned PackageDefinition and the association of
+its publication authority and exact closure with the member's installed
+authority. Use trusted evidence even when the local Package is hidden.
+If evidence is missing, do not assume a match or infer equivalence from
+the URI alone. Keep the independent Core recognition checks. Resolve `memberName` by its exact module segments in the
 document. Resolve named value schemas there, without requiring a resource address for each one. Follow references into other packages only
 under the verified import closure. Never derive an address from the
 authority, member path or CLI command.
