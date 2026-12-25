@@ -201,3 +201,19 @@ type Alias is Depot
   assert.deepEqual(legacy.Bin.properties, defs.Bin.properties);
   assert.deepEqual(legacy.Bin.required, defs.Bin.required);
 });
+
+test("unsupported typed extras must not become unrestricted (#1237)", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "typed-rest-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, "f.lumen");
+  const output = path.join(dir, "f.json");
+  writeFileSync(input, "type Base { ...: string }\ntype Child is Base { ...: any }\n");
+  assert.throws(
+    () => execFileSync("python3", [generator, input, output], { stdio: "pipe" }),
+    /typed rest/,
+  );
+  execFileSync("python3", [generator, input, output, "--legacy-inherit-rest"]);
+  const legacy = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(legacy.Base.additionalProperties, true);
+  assert.equal(legacy.Child.additionalProperties, true);
+});

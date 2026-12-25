@@ -32,6 +32,8 @@ BUNDLE_ID = "https://github.com/gastownhall/bdp/specs/generated/schema/core.sche
 src = open(sys.argv[1]).read().split('\n')
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 
+LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
+
 PRIMITIVES = {'string', 'number', 'integer', 'bool', 'boolean', 'any', 'text'}
 DEF_NAMES = set()   # populated after pass 1; used by the lowering to tell refs from nullary tags
 # scalar types used in core.lumen but declared elsewhere (no `## ` def here)
@@ -219,6 +221,10 @@ def lower_inline_record(body):
             additional = True
             continue
         if field.startswith('...'):   # { ...: any }
+            # This historical reader has only a Boolean rest. Never erase
+            # validation on the default path. Frozen replays opt in explicitly.
+            if not LEGACY_INHERIT_REST and not re.fullmatch(r'\.\.\.(?:\s*:\s*any)?', field):
+                raise ValueError(f"unsupported typed rest: {field}")
             additional = True; continue
         f = parse_field(field)
         if f:
@@ -783,7 +789,6 @@ PROJ_MEMO = {}            # def name -> name to reference (itself when nothing i
 # concrete declaration admits extra keys, even for an empty refinement of an open base.
 # Historical bundles inherited free extras (notably from rel<T>). Reproduce that behavior
 # only on explicit request from the compatibility pipeline.
-LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
 FLAT_MEMO = {}
 def _merge_member(prev, new):
     """A member both a base and its refinement declare. The same schema apart from its description
