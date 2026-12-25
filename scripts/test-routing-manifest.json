@@ -382,6 +382,12 @@
       "reason": "Check Annotation bindings, live label keys, bulk edits and comment insertion order."
     },
     {
+      "path": "scripts/domains/test_reopen.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check Issue reopen reason retention, provenance conflicts and durable audit fallback."
+    },
+    {
       "path": "scripts/generic-instances.node-test.mjs",
       "runner": "node",
       "lane": "current",
