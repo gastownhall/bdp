@@ -788,6 +788,8 @@ pub enum BdpError {
     /// declines an un-offered primitive there, never 501) and from `Unprocessable` (malformed).
     /// `capability` names the advertised flag the client can read, e.g. "pull"/"selector".
     InvalidParameter { capability: String, detail: String },
+    /// Bad input to a supported operation. No discovery flag explains this refusal.
+    InvalidValue { detail: String },
     /// The op IS advertised, and this request exceeds a NUMERIC bound that capability advertises —
     /// a batch past `maxBatch`, a push past `window`. THE MEMBERSHIP TEST IS SHRINKABILITY, and
     /// D.8 states it outright: a fault belongs at 422 "IFF shrinking the

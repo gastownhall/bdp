@@ -378,7 +378,7 @@ async fn sort_bad_field_faults_on_an_empty_scope() {
     let s = scope();
     let bad = vec![sort_key(&["nonsense"], SortDirection::Asc)];
     let got = s.list(&ListFilter::default(), &bad, Page::default()).await;
-    assert!(matches!(got, Err(BdpError::InvalidParameter { .. })), "got {got:?}");
+    assert!(matches!(got, Err(BdpError::InvalidValue { .. })), "got {got:?}");
 }
 
 #[tokio::test]
@@ -387,7 +387,7 @@ async fn sort_bad_field_faults_with_resources_present() {
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"rank":"x"}"#), Guards::default()).await.unwrap();
     let bad = vec![sort_key(&["notaroot", "x"], SortDirection::Asc)];
     let got = s.list(&ListFilter::default(), &bad, Page::default()).await;
-    assert!(matches!(got, Err(BdpError::InvalidParameter { .. })), "got {got:?}");
+    assert!(matches!(got, Err(BdpError::InvalidValue { .. })), "got {got:?}");
 }
 
 #[tokio::test]
@@ -853,7 +853,7 @@ async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
         value: RawJson(Bytes::from(r#""found-me""#.to_string())),
     }]);
     match s.list(&f, &[], Page::default()).await {
-        Err(BdpError::InvalidParameter { detail, .. }) => assert!(
+        Err(BdpError::InvalidValue { detail, .. }) => assert!(
             detail.contains("nonsense") && detail.contains("not a root member"),
             "the refusal must name the offending segment; got {detail}"
         ),
@@ -920,7 +920,7 @@ async fn missing_on_a_non_envelope_root_faults_rather_than_matching_every_resour
     // `["assignee"]` where `["body","assignee"]` was meant — the plausible typo, not a contrived one.
     let typo = ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["assignee".into()]) }]);
     match s.list(&typo, &[], Page::default()).await {
-        Err(BdpError::InvalidParameter { .. }) => {}
+        Err(BdpError::InvalidValue { .. }) => {}
         Ok(res) => panic!(
             "a typo'd root in `missing` used to resolve against the body, find nothing, and report \
              TRUE — matching all {} resources in the scope with a 200, indistinguishable from a \

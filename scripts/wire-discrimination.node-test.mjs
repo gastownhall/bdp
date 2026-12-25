@@ -941,3 +941,13 @@ for (const mutation of [
     const row = report.obligations.find((o) => o.id === "stdlib.query-rejections");
     assert.equal(row.state, mutation === "none" ? "pass" : "fail", row.reason);
   });
+
+for (const refused of [false, true]) {
+  test(`lexical search uses a rare whole-word phrase (refused=${refused})`, async () => {
+    const fixture = await serveFixture(refused ? "extended-search-refused" : "extended");
+    const report = await runV02Provider(fixture, { allowRefusalProbes: true, maxPages: 100 });
+    const row = report.obligations.find((item) => item.id === "stdlib.search");
+    assert.equal(fixture.searches[0], "marigold grows in the sheltered garden near the greenhouse");
+    assert.equal(row?.state, refused ? "fail" : "pass", row?.reason);
+  });
+}

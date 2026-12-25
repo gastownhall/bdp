@@ -387,9 +387,10 @@ fn error_from(status: u16, body: &[u8], rid: &p::ResourceId) -> p::BdpError {
         // `capability` is reconstructed so the caller is told which advertised flag to read.
         (400, Some("invalid-parameter")) => {
             let pb = prob.as_ref().expect("code came from a parsed problem");
-            p::BdpError::InvalidParameter {
-                capability: pb.capability.clone().unwrap_or_default(),
-                detail: pb.detail.clone().unwrap_or_default(),
+            let detail = pb.detail.clone().unwrap_or_default();
+            match pb.capability.clone() {
+                Some(capability) => p::BdpError::InvalidParameter { capability, detail },
+                None => p::BdpError::InvalidValue { detail },
             }
         }
         (400, Some("malformed-request")) => {
@@ -1014,6 +1015,7 @@ mod fault_round_trip_tests {
                 400,
                 "invalid-parameter",
             ),
+            (p::BdpError::InvalidValue { detail: "bad memberType".into() }, 400, "invalid-parameter"),
             (p::BdpError::Unprocessable("not json".into()), 400, "malformed-request"),
             (
                 p::BdpError::LimitExceeded {
@@ -1034,6 +1036,7 @@ mod fault_round_trip_tests {
             let back = error_from(status, &body, &rid);
 
             match (&sent, &back) {
+                (p::BdpError::InvalidValue { detail: a }, p::BdpError::InvalidValue { detail: b }) => assert_eq!(a, b),
                 (
                     p::BdpError::InvalidParameter { capability: a, detail: da },
                     p::BdpError::InvalidParameter { capability: b, detail: db },

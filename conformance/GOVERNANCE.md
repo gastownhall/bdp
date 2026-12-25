@@ -18,7 +18,7 @@ interlock merge gate): what the obligation is and how it is enforced. **Part II 
 
 **The reader is the conformance point.** Where `core.lumen` says a reader or service *refuses* something, the obligation is on the reader — the party that must reject bad input — not on the writer. A test that only checks a well-behaved writer never exercises the guarantee the line makes.
 
-**How an obligation is accounted for.** Each `/// normative:` line is tracked as an obligation, and each resolves to exactly one of three states:
+**How an obligation is accounted for.** Each `/// normative:` line is tracked as an obligation, and each registration has one of three states:
 
 - **surface-bearing** — it maps to a wire operation or fault the surface gate already covers; nothing new is needed.
 - **behavioural** — it is a guarantee with no distinct wire status (for example, *`cancel` runs no compensation*, or *`Ephemeral` is never exported*); it needs a behavioural test against the implementation.
@@ -26,7 +26,11 @@ interlock merge gate): what the obligation is and how it is enforced. **Part II 
 
 The ledger records each obligation's state, not a count. A new normative line that resolves to none of the three is what this policy catches. Part II is the mechanism.
 
-**Two enforcement states, and the condition that moves between them.** The gate runs **report-only** by default: it lists every obligation and flags any new normative line that has no resolution, but blocks nothing. Under `BDP_GATE_STRICT` it runs **blocking**: that same unresolved obligation fails CI. Blocking turns on once the coverage backlog is cleared — and clearing it is continuing work, behavioural cases and implementation landing over time, not a dated milestone. The gate flips when the backlog reaches zero, whenever that is; until then it reports, and coverage fills.
+**What blocks by default.** CI always checks extraction, registration integrity and requirement
+classification. A failing test blocks even with strict mode unset. Only the *size* of the
+unregistered and uncovered surface backlogs is report-only by default. Setting
+`BDP_GATE_STRICT` also fails on either backlog. A waiver counts as registered and stays in
+the separate coverage backlog. Blocking on waived obligations is tracked in [#545](https://github.com/gastownhall/bdp/issues/545).
 
 **The ledger catches drift in both directions.** Mapping normative lines against the wire surface catches a normative line with no test (the gap above) *and* a declared wire fault with no normative line defining it (a status the surface counts but the spec does not ground). The second is the ongoing fault-table work. One ledger is the single source of truth for both. Part II §8 names the model: *grounded*, *reachable* and *obliged* are three separate properties, and a declared-but-not-obliged row is a surface defect, not a coverage gap.
 
@@ -148,16 +152,21 @@ this file has produced that exact off-by-two — three times for the suite lead,
 author. The file documents its own annotation using that annotation, so the over-count is a property of
 the file's shape rather than of anyone's carelessness.
 
-## 6. The silent trap: the obligation ledger is report-only
+## 6. Reviewing obligation changes
 
-Rewording, adding or removing a `/// normative:` line shifts the registered/unregistered partition.
-Reworded registered text moves to `pending`, and `pending <= 12` is allowed — so **CI stays green
-while registrations go stale.**
+The compatibility gate reads generated `core.lumen` and uses frozen RC6 prose for its
+independent checks. See [the build input](gate/build.rs). For a change to the tracked
+`/// normative:` lines, list each added, removed or reworded obligation in the PR.
 
-This already happened: **#434 merged carrying 3 stale registrations** because the texts were reworded
-after they were extracted, and nothing failed.
-
-**Any spec PR touching `/// normative:` lines must list them.** There are 19 registered obligations.
+- [Extraction](gate/src/lib.rs) checks the exact count in `the_normative_parse_is_not_vacuous`.
+  Review the change before updating the count. A count change alone supplies no evidence.
+- Registration matches the full text. Rewording a registered line can leave a pending
+  registration even if the count stays constant. `pending_registrations_are_accounted_for`
+  requires the exact `EXPECTED_PENDING` set, currently empty. Update the registration
+  and check its evidence. Document any intended temporary exception individually.
+- [Classification tests](gate/tests/requirements.rs) require every unregistered obligation
+  to have a matching entry in [requirements.tsv](requirements.tsv). Recheck its text key,
+  status and named tests. Stale rows also fail.
 
 ### Known defect in the ledger (gate-side, not spec-side)
 
@@ -198,9 +207,9 @@ the fix makes the cases assert the D.9 `code`, not the status, and `patch/422` i
 uncovered). Of the 20 uncovered rows, **12** wait on `import`/`pull`/`push` being implemented (3 `op/*` +
 9 faults); the other **8** are faults on implemented primitives.
 
-`BDP_GATE_STRICT=1` additionally fails on uncovered rows **and** the ledger backlog. It is expected to
-fail today — 20 rows, 66 obligations — so do not chase it. The STRICT flip is not close, and the
-"third category" of unreachable rows was never what stood in its way.
+Run `BDP_GATE_STRICT=1 cargo test -p bdp-gate --locked` inside `conformance/` to
+check the current registration and uncovered surface backlogs. Read the separate
+waiver total in the ledger report even when the strict checks pass.
 
 ## 8. Three levels, not two
 
