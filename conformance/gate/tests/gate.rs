@@ -3868,18 +3868,15 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
         400 => {}
         s => return Err(format!("expected 400 for `request.from` on export, got {s}")),
     }
-    // The neighbours in the same sentence must still work.
-    for target in ["/-/export", "/-/export?limit=1"] {
-        match raw_status(host, "GET", target, Vec::new(), b"").await? {
-            200 => {}
-            s => {
-                return Err(format!(
-                    "`{target}` answered {s}; rc2 says export HONORS after and limit, so a guard \
-                     that refuses them is as wrong as one that drops them"
-                ))
-            }
-        }
+    // Same idle fixture, independent request. A count cannot detect replacement
+    // of one resource by another, including a repeat at the cut.
+    let (whole_status, whole, cursor) =
+        raw_header(host, "GET", "/-/export", vec![], b"", "bdp-cursor").await?;
+    if whole_status != 200 || cursor.is_some() || !whole.ends_with('\n') {
+        return Err("expected one complete uncut export".into());
     }
+    let baseline = whole.lines().map(serde_json::from_str::<serde_json::Value>)
+        .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     // Obtain a real cursor. A fabricated one cannot witness successful resume.
     let (status, first, cut) = raw_header(host,"GET","/-/export?limit=1",vec![],b"","bdp-cursor").await?;
     let Some(cut) = cut else { return Err("non-final export lacks BDP-Cursor".into()); };
@@ -3893,6 +3890,15 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
         lines.last().unwrap()["kind"] != "export-end" ||
         lines.last().unwrap()["count"].as_u64() != Some((lines.len()-2) as u64) {
         return Err("resumed export framing, count or snapshot position is invalid".into());
+    }
+    if !first.ends_with('\n') || !rest.ends_with('\n') || baseline.len() != lines.len()
+        || baseline[0]["kind"] != "export-begin"
+        || baseline[0]["changeOrdinal"] != lines[0]["changeOrdinal"]
+        || baseline.last().unwrap()["kind"] != "export-end"
+        || baseline.last().unwrap()["count"] != lines.last().unwrap()["count"]
+        || baseline[1..baseline.len()-1] != lines[1..lines.len()-1]
+    {
+        return Err("resumed export differs from the uncut snapshot".into());
     }
     if raw_status(host,"GET",&format!("{url}&revisions=true"),vec![],b"").await? != 400 {
         return Err("export cursor accepted a different selection".into());
