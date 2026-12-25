@@ -883,7 +883,8 @@ class Model(unittest.TestCase):
             data.update(fields)
             if "bodyProperty" in envelope:
                 name = envelope.pop("bodyProperty")
-                if not isinstance(name, str) or name in data:
+                if (not isinstance(name, str) or name in ("", ".", "..", "-")
+                        or "/" in name or "@" in name or name in data):
                     raise ValueError("invalid body marker")
                 data[name] = tail
             if not resource:
@@ -923,9 +924,11 @@ class Model(unittest.TestCase):
             value = {"type": "Task", "$bdp": {"id": ident, **control}, **properties}
             return "---\n" + json.dumps(value) + "\n---\n"
 
-        header = document({"bodyProperty": "a/b~c"})
+        header = document({"bodyProperty": "a.b~c"})
+        with self.assertRaises(ValueError):
+            read(document({"bodyProperty": "a/b~c"}))
         for raw in ("", "  x", "x\n", "\r\n---\n\n", "# Title\n\nRésumé\n\n"):
-            self.assertEqual(read(header + raw)["body"], {"a/b~c": raw})
+            self.assertEqual(read(header + raw)["body"], {"a.b~c": raw})
         escaped = {"type": "domain", "$bdp": {"projection": "ordinary data"}}
         actual = read(document({"fields": escaped, "metadata": {"n": 9007199254740993}},
                                id=2, metadata=False, provenance=None) + "Ignore this summary")

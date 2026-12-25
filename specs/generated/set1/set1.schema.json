@@ -5,6 +5,10 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
+    "model.NameSegment": {
+      "type": "string",
+      "pattern": "^([^./@-]|[^./@][^/@]|[.][^./@]|[^/@]{3,})$"
+    },
     "model.MemberId": {
       "type": "object",
       "properties": {
@@ -169,7 +173,7 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "$ref": "#/$defs/model.NameSegment"
                   },
                   "type": {
                     "$ref": "#/$defs/model.BeadSchema"
@@ -207,21 +211,21 @@
               "type": "boolean"
             },
             "title": {
-              "$ref": "#/$defs/model.LocalName"
+              "$ref": "#/$defs/model.NameSegment"
             },
             "body": {
-              "$ref": "#/$defs/model.LocalName"
+              "$ref": "#/$defs/model.NameSegment"
             },
             "show": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/model.LocalName"
+                "$ref": "#/$defs/model.NameSegment"
               }
             },
             "list": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/model.LocalName"
+                "$ref": "#/$defs/model.NameSegment"
               }
             },
             "kind": {

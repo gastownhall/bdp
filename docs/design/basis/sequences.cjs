@@ -133,6 +133,28 @@ module.exports = function sequences(protocol, schema) {
   }
   assert.throws(() => checkReply(issue, 409, failure(held.kind)), /wrong declared error/);
   assert.throws(() => checkReply(memory, 409, failure({ kind: self })), /wrong declared error/);
+  // #1245. Two synthetic package operations use the same local domain
+  // code. Only the selected operation's E determines which value is valid.
+  const domainError = (property) =>
+    ajv.compile({
+      type: "object",
+      properties: { code: { const: "busy" }, [property]: { type: "string" } },
+      required: ["code", property],
+      additionalProperties: false,
+    });
+  const byAuthority = new Map([
+    ["urn:queue", domainError("job")],
+    ["urn:booking", domainError("room")],
+  ]);
+  for (const [authority, other, value] of [
+    ["urn:queue", "urn:booking", { code: "busy", job: "a" }],
+    ["urn:booking", "urn:queue", { code: "busy", room: "a" }],
+  ]) {
+    const reply = JSON.parse(JSON.stringify(failure(value)));
+    assert.equal(checkReply(byAuthority.get(authority), 409, reply), "failure");
+    assert.deepEqual(reply.outcome, { kind: "failure", error: value });
+    assert.throws(() => checkReply(byAuthority.get(other), 409, reply), /wrong declared error/);
+  }
   const problem = {
     type: "tag:bdp.dev,2026:problem/referential-integrity",
     title: "Referenced resource",
@@ -140,6 +162,8 @@ module.exports = function sequences(protocol, schema) {
     code: "referential-integrity",
     retry: "after-state-change",
   };
+  assert.ok(schema("Problem")(problem));
+  assert.ok(!schema("Reply")(problem));
   const fault = { callId: "c2", cause: "a2", outcome: { kind: "fault", problem } };
   assert.equal(checkReply(issue, 409, fault), "fault");
   assert.throws(() => checkReply(issue, 400, fault), assert.AssertionError);

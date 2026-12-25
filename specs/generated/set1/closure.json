@@ -1,5 +1,6 @@
 {
   "model.LocalName": [],
+  "model.NameSegment": [],
   "model.MemberId": [
     "model.Authority",
     "model.PathString"
@@ -23,6 +24,7 @@
     "model.Markdown",
     "model.MemberId",
     "model.Metadata",
+    "model.NameSegment",
     "model.integer"
   ],
   "model.integer": [],

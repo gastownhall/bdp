@@ -138,7 +138,8 @@ in references and imported IDs. It does not restrict revision tokens,
 ordinary property values or external URIs in references with scope
 `"uri"`.
 
-An ID can span segments. The existence of `projects/acme/issues/42`
+An ID can span segments. Each decoded segment MUST satisfy Model
+[NameSegment](packages/model/model.lumen.md#namesegment). The existence of `projects/acme/issues/42`
 implies neither a stored `projects/acme` nor an ownership relationship.
 An identifier is unique within its scope. Use the pair of scope and ID when comparing identities across stores.
 
@@ -502,7 +503,9 @@ read view and grants no authority to write fields or assert provenance.
 For a single record or resource with a designated visible string body,
 move that string out of the structured data. Put its original direct
 property name in `$bdp.bodyProperty`. Treat it as one literal key,
-including any slashes or tildes. Keep the title inline. Write the string
+using the same NameSegment rule as the declared selector. A tilde
+is literal. Reject a slash and never URL-decode the key. Preserve
+arbitrary dictionary keys in structured data. Keep the title inline. Write the string
 verbatim immediately after the closing delimiter's LF. Preserve leading
 and trailing whitespace, line endings and later delimiters. Add no
 heading, link or trailing LF. Extract even an empty string. Omit the
