@@ -91,12 +91,16 @@ module.exports = (schema) => {
       throw new Error("evaluated events before guard admission");
     },
   };
-  for (const args of [
-    commit,
-    { ...commit, target: { id: "missing" } },
-    { ...commit, ifRevision: "stale" },
-  ])
-    assert.equal(remove(inaccessible, args, { supported: false, denied: "B" }), 501);
+  for (const guarded of [{ ...preview, ifAffected: affectedToken }, commit]) {
+    for (const args of [
+      guarded,
+      { ...guarded, target: { id: "missing" } },
+      { ...guarded, ifRevision: "stale" },
+    ]) {
+      assert.equal(remove(inaccessible, args, { supported: false }), 501);
+    }
+    assert.equal(remove(inaccessible, guarded, { supported: false, denied: "B" }), 501);
+  }
   assert.equal(remove(db, { ...commit, target: { id: "missing" } }), 404);
   assert.deepEqual(db, fixture());
   const late = { id: "C", birth: "c1", rev: "r1", repliesTo: ["A"] };
