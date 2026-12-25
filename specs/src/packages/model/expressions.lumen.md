@@ -88,6 +88,27 @@ in the declared context.
 Ordering accepts numbers with numbers or strings with strings in Unicode
 scalar order. Never coerce values to the host's truth or numeric conventions.
 
+#### [expression-type-evidence] Require proof for offline type tests
+
+An offline evaluator MUST use verified binding and ancestry evidence
+for the applicable scope and read point. Supply it in evaluation context.
+A portable expression need not carry an installation snapshot. Check and
+bind every branch before evaluation, even one that will short-circuit.
+A partial visible inventory cannot prove that shorthand is unambiguous.
+
+For a reached declared type test, verify the subject identity. Exact
+matching needs no parent walk. For `is-a`, prove a match by identity or
+verified ancestry. A negative result requires evidence excluding the
+requested type, such as a complete chain ending at a known root. Refuse
+evaluation on missing, stale or conflicting evidence needed for the
+decision. This refusal is not a Boolean and propagates through `not`
+and guards. Do not demand runtime ancestry for a skipped branch.
+
+For example, a verified Bug → Ticket chain proves that Bug is a Ticket.
+A missing parent record does not prove that Bug is unrelated to Ticket.
+With Ticket already bound, `any` starting with literal true can skip
+that walk. An ambiguous Ticket binding still fails before evaluation.
+
 #### [dynamic-field-test] Evaluate unknown fields as JSON
 
 Apply these field rules also to Core conditions and Stdlib predicates.
