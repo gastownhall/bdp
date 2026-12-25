@@ -11,7 +11,15 @@ KEY = "issue.reopenReason"
 SOURCE = Path(__file__).resolve().parents[2] / "specs/src/packages/issue/rc7/operations.lumen.md"
 
 
-def reopen(db, request, *, provenance=True, audit=False):
+def reopen(db, request, *, provenance=True, audit=False, key=None):
+    # Single caller, operation and scope, on a fixture supporting keyed Calls.
+    encoded = json.dumps(request, sort_keys=True)
+    if key is not None:
+        saved = db.execute("SELECT request,revision FROM receipt WHERE k=?", (key,)).fetchone()
+        if saved:
+            if encoded != saved[0]:
+                raise ValueError("different request")
+            return saved[1]
     args = request["arguments"]
     target = args["issue"]["id"]
     evidence = request.get("provenance", {})
@@ -31,7 +39,11 @@ def reopen(db, request, *, provenance=True, audit=False):
         if change.rowcount != 1:
             raise ValueError("not closed")
         if provenance:
-            db.execute("INSERT INTO history VALUES (?,?)", (target, json.dumps(evidence)))
+            revision = db.execute("INSERT INTO history VALUES (?,?)",
+                                  (target, json.dumps(evidence))).lastrowid
+            if key is not None:
+                db.execute("INSERT INTO receipt VALUES (?,?,?)", (key, encoded, revision))
+            return revision
         elif "reason" in args:
             db.execute("INSERT INTO audit VALUES (?,?)", (target, reason))
 
@@ -51,6 +63,7 @@ class ReopenReason(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE issue(id TEXT PRIMARY KEY, state TEXT);
             CREATE TABLE history(id TEXT, evidence TEXT);
+            CREATE TABLE receipt(k TEXT PRIMARY KEY, request TEXT, revision INTEGER);
             CREATE TABLE audit(id TEXT, reason TEXT);
         """)
         with self.db:
@@ -69,6 +82,31 @@ class ReopenReason(unittest.TestCase):
         self.assertEqual(json.loads(row[0]), self.expected)
         self.assertEqual(self.expected["metadata"][KEY], self.request["arguments"]["reason"])
         self.assertNotIn(KEY, self.request["provenance"]["metadata"])
+
+    def test_omission_preserves_unrelated_evidence(self):
+        del self.request["arguments"]["reason"]
+        reopen(self.db, self.request)
+        evidence, = self.db.execute("SELECT evidence FROM history").fetchone()
+        self.assertEqual(json.loads(evidence), self.request["provenance"])
+        self.assertNotIn(KEY, json.loads(evidence)["metadata"])
+
+    def test_keyed_retry_preserves_the_original_transition(self):
+        self.request["arguments"]["reason"] = "  Réessayer\n"
+        rev = reopen(self.db, self.request, key="retry")
+        # A fresh dispatch could succeed again after this intervening close.
+        with self.db:
+            self.db.execute("UPDATE issue SET state='closed'")
+            self.db.execute("INSERT INTO history VALUES (?, '{}')", (self.target,))
+        self.db.close()
+        self.connect()
+        before = list(self.db.iterdump())
+        self.assertEqual(reopen(self.db, self.request, key="retry"), rev)
+        row = self.db.execute("SELECT evidence FROM history WHERE rowid=?", (rev,)).fetchone()
+        self.assertEqual(json.loads(row[0])["metadata"][KEY], "  Réessayer\n")
+        self.request["arguments"]["reason"] = "changed"
+        with self.assertRaisesRegex(ValueError, "different request"):
+            reopen(self.db, self.request, key="retry")
+        self.assertEqual(list(self.db.iterdump()), before)
 
     def test_conflicting_key(self):
         self.request["provenance"]["metadata"][KEY] = "different"
