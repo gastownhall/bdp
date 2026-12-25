@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 export async function serveFixture(mutation = "none") {
   const extended = mutation.startsWith("extended") || mutation.startsWith("openapi-missing-type");
   let origin;
+  const searches = [];
   const caps = {
     core: {
       show: { selector: true },
@@ -85,8 +86,11 @@ export async function serveFixture(mutation = "none") {
   // Under `unversioned` a resource carries no `rev` (RevisionModel#1 / resource contract).
   if (mutation === "reusable") for (const r of data) delete r.id.rev;
   if (extended) {
-    a.body.text = "Alpha reference content ".repeat(6);
-    b.body.text = "Beta reference content ".repeat(6);
+    // Both openings are common. A 64-character slice
+    // starting at the rare anchor each cut a word in the first article.
+    a.body.text =
+      "Shared reference marigold grows in the sheltered garden near the greenhouse windowsill";
+    b.body.text = "Shared reference bluebell blooms in spring";
     a.body.kind = b.body.kind = "article";
     a.body.ordinal = 2;
     b.body.ordinal = 10;
@@ -413,6 +417,8 @@ export async function serveFixture(mutation = "none") {
         });
   function optional(name, args, items, fail) {
     if (name === "search") {
+      searches.push(args.text);
+      if (mutation === "extended-search-refused") fail(400, "limit-exceeded");
       if (args.mode && args.mode !== "lexical") fail(422, "search-mode-unsupported");
       const matches = items
         .filter((r) => JSON.stringify(r.body).toLowerCase().includes(args.text.toLowerCase()))
@@ -880,6 +886,7 @@ export async function serveFixture(mutation = "none") {
   origin = `http://127.0.0.1:${server.address().port}`;
   return {
     scope: `${origin}/`,
+    searches,
     cleanup: () =>
       new Promise((resolve) => {
         server.close(resolve);
