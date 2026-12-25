@@ -27,8 +27,10 @@ function unchanged(s, action, expected) {
   assert.deepEqual(action(), expected);
   assert.deepEqual(s, before);
 }
-function close(s, { revision, domain = false, closedAt = clock } = {}) {
-  if (revision !== undefined && revision !== s.head) return [412, "precondition-failed"];
+function close(s, { revision, expectedStatus, domain = false, closedAt = clock } = {}) {
+  if (revision !== undefined && revision !== s.head) return [412, "revision-mismatch"];
+  if (expectedStatus !== undefined && s.pins.at(-1).status !== expectedStatus)
+    return [412, "precondition-failed"];
   if (closedAt === null) return [400, "validation-failed"];
   if (s.neighbors.child === "open" || s.neighbors.blocker === "open")
     return domain
@@ -41,7 +43,8 @@ test("an open child or direct blocker is distinct from an invalid result and a f
   assert.match(source, /409 `referential-integrity`\s+Reply fault with retry `after-state-change`/);
   for (const neighbor of ["child", "blocker"]) {
     const s = fixture(open);
-    unchanged(s, () => close(s, { revision: 0 }), [412, "precondition-failed"]);
+    unchanged(s, () => close(s, { revision: 0 }), [412, "revision-mismatch"]);
+    unchanged(s, () => close(s, { expectedStatus: "closed" }), [412, "precondition-failed"]);
     unchanged(s, () => close(s, { closedAt: null }), [400, "validation-failed"]);
     s.neighbors[neighbor] = "open";
     for (const revision of [undefined, 1])

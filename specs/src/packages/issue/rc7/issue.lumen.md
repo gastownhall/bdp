@@ -566,7 +566,8 @@ Core edit from closing the issue, return a 409 `referential-integrity`
 Reply fault with retry `after-state-change`. This applies both without
 a guard and when the guard matches. Preserve the issue and its revision.
 After resolving the obstacle, retry as a new invocation. A failed caller
-guard still yields 412 `precondition-failed`. The dedicated `closeIssue`
+guard still yields 412 with `revision-mismatch` for a stale `ifRevision`
+or `precondition-failed` for a false predicate. The dedicated `closeIssue`
 operation retains its declared `not-closable` failure for a blocked close.
 
 A successful close sets `closedAt` and ends the lease. In the default
