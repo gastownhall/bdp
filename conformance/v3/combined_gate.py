@@ -12,6 +12,7 @@ sys.path[:0] = [str(HERE / "issue"), str(HERE / "service")]
 from grade import loads, need
 from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_gaps, verified
 from relationship_refs import audit
+from installed_members import exercise_installation
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls
 from public_set1 import check_core_tags, check_revision_targets
@@ -110,6 +111,11 @@ def check(directory):
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
     check_documents(ROOT, members, owners, payload, definitions)
     negative_controls(members, owners, payload, ROOT)
+    for rows in members.values():
+        exercise_installation(rows)
+    # A transient declaration has no installation to follow.
+    transient = {"memberName": "temporary", "signature": {}}
+    Draft202012Validator({"$defs": definitions, "$ref": "#/$defs/model.Operation"}).validate(transient)
     result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation", graph=True)
     need(result == {"links": {"issue": 28, "memory": 22, "annotation": 3}, "failures": []},
          "relationship resolution")
