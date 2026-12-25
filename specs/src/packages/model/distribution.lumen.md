@@ -6,15 +6,16 @@ implementation: partial
 
 # Publishing a package
 
-A reader starts at the package authority's Markdown document. A human
-can keep reading for examples and rationale. An installer needs only the
-initial YAML front matter and any explicitly referenced declarations.
+A reader starts at the publication authority's Markdown document. A human
+can keep reading for examples and rationale. A reader can extract declarations from the initial YAML front matter
+and explicitly referenced fragments. Activation also requires trusted
+support for the normative behavior.
 The [Lumen manifest](model.lumen.md) assembles the specification itself.
 A package consumer needs no Lumen compiler.
 
 ## Publication layout
 
-The package authority points to the root Markdown document. A small
+The publication authority points to the root Markdown document. A small
 package can put all declarations and prose there. For example, the
 [Model vocabulary](model.lumen.md) has only the unnamed
 root module. For a larger package, publish one document per module.
@@ -95,7 +96,7 @@ operations:
   rename:
     about: Change the title and return its new value.
     $metadata:
-      extern.cli: {command: rename}
+      extern.cli: {name: rename}
     parameters:
       ticket:
         type: ref
@@ -103,7 +104,7 @@ operations:
       title:
         type: Title
         $metadata:
-          extern.cli: {positional: 1}
+          extern.cli: {positional: 0}
     success:
       type: Title
 ---
@@ -159,6 +160,14 @@ A portable publication MUST supply its immutable authority explicitly.
 Preserve an assigned authority when exporting the installed definition.
 Identical source documents assigned different authorities remain distinct.
 
+For new BDP-defined packages, the publication authority MUST be an
+immutable URL under `https://github.com/gastownhall/bdp/` pointing to
+the generated Markdown specification for that exact package version.
+Verify the document, version and resolved closure before publishing.
+A moving branch, repository root or authored Lumen input cannot identify
+the publication. Preserve historical identities. This naming convention
+grants no trust for [Core dispatch](model.lumen.md#core-recognition-verify-the-selected-installation-before-specialized-dispatch).
+
 On any record, including bead bodies, write `title`, `body`, `show` and
 `list` alongside `properties`. The first two contain property names and
 the other two contain ordered name arrays. These keys never occupy the
@@ -178,6 +187,26 @@ nested arrays, objects and null values. Treat the contents as data.
 - On a reusable schema, retain it with the definition. References do not
   copy annotations into the referring declaration's own metadata.
 
+Reserve `bdp.*` and `extern.bdp.*` for BDP and the exact key
+`extern.cli` for the CLI hint mapping. Dots here belong to literal keys.
+Before activation reject malformed or misplaced known annotations and
+attempts to supply service-only values. Preserve unrecognized data without
+granting it behavior. Never activate a contract whose required semantics
+cannot be enforced. Other vendors may use independent keys, including
+under `extern.`. These rules govern declaration annotations, not ordinary
+body properties or keys nested in opaque vendor values.
+
+| Key | Owner and validation |
+| --- | --- |
+| `bdp.create`, `bdp.update`, `bdp.delete` | Model resolves BeadType registrations and checks signature compatibility. Only the service publishes the effective local references under [write registration](model.lumen.md#package-write-registration-resolve-effective-registrations). |
+| `extern.bdp.unique` | Model checks a Boolean on relationship declarations and applies [inherited policy](model.lumen.md#relationship-policy-validate-each-declaring-family-atomically). |
+| `extern.cli` | Validate authored hints at their declaration sites against BDP CLI §6.1. Preserve that vocabulary and its precedence. |
+| `bdp.cli.paths` | Only the service computes these paths on installed Operations under BDP CLI §6. Reject authored copies. They never change dispatch identity. |
+
+An authoring tool that folds attributes such as `extern.cli.flag` into
+`extern.cli` MUST detect competing assignments before folding. Reject a
+collision in either order. Never merge annotations across declaration sites.
+
 For example, this parameter is named `metadata` and carries an annotation
 of its own. The caller supplies `arguments.metadata`. The CLI hint belongs
 to the parameter descriptor and never becomes an argument.
@@ -192,6 +221,10 @@ parameters:
 ```
 
 #### [package-named-collections] Bind keys to declarations
+
+Require each declared key in `properties` and each presentation selector
+to satisfy [NameSegment](model.lumen.md#namesegment). Keep dictionary
+keys literal, including keys containing slashes.
 
 Use mappings for `properties`, `parameters`, `typeParameters` and tagged
 union `arms`. Use ordered arrays for positional type arguments and
@@ -270,8 +303,11 @@ Restrictions apply together. They may narrow only explicitly variable
 features and cannot change defaults, types, effects or mandatory guarantees.
 Schema validation alone does not establish these rules.
 
-For this example the full contract admits 1 through 100 hits. A present
-`maxHits` must be less than 100. A verified installation reporting
+For this example the full contract admits 1 through 100 hits inclusive.
+On a verified installation, omitting `maxHits` or setting it to 100
+leaves that range intact. A maximum of 99 admits 99 and refuses 100.
+No setting lowers the minimum or cancels another restriction. Without
+verified support, omission establishes nothing. A verified installation reporting
 `limitsFor: 1.2.0` and `limits: {maxHits: 25}` for package version 1.2.0
 accepts 25 and rejects 26. A value of 101 fits the field schema but
 violates the contract. See [Operation limits](model.lumen.md#operation-limits).
@@ -286,8 +322,17 @@ and further includes only. Reject repeated documents, cycles and
 unresolved includes. Merge reopened modules by name and reject duplicate
 declarations across the assembled package.
 
-An import introduces a separate package. The proposed `imports` mapping
-binds a local alias to an authority and exact version. Resolve names in
+An import introduces a separate package. The `imports` mapping associates
+a local alias with a dependency requirement. Authors MAY specify a
+compatible semantic version range or an exact version. Honor explicit
+authority constraints. A range never makes two authorities interchangeable.
+The installing scope resolves every requirement, including transitive
+imports, to one exact selection per binding before activation. Preserve
+the authored requirements in the definition and the exact selections
+separately under [package installation](model.lumen.md#package-install-resolve-before-publishing).
+No range syntax or additional transfer format is specified here.
+
+Resolve names in
 the current module and then enclosing modules. A qualified name such as
 `issue.Issue` selects a declaration within a module or imported package.
 Reject ambiguous qualifiers. Preserve that qualified spelling in source.
@@ -310,9 +355,19 @@ body. Use the mapped ID `actions/42` regardless of the CLI mount.
 Resolve `type: Title` to the local string schema in the example. Both title
 positions must enforce its minimum length. The ticket parameter stays a
 resource reference even though the ticket body has a known record schema.
-Outside [relationship endpoints](model.lumen.md#relationship), its type argument documents intent. Do not synthesize a `Ref.to` constraint
-from that argument. A separately declared enforced target requires a
-[membership check on assignment](model.lumen.md#relationship-occurrence-traverse-stored-references-once).
+An ordinary `core.ref` argument is advisory by default. For example,
+`{type: core.ref, arguments: [{type: issue.Issue}], enforce: true}`
+requires membership. Accept `enforce` only as a Boolean on an ordinary
+reference. When true, resolve the single argument in its declaring context
+to a BeadType before activation. Reject unresolved, non-bead or ambiguous
+targets. Put its exact installed MemberId in the reflected `Ref.to`.
+Reject a parallel distribution `to` field. For false or absent enforcement
+omit `Ref.to` and preserve the authored argument in the definition.
+
+Apply the [assignment check](model.lumen.md#relationship-occurrence-traverse-stored-references-once)
+without adding scheduling or retirement constraints. [Relationship endpoints](model.lumen.md#relationship)
+always require membership and cannot opt out. Keep the Link occurrence
+distinct from its endpoint declarations.
 Never interpret a type-shaped object inside metadata or a literal.
 
 The Model vocabulary itself requires recursion. A record property in

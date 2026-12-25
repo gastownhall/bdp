@@ -223,7 +223,7 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   writeFileSync(
     path.join(dir, "p.lumen"),
     op(
-      '/// extern.cli.name: "dep add"\n/// extern.cli.aliases: [/p/link, /link]\n',
+      '/// extern.cli.name: "dep add"\n/// extern.cli.aliases: [save, refs/add, /p/link, /link]\n',
       "    /// extern.cli.positional: 0\n    id: string,\n    /// extern.cli.short: p\n    /// extern.cli.default: 2\n    priority?: integer { 0..4 },\n    /// extern.cli.flag: dry-run\n    /// extern.cli.default: false\n    dryRun?: bool",
     ),
   );
@@ -236,7 +236,9 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   ]);
   const [c] = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")).callables;
   assert.deepEqual(c.metadata, {
-    extern: { cli: { name: "dep add", aliases: ["/p/link", "/link"], mount: "/p" } },
+    extern: {
+      cli: { name: "dep add", aliases: ["save", "refs/add", "/p/link", "/link"], mount: "/p" },
+    },
   });
   assert.deepEqual(paramHints(c), {
     id: { positional: 0 },
@@ -312,8 +314,8 @@ for (const [label, hints, params, message] of [
   ["a dashed flag", "", "    /// extern.cli.flag: --id\n    id: string", /bare long name/],
   ["a two-letter short", "", "    /// extern.cli.short: id\n    id: string", /one letter/],
   [
-    "an operation alias that is not an absolute command path",
-    "/// extern.cli.aliases: [link]\n",
+    "an operation alias with an empty relative segment",
+    "/// extern.cli.aliases: [refs//link]\n",
     "    id: string",
     /absolute command paths/,
   ],
