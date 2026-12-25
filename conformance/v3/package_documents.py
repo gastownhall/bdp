@@ -11,6 +11,8 @@ import json
 import yaml
 from jsonschema import Draft202012Validator
 
+from model_examples import check_model
+
 
 def require(condition, message):
     if not condition:
@@ -219,7 +221,13 @@ def check_positions(docs, name, rows, families):
             parameters = operation.get("parameters", {})
             require([p["name"] for p in sig["parameters"]] == list(parameters), "parameters")
             for param in sig["parameters"]:
-                signature(parameters[param["name"]], param["type"])
+                source = parameters[param["name"]]
+                signature(source, param["type"])
+                label = name + "." + body["memberName"] + "." + param["name"]
+                require(param.get("required") is (not source.get("optional", False)), label + " presence")
+                require(("default" in source) == ("default" in param)
+                        and value_key(source.get("default")) == value_key(param.get("default")),
+                        label + " default")
             for role in ("success", "failure"):
                 require((role in sig) == (role in operation), role + " presence")
                 if role in sig:
@@ -255,6 +263,7 @@ def check_documents(root, members, owners, payload, definitions):
             validator.evolve(schema={"$ref": ref}).validate(row["body"])
         check_links(rows, name, owners, doc, prose)
         check_positions(docs, name, rows, families[name])
+    check_model(definitions, members)
 
 
 def negative_controls(members, owners, payload, root):
