@@ -3560,6 +3560,9 @@
         },
         "snippet": {
           "type": "string"
+        },
+        "representation": {
+          "$ref": "#/$defs/core.ProjectedResource"
         }
       },
       "additionalProperties": false,

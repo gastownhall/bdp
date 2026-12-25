@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -75,7 +75,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -212,7 +212,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -344,7 +344,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -503,7 +503,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -573,7 +573,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -677,7 +677,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:core",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -755,7 +755,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:stdlib",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -894,7 +894,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:stdlib",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -927,6 +927,7 @@
       "core.CreationEvidence",
       "core.IdentityBasis",
       "core.Principal",
+      "core.ProjectedResource",
       "core.Provenance",
       "core.Resource",
       "core.StorageClass",
@@ -972,9 +973,19 @@
       "stdlib.search.arguments"
     ],
     "successSchemaClosure": [
+      "core.CreationEvidence",
+      "core.IdentityBasis",
+      "core.Principal",
+      "core.ProjectedResource",
+      "core.Provenance",
+      "core.StorageClass",
+      "core.Timestamp",
       "core.ref__core.Resource",
       "model.AbsoluteUri",
+      "model.Authority",
       "model.BdpScope",
+      "model.Metadata",
+      "model.PathString",
       "model.ResourceId",
       "model.ResourceRef",
       "model.Rev",
@@ -993,7 +1004,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:stdlib",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -1112,7 +1123,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:stdlib",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1171,7 +1182,7 @@
     ]
   },
   "stdlib/groupCount": {
-    "packageAuthority": "urn:bdp:rc7:e5162fcce394baac212ae67fa994a561ed387523e84f1c4b75617d4f4584ad92:stdlib",
+    "packageAuthority": "urn:bdp:rc7:abe3b6d87f5b57bd0c70b6b60610429864251f312367557e261c2f476ecd4282:stdlib",
     "memberName": "groupCount",
     "transport": "Call",
     "memberPointer": "/body/members/groupCount",

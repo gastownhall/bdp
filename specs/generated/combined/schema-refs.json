@@ -453,6 +453,7 @@
     "stdlib.QueryExpr"
   ],
   "stdlib.SearchHit": [
+    "core.ProjectedResource",
     "core.ref__core.Resource"
   ],
   "core.ref__core.Resource": [
