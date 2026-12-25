@@ -703,7 +703,7 @@ The hints ride in the metadata bags Core declares (gastownhall/bdp#873):
 - each record property's own `metadata`;
 - a type's bead `metadata`.
 
-They always sit under `extern.cli`. BDP serves them verbatim and never interprets `extern`. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
+Authored CLI hints sit under `extern.cli`. Preserve them verbatim. The CLI projection uses them for placement and argument binding. Operation execution does not interpret them as domain semantics. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
 
 Rulings behind this section: gastownhall/bdp#699 (the original layout), and Donna's G1–G4 rulings of 2026-12-11, recorded in `specs/src/packages/proposed/proposed.lumen.md` on gastownhall/bdp#871.
 
@@ -718,7 +718,7 @@ type CliShortName is string
 
 ---: The package's hints, in its front matter.
 type CliPackageHints {
-  ---: The package's command subtree. An explicit `/` requests the global root.
+  ---: The package's command subtree. Omission uses the local binding name. An explicit `/` requests the global root.
   mount?: PathString
 }
 
@@ -726,7 +726,7 @@ type CliPackageHints {
 type CliOperationHints {
   ---: The command's words under the package mount. Absent means the words derived from the path (§6.2).
   name?:    string,
-  ---: More absolute command paths that reach the same operation, such as `/remember`.
+  ---: Additional command paths, relative to the package root (`save`) or absolute (`/remember`).
   aliases?: [ PathString ],
   ---: Left out of help listings. The command still runs.
   hidden?:  bool,
@@ -823,17 +823,57 @@ type CliSelector {
 }
 ```
 
-An authored hint describes a relative command or an explicit placement.
-Installation resolves the complete path for each command. A service
-MUST expose that effective path on the visible installed Operation,
-including whether each spelling requests placement outside the package
-subtree. This information must suffice for command discovery even when
-the Package is hidden. Do not require a client to inspect another bead
-or reconstruct module nesting. Keep the authored hints intact.
+#### Installed command paths
 
-The compatibility catalog's copy of `mount` alone cannot establish a
-complete path. It does not add a key to `CliOperationHints`. The precise
-encoding of resolved paths remains open in [#910](https://github.com/gastownhall/bdp/issues/910).
+A package bound as `archive` gives its commands the prefix `archive`.
+An explicit package `mount` replaces this default. Only `/` selects the
+global root. For example, given this operation in the Memory package,
+
+```lumen
+---extern.cli.name: remember
+---extern.cli.aliases: [save, /remember]
+```
+
+the visible installed Operation carries this metadata fragment:
+
+```json
+{
+  "bdp.cli.paths": [
+    {"words": ["archive", "remember"], "outside": false},
+    {"words": ["archive", "save"], "outside": false},
+    {"words": ["remember"], "outside": true}
+  ]
+}
+```
+
+Installation MUST resolve the complete spellings for each projected
+command and expose them consistently on the installed Operation in
+discovery and whole reads. Use the literal key `bdp.cli.paths` in the
+Operation's bead metadata. Reserve it for the service. Reject authored
+copies and client attempts to override it. Keep the original hints
+intact. Recompute placement and check collisions on rebinding.
+
+Start with the binding name as one word unless the package specifies
+an absolute mount. Split the mount after its leading slash into words
+(`/` gives no words). Append the derived words from §6.2 or replace
+those relative words with the operation's space-separated `name`.
+For each alias, split on slashes. A leading slash starts again at the
+global root. Otherwise append the alias words to the package root.
+An alias adds a spelling and never replaces the primary command. A
+mode selected by a flag remains on its host command.
+
+Emit the primary spelling first, followed by aliases in declaration
+order. Each entry has a nonempty array of command words and a Boolean
+`outside`. Words exclude whitespace, slashes, empty segments and the
+reserved `-` segment. Set `outside` exactly when the package root is
+not a prefix of the spelling, comparing whole words. For example,
+`/archive/save` stays inside `archive`, and `/archives/save` is outside.
+The array contains neither the executable name nor any flags.
+
+The Operation alone MUST suffice for placement, even with a hidden
+Package. Never guess a missing placement from an installed ID, an
+authored name or a compatibility catalog's `mount`. Do not project
+an unresolved spelling. An explicit generic Call by ID is unaffected.
 
 ##### Requirements
 
@@ -890,8 +930,8 @@ module issue {
 - **Bind help and execution together.** Present only accepted, visible
   spellings in help, respecting `hidden`. When two installations or a
   built-in and a projected command compete for the same spelling, apply
-  any specified route precedence. Refuse remaining ambiguity before
-  dispatch. Never resolve it by discovery order or the spelling of the
+  any specified route precedence. Omit an unresolved ambiguous spelling from ordinary help and
+  refuse it before dispatch. Preserve all unambiguous spellings. Never resolve it by discovery order or the spelling of the
   installed ID.
 
 > **Open** — Lumen's file-level module header (`module issue` with no braces) is not in the language yet. Until it is, each top-level module is one block inside one `lumen!` fence, and a block cannot span fences.

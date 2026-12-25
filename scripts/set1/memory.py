@@ -79,8 +79,9 @@ class MemoryLower(Lower):
 
     def document(self, package, header, authorities, abstract):
         doc = {"package": "memory", "version": header["version"], "authority": authorities["memory"],
-               "imports": {k: {"authority": authorities[k], "version": VERSION} for k in header["imports"]},
-               "$metadata": {"extern.cli": {"mount": header["extern.cli.mount"]}}}
+               "imports": {k: {"authority": authorities[k], "version": VERSION} for k in header["imports"]}}
+        if "extern.cli.mount" in header:
+            doc["$metadata"] = {"extern.cli": {"mount": header["extern.cli.mount"]}}
         types, calls = {}, []
         for name, symbol in package.root.members.items():
             node = json.loads(to_json(symbol.node))
@@ -439,5 +440,5 @@ def installed(docs, definitions, operations):
     package = {"id": {"id": prefix}, "type": "Package", "authority": model,
                "body": {"name": "memory", "version": doc["version"], "packageAuthority": authority,
                         "imports": {k: {"id": "sys/packages/" + k} for k in doc["imports"]},
-                        "members": members}, "metadata": doc["$metadata"]}
+                        "members": members}, "metadata": doc.get("$metadata", {})}
     return [package, *reps]

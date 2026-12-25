@@ -510,9 +510,8 @@ for op in ops:
 
 
 def command_path(v):
-    """An absolute `PathString` naming a command: a leading `/`, then non-empty segments, none of them
-    the reserved action fence `-` (core.lumen#PathString)."""
-    segs = v[1:].split('/') if v.startswith('/') else None
+    """An operation alias is either relative to the package or rooted with one slash."""
+    segs = v.removeprefix('/').split('/')
     return bool(segs) and all(g and g != '-' and not re.search(r'\s', g) for g in segs)
 
 
@@ -525,10 +524,9 @@ def cli_hints(op, params):
             fail(f"line {line}: `extern.cli.{key}` is not an operation hint (one of {sorted(OP_HINTS)})")
         out[key] = hint_value(key, raw, f"line {line}")
         if key == 'aliases':
-            # `CliOperationHints.aliases: [ PathString ]`: more ABSOLUTE command paths (`/remember`)
             bad = [a for a in out[key] if not command_path(a)]
             if bad or not out[key]:
-                fail(f"line {line}: an operation's `aliases` are absolute command paths such as "
+                fail(f"line {line}: an operation's `aliases` need relative or absolute command paths such as "
                      f"`/remember`, got `{raw}`")
     if mount:
         out['mount'] = mount      # on every operation, so placement never depends on other hints

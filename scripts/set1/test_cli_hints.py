@@ -71,36 +71,85 @@ class CliHints(unittest.TestCase):
         self.assertEqual(self.errors(doc), [])
 
     def test_command_placement(self):
-        # These tuples describe behavior, not a proposed Operation field.
+        # Round-trip the actual installed metadata shape. The client never
+        # receives the Package, the binding name or the source document.
         import json
         import yaml
+        from copy import deepcopy
         directory = CLI.parents[1] / "generated/combined"
         document = yaml.safe_load((directory / "memory.yaml").read_text())
         member, = (row for row in json.loads((directory / "memory.members.json").read_text())
                    if row["type"] == "Operation" and row["body"]["memberName"] == "remember")
         authored = member["metadata"]["extern.cli"]
-        self.assertEqual(document["$metadata"]["extern.cli"]["mount"], "/memory")
+        self.assertNotIn("mount", document.get("$metadata", {}).get("extern.cli", {}))
         self.assertEqual(authored, {"name": "remember", "aliases": ["/remember"]})
+        key = "bdp.cli.paths"
 
-        def install(root, address):
-            # The installer knows the root. The client sees only effective
-            # spellings, placement and an independently allocated Call ID.
-            paths = [((root, authored["name"]), False)]
-            paths.extend((tuple(alias[1:].split("/")), True) for alias in authored["aliases"])
-            return address, paths
+        def install(binding, address, source=member, mount=None):
+            row = deepcopy(source)
+            row["id"] = {"id": address}
+            metadata = row["metadata"]
+            if key in metadata:
+                raise ValueError("reserved")
+            if mount is None:
+                root = [binding]
+            elif mount.startswith("/"):
+                root = [] if mount == "/" else mount[1:].split("/")
+            else:
+                raise ValueError("mount")
+            hints = metadata["extern.cli"]
+            paths = [root + hints["name"].split(" ")]
+            for alias in hints.get("aliases", []):
+                paths.append(([] if alias.startswith("/") else root)
+                             + alias.removeprefix("/").split("/"))
+            if any(not word or word == "-" or "/" in word or any(c.isspace() for c in word)
+                   for words in paths for word in words):
+                raise ValueError("word")
+            metadata[key] = [{"words": words, "outside": words[:len(root)] != root}
+                             for words in paths]
+            return json.loads(json.dumps(row))
 
         first = install("memory", "actions/42")
         second = install("archive", "tools/add")
         calls = []
 
         def commands(visible, outside=False, builtins=()):
-            index = {key: {"builtin"} for key in builtins}
-            for address, paths in visible:
-                for words, external in paths:
-                    if external and not outside:
+            index = {words: {"builtin"} for words in builtins}
+            for row in visible:
+                for path in row["metadata"].get(key, []):
+                    if path["outside"] and not outside:
                         continue
-                    index.setdefault(words, set()).add(address)
+                    index.setdefault(tuple(path["words"]), set()).add(row["id"]["id"])
             return index
+
+        self.assertEqual(commands([member], True), {})
+        self.assertNotIn(key, member["metadata"])
+        self.assertEqual(second["metadata"]["extern.cli"], authored)
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            install("third", "other/id", second)
+        with self.assertRaisesRegex(ValueError, "word"):
+            install("", "other/id")
+        with self.assertRaisesRegex(ValueError, "mount"):
+            install("memory", "other/id", mount="")
+
+        extra = deepcopy(member)
+        extra["metadata"]["extern.cli"]["aliases"] = ["save", "/remember"]
+        installed = install("archive", "tools/add", extra)
+        import re
+        example, = re.findall(r'```json\n(.*?)\n```', CLI.read_text().split(
+            "#### Installed command paths\n")[1].split("##### Requirements")[0], re.S)
+        self.assertEqual(installed["metadata"][key], json.loads(example)[key])
+        self.assertEqual(commands([installed])[("archive", "save")], {"tools/add"})
+        extra["metadata"]["extern.cli"] = {
+            "name": "ref add", "aliases": ["refs/save", "/archive/put", "/archives/put"]}
+        overridden = install("notes", "actions/55", extra, "/archive")
+        self.assertEqual(set(commands([overridden])), {
+            ("archive", "ref", "add"), ("archive", "refs", "save"), ("archive", "put")})
+        self.assertEqual(commands([overridden], True)[("archives", "put")], {"actions/55"})
+        self.assertEqual(commands([install("notes", "actions/66", mount="/")]),
+                         {("remember",): {"actions/66"}})
+        rebound = install("library", "tools/add")
+        self.assertEqual(commands([rebound]), {("library", "remember"): {"tools/add"}})
 
         def dispatch(index, words):
             matches = index.get(words, set())
@@ -118,8 +167,11 @@ class CliHints(unittest.TestCase):
         self.assertEqual(commands([second, first]), both)
         self.assertEqual(commands([first, second], True)[alias], {"actions/42", "tools/add"})
         self.assertEqual(commands([first], True, [alias])[alias], {"builtin", "actions/42"})
-        dispatch(both, qualified)
-        dispatch(both, other)
+        with_aliases = commands([first, second], True)
+        help_words = {words for words, ids in with_aliases.items() if len(ids) == 1}
+        self.assertEqual(help_words, {qualified, other})
+        dispatch(with_aliases, qualified)
+        dispatch(with_aliases, other)
         with self.assertRaisesRegex(ValueError, "unknown"):
             dispatch(both, alias)
         self.assertEqual(set(commands([first], True)), {qualified, alias})
