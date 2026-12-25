@@ -24,6 +24,10 @@ class Peer(BaseHTTPRequestHandler):
 
     def do_GET(self):
         server = self.server
+        if hasattr(server, "metadata"):
+            server.metadata.extend(
+                key for key in self.headers if key.lower().startswith("bdp-meta-")
+            )
         accept = self.headers["Accept"]
         server.seen.append(
             (self.command, self.path, accept, self.headers.get("Authorization"))
@@ -499,6 +503,457 @@ class PublicCheck(unittest.TestCase):
         ):
             with self.assertRaises(argparse.ArgumentTypeError):
                 scope(url)
+
+
+class CandidateCheck(unittest.TestCase):
+    root = PublicCheck.root
+
+    def setUp(self):
+        PublicCheck.setUp(self)
+        self.peer.mount = "/blog/"
+        self.next_override = None
+        self.peer.metadata = []
+        self.request_metadata = []
+        self.basis["list"] = {}
+        self.rows["list"] = [
+            {"id": {"id": key}, "type": "Post", "body": {"title": "private text"}}
+            for key in ("-/list", "articles/hello world")
+        ]
+        self.rows["types"] = [
+            {
+                "id": {"id": "custom/post"},
+                "type": "BeadType",
+                "body": {
+                    "packageAuthority": "urn:example:editorial",
+                    "memberName": "article/Post",
+                    "bodySchema": {"kind": "scalar", "of": "string"},
+                    "supertypes": [],
+                },
+            }
+        ]
+        self.rows["operations"] = [
+            {
+                "id": {"id": "custom/read"},
+                "type": "Operation",
+                "body": {
+                    "packageAuthority": "https://example.org/catalog/v1",
+                    "memberName": "Read",
+                    "signature": {},
+                },
+            }
+        ]
+
+    def fixture(self, path, accept):
+        if (path, accept) in self.overrides:
+            return self.overrides[path, accept]
+        headers = {"Vary": "Origin, Accept", "Link": f'<{self.root}>; rel="service"'}
+        route = path.split("?")[0]
+        if path.endswith("?pageSize=0"):
+            return problem(400, "invalid-parameter")
+        if route in ("", "-/capabilities"):
+            if accept == LINES:
+                return problem(406, "not-acceptable")
+            value = (
+                {
+                    "version": "0.2.3-rc.7.0",
+                    "links": {"serviceMeta": self.root + "-/capabilities"},
+                }
+                if not route
+                else {
+                    "scope": {
+                        "storageClasses": ["durable"],
+                        "revisionModel": "unversioned",
+                        "idModel": "reusable",
+                    },
+                    "basis": self.basis,
+                    "requestMetadata": self.request_metadata,
+                }
+            )
+        elif route == "-/pages/opaque" and path.endswith("?a=%2B"):
+            value = {"items": self.rows["list"][1:]}
+        elif route in ("-/types", "-/operations", "-/list"):
+            value = self.rows[route[2:]]
+            if "&after=" in path:
+                value = value[1:2]
+            if path.endswith("pageSize=1"):
+                value = {"items": value[:1]}
+                if route == "-/list":
+                    value["next"] = (
+                        self.next_override or self.root + "-/pages/opaque?a=%2B"
+                    )
+        else:
+            from urllib.parse import unquote
+
+            choices = [
+                r
+                for rows in self.rows.values()
+                for r in rows
+                if r["id"]["id"] == unquote(path)
+            ]
+            if not choices:
+                return problem(404, "resource-not-found")
+            (value,) = choices
+        if (
+            accept == "text/markdown"
+            or accept is None
+            and route in ("", "-/capabilities", "-/types", "-/operations")
+        ):
+            return 200, "text/markdown", b"# Index\n", headers
+        if accept == LINES:
+            return (
+                200,
+                LINES,
+                b"".join(json.dumps(r).encode() + b"\n" for r in value),
+                headers,
+            )
+        return 200, JSON, json.dumps(value).encode(), headers
+
+    def run_cli(self, code=0, calls=False):
+        script = os.environ.get("BDP_CHECK_BIN")
+        cmd = (
+            [script]
+            if script
+            else [
+                sys.executable,
+                "-c",
+                "from bdp_provider import main; raise SystemExit(main())",
+            ]
+        )
+        r = subprocess.run(
+            cmd
+            + ["--profile", "c0", self.root, "--json"]
+            + (["--read-calls"] if calls else []),
+            cwd=None if script else Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(r.returncode, code, r.stderr + r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("private text", r.stdout)
+        self.assertFalse(self.peer.calls)
+        self.assertTrue(
+            all(
+                method == "GET" and auth is None and path.startswith(self.peer.mount)
+                for method, path, _, auth in self.peer.seen
+            )
+        )
+        if calls:
+            self.assertFalse(self.peer.seen)
+            return
+        report = json.loads(r.stdout)
+        self.assertEqual(report["profile"], "c0")
+        self.assertFalse(report["readCalls"])
+        self.assertEqual(report["exit"], code)
+        self.details = {r["case"]: r["detail"] for r in report["results"]}
+        return {r["case"]: r["status"] for r in report["results"]}
+
+    def test_custom_types_both_mounts(self):
+        for mount in ("/", "/stores/my%20blog/"):
+            self.peer.mount = mount
+            self.peer.seen.clear()
+            result = self.run_cli()
+            self.assertEqual(result["call"], "unsupported")
+            self.assertEqual(result["GET /-/list pages"], "pass")
+            paths = [r[1] for r in self.peer.seen]
+            self.assertEqual(paths.count(mount + "-/pages/opaque?a=%2B"), 2)
+            for key in (
+                "%2D/list",
+                "custom/read",
+                "custom/post",
+                "articles/hello%20world",
+            ):
+                self.assertIn(mount + key, paths)
+
+    def test_consistently_missing_authority(self):
+        # Equality across formats cannot detect a field absent everywhere.
+        for kind in ("types", "operations"):
+            del self.rows[kind][0]["body"]["packageAuthority"]
+        result = self.run_cli(1)
+        for kind in ("types", "operations"):
+            label = f"GET /-/{kind} JSON"
+            self.assertEqual(result[label], "fail")
+            self.assertIn("/body/packageAuthority", self.details[label])
+
+    def test_member_address(self):
+        # Keep the envelope authority available as a decoy. The installed
+        # member's defining authority must be explicit in its own body.
+        for kind in ("types", "operations"):
+            self.rows[kind][0]["authority"] = "urn:example:model"
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            for field in ("packageAuthority", "memberName"):
+                for surface in ("index", "variants", "point wildcard"):
+                    with self.subTest(mount=mount, field=field, surface=surface):
+                        self.peer.seen.clear()
+                        self.overrides.clear()
+                        wanted = []
+                        for kind in ("types", "operations"):
+                            row = self.rows[kind][0]
+                            bad = dict(row, body=dict(row["body"]))
+                            del bad["body"][field]
+                            index = "-/" + kind
+                            point = row["id"]["id"]
+                            headers = {
+                                "Vary": "Accept",
+                                "Link": f'<{self.root}>; rel="service"',
+                            }
+
+                            def override(path, accept, doc, label):
+                                media = LINES if accept == LINES else JSON
+                                raw = (json.dumps(doc) + "\n").encode()
+                                self.overrides[path, accept] = 200, media, raw, headers
+                                wanted.append(f"GET /{index} {label}")
+
+                            if surface == "index":
+                                override(index, JSON, [bad], "JSON")
+                            elif surface == "variants":
+                                override(index, LINES, bad, LINES)
+                                override(index, "*/*", [bad], "*/*")
+                                override(
+                                    index + "?pageSize=1", JSON, {"items": [bad]}, "pages"
+                                )
+                                override(point, JSON, bad, "item 0 point GET")
+                            else:
+                                override(point, "*/*", bad, "item 0 point GET")
+                        result = self.run_cli(1)
+                        self.assertCountEqual(
+                            [k for k, v in result.items() if v == "fail"], wanted
+                        )
+                        for label in wanted:
+                            self.assertIn("/body/" + field, self.details[label])
+
+    def test_empty(self):
+        self.rows = {k: [] for k in self.rows}
+        self.overrides["-/list?limit=2&pageSize=1", JSON] = (
+            200,
+            JSON,
+            b'{"items":[]}',
+            {"Vary": "Accept"},
+        )
+        result = self.run_cli()
+        for k in self.rows:
+            self.assertEqual(result[k + " point"], "untested")
+
+    def test_forbidden_next(self):
+        for suffix in (
+            "../other",
+            "-/pages/..",
+            "-/pages/a#fragment",
+            "-/pages/a/b",
+            "-/pages/%2e%2e",
+        ):
+            self.next_override = self.root + suffix
+            self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+            self.assertFalse(any(suffix in x[1] for x in self.peer.seen))
+
+    def test_foreign_origin(self):
+        self.next_override = (
+            self.root.replace("127.0.0.1", "user@127.0.0.1") + "-/pages/secret"
+        )
+        self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+        self.next_override = self.root.replace("/blog/", "/else/") + "-/pages/secret"
+        self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+        self.assertFalse(any("secret" in x[1] for x in self.peer.seen))
+
+    def test_different_port(self):
+        with HTTPServer(("127.0.0.1", 0), Peer) as other:
+            self.next_override = (
+                f"http://127.0.0.1:{other.server_port}/blog/-/pages/secret"
+            )
+            self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+
+    def test_capability_and_media_gaps(self):
+        self.basis["call"] = {}
+        self.overrides["-/operations", JSON] = problem(
+            501, "capability-not-supported"
+        )
+        self.overrides["-/types", None] = (200, "text/markdown", b"ok", {})
+        result = self.run_cli(1)
+        self.assertEqual(result["GET /-/operations JSON"], "fail")
+        self.assertEqual(result["GET /-/types default"], "fail")
+        self.assertEqual(result["call"], "untested")
+
+    def test_budget_and_empty_intermediate(self):
+        for suffix, token in [("opaque?a=%2B", "third"), ("third", "fourth")]:
+            body = {"items": [], "next": self.root + "-/pages/" + token}
+            self.overrides["-/pages/" + suffix, None] = (
+                200, JSON, json.dumps(body).encode(), {"Vary": "Accept"}
+            )
+        result = self.run_cli()
+        self.assertEqual(result["list remaining pages"], "untested")
+        self.assertFalse(any("fourth" in x[1] for x in self.peer.seen))
+
+    def test_bad_values(self):
+        self.rows["list"].reverse()
+        del self.rows["types"][0]["body"]["bodySchema"]
+        self.rows["operations"][0]["body"]["extra"] = True
+        result = self.run_cli(1)
+        for k in self.rows:
+            self.assertEqual(result["GET /-/" + k + " JSON"], "fail")
+
+    def test_authenticated_scope(self):
+        self.overrides["-/capabilities", JSON] = (
+            401,
+            "application/problem+json",
+            b"{}",
+            {"WWW-Authenticate": "Bearer"},
+        )
+        result = self.run_cli()
+        self.assertEqual(result["GET /-/capabilities JSON"], "untested")
+        self.assertEqual(result["dependent checks"], "untested")
+
+    def test_loop_and_null(self):
+        self.next_override = self.root + "-/pages/opaque?a=%2B"
+        for page in (
+            {"items": [], "next": self.next_override},
+            {"items": [], "next": None},
+            {"items": self.rows["list"]},
+        ):
+            self.overrides["-/pages/opaque?a=%2B", None] = (
+                200,
+                JSON,
+                json.dumps(page).encode(),
+                {"Vary": "Accept"},
+            )
+            self.assertEqual(self.run_cli(1)["GET /-/list pages"], "fail")
+
+    def test_required_metadata(self):
+        required = dict(
+            name="workspaceId", type=dict(kind="scalar", of="string"), required=True
+        )
+        self.request_metadata = [dict(required, name="other", default="ok"), required]
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            self.peer.seen.clear()
+            self.overrides["-/types?pageSize=1", JSON] = (
+                200,
+                JSON,
+                json.dumps(
+                    {"items": [], "next": self.root + "-/pages/secret"}
+                ).encode(),
+                {"Vary": "Accept"},
+            )
+            result = self.run_cli()
+            paths = {path[len(mount) :] for _, path, _, _ in self.peer.seen}
+            self.assertEqual(
+                {path.partition("?")[0] for path in paths},
+                {"", "-/capabilities", "-/types", "-/operations"},
+            )
+            for kind in ("types", "operations"):
+                self.assertIn("-/" + kind + "?pageSize=1", paths)
+                self.assertEqual(result[f"GET /-/{kind} JSON"], "pass")
+                self.assertEqual(result[f"GET /-/{kind} item 0 point GET"], "untested")
+            self.assertEqual(result["types continuation"], "untested")
+            self.assertEqual(result["GET /-/list JSON"], "untested")
+            self.assertFalse(self.peer.metadata)
+
+    def test_metadata_defaults(self):
+        self.request_metadata = [
+            dict(name=name, type=dict(kind="scalar", of=kind), required=True, default=v)
+            for name, kind, v in (
+                ("workspaceId", "string", ""),
+                ("count", "integer", 0),
+                ("flag", "bool", False),
+            )
+        ] + [
+            dict(name="opt", type=dict(kind="scalar", of="string")),
+            dict(
+                name="nullable",
+                required=True,
+                default=None,
+                type=dict(
+                    kind="union",
+                    options=[
+                        dict(kind="literal", value=None),
+                        dict(kind="scalar", of="string"),
+                    ],
+                ),
+            ),
+        ]
+        for mount in ("/", "/blog/"):
+            self.peer.mount = mount
+            self.peer.seen.clear()
+            result = self.run_cli()
+            self.assertEqual(result["GET /-/list JSON"], "pass")
+            self.assertEqual(result["GET /-/types item 0 point GET"], "pass")
+            self.assertEqual(result["GET /-/operations item 0 point GET"], "pass")
+            self.assertEqual(
+                sum(
+                    path == mount + "-/pages/opaque?a=%2B"
+                    for _, path, _, _ in self.peer.seen
+                ),
+                2,
+            )
+            self.assertFalse(self.peer.metadata)
+
+    def test_missing_metadata_does_not_hide_bootstrap_failure(self):
+        self.request_metadata = [
+            dict(
+                name="workspaceId", type=dict(kind="scalar", of="string"), required=True
+            )
+        ]
+        self.overrides["-/types", JSON] = problem(400, "invalid-parameter")
+        result = self.run_cli(1)
+        self.assertEqual(result["GET /-/types JSON"], "fail")
+        self.assertEqual(result["GET /-/list JSON"], "untested")
+
+    def test_wrong_link_and_after(self):
+        self.overrides["custom/post", JSON] = (
+            200,
+            JSON,
+            json.dumps(self.rows["types"][0]).encode(),
+            {"Vary": "Accept", "Link": '</>; rel="service"'},
+        )
+        self.overrides["-/list?limit=1&after=-%2Flist", JSON] = (
+            200,
+            JSON,
+            json.dumps(self.rows["list"][:1]).encode(),
+            {"Vary": "Accept"},
+        )
+        result = self.run_cli(1)
+        self.assertEqual(result["GET /-/types item 0 point GET"], "fail")
+        self.assertEqual(result["GET /-/list after"], "fail")
+
+    def test_no_post(self):
+        self.run_cli(2, True)
+
+    def test_wrong_version_stops(self):
+        self.overrides["", JSON] = (
+            200,
+            JSON,
+            json.dumps(
+                {
+                    "version": "0.2.3",
+                    "links": {"serviceMeta": self.root + "-/capabilities"},
+                }
+            ).encode(),
+            {"Vary": "Accept"},
+        )
+        self.run_cli(1)
+        self.assertEqual(len(self.peer.seen), 1)
+
+    def test_denied_redirect_and_budget(self):
+        self.overrides["-/types", JSON] = problem(403, "forbidden")
+        self.overrides["custom/read", JSON] = (
+            302,
+            JSON,
+            b"",
+            {"Location": self.root + "never"},
+        )
+        self.overrides["-/list?limit=2", LINES] = (
+            200,
+            LINES,
+            b"{}",
+            {"Vary": "Accept"},
+        )
+        result = self.run_cli(1)
+        self.assertEqual(result["GET /-/types JSON"], "untested")
+        self.assertEqual(result["GET /-/operations item 0 point GET"], "fail")
+        self.assertEqual(result["GET /-/list application/jsonl"], "fail")
+        self.assertFalse(any("never" in x[1] for x in self.peer.seen))
+        self.overrides["", JSON] = problem(429, "rate-limited")
+        self.run_cli(2)
 
 
 if __name__ == "__main__":

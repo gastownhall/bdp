@@ -1,6 +1,6 @@
 # Service conformance
 
-**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs by default. Add `--read-calls` to sample Core and Stdlib behavior.
+**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs by default. Select `--profile c0` for GET-only candidate discovery on scopes with custom types. Frozen RC6 remains the default and accepts `--read-calls` to sample Core and Stdlib behavior.
 
 Use this directory to maintain V3 service cases. The default checks run
 against fixtures and a Python loopback server. They need Git, Python 3.11

@@ -20,3 +20,4 @@ packages = ["bdp_provider", "bdp_provider.artifacts"]
 
 [tool.setuptools.package-data]
 "bdp_provider.artifacts" = ["set1.schema.json", "operations.json"]
+"bdp_provider" = ["c0.schema.json"]
