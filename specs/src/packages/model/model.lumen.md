@@ -101,6 +101,23 @@ installed binding. A matching URI alone proves neither content nor trust.
 A legacy ResourceRef needs an explicit mapping for its complete
 identity including scope and revision. Dropping the pin is unsafe.
 
+#### [core-recognition] Verify the selected installation before specialized dispatch
+
+A client MAY recognize a local Core installation through a mapping trusted
+independently for the addressed service. Before sending a specialized Core
+invocation, the client MUST verify the exact authority, definition and
+resolved import closure, package-relative operation and selected installed
+binding against trusted inputs. Resolve the address through that binding's
+member map and check the descriptor at the mapped ID. Verify again on
+rebind. Two verified mounts may expose different IDs for the same member.
+Trust in one service or mount does not transfer to another.
+
+A name, matching schema, URL prefix or service assertion alone is
+insufficient. Without an unambiguous verified match, refuse specialized
+dispatch before sending the invocation. Never substitute a namesake or
+treat different authorities as equal. Independently eligible intrinsic
+reads remain available.
+
 #### [type-lookup] Resolve shorthand once
 
 For each request, resolve type operands against one snapshot of **all**
@@ -479,6 +496,26 @@ other's committed edge. Revalidate or abort on conflict. Fail closed
 when validation is incomplete. A refusal leaves every owner unchanged.
 A restricted target fails both preview and commit with
 `referential-integrity`, even with cascade consent. Recheck at commit.
+
+#### [relationship-union] Prove graph behavior before activation
+
+For each stored union, including nested and imported alternatives, resolve
+the effective schemas and inherited family policies before activation.
+Accept disjoint alternatives. For alternatives that can accept the same
+stored value, the installer MUST prove that every shared value produces
+the same occurrences at the same paths, with identical endpoint checks,
+direction, family identities and constraints, including retirement.
+Count each occurrence once. If neither disjointness nor equivalence can
+be established, refuse activation atomically and preserve the prior
+installation. A first match or the strictest matching policy cannot decide
+the behavior. Apply this check independently of creation defaults.
+
+For example, an ordinary reference and a compact managed parent link
+both admit `{"id":"B"}`. Reject that union in either order. Two managed
+families with the same shape also conflict even if both restrict deletion.
+Distinct required literal tags such as `"citation"` and `"parent"` disambiguate
+the alternatives. Two aliases resolving to the same parent link with
+identical occurrence semantics may overlap.
 
 #### [schema-values] Check the declared value
 

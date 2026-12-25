@@ -139,6 +139,14 @@ A portable publication MUST supply its immutable authority explicitly.
 Preserve an assigned authority when exporting the installed definition.
 Identical source documents assigned different authorities remain distinct.
 
+For new BDP-defined package publications, the authority MUST be an
+immutable URL under `https://github.com/gastownhall/bdp/` pointing to
+the generated Markdown specification for that exact package version.
+Verify the document, version and resolved closure before publishing.
+A moving branch, repository root or authored Lumen input cannot identify
+the publication. Preserve historical identities. This naming convention
+grants no trust for [Core dispatch](model.lumen.md#core-recognition-verify-the-selected-installation-before-specialized-dispatch).
+
 On any record, including bead bodies, write `title`, `body`, `show` and
 `list` alongside `properties`. The first two contain property names and
 the other two contain ordered name arrays. These keys never occupy the
