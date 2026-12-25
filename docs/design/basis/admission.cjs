@@ -116,7 +116,8 @@ module.exports = (schema) => {
     const { isDeepStrictEqual } = require("node:util");
     if (live && isDeepStrictEqual({ ...destination, metadata, rev: current.rev }, current))
       return 200;
-    pins.push({ ...destination, metadata, rev: "r" + (pins.length + 1) });
+    // A stored pin owns its data independently of the input and other pins.
+    pins.push(structuredClone({ ...destination, metadata, rev: "r" + (pins.length + 1) }));
     return 200;
   }
   const legacy = { rev: "r1", type: entry.type, body: { old: true }, metadata: { old: true } };
@@ -172,6 +173,8 @@ module.exports = (schema) => {
     assert.deepEqual(pins, retainedPins);
     assert.equal(writeHead(caps, pins, { ...next, ...resolvedEntry, ifRevision: "r3" }), 200);
     assert.deepEqual(pins, [...retainedPins, { ...resolvedEntry, ...next, rev: "r4" }]);
+    assert.notEqual(pins[1].metadata, change.metadata);
+    assert.notEqual(pins[2].body, pins[3].body);
   }
   const hero = {
     prefix: "elsewhere",
