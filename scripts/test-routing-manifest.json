@@ -304,6 +304,12 @@
       "reason": "Offline projected CLI fixture and evidence controls."
     },
     {
+      "path": "conformance/v3/issue/native-compat/test_operands.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline paired native and projected Issue operand observations."
+    },
+    {
       "path": "conformance/v3/issue/test_candidate_cases.py",
       "runner": "python",
       "lane": "artifact",
