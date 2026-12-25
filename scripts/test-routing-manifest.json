@@ -334,6 +334,12 @@
       "reason": "Baseline capture, pinning and verification controls."
     },
     {
+      "path": "scripts/domains/issue-recovery.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Issue Core close refusals and assignment recovery after restore."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",
