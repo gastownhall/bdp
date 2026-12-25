@@ -1132,11 +1132,20 @@
   "memory.recall.success": [
     "memory.MemoryView"
   ],
+  "core.unpinned__memory.Memory": [
+    "model.Rev",
+    "model.Scope"
+  ],
   "memory.forget.arguments": [
-    "core.ref__memory.Memory"
+    "core.Filter",
+    "core.unpinned__memory.Memory",
+    "model.Rev"
   ],
   "memory.forget.success": [
-    "model.Rev"
+    "core.DeleteResult"
+  ],
+  "memory.forget.limits": [
+    "core.DeleteLimits"
   ],
   "memory.memories.arguments": [],
   "memory.memories.success": [

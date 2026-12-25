@@ -11,7 +11,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Memory"
             }
           },
@@ -23,7 +23,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Memory"
             }
           },
@@ -45,7 +45,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Constraint"
             }
           },
@@ -57,7 +57,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Constraint"
             }
           },
@@ -79,7 +79,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Memory"
             }
           },
@@ -91,7 +91,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Constraint"
             }
           },
@@ -111,7 +111,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Constraint"
             }
           },
@@ -123,7 +123,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+              "authority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
               "memberName": "Constraint"
             }
           },

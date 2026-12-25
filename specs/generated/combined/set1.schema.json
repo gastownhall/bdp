@@ -7963,11 +7963,51 @@
     "memory.recall.success": {
       "$ref": "#/$defs/memory.MemoryView"
     },
+    "core.unpinned__memory.Memory": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/model.Scope"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.Rev"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
     "memory.forget.arguments": {
       "type": "object",
       "properties": {
         "key": {
-          "$ref": "#/$defs/core.ref__memory.Memory"
+          "$ref": "#/$defs/core.unpinned__memory.Memory"
+        },
+        "ifRevision": {
+          "$ref": "#/$defs/model.Rev"
+        },
+        "precondition": {
+          "$ref": "#/$defs/core.Filter"
+        },
+        "cascade": {
+          "type": "boolean"
+        },
+        "ifAffected": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -7976,7 +8016,10 @@
       ]
     },
     "memory.forget.success": {
-      "$ref": "#/$defs/model.Rev"
+      "$ref": "#/$defs/core.DeleteResult"
+    },
+    "memory.forget.limits": {
+      "$ref": "#/$defs/core.DeleteLimits"
     },
     "memory.memories.arguments": {
       "type": "object",

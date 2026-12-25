@@ -1232,7 +1232,7 @@
     ]
   },
   "memory/createReference": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "createReference",
     "transport": "Call",
     "memberPointer": "/body/members/createReference",
@@ -1325,7 +1325,7 @@
     "installedId": "sys/packages/memory/reference"
   },
   "memory/supersedeMemory": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "supersedeMemory",
     "transport": "Call",
     "memberPointer": "/body/members/supersedeMemory",
@@ -1425,7 +1425,7 @@
     "installedId": "sys/packages/memory/supersede"
   },
   "memory/createRequires": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "createRequires",
     "transport": "Call",
     "memberPointer": "/body/members/createRequires",
@@ -1525,7 +1525,7 @@
     "installedId": "sys/packages/memory/requires"
   },
   "memory/createSubrequirement": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "createSubrequirement",
     "transport": "Call",
     "memberPointer": "/body/members/createSubrequirement",
@@ -1625,7 +1625,7 @@
     "installedId": "sys/packages/memory/subrequirement"
   },
   "memory/createSubjectTo": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "createSubjectTo",
     "transport": "Call",
     "memberPointer": "/body/members/createSubjectTo",
@@ -1717,7 +1717,7 @@
     "installedId": "sys/packages/memory/subject-to"
   },
   "memory/listReferences": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listReferences",
     "transport": "Call",
     "memberPointer": "/body/members/listReferences",
@@ -1794,7 +1794,7 @@
     "installedId": "sys/packages/memory/references"
   },
   "memory/listReferencedBy": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listReferencedBy",
     "transport": "Call",
     "memberPointer": "/body/members/listReferencedBy",
@@ -1869,7 +1869,7 @@
     "installedId": "sys/packages/memory/referenced-by"
   },
   "memory/getSuccessorChain": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "getSuccessorChain",
     "transport": "Call",
     "memberPointer": "/body/members/getSuccessorChain",
@@ -1933,7 +1933,7 @@
     "installedId": "sys/packages/memory/successor"
   },
   "memory/listSupersedes": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listSupersedes",
     "transport": "Call",
     "memberPointer": "/body/members/listSupersedes",
@@ -1995,7 +1995,7 @@
     "installedId": "sys/packages/memory/supersedes"
   },
   "memory/listRequirements": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listRequirements",
     "transport": "Call",
     "memberPointer": "/body/members/listRequirements",
@@ -2059,7 +2059,7 @@
     "installedId": "sys/packages/memory/requirements"
   },
   "memory/listRequiredBy": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listRequiredBy",
     "transport": "Call",
     "memberPointer": "/body/members/listRequiredBy",
@@ -2121,7 +2121,7 @@
     "installedId": "sys/packages/memory/required-by"
   },
   "memory/getSubrequirements": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "getSubrequirements",
     "transport": "Call",
     "memberPointer": "/body/members/getSubrequirements",
@@ -2185,7 +2185,7 @@
     "installedId": "sys/packages/memory/subrequirements"
   },
   "memory/getParent": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "getParent",
     "transport": "Call",
     "memberPointer": "/body/members/getParent",
@@ -2247,7 +2247,7 @@
     "installedId": "sys/packages/memory/parent"
   },
   "memory/listConstraints": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listConstraints",
     "transport": "Call",
     "memberPointer": "/body/members/listConstraints",
@@ -2305,7 +2305,7 @@
     "installedId": "sys/packages/memory/constraints"
   },
   "memory/listSubjects": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "listSubjects",
     "transport": "Call",
     "memberPointer": "/body/members/listSubjects",
@@ -2388,7 +2388,7 @@
     "installedId": "sys/packages/memory/subjects"
   },
   "memory/remember": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "remember",
     "transport": "Call",
     "memberPointer": "/body/members/remember",
@@ -2441,7 +2441,7 @@
     "installedId": "sys/packages/memory/remember"
   },
   "memory/recall": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "recall",
     "transport": "Call",
     "memberPointer": "/body/members/recall",
@@ -2493,7 +2493,7 @@
     "installedId": "sys/packages/memory/recall"
   },
   "memory/forget": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "forget",
     "transport": "Call",
     "memberPointer": "/body/members/forget",
@@ -2507,28 +2507,32 @@
     ],
     "arguments": "#/$defs/memory.forget.arguments",
     "argumentsClosure": [
+      "core.FieldPath",
+      "core.Filter",
+      "core.listCondition",
       "core.ref__memory.Constraint",
       "core.ref__memory.Memory",
+      "core.unpinned__memory.Memory",
       "memory.Constraint",
       "memory.Memory",
       "memory.forget.arguments",
       "model.AbsoluteUri",
+      "model.Authority",
       "model.BdpScope",
       "model.Bead",
       "model.Markdown",
+      "model.PathString",
       "model.ResourceId",
       "model.ResourceRef",
       "model.Rev",
-      "model.Scope"
+      "model.Scope",
+      "model.TypeTest"
     ],
     "success": "#/$defs/memory.forget.success",
     "successClosure": [
+      "core.DeleteResult",
+      "core.ref__any",
       "memory.forget.success",
-      "model.Rev"
-    ],
-    "argumentsSchemaClosure": [
-      "core.ref__memory.Memory",
-      "memory.forget.arguments",
       "model.AbsoluteUri",
       "model.BdpScope",
       "model.ResourceId",
@@ -2536,14 +2540,44 @@
       "model.Rev",
       "model.Scope"
     ],
+    "limits": "#/$defs/memory.forget.limits",
+    "limitsClosure": [
+      "core.DeleteLimits",
+      "memory.forget.limits"
+    ],
+    "argumentsSchemaClosure": [
+      "core.FieldPath",
+      "core.Filter",
+      "core.listCondition",
+      "core.unpinned__memory.Memory",
+      "memory.forget.arguments",
+      "model.AbsoluteUri",
+      "model.Authority",
+      "model.BdpScope",
+      "model.PathString",
+      "model.Rev",
+      "model.Scope",
+      "model.TypeTest"
+    ],
     "successSchemaClosure": [
+      "core.DeleteResult",
+      "core.ref__any",
       "memory.forget.success",
-      "model.Rev"
+      "model.AbsoluteUri",
+      "model.BdpScope",
+      "model.ResourceId",
+      "model.ResourceRef",
+      "model.Rev",
+      "model.Scope"
+    ],
+    "limitsSchemaClosure": [
+      "core.DeleteLimits",
+      "memory.forget.limits"
     ],
     "installedId": "sys/packages/memory/forget"
   },
   "memory/memories": {
-    "packageAuthority": "urn:bdp:rc7:12f0c94c8526ffb29d47bff1d20b9ed46130a090b7349be8fb4e384029dc5b14:memory",
+    "packageAuthority": "urn:bdp:rc7:162b45eb90316f1542b1dcc5bc774de720b1c3663d2c21433199025550d5514d:memory",
     "memberName": "memories",
     "transport": "Call",
     "memberPointer": "/body/members/memories",

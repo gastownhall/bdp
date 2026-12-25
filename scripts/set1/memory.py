@@ -309,6 +309,18 @@ def installed(docs, definitions, operations):
     def shape(node):
         if "$ref" in node:
             key = node["$ref"].split("/")[-1]
+            # Preserve the named constructor and its argument. Expanding
+            # the record would erase unpinned's omission-only revision.
+            if key == "core.unpinned__memory.Memory":
+                return {"kind": "type-ref",
+                        "id": {"authority": docs["core"]["authority"], "memberName": "unpinned"},
+                        "arguments": [{"kind": "type-ref",
+                                       "id": {"authority": authority, "memberName": "Memory"}}]}
+            # Filter is recursive. Keep the imported contract identities
+            # rather than expanding their structure into the signature.
+            if key in ("core.Filter", "core.DeleteResult"):
+                return {"kind": "type-ref", "id": {"authority": docs["core"]["authority"],
+                                                   "memberName": key.split(".")[1]}}
             if key.startswith("core.ref__") or key == "model.ResourceRef":
                 return {"kind": "ref"}
             if key.startswith("memory.") and key.endswith("__read"):

@@ -1015,11 +1015,20 @@
     "memory.MemoryView"
   ],
   "memory.forget.arguments": [
+    "core.Filter",
+    "core.unpinned__memory.Memory",
+    "memory.Memory",
+    "model.Rev"
+  ],
+  "core.unpinned__memory.Memory": [
     "core.ref__memory.Memory",
     "memory.Memory"
   ],
   "memory.forget.success": [
-    "model.Rev"
+    "core.DeleteResult"
+  ],
+  "memory.forget.limits": [
+    "core.DeleteLimits"
   ],
   "memory.memories.arguments": [],
   "memory.memories.success": [

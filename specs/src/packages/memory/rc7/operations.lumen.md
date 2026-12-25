@@ -323,7 +323,7 @@ unversioned stores. Preserve idempotence.
 
 ```lumen!
 ---: Preview or retire a Memory and its declared dependents.
----extern.bdp.limits: DeleteLimits
+---extern.bdp.limits: core.DeleteLimits
 ---extern.cli.name: "forget"
 ---extern.cli.aliases: [/forget]
 ---bdp.path: memory/forget
