@@ -1,0 +1,34 @@
+{
+  "scenario": ["add", "connect", "remove"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work"
+      }
+    },
+    {
+      "ok": false,
+      "json": {
+        "error": {
+          "code": "referenced",
+          "message": "$message",
+          "directories": ["$root"],
+          "userDefault": false
+        }
+      }
+    }
+  ]
+}

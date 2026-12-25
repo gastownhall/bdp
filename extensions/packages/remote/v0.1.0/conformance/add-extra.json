@@ -1,0 +1,12 @@
+{
+  "scenario": ["invalidAdd", "list"],
+  "expected": [
+    {
+      "ok": false
+    },
+    {
+      "ok": true,
+      "json": []
+    }
+  ]
+}

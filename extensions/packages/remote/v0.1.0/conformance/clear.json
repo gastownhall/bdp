@@ -1,4 +1,37 @@
 {
-  "scenario": "clear absent directory default",
-  "expected": "success without changing user default"
+  "scenario": ["add", "connect", "clear", "show"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work"
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": null
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "directoryDefault": true,
+        "userDefault": false
+      }
+    }
+  ]
 }

@@ -1,0 +1,37 @@
+{
+  "scenario": ["add", "login", "show"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": [
+        {
+          "name": "work",
+          "provider": "bearer",
+          "error": null
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "protocol": "v0",
+        "projectId": "project-one",
+        "scope": null,
+        "provider": "bearer"
+      }
+    }
+  ]
+}

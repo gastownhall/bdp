@@ -1,4 +1,47 @@
 {
-  "scenario": "add work https://example.invalid/tasks with directory default",
-  "expected": "register and select work together"
+  "scenario": ["other", "connectOffice", "add", "list"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "office"
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "office"
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": [
+        {
+          "name": "office",
+          "directoryDefault": true
+        },
+        {
+          "name": "work",
+          "uri": "$url",
+          "protocol": null,
+          "projectId": null,
+          "scope": null,
+          "userDefault": false,
+          "directoryDefault": false
+        }
+      ]
+    }
+  ]
 }

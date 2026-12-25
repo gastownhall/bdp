@@ -1,4 +1,4 @@
 {
-  "scenario": "filter work with unavailable discovery",
-  "expected": "unavailable, distinguish from empty match"
+  "scenario": "issuer-based method requires public discovery but metadata is unavailable",
+  "expected": "unavailable, distinguish from an empty match"
 }
