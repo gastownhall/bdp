@@ -1,5 +1,10 @@
 # Projected CLI conformance
 
+For RC8 use the [CLI exit matrix](EXITS.md) and the [Core capture check](#offline-core-cli-observations).
+The following instructions cover the historical profile.
+
+## RC6 profile
+
 This opt-in test harness runs public CLI binaries against disposable HTTP peers on loopback. It tests the frozen named Call profile at BDP commit `334454a4fbece71f7b3c6ec14532acecd91de4b7`. It reads that commit with `git show`. The working tree can be at another revision. A shallow clone must include the pinned commit.
 
 ## Run
@@ -14,7 +19,7 @@ python -m pip install -r requirements.txt
 python -m unittest discover
 ```
 
-The two unit test files are also registered in the repository’s artifact shadow route. With the same virtual environment active, run them from the repository root using the pinned Node version.
+The frozen suite’s two unit test files are also registered in the repository’s artifact shadow route. With the same virtual environment active, run them from the repository root using the pinned Node version.
 
 ```sh
 node scripts/run-test-route.mjs artifact conformance/v3/client/witness/test_cli_package.py conformance/v3/client/witness/test_client_suite.py
@@ -77,3 +82,56 @@ Problem. The direct profile also checks malformed filters, selectors and Call
 arguments. The report separates discovery traffic (including legacy reflection)
 from attempted operations and excludes initial Go connection setup. It checks
 usage behavior only, independent of provider authorization and argument encoding.
+
+## Offline Core CLI observations
+
+Use this separate, opt-in check for [revision guards](https://github.com/gastownhall/bdp/issues/1146),
+[Show operands](https://github.com/gastownhall/bdp/issues/1151) and
+[Delete preview](https://github.com/gastownhall/bdp/issues/1154).
+It reads one normalized JSON file per client build, provider build and mount.
+It never runs the commands or contacts a service. From this directory with Python 3.11:
+
+```sh
+python -m witness.core_evidence --example > example.json
+python -m witness.core_evidence --check example.json
+python -m unittest witness.test_core_evidence
+```
+
+The example shows the complete 22-case format with synthetic answers. For
+a real run, build a **new** file from observations. Keep the raw captures
+for review. Check each client and provider pairing at root and on a mount
+separately. Source labels are self-reported. Exit 0 indicates consistency
+within the supplied file only. Exit 2 indicates invalid or inconsistent
+evidence. Neither the example nor a passing file establishes coverage.
+
+* Set `source` to `captured` for actual observations. Identify builds in
+  `client` and `provider`. Use `mount` of `""` or e.g. `"/demo"`. Copy
+  `paths` relative to that mount and the illustrated `hints` subset from
+  installed descriptors. Use simple path segments and a direct GET binding
+  for Show. Install an unrelated echo operation whose target is a string.
+* Give `pins` two distinct readable revisions of `item`. Reserve `absent`
+  for an unavailable revision, `missing` for an unknown ID and `retired`
+  for a retired permanent ID. Supply the actual `argv` from the projected
+  verb onward, excluding global output options. Keep the example's token
+  spelling and compact JSON. Record the process `exit` and the indicated
+  fields from each CLI result in `emitted`, in order, including Problems.
+  Mixed Show's aggregate exit is reported for review. Individual 404 and
+  410 commands must exit 4.
+* Record **all** application `requests` in order, including retries and
+  unexpected reads. Exclude discovery, setup and independent state probes.
+  Include method, mounted path with query and HTTP status. Encode the
+  revision query value with percent escapes as in the example. For Calls
+  record all If-Match values in `ifMatch` and the complete `arguments`.
+  Normalize absent and null scope within a local target reference to
+  absent. Reject a top-level `arguments.scope`. Normalize omitted cascade and
+  explicit false to absent. Reject duplicate keys before conversion.
+* **Use fresh, disposable versioned fixtures for every write.** Give
+  `item` no dependents and a body containing only the initial title.
+  Record the earlier `previousRev` and independently read `before` and
+  `after` with ID, current GET status, stored revision and body. After a
+  committed deletion use the current 410 plus the tombstone revision and
+  null body from history. A 410 alone cannot supply that revision.
+
+This narrow fixture leaves other routes, remote names, array conversion,
+cascade consent, direct Call defaults and full response validation outside
+the check. It leaves the frozen suite and its scores unchanged.
