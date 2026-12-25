@@ -267,6 +267,12 @@ readonly operation listSubjects(
 
 ## remember
 
+These four operations apply Core behavior through Memory arguments and
+views. No second HTTP invocation is required. Remember uses Core upsert
+when a key is supplied and creates a Memory otherwise. Recall uses Show
+on the addressed Memory without following replacements. Memories uses
+List over matching Memories and returns summaries.
+
 ```lumen!
 ---: Create or update a Memory by key.
 ---extern.cli.name: "remember"
@@ -307,18 +313,33 @@ readonly operation recall(
 
 ## forget
 
+Check the live unpinned key and its Memory type in the deletion
+transaction. Refuse a different type without effects. Apply [Core
+Delete](../../core/core.lumen.md#delete) authorization, guards, preview,
+cascade consent and atomic retirement, including declared dependents.
+Return DeleteResult with unpinned preview references. On commit return
+actual tombstone pins on versioned stores and unpinned references on
+unversioned stores. Preserve idempotence.
+
 ```lumen!
----: Retire a Memory and return its tombstone revision.
+---: Preview or retire a Memory and its declared dependents.
+---extern.bdp.limits: core.DeleteLimits
 ---extern.cli.name: "forget"
 ---extern.cli.aliases: [/forget]
 ---bdp.path: memory/forget
 idempotent operation forget(
     ---: The Memory's id (positional 0).
     ---extern.cli.positional: 0
-    key: ref<Memory>
+    key: unpinned<Memory>,
+    ---extern.cli.flag: if-revision
+    ifRevision?: Rev,
+    precondition?: Filter,
+    cascade?: bool,
+    ifAffected?: string,
+    ---extern.cli.default: true
+    dryRun?: bool
   )
-  ---: The tombstone `Rev`.
-  -> Rev
+  -> DeleteResult
 ```
 
 ## memories

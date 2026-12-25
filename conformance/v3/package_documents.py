@@ -181,14 +181,14 @@ def check_positions(docs, name, rows, families):
     family = relationships(doc["beadSchemas"])
     require(set(family) == set(families), name + " family catalog")
 
-    def identity(path):
+    def identity(path, arity=0):
         package, _, member = path.rpartition(".")
         owner = package or name
         if package:
             require(doc["imports"][package]["authority"] == docs[owner]["authority"], path)
         target = docs[owner]
         declaration = target["beadTypes"].get(member, target["beadSchemas"].get(member))
-        require(declaration is not None and not declaration.get("typeParameters"), path + " arity")
+        require(declaration is not None and len(declaration.get("typeParameters", {})) == arity, path + " arity")
         return {"memberName": member, "authority": target["authority"]}
 
     def signature(source, node):
@@ -207,9 +207,15 @@ def check_positions(docs, name, rows, families):
         elif kind in ("string", "bool", "number"):
             require(node == {"kind": "scalar", "of": kind}, kind + " position")
         else:
-            require(node["kind"] == "type-ref" and node["id"] == identity(kind)
-                    and not node.get("arguments") and not source.get("arguments"),
+            # A named application carries both the constructor identity
+            # and the ordered type arguments from the authored declaration.
+            arguments = source.get("arguments", [])
+            actual = node.get("arguments", [])
+            require(node["kind"] == "type-ref" and node["id"] == identity(kind, len(arguments))
+                    and isinstance(actual, list) and len(actual) == len(arguments),
                     "signature identity " + kind)
+            for expected, observed in zip(arguments, actual):
+                signature(expected, observed)
 
     for row in rows:
         body = row["body"]
@@ -322,6 +328,29 @@ def negative_controls(members, owners, payload, root):
     # Both substitutions below name real declarations and remain well-shaped.
     # A membership-only check cannot distinguish them from the authored types.
     docs = {key: yaml.safe_load(payload[key + ".yaml"]) for key in owners}
+    # Constructor and argument have different owners. Matching just the
+    # arity or the outer member would accept a pinned or unrelated key.
+    for field in ("constructor", "argument", "owner", "missing", "extra"):
+        changed = deepcopy(members["memory"])
+        op = next(r["body"] for r in changed if r["body"].get("memberName") == "forget")
+        key = next(p["type"] for p in op["signature"]["parameters"] if p["name"] == "key")
+        if field == "constructor":
+            key["id"]["memberName"] = "pinned"
+        elif field == "argument":
+            key["arguments"][0]["id"]["memberName"] = "Policy"
+        elif field == "owner":
+            key["arguments"][0]["id"]["authority"] = owners["core"]
+        elif field == "missing":
+            del key["arguments"]
+        else:
+            key["arguments"] *= 2
+        try:
+            check_positions(docs, "memory", changed, json.loads(payload["relationships.json"])["memory"])
+        except ValueError as exc:
+            require("signature identity" in str(exc), str(exc))
+            continue
+        raise ValueError("accepted wrong forget key " + field)
+
     catalog = json.loads(payload["relationships.json"])["issue"]
     for label in ("signature identity", "endpoint"):
         changed = deepcopy(members["issue"])
