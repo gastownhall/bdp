@@ -744,7 +744,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "A response whose representation depends on a request header MUST name that header in `Vary`. Include `Accept` on negotiated reads, `Origin` when the allowed origin varies, and any reflected `BDP-*` request header.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#709 — negotiated streams have probes, broader cache variation is unverified",
+        evidence: "gastownhall/bdp#709 — changes + negotiation checks Accept and BDP-Cause on Changes and Call. No varying Origin fixture.",
     },
     // Reassemble a backup across a real BDP-Cursor boundary.
     Registration {
@@ -2349,8 +2349,8 @@ mod tests {
         // 108 -> 109: #631/#602 add ONE `/// normative:` line to Transport — a response MUST name
         // in `Vary` the request headers its representation depends on (`transport`/`Accept`), or a
         // shared cache keyed on the URI serves one request's representation to another. Registered
-        // WAIVED (gastownhall/bdp#709): the in-memory subject is loopback with no HTTP response
-        // headers, so no behavioural case keys on it yet. No denominator row moves — `Vary` is a
+        // WAIVED (gastownhall/bdp#709): the loopback now exercises Accept and reflected
+        // BDP-Cause, but has no varying Origin. No denominator row moves — `Vary` is a
         // response-header rule, not a new op or fault.
         //
         // 109 -> 110: #630 item 5 adds ONE `/// normative:` line to Transport — `transport` MAY also
