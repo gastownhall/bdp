@@ -529,6 +529,33 @@ soft links and `waits-for` gates. Validate against the final graph under
 the same serialization boundary as the write. Two competing opposite
 adds cannot both commit. A refused replacement preserves the old graph.
 
+For a generic write, classify the cycle by the edges required to
+establish it. Check the proposed scheduling edges alone first, then
+include destination edges retained in the final graph. A proposed edge
+can come from an earlier record of the same import. Exclude edges that
+the write removes or replaces.
+
+| Scheduling cycle | HTTP status | Problem code | Retry |
+|---|---|---|---|
+| Proposed edges alone | 400 | `validation-failed` | `never` |
+| Requires retained destination edges | 409 | `referential-integrity` | `after-state-change` |
+
+A cycle is not a failed guard. An actual failed Core `precondition`
+still gives 412 `precondition-failed` under
+[Protocol §5.2](../../../protocol.lumen.md#s5-2). Preserve revision
+guard rules. After dispatch, return a Problem in a fault Reply.
+Keep declared Issue failures such as `addDependency`'s `would-cycle`.
+For [import](../../../protocol.lumen.md#s6-3), apply the same distinction
+when diagnosing a cycle. The table governs Problems. A completed import
+evaluation still reports conflicts by record position in its ImportReport
+under the selected conflict policy.
+
+For example, A already depends on B through `blocks`. A Core update
+setting B's parent to A requires that existing edge to form a cycle,
+so it fails with 409 even if a supplied title predicate matches.
+Removing A's dependency permits the same parent edit. Supplying both
+edges in a single input establishes the cycle without destination state.
+
 #### [issue-blocked-by] Distinguish direct and inherited blocking
 
 `dependents` contains visible owners of any effective dependency on this
@@ -561,6 +588,15 @@ An implementation that cannot check a generic transition must refuse it.
 Only an explicitly authorized force request can bypass workflow checks.
 Access checks still apply.
 
+When an open child or a direct blocker prevents an otherwise valid
+Core edit from closing the issue, return a 409 `referential-integrity`
+Reply fault with retry `after-state-change`. This applies both without
+a guard and when the guard matches. Preserve the issue and its revision.
+After resolving the obstacle, retry as a new invocation. A failed caller
+guard still yields 412 with `revision-mismatch` for a stale `ifRevision`
+or `precondition-failed` for a false predicate. The dedicated `closeIssue`
+operation retains its declared `not-closable` failure for a blocked close.
+
 A successful close sets `closedAt` and ends the lease. In the default
 workflow reopening clears `closedAt`, the assignee and claim state so
 the next worker can claim the issue if it is ready.
@@ -582,6 +618,25 @@ same result. Replaying the file cannot revive a lease. Lease-dependent
 privileges require a new claim. The source assignment grants no right
 to displace an active destination claim. The faithful history rules
 for stored revision values remain unchanged.
+
+A replacement that would clear or displace a live destination lease
+MUST conflict even when the assignees match. Preview and commit make
+the same decision on unchanged inputs. Preserve the destination on
+refusal and leave an unchanged replay untouched.
+
+An assignment without a lease has no expiry, whether restored or made
+by hand. `reclaimIssues` reclaims only actual expired leases. To requeue
+such an assignment, an authorized operator can use a guarded Core Update
+where supported. Read the assigned Issue, confirm that no lease exists
+and remove `/assignee` with a body JSON Patch. Guard the observed revision
+or use a precondition checking the observed assignee and absence of a
+lease. Recheck authorization and the guard in the write transaction.
+A matching assignee grants no permission. Refuse stale reassignment or
+revoked access without effects. Clearing the assignment makes the issue
+eligible for claim-next only if it also matches the filters and is ready.
+If no authorized guarded recovery action is available, document the
+missing administrative capability rather than treating the assignment
+as expired.
 
 #### [issue-ready-view] Use one snapshot for readiness
 

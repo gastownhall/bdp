@@ -346,6 +346,42 @@
       "reason": "Check SearchHit identity and projection against both generated profiles."
     },
     {
+      "path": "scripts/domains/forget.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Memory forget uses the Core deletion contract on both revision profiles."
+    },
+    {
+      "path": "scripts/domains/issue-recovery.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Issue Core close refusals and assignment recovery after restore."
+    },
+    {
+      "path": "scripts/domains/attribution.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Issue creator and independent Annotation evidence, restore permission and per-target order."
+    },
+    {
+      "path": "scripts/domains/issue-cycle.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Exercise the Issue scheduling cycle diagnostics against proposed and retained edges."
+    },
+    {
+      "path": "scripts/domains/issue-actor.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Check Issue ownership failures, effective identity and refusal without mutation."
+    },
+    {
+      "path": "scripts/domains/test_reopen.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Check Issue reopen reason retention, provenance conflicts and durable audit fallback."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",

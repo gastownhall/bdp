@@ -95,6 +95,33 @@ readonly operation getStats()
   -> rep<any>
 ```
 
+## Claim ownership
+
+### Requirements
+
+#### [issue-claim-actor] Establish one effective actor
+
+For `claimIssue`, `claimNextIssue`, `heartbeatIssue` and an
+ownership-dependent `releaseIssue`, the service MUST establish one
+effective actor under its identity policy. A service-approved local
+identity qualifies. Caller assertions alone grant no authority. Neither
+the order of provenance principals nor an `ifAssignee` argument selects
+the actor. Apply this rule even when the scope does not record provenance.
+
+Keep authentication, authorization and [dispatch](../../../protocol.lumen.md#s5-2)
+checks independent. A refusal before dispatch remains a bare Problem.
+When an otherwise permitted invocation runs without a unique effective
+actor, return the declared `actor-required` failure without changing any
+Issue, assignment, lease or revision. This includes an ambiguous actor.
+Use a [failure Reply](../../../protocol.lumen.md#s5-4) with HTTP 409.
+The error carries no identity details.
+
+With one effective actor apply the existing operation rules. For example,
+on an active lease held by Alice, a heartbeat or owner-only release by
+Bob fails with `not-owner`, even if Bob supplies Alice's name as the
+expected assignee on release. A claim by Bob on that Issue still fails
+with `already-claimed`. No failed ownership check changes the claim.
+
 ## claimIssue
 
 ```lumen!
@@ -201,6 +228,44 @@ operation reopenIssue(
   ---: The reopened issue.
   -> Result<rep<Issue>, ReopenError>
 ```
+
+### Requirements
+
+#### [issue-reopen-reason] Retain a supplied reason with the transition
+
+When `reopenIssue` succeeds with a supplied `reason` and the scope
+supports [provenance](../../../protocol.lumen.md#s2-4), the service
+MUST store the exact text under the literal key `issue.reopenReason`
+in the resulting state's `provenance.metadata`. Preserve the caller's
+message and unrelated provenance metadata. If the caller supplied a
+different value for that key in `Request.provenance.metadata`, refuse
+before any effects. On a versioned scope, reading the reopening
+revision after later edits MUST still return the original reason.
+
+For example, a caller can supply a message independently of the reason.
+
+```json
+{
+  "arguments": {"issue": {"id": "bugs/42"}, "reason": "Regression on retry"},
+  "provenance": {"message": "Review build 8", "metadata": {"build": 8}}
+}
+```
+
+The committed provenance then includes the following fields.
+
+```json
+{
+  "message": "Review build 8",
+  "metadata": {"build": 8, "issue.reopenReason": "Regression on retry"}
+}
+```
+
+A scope without provenance MAY retain the supplied reason in a durable
+implementation-specific record associated with this transition, such
+as an audit entry. This fallback does not authorize accepting caller
+provenance on that scope. If the service cannot retain the supplied
+reason, it MUST refuse before reopening the issue. An omitted reason
+requires no reason record.
 
 ## deferIssue
 
@@ -388,6 +453,8 @@ readonly operation listBlockingDependencies(
 ```lumen!
 ---: Domain refusals of `claimIssue`.
 type ClaimError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: Already claimed by another worker.
   alreadyClaimed {}
   ---: The issue is closed.
@@ -398,8 +465,10 @@ type ClaimError is union {
 ## ClaimNextError
 
 ```lumen!
----: Domain refusal of `claimNextIssue`.
+---: Domain refusals of `claimNextIssue`.
 type ClaimNextError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: No issue is ready to claim.
   noneReady {}
 }
@@ -410,6 +479,8 @@ type ClaimNextError is union {
 ```lumen!
 ---: Domain refusals of `releaseIssue`.
 type ReleaseError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: The issue is not claimed.
   notClaimed {}
   ---: The caller is not the current owner.
@@ -422,6 +493,8 @@ type ReleaseError is union {
 ```lumen!
 ---: Domain refusals of `heartbeatIssue`.
 type HeartbeatError is union {
+  ---: The service could not establish a single effective actor.
+  actorRequired {}
   ---: The issue is not claimed.
   notClaimed {}
   ---: The caller is not the current owner.
