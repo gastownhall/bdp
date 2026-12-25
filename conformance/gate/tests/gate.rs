@@ -215,6 +215,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
             E::RevisionMismatch { .. } => "RevisionMismatch",
             E::Conflict(..) => "Conflict",
             E::Unprocessable(..) => "Unprocessable",
+            E::InvalidValue { .. } => "InvalidValue",
             E::InvalidParameter { .. } => "InvalidParameter",
             E::LimitExceeded { .. } => "LimitExceeded",
             E::CursorExpired(..) => "CursorExpired",
@@ -233,6 +234,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::Conflict(CV::Cycle { family: "f".into(), from: rid(), to: rid() }),
         E::Conflict(CV::Cardinality { fromprop: "p".into(), detail: "d".into() }),
         E::Unprocessable("u".into()),
+        E::InvalidValue { detail: "bad input".into() },
         E::InvalidParameter { capability: "enumerate.selector".into(), detail: "d".into() },
         E::LimitExceeded { capability: "c".into(), limit: "l".into(), detail: "d".into() },
         E::CursorExpired(Cursor(Bytes::from_static(b"c"))),
@@ -243,7 +245,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     // THE TIE BETWEEN THE ENUM AND THE SAMPLES, which is the part the match alone cannot do.
     const SAMPLED_VARIANTS: &[&str] = &[
         "AlreadyExists", "AlreadySettled", "Backend",
-        "Conflict", "CursorExpired", "Erased", "InvalidParameter",
+        "Conflict", "CursorExpired", "Erased", "InvalidParameter", "InvalidValue",
         "LimitExceeded", "NotFound", "ReferentialIntegrity", "RevisionMismatch", "Unprocessable",
     ];
     let sampled: BTreeSet<&str> = all.iter().map(variant_name).collect();
@@ -694,7 +696,7 @@ async fn enumerate_sort_is_honored_and_a_bad_field_is_refused(
         direction: SortDirection::Asc,
     }];
     match r.list(&ListFilter(vec![]), &bad, Page::default()).await {
-        Err(BdpError::InvalidParameter { .. }) => {}
+        Err(BdpError::InvalidValue { .. }) => {}
         other => {
             return Err(format!(
                 "a `sort` whose first segment is not an envelope field must fault 400 \
@@ -3111,6 +3113,11 @@ async fn raw_problem(
             format!("the {} Problem body carries no `code` member: {doc}", resp.status)
         })?
         .to_string();
+    if target == REFLECT_CALL_TARGET && code == "invalid-parameter"
+        && (doc["title"] != "Invalid parameter" || doc.get("capability").is_some())
+    {
+        return Err(format!("reflect value fault misreported as a capability decline: {doc}"));
+    }
     // THE BODY'S `status` IS A COPY AND MUST EQUAL THE STATUS LINE, which governs. RFC 9457 has
     // the body member mirror the response status, and the spec owner ruled the status LINE
     // normative — so every assertion in this file keys on `resp.status` above, correctly and by

@@ -89,14 +89,12 @@ pub(super) fn decode(request: &Request) -> Result<(Map<String, Value>, String), 
     if !(1..=256).contains(&key.len())
         || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     {
-        return Err(BdpError::InvalidParameter {
-            capability: "idempotencyKey".into(),
+        return Err(BdpError::InvalidValue {
             detail: "invalid idempotency key".into(),
         });
     }
     if !valid_provenance(&envelope.provenance) {
-        return Err(BdpError::InvalidParameter {
-            capability: "provenance".into(),
+        return Err(BdpError::InvalidValue {
             detail: "expected caller provenance with caller-assertable fields only".into(),
         });
     }
