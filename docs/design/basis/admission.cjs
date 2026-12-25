@@ -1,4 +1,4 @@
-// Focused Core Create examples. The input to authoring is parsed front
+// Focused Core admission examples. The input to authoring is parsed front
 // matter. Restore and ordinary HTTP read projections are separate.
 const assert = require("node:assert/strict");
 module.exports = (schema) => {
@@ -94,6 +94,76 @@ module.exports = (schema) => {
         ]),
       /ambiguous/,
     );
+  }
+  // Permanent ID, one authorized writer. Keep the full sequence of pins
+  // and stage sibling metadata alongside the requested type transition.
+  // Inputs here are values after applying both replacement edits locally.
+  function writeHead(caps, pins, request, retire = false) {
+    const current = pins.at(-1);
+    if (request.ifRevision !== undefined && current?.rev !== request.ifRevision) return 412;
+    const live = current && !current.retired;
+    if (!live && !request.upsert) return current ? 410 : 404;
+    if (retire) {
+      pins.push({ rev: "r" + (pins.length + 1), retired: true });
+      return 200;
+    }
+    const { type = live ? current.type : undefined, body, metadata } = request;
+    const unchanged = live && type === current.type && !Object.hasOwn(request, "authority");
+    const previous = live && current.authority ? { authority: current.authority } : {};
+    const destination = unchanged
+      ? { type, ...previous, body }
+      : create(caps, { ...request, type }, [entry]);
+    pins.push({ ...destination, metadata, rev: "r" + (pins.length + 1) });
+    return 200;
+  }
+  const legacy = { rev: "r1", type: entry.type, body: { old: true }, metadata: { old: true } };
+  const retired = { rev: "r2", retired: true };
+  const declared = { ...legacy, authority };
+  const change = { body: { level: 1 }, metadata: { changed: true } };
+  for (const option of [{}, { adHoc: false }]) {
+    const caps = { ...scope, revisionModel: "versioned", provenance: true, ...option };
+    assert.ok(valid(caps));
+    for (const start of [[], [legacy, retired], [declared]]) {
+      const pins = structuredClone(start);
+      const guard = start.length ? { ifRevision: start.at(-1).rev } : {};
+      const write = { ...change, ...guard, upsert: !start.length || !!start.at(-1).retired };
+      for (const target of [{ type: "unknown" }, { type: entry.type, authority: null }]) {
+        assert.throws(
+          () => writeHead(caps, pins, { ...write, ...target }),
+          /capability-not-supported/,
+        );
+        assert.deepEqual(pins, start);
+      }
+      if (start.length === 2) {
+        assert.equal(writeHead(caps, pins, { ...write, type: name, ifRevision: "r1" }), 412);
+        assert.deepEqual(pins, start);
+      }
+      assert.equal(writeHead(caps, pins, { ...write, type: name }), 200);
+      assert.deepEqual(pins, [
+        ...start,
+        { ...resolvedEntry, ...change, rev: "r" + (start.length + 1) },
+      ]);
+    }
+    const retained = structuredClone([legacy]);
+    assert.equal(writeHead(caps, retained, { ifRevision: "r1" }, true), 200);
+    assert.deepEqual(retained, [legacy, retired]);
+    const same = structuredClone([declared]);
+    assert.throws(
+      () => writeHead(caps, same, { ...change, authority: null }),
+      /capability-not-supported/,
+    );
+    assert.deepEqual(same, [declared]);
+    const pins = structuredClone([legacy]);
+    assert.equal(writeHead(caps, pins, { ...change, ifRevision: "old" }), 412);
+    assert.deepEqual(pins, [legacy]);
+    assert.equal(writeHead(caps, pins, { ...change, ifRevision: "r1" }), 200);
+    assert.equal(writeHead(caps, pins, { ...change, type: entry.type, ifRevision: "r2" }), 200);
+    assert.deepEqual(pins, [
+      legacy,
+      ...["r2", "r3"].map((rev) => ({ type: entry.type, ...change, rev })),
+    ]);
+    assert.equal(writeHead(caps, pins, { ...change, ...resolvedEntry, ifRevision: "r3" }), 200);
+    assert.deepEqual(pins.at(-1), { ...resolvedEntry, ...change, rev: "r4" });
   }
   const hero = {
     prefix: "elsewhere",

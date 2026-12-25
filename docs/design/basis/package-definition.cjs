@@ -94,6 +94,43 @@ module.exports = (schema) => {
       }),
     /hidden/,
   );
+  // Compare both links against a separately observed versioned resource.
+  // Agreement between two equally stale links is insufficient.
+  const image = JSON.stringify({
+    binding,
+    members: { "actions/42": operation },
+    head: envelope(definition),
+  });
+  function verifyLinks({ binding: pkg, members, head }) {
+    assert.ok(head.id.rev);
+    assert.equal(pkg.packageAuthority, head.body.packageAuthority);
+    assert.deepEqual(pkg.definition, head.id);
+    for (const [key, address] of Object.entries(pkg.members)) {
+      const member = members[address.id];
+      assert.equal(member.memberName, key);
+      assert.deepEqual(
+        resolve(member, () => head),
+        { type: "string" },
+      );
+    }
+  }
+  verifyLinks(JSON.parse(image));
+  const unpinned = JSON.parse(image);
+  for (const ref of [
+    unpinned.head.id,
+    unpinned.binding.definition,
+    unpinned.members["actions/42"].definition,
+  ])
+    delete ref.rev;
+  assert.throws(() => verifyLinks(unpinned), assert.AssertionError);
+  for (const link of [{ id: "docs/7" }, { id: "docs/7", rev: "r1" }, { id: "docs/8", rev: "r2" }]) {
+    for (const changed of ["package", "member", "both"]) {
+      const copy = JSON.parse(image);
+      if (changed !== "member") copy.binding.definition = link;
+      if (changed !== "package") copy.members["actions/42"].definition = link;
+      assert.throws(() => verifyLinks(copy), assert.AssertionError);
+    }
+  }
   const local = { id: "other-copy" };
   assert.deepEqual(
     resolve({ ...operation, definition: local }, () => envelope(local)),
