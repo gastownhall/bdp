@@ -136,6 +136,15 @@ def report(pins):
     return rows
 
 
+def unique_fields(pairs):
+    # The decoder has already unescaped each name, including nested objects.
+    result = {}
+    for name, value in pairs:
+        require(name not in result, "duplicate evidence field")
+        result[name] = value
+    return result
+
+
 def verify(rows, expected):
     # Equality to a fresh run, including types, prevents copying a schema
     # observation into a live row or replaying a report after an input change.
@@ -151,7 +160,7 @@ def main():
     args = parser.parse_args()
     rows = report(inputs())
     if args.verify:
-        verify(json.loads(args.verify.read_bytes()), rows)
+        verify(json.loads(args.verify.read_bytes(), object_pairs_hook=unique_fields), rows)
     else:
         print(json.dumps(rows, indent=2))
     counts = Counter(row["evidence"]["verdict"] for row in rows)

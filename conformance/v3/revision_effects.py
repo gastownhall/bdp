@@ -3,7 +3,8 @@
 Each input uses a fresh versioned target, no dependents, no idempotency key
 and an isolated store. The observer supplies whole reads and durable snapshots.
 History is normalized oldest first, with id, rev, prev_rev, op and properties.
-Other state includes bystanders and any durable receipts. These comparisons
+The synthetic fixture records an explicit receipt list and a boolean
+bystander observation in both snapshots. These comparisons
 cannot establish dispatch timing or exclude writes rolled back between reads.
 """
 import json
@@ -39,6 +40,11 @@ def check(case, row):
     before, after = row["before"], row["after"]
     equal(sorted(before), ["history", "other"], "snapshot inputs")
     equal(sorted(after), ["history", "other"], "snapshot outputs")
+    for snapshot in (before, after):
+        other = snapshot["other"]
+        if (not isinstance(other, dict) or not isinstance(other.get("receipts"), list)
+                or not isinstance(other.get("bystander"), bool)):
+            raise ValueError("missing receipt or bystander observation")
     first, = before["history"]
     equal([first["id"], first["rev"], first["op"], first["properties"]["title"]],
           [target, rev, "create", seed["body"]["title"]], "seed read and storage")
@@ -151,7 +157,25 @@ def challenge(case, row):
     raise AssertionError("storage mutation escaped")
 
 
+def missing_observations():
+    # Two equally incomplete snapshots cannot demonstrate unchanged storage.
+    case = ("update", "null", True)
+    for incomplete in (None, {}, {"receipts": []}, {"bystander": False},
+                       {"receipts": None, "bystander": False}, {"receipts": [], "bystander": 0}):
+        row = example(case)
+        for side in ("before", "after"):
+            row[side]["other"] = deepcopy(incomplete)
+        try:
+            check(case, row)
+        except ValueError as error:
+            if str(error) != "missing receipt or bystander observation":
+                raise
+        else:
+            raise AssertionError("incomplete observations escaped")
+
+
 if __name__ == "__main__":
+    missing_observations()
     for item in cases():
         sample = example(item)
         check(item, sample)
