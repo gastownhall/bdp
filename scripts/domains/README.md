@@ -47,3 +47,19 @@ and an already labelled child. For label-remove-prefix give the targets
 different matching names and include a literal wildcard character.
 Verify label-bulk-selection by withholding permission on a later target.
 Capture one dedicated operation call for each command form.
+
+### Portable dependency tags
+
+From the repository root with Python 3.11, PyYAML 6.0.5 and the workspace
+Node dependencies installed, run the following command.
+
+```sh
+python3.11 -B scripts/domains/check-dependency-tags.py
+```
+
+An optional directory argument selects a freshly generated combined bundle.
+The check derives tags from the concrete relationship names in issue.yaml
+before comparing them with Issue source, reflected members and JSON Schema.
+It checks matching, mismatched, unknown and absent tags. This exercises
+the Issue distribution convention without adding a writable discriminator.
+It makes no claim about generic union lowering or provider behavior.
