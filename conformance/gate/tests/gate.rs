@@ -3122,9 +3122,14 @@ async fn raw_header(
     body: &[u8],
     header: &str,
 ) -> Result<(u16, String, Option<String>), String> {
+    let cause = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("BDP-Cause"))
+        .map(|(_, v)| v.clone());
     let resp = send(Outgoing { method, host, target, headers, body: body.to_vec() })
         .await
         .map_err(|e| format!("raw send: {e:?}"))?;
+    if cause.is_some() && resp.header_value("BDP-Cause") != cause.as_deref() {
+        return Err(format!("{target} lost the caller's BDP-Cause"));
+    }
     let h = resp.header_value(header).map(|v| v.to_string());
     Ok((resp.status, String::from_utf8_lossy(&resp.body).into_owned(), h))
 }
@@ -4370,10 +4375,27 @@ async fn changes_and_negotiation(r: &RemoteScope, host: &str) -> Result<Vec<Surf
         ],b"{}").await?;
         if s != status || c != code { return Err(format!("{target}: {s}/{c}")); }
     }
-    for (accept, expected) in [("application/jsonl;q=0, */*",406),("text/plain, application/*;q=0.1",200)] {
-        let (status,_,vary) = raw_header(host,"GET","/-/changes",vec![("Accept".into(),accept.into())],b"","vary").await?;
-        if status != expected || vary.as_deref() != Some("Accept") {
-            return Err(format!("changes negotiation for {accept}: {status}, Vary={vary:?}"));
+    // Hold the URL fixed. A warm variant cannot satisfy either a different
+    // correlation value or a client that excludes the offered representation.
+    for (method, target, body, accepted) in [
+        ("GET", "/-/changes", Vec::new(), "text/plain, application/*;q=0.1"),
+        ("POST", REFLECT_CALL_TARGET, reflect_req(&[]), "application/json"),
+    ] {
+        for (accept, cause, expected) in [
+            (accepted, "probe-a", 200),
+            (accepted, "probe-b", 200),
+            (if method == "GET" { "application/jsonl;q=0, */*" } else { "application/json;q=0, */*" }, "probe-b", 406),
+        ] {
+            let mut headers = ctype("application/json");
+            headers.push(("Accept".into(), accept.into()));
+            headers.push(("BDP-Cause".into(), cause.into()));
+            let (status, _, vary) = raw_header(host, method, target, headers, &body, "vary").await?;
+            let vary = vary.unwrap_or_default();
+            for key in ["Accept", "BDP-Cause"] {
+                if status != expected || !vary.split(',').any(|h| h.trim().eq_ignore_ascii_case(key)) {
+                    return Err(format!("{method} {target} for {accept}: {status}, Vary={vary:?}"));
+                }
+            }
         }
     }
     Ok(vec![op("changes"),fault("changes",400),fault("changes",406),fault("changes",410),fault("call",406),fault("call",415)])
