@@ -14,9 +14,9 @@ from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls
-from public_set1 import check_revision_targets
+from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "5498e6c5e4c632ada703a3cfce9c497a9bed97f319d43dd891f32afa8b7819f7"
+INDEX = "847d9ef6f3913cdab383a581be6091476c8daede664f4ff418728e68380d1669"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -83,6 +83,7 @@ def check(directory):
     operations = loads(payload["operations.json"])
     need(len(operations) == 59, "catalog size")
     check_revision_targets(loads(payload["set1.schema.json"]), operations)
+    check_core_tags(loads(payload["set1.schema.json"]), operations)
     check_calls(payload, operations, owners, (ROOT / "specs/src/protocol.lumen.md").read_text())
     core = yaml.safe_load(payload["core.yaml"])["operations"]
     for name in ("show", "list"):

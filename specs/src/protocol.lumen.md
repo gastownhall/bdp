@@ -2487,7 +2487,11 @@ in replay order. A historical export MUST include the original transaction on ea
 resource record. Keep each source commit contiguous in replay order.
 On each ID mark the head at the cut with `current: true` and every
 other revision false. Include the head even when it is a tombstone.
-These fields are optional outside history. Do not infer a head from an
+In a current-state export these two fields are optional. Intrinsic and
+installed Core Show and List MUST omit `current` and `transaction` from
+the resource envelope before selection, even for a whole or pinned read.
+This rule does not remove same-named body properties or change the
+Revisions or Changes contracts. Do not infer a head from an
 omitted marker. A historical export reads the revision store even when
 the change log has been compacted. List is unsuitable for this job
 because it supplies no matching change position or history.

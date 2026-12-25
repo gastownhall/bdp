@@ -47,6 +47,58 @@ def check_revision_targets(schema, operations):
                 require(validate.is_valid(args) == allowed, f"{path} revision binding: {args}")
 
 
+def check_core_tags(schema, operations):
+    """Exercise actual Core signatures and event arms in both profiles."""
+    validator = Draft202012Validator(schema)
+
+    def expect(ref, value, accepted):
+        valid = validator.evolve(schema={"$ref": ref}).is_valid(value)
+        require(valid == accepted, f"{ref} expected {accepted}: {value}")
+
+    for tag, label, fields in (
+        ("contains-any", "containsAny", {"field": ["body", "tags"], "values": ["blue"]}),
+        ("is-type", "isType", {"type": {"type": "Post"}}),
+    ):
+        for spelling, ok in ((tag, True), (label, False)):
+            expect("#/$defs/core.ConditionKind", spelling, ok)
+            condition = {"kind": spelling, **fields}
+            for term in (condition, {"kind": "not", "condition": condition}):
+                for verb, args in (
+                    ("list", {"where": [term]}),
+                    ("update", {"target": {"id": "a"}, "precondition": [term],
+                                "body": {"kind": "merge", "value": {"title": "new"}}}),
+                    ("delete", {"target": {"id": "a"}, "precondition": [term]}),
+                ):
+                    expect(operations["core/" + verb]["arguments"], args, ok)
+
+    at = "2026-12-01T00:00:00Z"
+    base = {"epoch": "e1", "ordinal": 1, "at": at}
+    row = {"id": {"id": "a", "rev": "r1"}, "type": "Post", "body": {"current": False}}
+    change = {**base, "transaction": "tx", "lastInTransaction": True, "subject": row["id"]}
+    call = {**base, "outputFormat": "json", "callId": "c1", "cause": "c1"}
+    for tag, name, fields in (
+        ("created", "Created", {**change, "representation": row}),
+        ("updated", "Updated", {**change, "content": {"kind": "full", "representation": row}}),
+        ("deleted", "Deleted", {**change, "provenance": {
+            "principals": [], "inception": "create", "committedAt": at}}),
+        ("call-enter", "CallEnter", {**call, "operation": {"id": "core/show"}}),
+        ("call-leave", "CallLeave", {**call, "outcome": {"kind": "success", "value": row}}),
+    ):
+        for ref in ("#/$defs/core.ChangeEvent", "#/$defs/core." + name):
+            expect(ref, {**fields, "kind": tag}, True)
+            expect(ref, fields, False)
+            expect(ref, {**fields, "kind": name}, False)
+            expect(ref, {**fields, "kind": "change-envelope"}, False)
+
+    # Resource admits backup context. Even whole installed reads do not.
+    for extra in ({}, {"current": True}, {"transaction": "tx"},
+                  {"current": True, "transaction": "tx"}):
+        record = {**row, **extra}
+        expect("#/$defs/core.ExportRecord", record, True)
+        expect(operations["core/show"]["success"], record, not extra)
+        expect(operations["core/list"]["success"], [record], not extra)
+
+
 def check(schema, operations, authorities):
     Draft202012Validator.check_schema(schema)
     defs = schema["$defs"]
@@ -67,6 +119,7 @@ def check(schema, operations, authorities):
 
     inspect(schema)
     check_revision_targets(schema, operations)
+    check_core_tags(schema, operations)
     ref = {"id": "a"}
     row = {"id": ref, "type": "Item", "body": {}}
     backup = [{"kind": "export-begin", "scope": "https://example.org/", "cursor": "cut"},
