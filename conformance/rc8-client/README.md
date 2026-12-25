@@ -34,8 +34,11 @@ The same test command covers bdp-cli §3 on two mounts. In
 Operations discovery slice. The authority is trusted, Show permits an
 equivalent direct pinned read, and the installed List requires its own
 permission context. With no match the intrinsic is authorized and
-equivalent unless the case says otherwise. The continuation URL is
-opaque. Discovery starts after capabilities and ends before application
+equivalent unless the case says otherwise. Protocol page-resume requires an absolute HTTP(S) next URL
+on the same origin and mount, without userinfo or fragment. Follow the
+supplied URL, for example `https://scope.example/v-bdp/-/pages/opaque`.
+Record only its path and query in the trace. A malformed next URL stops
+before the second GET. A malformed second response stops after that GET. Discovery starts after capabilities and ends before application
 dispatch. The failure case returns 403 on that first application GET.
 
 For `checkRoute`, record ordered discovery GETs (method and exact path

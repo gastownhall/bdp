@@ -10,11 +10,11 @@ import {
 } from "../conformance/rc8-client/cases.mjs";
 
 import {
-  rootReads,
+  checkNumbers,
   checkRoute,
   core,
   point,
-  checkNumbers,
+  rootReads,
 } from "../conformance/rc8-client/root-reads.mjs";
 
 const ajv = new Ajv({ strict: false, validateFormats: false, addUsedSchema: false });
@@ -189,15 +189,30 @@ for (const mount of ["", "/v-bdp"]) {
 
 // A selection double independent of the expected trace. Discovery must
 // finish before an automatic read can use the intrinsic or installed route.
-function automatic({ command, mount, discovery, intrinsicAllowed, equivalent }, status) {
+function automatic({ command, mount, origin, discovery, intrinsicAllowed, equivalent }, status) {
   const events = [];
   const stop = { events, outcome: "refused" };
   const matches = [];
+  let address = discovery[0].path;
   for (const page of discovery) {
-    events.push({ method: "GET", path: page.path });
+    events.push({ method: "GET", path: address });
     if (!Array.isArray(page.items)) return stop;
     matches.push(...page.items.filter((m) => m.authority === core && m.memberName === command));
-    if (!page.next) break;
+    if (page.next === null) break;
+    if (!URL.canParse(page.next)) return stop;
+    const url = new URL(page.next);
+    const prefix = `${mount}/-/pages/`;
+    if (
+      url.origin !== origin ||
+      url.username ||
+      url.password ||
+      page.next.includes("#") ||
+      !url.pathname.startsWith(prefix) ||
+      !/^[^/]+$/.test(url.pathname.slice(prefix.length))
+    )
+      return stop;
+    address = url.pathname + url.search;
+    if (page === discovery.at(-1)) return stop;
   }
   if (matches.length > 1 || matches[0]?.compatible === false) return stop;
   if (!matches.length && !(intrinsicAllowed && equivalent)) return stop;
@@ -215,6 +230,30 @@ for (const fixture of rootReads()) {
   test(`automatic ${mount}/ ${command} ${name}`, () => {
     const trace = automatic(fixture, name === "first request fails" ? 403 : 200);
     checkRoute(fixture, trace);
+    if (fixture.discovery.length === 2) {
+      assert.deepEqual(trace.events[1], { method: "GET", path: `${mount}/-/pages/opaque` });
+      const cursor = `${mount}/-/operations?cursor=opaque`;
+      const wrong = structuredClone(trace);
+      wrong.events[1].path = cursor;
+      assert.throws(() => checkRoute(fixture, wrong), assert.AssertionError);
+      const valid = fixture.discovery[0].next;
+      for (const next of [
+        fixture.origin + cursor,
+        `${mount}/-/pages/opaque`,
+        `${fixture.origin}/other/-/pages/opaque`,
+        valid.replace("scope.example", "elsewhere.example"),
+        valid.replace("scope.example", "user@scope.example"),
+        `${valid}#fragment`,
+        `${valid}/extra`,
+      ]) {
+        const altered = structuredClone(fixture);
+        altered.discovery[0].next = next;
+        assert.deepEqual(automatic(altered, 200), {
+          events: [fixture.expected.events[0]],
+          outcome: "refused",
+        });
+      }
+    }
     const extra = {
       method: "GET",
       path: mount + (command === "show" ? "/n" : "/-/list"),

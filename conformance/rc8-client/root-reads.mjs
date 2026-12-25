@@ -8,7 +8,8 @@ export function* rootReads() {
   const list = { authority: core, memberName: "list", id: "moved/l" };
   for (const mount of ["", "/v-bdp"]) {
     const inventory = `${mount}/-/operations?bdp-page-size=1`;
-    const next = `${mount}/-/operations?cursor=opaque`;
+    const origin = "https://scope.example";
+    const resume = `${mount}/-/pages/opaque`;
     const direct = `${mount}/n?revision=r7`;
     const intrinsic = `${mount}/-/list?limit=1`;
     const call = `${mount}/moved/l/-/call?limit=1`;
@@ -33,9 +34,9 @@ export function* rootReads() {
         ["first request fails", [[member]], bound, 403],
       ]) {
         const discovery = pages.map((items, i) => ({
-          path: i ? next : inventory,
+          path: i ? resume : inventory,
           items,
-          next: i + 1 < pages.length ? next : null,
+          next: i + 1 < pages.length ? origin + resume : null,
         }));
         const events = discovery.map(({ path }) => ({ method: "GET", path }));
         if (route) events.push({ method: "GET", path: route, status });
@@ -43,6 +44,7 @@ export function* rootReads() {
           name,
           mount,
           command,
+          origin,
           discovery,
           intrinsicAllowed: name !== "intrinsic denied",
           equivalent: name !== "unsupported intrinsic",
