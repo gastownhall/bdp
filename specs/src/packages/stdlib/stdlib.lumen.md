@@ -368,6 +368,10 @@ type SearchHit {
 #### [search-not-paged] Search is bounded, not paged
 
 `search` returns a ranked array bounded by `limit`.
+A service MUST NOT refuse an otherwise supported search because a
+common term matches too many candidates. The limit bounds returned
+hits, not the number of candidates examined. Advertised argument
+limits and [predicate field costs](#stdlib-field-cost) still apply.
 
 #### [search-modes] Lexical is the floor
 
@@ -505,9 +509,12 @@ cycle-closing edges in their respective counts. Equality fits. If either
 count exceeds its ceiling, return a `limit-exceeded` execution fault in the
 Reply with no graph, partial output or continuation. Never page a graph.
 
-#### [graph-depth-bound] Too deep faults rather than truncating
+#### [graph-depth-bound] Check depth before traversal
 
-`depth` is bounded by the advertised `maxGraphDepth`. A request above it faults `graph-depth-exceeded` rather than silently truncating.
+`depth` is bounded by the advertised `maxGraphDepth`. After access checks,
+refuse a request above that limit before dispatch with a bare 400
+`invalid-parameter` Problem carrying `stdlibReason: "graph-depth-exceeded"`.
+Do not truncate the depth or return a Reply fault, even on an empty graph.
 
 #### [graph-breadth-first] Traversal terminates on cycles
 

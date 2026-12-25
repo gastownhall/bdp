@@ -334,6 +334,12 @@
       "reason": "Baseline capture, pinning and verification controls."
     },
     {
+      "path": "scripts/domains/stdlib-admission.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Check graph depth before dispatch and distinguish search result limits from field costs."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",
