@@ -40,6 +40,18 @@ A single name segment matching `^[A-Za-z][A-Za-z0-9_-]*$`.
 type LocalName is string
 ```
 
+### NameSegment
+
+One decoded BDP resource ID segment. Use a nonempty string without
+`/` or `@`, excluding the three complete strings `.`, `..` and `-`.
+Digits, embedded dots and hyphens, tilde and `--` are valid. The pattern
+handles one character, two characters and longer strings separately.
+
+```lumen!
+---jsonschema: { pattern: "^([^./@-]|[^./@][^/@]|[.][^./@]|[^/@]{3,})$" }
+type NameSegment is string
+```
+
 ### MemberId
 
 Every named declaration has an identity within its immutable package,
@@ -279,10 +291,10 @@ type BeadSchema is union {
                               pattern?: string, format?: string } }
     Any {}
     Literal { value: any }
-    Record  { properties: [ { name: string, type: BeadSchema, required: bool,
+    Record  { properties: [ { name: NameSegment, type: BeadSchema, required: bool,
                               default?: any, access?: "computed" | "readonly",
                               about?: Markdown, metadata?: Metadata } ], open: bool,
-              title?: LocalName, body?: LocalName, show?: [LocalName], list?: [LocalName] }
+              title?: NameSegment, body?: NameSegment, show?: [NameSegment], list?: [NameSegment] }
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -723,6 +735,15 @@ can summarize the same hits.
 ### Requirements
 
 #### [type-presentation] Bind selectors at installation
+
+Every declared record property name and every direct selector MUST be a
+[NameSegment](#namesegment). Match the exact string without URL decoding,
+case conversion or path traversal. For example, `a.b` selects one key
+even when `a` contains a property `b`. Reject invalid declarations before
+activation. Never silently rename stored keys. This restriction does not
+apply to dictionary entries, opaque JSON or undeclared extra keys in
+open records. Core separately checks top-level ad hoc bead properties.
+Member path components and `Set.on` still use LocalName.
 
 Lower the four type annotations to the corresponding fields on the
 `record` arm of BeadSchema, including a bead's body schema. Each subtype

@@ -202,6 +202,10 @@ parameters:
 
 #### [package-named-collections] Bind keys to declarations
 
+Require each declared key in `properties` and each presentation selector
+to satisfy [NameSegment](model.lumen.md#namesegment). Keep dictionary
+keys literal, including keys containing slashes.
+
 Use mappings for `properties`, `parameters`, `typeParameters` and tagged
 union `arms`. Use ordered arrays for positional type arguments and
 anonymous alternatives. A property or parameter is required unless

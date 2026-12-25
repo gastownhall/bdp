@@ -880,6 +880,15 @@ an unresolved spelling. An explicit generic Call by ID is unaffected.
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
 - [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
+
+For property flags, check the final spellings before dispatch, including
+explicit hints and aliases. If `favoriteColor` and `favorite-color` would
+both produce `--favorite-color`, reject that flag projection in either
+declaration order. An explicit `extern.cli` flag of `preferred-color` on
+`favoriteColor` disambiguates the two. Bind through the verified map to
+the exact declared key. Never reverse a lossy transformation. Structured
+JSON input retains both keys unchanged.
+
 - [cli-universal-bind] Reserve the §2 spellings on every command. Reject collisions from derived parameter flags, property flags, aliases, file inputs, modes, filters and selectors, including short flags. A parameter with the same meaning as a universal flag can bind it once per command through an explicit `flag` hint. For example, `flag: select` binds the projection parameter to `--select`. A matching derived name never establishes a binding. The client handles `--output-format` and `--request-metadata` directly. Neither can bind an operation argument. Service hints retain Core's built-in, operation, then service precedence.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
