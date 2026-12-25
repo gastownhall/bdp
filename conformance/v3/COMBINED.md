@@ -48,7 +48,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`bd5cfbf2430fe0a42ec1b6c43118a589b72d0292cca694509186cdf4bd00f93c`.
+`b099224c762f4e2b757205c43534ee10c235f915b1574d812ce1a2e80a6c7126`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -79,12 +79,12 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 ## Reproduction by maintainers
 
 The unissued Protocol review sources in this tree and
-Lumen `81a019fb606b0c6a0c12a6e75ec78f777a68a227` produced two identical
+Lumen `9c70fcdfa561f95b0850555f1da2526aaa32e476` produced two identical
 outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requires access
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect bd5cfbf2430fe0a42ec1b6c43118a589b72d0292cca694509186cdf4bd00f93c
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect b099224c762f4e2b757205c43534ee10c235f915b1574d812ce1a2e80a6c7126
 diff -qr specs/generated/combined OUT
 ```
 

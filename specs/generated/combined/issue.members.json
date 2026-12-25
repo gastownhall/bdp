@@ -2367,7 +2367,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -2522,7 +2524,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -3070,7 +3073,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -3225,7 +3230,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -3773,7 +3779,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -3928,7 +3936,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -4476,7 +4485,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -4631,7 +4642,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -5179,7 +5191,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -5334,7 +5348,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -5882,7 +5897,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -6037,7 +6054,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -6585,7 +6603,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -6740,7 +6760,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -7288,7 +7309,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -7443,7 +7466,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -7991,7 +8015,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -8146,7 +8172,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -8730,7 +8757,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -8885,7 +8914,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -9443,7 +9473,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -9598,7 +9630,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -10159,7 +10192,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -10314,7 +10349,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -10925,7 +10961,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -11080,7 +11118,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,
@@ -11695,7 +11734,9 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0,
+                "maximum": 4
               }
             },
             "required": true,
@@ -11850,7 +11891,8 @@
               "kind": "scalar",
               "of": "integer",
               "constraints": {
-                "multipleOf": 1
+                "multipleOf": 1,
+                "minimum": 0
               }
             },
             "required": false,

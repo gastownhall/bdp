@@ -1,6 +1,6 @@
 {
   "format": "bdp-domain-identities-1",
-  "manifest": "bd5cfbf2430fe0a42ec1b6c43118a589b72d0292cca694509186cdf4bd00f93c",
+  "manifest": "b099224c762f4e2b757205c43534ee10c235f915b1574d812ce1a2e80a6c7126",
   "sources": {
     "specs/src/protocol.lumen.md": "a1207d312b19105f2e2d436d665530684efd8d1197b964bd39af173d96dcdad9",
     "specs/src/packages/model/model.lumen.md": "4d58fdcedcffe22a10108c846583f71d62b42c44518f07d8084fdff36d9d9c30",

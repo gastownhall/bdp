@@ -16,7 +16,7 @@ from package_documents import check_documents, negative_controls
 from safe_call import check_calls
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "f1cf6a97e878e6037210eebe3d6ea0ff9c65e834ef97dd6225afeb1b99b35ecd"
+INDEX = "30ddb29727baaaa1d4e15dc24caa393a05bc02c7c77d4009387395991af2dd53"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -34,6 +34,32 @@ def check_type_tests(schema):
             for match in ({}, {"match": "exact"}, {"match": "is-a"}):
                 condition = {"kind": "is-type", "type": operand, **match}
                 need(accepts([condition]) == valid, f"{verb}.{field} TypeTest {condition}")
+
+
+def check_issue_bounds(rows, definitions):
+    """Validate the native scalar independently of the metadata schema hint."""
+    validator = Draft202012Validator({"$defs": definitions})
+    cases = {
+        "priority": ((-1, False), (0, True), (4, True), (5, False), (0.5, False)),
+        "estimatedMinutes": ((-1, False), (0, True), (1, True), (0.5, False), (False, False)),
+    }
+    records = [r["body"] for r in rows if r["type"] == "BeadType"]
+    need(len(records) == 14, "expected 14 Issue-family descriptors")
+    for record in records:
+        name = "issue." + record["memberName"]
+        properties = definitions[name]["properties"]
+        fields = {p["name"]: p["type"] for p in record["bodySchema"]["properties"]}
+        for key, examples in cases.items():
+            scalar = fields[key]
+            label = f"{name}.{key}"
+            need(scalar["kind"] == "scalar" and scalar["of"] == "integer", label + " type")
+            constraints = scalar["constraints"]
+            need(constraints.get("multipleOf") == 1, label + " multipleOf")
+            native = Draft202012Validator({**constraints, "type": scalar["of"]})
+            linked = validator.evolve(schema=properties[key])
+            for value, valid in examples:
+                need(native.is_valid(value) == valid, f"{label} reflected {value!r}")
+                need(linked.is_valid(value) == valid, f"{label} linked {value!r}")
 
 
 def check(directory):
@@ -108,6 +134,7 @@ def check(directory):
     for name, row in operations.items():
         need(row["packageAuthority"] == owners[name.split("/")[0]], name)
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
+    check_issue_bounds(members["issue"], definitions)
     check_documents(ROOT, members, owners, payload, definitions)
     negative_controls(members, owners, payload, ROOT)
     result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation", graph=True)
