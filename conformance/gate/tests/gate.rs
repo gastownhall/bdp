@@ -25,12 +25,56 @@ use bdp_primitives::{
     ImportStrategy,
     Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
 };
-use bdp_protocol::http::{send, Outgoing};
+use bdp_protocol::http::{self, Outgoing};
 use bdp_protocol::{RemoteScope, Server};
 use bytes::Bytes;
 use tokio::net::TcpListener;
 
 // ---- helpers ----------------------------------------------------------------
+
+// Resolve by case intent, never by asking the server which route it took.
+// Keep the literal as a second witness and preserve raw escaping and query.
+fn declared_target(op: &str, method: &str, target: &str) -> std::io::Result<String> {
+    static ROUTES: std::sync::OnceLock<Vec<bdp_gate::DeclaredRoute>> = std::sync::OnceLock::new();
+    let routes = ROUTES.get_or_init(bdp_gate::declared_routes);
+    let bad = || std::io::Error::other(format!("undeclared request for {op}: {method} {target}"));
+    let route = routes.iter().find(|r| r.op == op && r.method == method).ok_or_else(bad)?;
+    let path = target.split('?').next().unwrap();
+    let mut rendered = if let Some((prefix, suffix)) = route.shape().split_once("{}") {
+        let id = path.strip_prefix(prefix).and_then(|p| p.strip_suffix(suffix)).ok_or_else(bad)?;
+        if id.split('/').any(|s| s.is_empty() || s == "-") {
+            return Err(bad());
+        }
+        route.render(id)
+    } else {
+        route.render("")
+    };
+    if rendered != path {
+        return Err(bad());
+    }
+    rendered.push_str(&target[path.len()..]);
+    Ok(rendered)
+}
+
+async fn send_declared(op: &str, req: Outgoing<'_>) -> std::io::Result<http::HttpResponse> {
+    let target = declared_target(op, req.method, req.target)?;
+    http::send(Outgoing { target: &target, ..req }).await
+}
+
+#[test]
+fn raw_routes_reject_misdirected_fault_probes_before_transport() {
+    for (op, method, target) in [
+        ("revisions", "GET", "/missing"),
+        ("revisions", "GET", "/missing/-/revision"),
+        ("show", "GET", "/missing/-/revisions"),
+        ("call", "GET", "/missing/-/call"),
+        ("export", "GET", "/-/enumerate"),
+    ] {
+        assert!(declared_target(op, method, target).is_err());
+    }
+    let path = "/a/%2D/b/-/call?x=/-/";
+    assert_eq!(declared_target("call", "POST", path).unwrap(), path);
+}
 
 fn note_body(text: &str) -> CreateBody {
     CreateBody {
@@ -458,7 +502,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
 
     // The spec's path serves the document — `GET /sys/capabilities` (a `get` on a /sys bead), the
     // mandatory floor. The old `/:capabilities` custom-method form is no longer a route.
-    let resp = send(Outgoing {
+    let resp = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/sys/capabilities",
@@ -1344,7 +1388,7 @@ async fn representation_type_is_a_pathstring(
     seed(r, &target, "rep-type").await?;
 
     // Point read: `GET /{id}` returns the representation directly.
-    let got = send(Outgoing {
+    let got = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/rep-type-target",
@@ -1373,7 +1417,7 @@ async fn representation_type_is_a_pathstring(
     }
 
     // `enumerate` item: the same member on a page representation.
-    let listed = send(Outgoing {
+    let listed = send_declared("enumerate", Outgoing {
         method: "GET",
         host,
         target: "/-/enumerate",
@@ -1435,8 +1479,8 @@ async fn a_page_read_conforms_to_the_resourcepage_schema(
     seed(r, &a, "a").await?;
     seed(r, &b, "b").await?;
 
-    for target in ["/-/enumerate", "/-/enumerate?limit=1", "/rp-schema-a/-/revisions"] {
-        let resp = send(Outgoing { method: "GET", host, target, headers: Vec::new(), body: Vec::new() })
+    for (op_name, target) in [("enumerate", "/-/enumerate"), ("enumerate", "/-/enumerate?limit=1"), ("revisions", "/rp-schema-a/-/revisions")] {
+        let resp = send_declared(op_name, Outgoing { method: "GET", host, target, headers: Vec::new(), body: Vec::new() })
             .await
             .map_err(|e| format!("raw {target}: {e:?}"))?;
         if resp.status != 200 {
@@ -1537,21 +1581,21 @@ fn the_unpinned_schema_forbids_rev() {
 /// `/sys/capabilities` faults 400, and `If-None-Match` at its validator `rev` answers 304. Claims no
 /// row.
 async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let get = |target: String, headers: Vec<(String, String)>| async move {
-        send(Outgoing { method: "GET", host, target: &target, headers, body: Vec::new() })
+    let get = |op_name: &'static str, target: String, headers: Vec<(String, String)>| async move {
+        send_declared(op_name, Outgoing { method: "GET", host, target: &target, headers, body: Vec::new() })
             .await
             .map_err(|e| format!("GET {target}: {e:?}"))
     };
-    let first = get("/sys/capabilities".into(), Vec::new()).await?;
+    let first = get("show", "/sys/capabilities".into(), Vec::new()).await?;
     let body: serde_json::Value = serde_json::from_slice(&first.body)
         .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
     let rev = body["id"]["rev"].as_str().ok_or("an Intrinsic carries a validator `rev`")?;
-    for target in [
-        format!("/sys/capabilities?revision={rev}"),
-        "/sys/capabilities?revision=never".to_string(),
-        "/sys/capabilities/-/revisions".to_string(),
+    for (op_name, target) in [
+        ("show", format!("/sys/capabilities?revision={rev}")),
+        ("show", "/sys/capabilities?revision=never".to_string()),
+        ("revisions", "/sys/capabilities/-/revisions".to_string()),
     ] {
-        let resp = get(target.clone(), Vec::new()).await?;
+        let resp = get(op_name, target.clone(), Vec::new()).await?;
         let problem: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
         if resp.status != 400 || problem["code"] != "invalid-parameter" {
             return Err(format!(
@@ -1562,7 +1606,7 @@ async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<Surface
     }
     for (validator, expected) in [(rev, 304), ("never", 200)] {
         let header = ("If-None-Match".to_string(), format!("\"{validator}\""));
-        let resp = get("/sys/capabilities".into(), vec![header]).await?;
+        let resp = get("show", "/sys/capabilities".into(), vec![header]).await?;
         if resp.status != expected {
             return Err(format!("If-None-Match {validator}: expected {expected}, got {}", resp.status));
         }
@@ -1580,7 +1624,7 @@ async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<Surface
 async fn the_capabilities_read_conforms_to_the_resource_schema(
     host: &str,
 ) -> Result<Vec<SurfaceId>, String> {
-    let resp = send(Outgoing {
+    let resp = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/sys/capabilities",
@@ -1637,7 +1681,7 @@ async fn the_get_200_body_conforms_to_the_resource_schema(
 ) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("schema-get".into()));
     seed(r, &target, "schema-get").await?;
-    let resp = send(Outgoing {
+    let resp = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/schema-get",
@@ -1695,7 +1739,7 @@ async fn a_conformant_create_is_accepted_and_preserves_type(
         ));
     }
 
-    let created = send(Outgoing {
+    let created = send_declared("create", Outgoing {
         method: "POST",
         host,
         target: "/-/create",
@@ -1716,7 +1760,7 @@ async fn a_conformant_create_is_accepted_and_preserves_type(
 
     // Read it back: the stored `type` must be the path the writer SENT. A subject that stored a
     // `kind` the writer never sent, and ignored `type`, echoes a different value here.
-    let got = send(Outgoing {
+    let got = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/conformant-create",
@@ -1771,7 +1815,7 @@ async fn a_create_preserves_the_package_authority(host: &str) -> Result<Vec<Surf
             req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
         ));
     }
-    let created = send(Outgoing {
+    let created = send_declared("create", Outgoing {
         method: "POST",
         host,
         target: "/-/create",
@@ -1788,7 +1832,7 @@ async fn a_create_preserves_the_package_authority(host: &str) -> Result<Vec<Surf
             created.status
         ));
     }
-    let got = send(Outgoing {
+    let got = send_declared("show", Outgoing {
         method: "GET",
         host,
         target: "/authority-create",
@@ -1845,7 +1889,7 @@ async fn a_conformant_peer_scope_round_trips(host: &str) -> Result<Vec<SurfaceId
                 req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
             ));
         }
-        let created = send(Outgoing {
+        let created = send_declared("create", Outgoing {
             method: "POST",
             host,
             target: "/-/create",
@@ -1861,7 +1905,7 @@ async fn a_conformant_peer_scope_round_trips(host: &str) -> Result<Vec<SurfaceId
                 created.status
             ));
         }
-        let got = send(Outgoing {
+        let got = send_declared("show", Outgoing {
             method: "GET",
             host,
             target: &format!("/{rid}"),
@@ -1938,7 +1982,7 @@ async fn a_malformed_scope_create_is_refused(host: &str) -> Result<Vec<SurfaceId
     // The create must FAULT. `raw_problem` reports a `<400` status as "the producer is absent",
     // which is exactly the live defect (`201` + echo) this case exists to red on.
     let body = serde_json::to_vec(&draft).unwrap();
-    let got = raw_problem(host, "POST", "/-/create", ctype("application/json"), &body).await?;
+    let got = raw_problem(host, "create", "POST", "/-/create", ctype("application/json"), &body).await?;
     if got.0 != 400 {
         return Err(format!(
             "a create carrying a malformed `authority.scope` must fault 400, got {} `{}`",
@@ -2410,7 +2454,7 @@ fn json_patch(body: &str) -> JsonPatch {
 async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
     // Seed an Operation bead selecting the `remove-dependency` built-in — a pure `-> Rev` callable.
-    let put = raw_status(host, "PUT", "/op-remove-dependency", ct(),
+    let put = raw_status(host, "put", "PUT", "/op-remove-dependency", ct(),
         br#"{"type":"operation","body":{"implementation":"remove-dependency"},"metadata":{}}"#).await?;
     if put != 200 {
         return Err(format!("seeding /op-remove-dependency answered {put}; the case never ran"));
@@ -2418,7 +2462,7 @@ async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec
 
     // Call it synchronously. The Rev rides the reply's `outcome.value`, and its revision the `ETag`.
     let (status, body, etag) =
-        raw_header(host, "POST", "/op-remove-dependency/-/call", ct(), br#"{"arguments":{},"idempotencyKey":"remove"}"#, "ETag").await?;
+        raw_header(host, "call", "POST", "/op-remove-dependency/-/call", ct(), br#"{"arguments":{},"idempotencyKey":"remove"}"#, "ETag").await?;
     if status != 200 {
         return Err(format!(
             "removeDependency call answered {status}, so there is no Rev return to shape: {body}"
@@ -2703,7 +2747,7 @@ const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 /// Exercise the raw JSON boundary. A map constructed by the client would hide duplicate keys.
 async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || ctype("application/json");
-    let status = raw_status(host, "PUT", "/operations/%2D/named-echo", ct(),
+    let status = raw_status(host, "put", "PUT", "/operations/%2D/named-echo", ct(),
         br#"{"type":"operation","body":{"implementation":"echo"},"metadata":{}}"#).await?;
     if !matches!(status, 200 | 201) {
         return Err(format!("cannot seed named-echo: {status}"));
@@ -2718,7 +2762,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         r#"{"n":1,"tags":["a","b"]}"#,
     ].iter().enumerate() {
         let body = format!(r#"{{"arguments":{args},"idempotencyKey":"good-{i}"}}"#);
-        let (status, reply) = raw_body(host, "POST", path, ct(), body.as_bytes()).await?;
+        let (status, reply) = raw_body(host, "call", "POST", path, ct(), body.as_bytes()).await?;
         let doc: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
         let expected: serde_json::Value = serde_json::from_str(args).unwrap();
         if status != 200 || doc["outcome"]["value"] != expected {
@@ -2742,7 +2786,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         (r#"{"n":1,"tags":[42]}"#, "invalid-parameter"),
     ].iter().enumerate() {
         let body = format!(r#"{{"arguments":{args},"idempotencyKey":"bad-{i}"}}"#);
-        let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
+        let fault = raw_problem(host, "call", "POST", path, ct(), body.as_bytes()).await?;
         if fault != (400, expected.to_string()) {
             return Err(format!("arguments {args}: expected 400 {expected}, got {fault:?}"));
         }
@@ -2755,7 +2799,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         r#"{"arguments":{"n":1},"idempotencyKey":"meta","metadata":[]}"#,
         r#"{"arguments":{"n":1},"idempotencyKey":"extra","target":"elsewhere"}"#,
     ] {
-        let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
+        let fault = raw_problem(host, "call", "POST", path, ct(), body.as_bytes()).await?;
         if fault != (400, "malformed-request".into()) {
             return Err(format!("invalid envelope {body}: {fault:?}"));
         }
@@ -2770,7 +2814,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
             "message":"note", "metadata":{"inception":true}
         }
     });
-    let (status, reply) = raw_body(host, "POST", path, ct(), valid.to_string().as_bytes()).await?;
+    let (status, reply) = raw_body(host, "call", "POST", path, ct(), valid.to_string().as_bytes()).await?;
     let doc: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
     if status != 200 || doc["outcome"]["value"] != valid["arguments"]
         || doc["cause"] != valid["causedBy"] || !doc["callId"].is_string()
@@ -2782,7 +2826,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
         "arguments":{}, "idempotencyKey":"child",
         "calledBy":doc["callId"], "causedBy":doc["cause"]
     });
-    let (status, reply) = raw_body(host, "POST", REFLECT_CALL_TARGET, ct(), child.to_string().as_bytes()).await?;
+    let (status, reply) = raw_body(host, "call", "POST", REFLECT_CALL_TARGET, ct(), child.to_string().as_bytes()).await?;
     let nested: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
     if status != 200 || nested["cause"] != doc["cause"] || !nested["callId"].is_string()
         || nested["callId"] == doc["callId"] {
@@ -2801,7 +2845,7 @@ async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     ].iter().enumerate() {
         for (target, args) in [(path, r#"{"n":1}"#), (REFLECT_CALL_TARGET, "{}")] {
             let body = format!(r#"{{"arguments":{args},"idempotencyKey":"prov-{i}","provenance":{provenance}}}"#);
-            let fault = raw_problem(host, "POST", target, ct(), body.as_bytes()).await?;
+            let fault = raw_problem(host, "call", "POST", target, ct(), body.as_bytes()).await?;
             if fault != (400, "invalid-parameter".into()) {
                 return Err(format!("invalid provenance {provenance} on {target}: {fault:?}"));
             }
@@ -2845,7 +2889,7 @@ fn member_authority_id(m: &serde_json::Value) -> Option<&str> {
 async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<SurfaceId>, String> {
     // --- absent memberType ⇒ ALL; reflect itself present & first; whole bead. ---
     let (st, body) =
-        raw_body(host, "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
+        raw_body(host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
     if st != 200 {
         return Err(format!("reflect with no args must answer 200; got {st}"));
     }
@@ -2862,7 +2906,7 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
 
     // --- (c) memberType="operation" ⇒ includes reflect (an Operation). ---
     let (_st, body_op) = raw_body(
-        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"),
         &reflect_req(&[("memberType", "operation")]),
     ).await?;
     if !reflect_members(&body_op)?.iter().any(|m| member_name(m) == Some("reflect")) {
@@ -2873,7 +2917,7 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
     {
         let kind = "type";
         let (_st, body_k) = raw_body(
-            host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+            host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"),
             &reflect_req(&[("memberType", kind)]),
         ).await?;
         let got = reflect_members(&body_k)?;
@@ -2891,7 +2935,7 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
         .ok_or("reflect member's packageAuthority has no string id to filter on")?
         .to_string();
     let (_st, body_mine) = raw_body(
-        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"),
         &reflect_req(&[("authority", &self_auth)]),
     ).await?;
     let mine = reflect_members(&body_mine)?;
@@ -2899,7 +2943,7 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
         return Err("authority=<reflect's own> must return a non-empty set, all matching that authority".into());
     }
     let (_st, body_other) = raw_body(
-        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"),
         &reflect_req(&[("authority", "https://example.invalid/no-such-authority")]),
     ).await?;
     if !reflect_members(&body_other)?.is_empty() {
@@ -2912,7 +2956,7 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
 /// CASE 2 — integrated: the call is DISCOVERED BY REFLECTION, then invoked (reflect-on-reflect).
 async fn reflect_round_trips_through_call(host: &str) -> Result<Vec<SurfaceId>, String> {
     let (st, body) = raw_body(
-        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"),
         &reflect_req(&[("memberType", "operation")]),
     ).await?;
     if st != 200 {
@@ -2928,7 +2972,7 @@ async fn reflect_round_trips_through_call(host: &str) -> Result<Vec<SurfaceId>, 
     }
 
     let (st2, body2) =
-        raw_body(host, "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
+        raw_body(host, "call", "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
     if st2 != 200 {
         return Err(format!("calling the discovered `reflect` op must answer 200; got {st2}"));
     }
@@ -2943,8 +2987,7 @@ async fn reflect_round_trips_through_call(host: &str) -> Result<Vec<SurfaceId>, 
 async fn reflect_rejects_out_of_enum_member_type(host: &str) -> Result<Vec<SurfaceId>, String> {
     let (status, code) = raw_problem(
         host,
-        "POST",
-        REFLECT_CALL_TARGET,
+        "call", "POST", REFLECT_CALL_TARGET,
         ctype("application/json"),
         &reflect_req(&[("memberType", "bogus")]),
     )
@@ -2966,8 +3009,7 @@ async fn reflect_rejects_out_of_enum_member_type(host: &str) -> Result<Vec<Surfa
 async fn reflect_rejects_malformed_envelope(host: &str) -> Result<Vec<SurfaceId>, String> {
     let (status, code) = raw_problem(
         host,
-        "POST",
-        REFLECT_CALL_TARGET,
+        "call", "POST", REFLECT_CALL_TARGET,
         ctype("application/json"),
         b"this is not json",
     )
@@ -2995,7 +3037,7 @@ async fn reflect_rejects_malformed_envelope(host: &str) -> Result<Vec<SurfaceId>
 async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
     host: &str,
 ) -> Result<Vec<SurfaceId>, String> {
-    let (st, caps) = raw_body(host, "GET", "/sys/capabilities", Vec::new(), b"").await?;
+    let (st, caps) = raw_body(host, "show", "GET", "/sys/capabilities", Vec::new(), b"").await?;
     if st != 200 {
         return Err(format!("GET /sys/capabilities must answer 200, got {st}"));
     }
@@ -3020,15 +3062,14 @@ async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
         puts.push(("/sys/aliases/gate-reserved", "put under sys/aliases/ on a scope without aliases"));
     }
     for (target, what) in puts {
-        let got = raw_problem(host, "PUT", target, json(), &write_body).await?;
+        let got = raw_problem(host, "put", "PUT", target, json(), &write_body).await?;
         expect_problem(got, 400, "invalid-parameter", what)?;
     }
 
     // `patch` and `delete` are writes too: refused for the ROOT, whether or not anything is there.
     let got = raw_problem(
         host,
-        "PATCH",
-        "/sys/packages/gate-reserved/member",
+        "patch", "PATCH", "/sys/packages/gate-reserved/member",
         ctype("application/json-patch+json"),
         br#"[{"op":"add","path":"/body/x","value":1}]"#,
     )
@@ -3037,15 +3078,14 @@ async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
     if !advertises_aliases {
         let got = raw_problem(
             host,
-            "PATCH",
-            "/sys/aliases/gate-reserved",
+            "patch", "PATCH", "/sys/aliases/gate-reserved",
             ctype("application/json-patch+json"),
             br#"[{"op":"add","path":"/body/x","value":1}]"#,
         )
         .await?;
         expect_problem(got, 400, "invalid-parameter", "patch under sys/aliases/ on a scope without aliases")?;
     }
-    let got = raw_problem(host, "DELETE", "/bdp/gate-reserved", Vec::new(), b"").await?;
+    let got = raw_problem(host, "delete", "DELETE", "/bdp/gate-reserved", Vec::new(), b"").await?;
     expect_problem(got, 400, "invalid-parameter", "delete under bdp/")?;
 
     // A `create`'s `requestedId` under a reserved root is refused, EITHER arm. Only on a scope that
@@ -3063,7 +3103,7 @@ async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
                 "requestedId": { "kind": kind, "value": value }
             }))
             .unwrap();
-            let got = raw_problem(host, "POST", "/-/create", json(), &draft).await?;
+            let got = raw_problem(host, "create", "POST", "/-/create", json(), &draft).await?;
             expect_problem(
                 got,
                 400,
@@ -3077,12 +3117,13 @@ async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
 
 async fn raw_status(
     host: &str,
+    op_name: &str,
     method: &str,
     target: &str,
     headers: Vec<(String, String)>,
     body: &[u8],
 ) -> Result<u16, String> {
-    let resp = send(Outgoing {
+    let resp = send_declared(op_name, Outgoing {
         method,
         host,
         target,
@@ -3101,12 +3142,13 @@ async fn raw_status(
 /// `createdAt` the difference between the two is the whole obligation.
 async fn raw_body(
     host: &str,
+    op_name: &str,
     method: &str,
     target: &str,
     headers: Vec<(String, String)>,
     body: &[u8],
 ) -> Result<(u16, String), String> {
-    let resp = send(Outgoing { method, host, target, headers, body: body.to_vec() })
+    let resp = send_declared(op_name, Outgoing { method, host, target, headers, body: body.to_vec() })
         .await
         .map_err(|e| format!("raw send: {e:?}"))?;
     Ok((resp.status, String::from_utf8_lossy(&resp.body).into_owned()))
@@ -3116,6 +3158,7 @@ async fn raw_body(
 /// the bare-`Rev` obligation and not visible in a body.
 async fn raw_header(
     host: &str,
+    op_name: &str,
     method: &str,
     target: &str,
     headers: Vec<(String, String)>,
@@ -3124,7 +3167,7 @@ async fn raw_header(
 ) -> Result<(u16, String, Option<String>), String> {
     let cause = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("BDP-Cause"))
         .map(|(_, v)| v.clone());
-    let resp = send(Outgoing { method, host, target, headers, body: body.to_vec() })
+    let resp = send_declared(op_name, Outgoing { method, host, target, headers, body: body.to_vec() })
         .await
         .map_err(|e| format!("raw send: {e:?}"))?;
     if cause.is_some() && resp.header_value("BDP-Cause") != cause.as_deref() {
@@ -3149,12 +3192,13 @@ fn ctype(v: &str) -> Vec<(String, String)> {
 /// only the case can, which is why it belongs here and not in the denominator.
 async fn raw_problem(
     host: &str,
+    op_name: &str,
     method: &str,
     target: &str,
     headers: Vec<(String, String)>,
     body: &[u8],
 ) -> Result<(u16, String), String> {
-    let resp = send(Outgoing {
+    let resp = send_declared(op_name, Outgoing {
         method,
         host,
         target,
@@ -3263,7 +3307,7 @@ fn expect_problem(got: (u16, String), status: u16, code: &str, what: &str) -> Re
 
 /// `POST /` (create) with a non-JSON body → 400 bad-request. Covers op/create/fault/400.
 async fn create_malformed_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "POST", "/-/create", ctype("application/json"), b"}{ not json").await? {
+    match raw_status(host, "create", "POST", "/-/create", ctype("application/json"), b"}{ not json").await? {
         400 => Ok(vec![fault("create", 400)]),
         s => Err(format!("expected 400 on a bad create body, got {s}")),
     }
@@ -3271,7 +3315,7 @@ async fn create_malformed_400(host: &str) -> Result<Vec<SurfaceId>, String> {
 
 /// `PUT /{id}` with a non-JSON body → 400 bad-request. Covers op/put/fault/400.
 async fn put_malformed_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "PUT", "/put-bad", ctype("application/json"), b"not json").await? {
+    match raw_status(host, "put", "PUT", "/put-bad", ctype("application/json"), b"not json").await? {
         400 => Ok(vec![fault("put", 400)]),
         s => Err(format!("expected 400 on a bad put body, got {s}")),
     }
@@ -3295,8 +3339,7 @@ async fn put_malformed_400(host: &str) -> Result<Vec<SurfaceId>, String> {
 async fn patch_non_array_body_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     let got = raw_problem(
         host,
-        "PATCH",
-        "/patch-target",
+        "patch", "PATCH", "/patch-target",
         ctype("application/json-patch+json"),
         b"not a patch",
     )
@@ -3331,8 +3374,7 @@ async fn patch_out_of_vocabulary_guard_400(host: &str) -> Result<Vec<SurfaceId>,
     headers.push(("if-none-match".into(), "*".into()));
     let got = raw_problem(
         host,
-        "PATCH",
-        "/patch-target",
+        "patch", "PATCH", "/patch-target",
         headers,
         br#"[{"op":"replace","path":"/body/text","value":"guarded"}]"#,
     )
@@ -3355,8 +3397,7 @@ async fn patch_out_of_vocabulary_guard_400(host: &str) -> Result<Vec<SurfaceId>,
 async fn delete_out_of_vocabulary_guard_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     let got = raw_problem(
         host,
-        "DELETE",
-        "/patch-target",
+        "delete", "DELETE", "/patch-target",
         vec![("if-none-match".into(), "*".into())],
         b"",
     )
@@ -3386,7 +3427,7 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
         "body": { "text": "dryrun-typo-survivor" },
         "requestedId": { "kind": "exact", "value": "dryrun-typo-target" }
     });
-    let created = send(Outgoing {
+    let created = send_declared("create", Outgoing {
         method: "POST",
         host,
         target: "/-/create",
@@ -3405,7 +3446,7 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
 
     // Neither a malformed flag nor a repeated scalar may turn a preview
     // into a commit. Compare the whole representation after each refusal.
-    let before = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+    let before = raw_body(host, "show", "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
     if before.0 != 200 { return Err(format!("cannot read seeded target: {before:?}")); }
     for query in [
         "dryRun=tru",
@@ -3417,9 +3458,9 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
         "cascade=true&cas%63ade=false",
     ] {
         let target = format!("/dryrun-typo-target?{query}");
-        let got = raw_problem(host, "DELETE", &target, Vec::new(), b"").await?;
+        let got = raw_problem(host, "delete", "DELETE", &target, Vec::new(), b"").await?;
         expect_problem(got, 400, "malformed-request", query)?;
-        let after = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+        let after = raw_body(host, "show", "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
         if after != before { return Err(format!("refused DELETE {target} changed the resource")); }
     }
     Ok(vec![fault("delete", 400)])
@@ -3437,8 +3478,7 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
 async fn patch_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
     match raw_status(
         host,
-        "PATCH",
-        "/patch-target",
+        "patch", "PATCH", "/patch-target",
         ctype("application/merge-patch+json"),
         br#"{"body":{"text":"merged"}}"#,
     )
@@ -3462,8 +3502,7 @@ async fn patch_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String
 async fn patch_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
     match raw_status(
         host,
-        "PATCH",
-        "/patch-target",
+        "patch", "PATCH", "/patch-target",
         vec![],
         br#"[{"op":"replace","path":"/body/text","value":"no ctype"}]"#,
     )
@@ -3482,8 +3521,7 @@ async fn patch_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, Strin
 async fn patch_correct_media_type_is_accepted(host: &str) -> Result<Vec<SurfaceId>, String> {
     match raw_status(
         host,
-        "PATCH",
-        "/patch-target",
+        "patch", "PATCH", "/patch-target",
         ctype("application/json-patch+json; charset=utf-8"),
         br#"[{"op":"replace","path":"/body/text","value":"ok"}]"#,
     )
@@ -3678,21 +3716,21 @@ async fn check_import_preview(host: &str) -> Result<(), String> {
     let retired = missing("preview-retired");
     seed(&remote, &live, "original").await?;
     seed(&remote, &retired, "retire me").await?;
-    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    let (status, stream) = raw_body(host, "export", "GET", "/-/export", vec![], b"").await?;
     assert_eq!(status, 200);
     let records = remote
         .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
         .await.unwrap().value.unwrap();
     seed(&remote, &live, "updated").await?;
     remote.delete(retired.clone(), None, false, false).await.unwrap();
-    let changes = || raw_body(host, "GET", "/-/changes", vec![("accept".into(), "application/jsonl".into())], b"");
+    let changes = || raw_body(host, "changes", "GET", "/-/changes", vec![("accept".into(), "application/jsonl".into())], b"");
     let feed = changes().await?;
     assert_eq!(feed.0, 200);
-    let read = || raw_body(host, "GET", "/preview-live", vec![], b"");
+    let read = || raw_body(host, "show", "GET", "/preview-live", vec![], b"");
     let before = read().await?;
     assert_eq!(before.0, 200);
     let ct = || ctype("application/jsonl");
-    let (status, preview) = raw_body(host, "POST", "/-/import?dryRun=true", ct(), stream.as_bytes()).await?;
+    let (status, preview) = raw_body(host, "import", "POST", "/-/import?dryRun=true", ct(), stream.as_bytes()).await?;
     assert_eq!(status, 200, "{preview}");
     let ack: serde_json::Value = serde_json::from_str(&preview).unwrap();
     assert_eq!(ack["complete"], true);
@@ -3705,7 +3743,7 @@ async fn check_import_preview(host: &str) -> Result<(), String> {
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&typed.0 .0).unwrap(), ack);
     assert_eq!(read().await?, before, "typed preview overwrote a resource");
 
-    let unsupported = raw_problem(host, "POST", "/-/import?strategy=history-restore&dryRun=true",
+    let unsupported = raw_problem(host, "import", "POST", "/-/import?strategy=history-restore&dryRun=true",
                                   ct(), stream.as_bytes()).await?;
     expect_problem(unsupported, 400, "invalid-parameter", "history preview")?;
     assert_eq!(read().await?, before);
@@ -3713,12 +3751,12 @@ async fn check_import_preview(host: &str) -> Result<(), String> {
     for query in ["dryRun=tru", "dryRun=", "dryRun=true&dryRun=false",
                   "dryRun=false&dryRun=true", "dryRun=true&dry%52un=false", "dryRun=true&dryRun=true"] {
         let path = format!("/-/import?{query}");
-        let problem = raw_problem(host, "POST", &path, ct(), stream.as_bytes()).await?;
+        let problem = raw_problem(host, "import", "POST", &path, ct(), stream.as_bytes()).await?;
         expect_problem(problem, 400, "malformed-request", query)?;
         assert_eq!(read().await?, before, "refused {path} changed the resource");
     }
     assert_eq!(changes().await?, feed, "preview or refusal emitted changes");
-    let (status, committed) = raw_body(host, "POST", "/-/import?dryRun=false", ct(), stream.as_bytes()).await?;
+    let (status, committed) = raw_body(host, "import", "POST", "/-/import?dryRun=false", ct(), stream.as_bytes()).await?;
     assert_eq!(status, 200, "{committed}");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&committed).unwrap(), ack);
     assert!(read().await?.1.contains("original"));
@@ -3731,7 +3769,7 @@ async fn check_import_preview(host: &str) -> Result<(), String> {
 async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
     let id = missing("frame-witness");
     seed(r, &id, "exported").await?;
-    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    let (status, stream) = raw_body(host, "export", "GET", "/-/export", vec![], b"").await?;
     if status != 200 { return Err(format!("export status {status}")); }
     let mut lines: Vec<_> = stream.lines().collect();
     let end = lines.pop().ok_or("empty export")?;
@@ -3740,16 +3778,16 @@ async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId
     }
     let wrong = format!(r#"{{"kind":"export-end","count":{}}}"#, lines.len());
     seed(r, &id, "newer").await?;
-    let before = raw_body(host, "GET", "/frame-witness", vec![], b"").await?;
+    let before = raw_body(host, "show", "GET", "/frame-witness", vec![], b"").await?;
     if before.0 != 200 { return Err("cannot read updated witness".into()); }
     for (what, body) in [
         ("miscount", format!("{}\n{wrong}\n", lines.join("\n"))),
         ("missing begin", format!("{}\n{end}\n", lines[1..].join("\n"))),
         ("concatenated exports", stream.repeat(2)),
     ] {
-        let got = raw_problem(host, "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
+        let got = raw_problem(host, "import", "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
         expect_problem(got, 400, "malformed-request", what)?;
-        if raw_body(host, "GET", "/frame-witness", vec![], b"").await? != before {
+        if raw_body(host, "show", "GET", "/frame-witness", vec![], b"").await? != before {
             return Err(format!("{what} changed a resource before refusal"));
         }
     }
@@ -3765,7 +3803,7 @@ async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId
 async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     let begin = br#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}
 "#;
-    match raw_status(host, "POST", "/-/import", ctype("application/jsonl"), begin).await? {
+    match raw_status(host, "import", "POST", "/-/import", ctype("application/jsonl"), begin).await? {
         400 => Ok(vec![fault("import", 400)]),
         s => Err(format!("expected 400 on an import stream with no ExportEnd, got {s}")),
     }
@@ -3836,7 +3874,7 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// as a lesson about being careful with lists -- and she found it after her OWN wording sweep came
 /// back with two irrelevant hits, which is what sent her looking by meaning.
 async fn import_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_problem(host, "POST", "/-/import", ctype("application/json"), b"[]").await? {
+    match raw_problem(host, "import", "POST", "/-/import", ctype("application/json"), b"[]").await? {
         (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
         (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
         (s, _) => Err(format!("expected 415 on an import that is not application/jsonl, got {s}")),
@@ -3848,7 +3886,7 @@ async fn import_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// The second condition of the same rule, as `patch_absent_media_type_415` pins it for `patch`:
 /// REQUIRED means present-or-fault, so omitting the header is not the lenient case.
 async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_problem(host, "POST", "/-/import", vec![], b"[]").await? {
+    match raw_problem(host, "import", "POST", "/-/import", vec![], b"[]").await? {
         (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
         (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
         (s, _) => Err(format!(
@@ -3878,7 +3916,7 @@ async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<Surface
 {"kind":"export-end","count":0}
 "#;
     let (status, code) =
-        raw_problem(host, "POST", "/-/import?strategy=history-restore", ctype("application/jsonl"), framed)
+        raw_problem(host, "import", "POST", "/-/import?strategy=history-restore", ctype("application/jsonl"), framed)
             .await?;
     match status {
         400 if code == "invalid-parameter" => Ok(vec![fault("import", 400)]),
@@ -3907,7 +3945,7 @@ async fn import_unknown_strategy_is_malformed(host: &str) -> Result<Vec<SurfaceI
     let framed = br#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}
 {"kind":"export-end","count":0}
 "#;
-    match raw_status(host, "POST", "/-/import?strategy=merge-somehow", ctype("application/jsonl"), framed)
+    match raw_status(host, "import", "POST", "/-/import?strategy=merge-somehow", ctype("application/jsonl"), framed)
         .await?
     {
         400 => Ok(vec![]),
@@ -3943,24 +3981,24 @@ fn p_import_set_current() -> bdp_primitives::ImportStrategy {
 /// first half while breaking the route, and `after`/`limit` are the two fields the same sentence
 /// says export MUST honor.
 async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "GET", "/-/export?from=1", Vec::new(), b"").await? {
+    match raw_status(host, "export", "GET", "/-/export?from=1", Vec::new(), b"").await? {
         400 => {}
         s => return Err(format!("expected 400 for `request.from` on export, got {s}")),
     }
     // Same idle fixture, independent request. A count cannot detect replacement
     // of one resource by another, including a repeat at the cut.
     let (whole_status, whole, cursor) =
-        raw_header(host, "GET", "/-/export", vec![], b"", "bdp-cursor").await?;
+        raw_header(host, "export", "GET", "/-/export", vec![], b"", "bdp-cursor").await?;
     if whole_status != 200 || cursor.is_some() || !whole.ends_with('\n') {
         return Err("expected one complete uncut export".into());
     }
     let baseline = whole.lines().map(serde_json::from_str::<serde_json::Value>)
         .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     // Obtain a real cursor. A fabricated one cannot witness successful resume.
-    let (status, first, cut) = raw_header(host,"GET","/-/export?limit=1",vec![],b"","bdp-cursor").await?;
+    let (status, first, cut) = raw_header(host,"export", "GET","/-/export?limit=1",vec![],b"","bdp-cursor").await?;
     let Some(cut) = cut else { return Err("non-final export lacks BDP-Cursor".into()); };
     let url = format!("/-/export?after={cut}");
-    let (s, rest, next) = raw_header(host,"GET",&url,vec![],b"","bdp-cursor").await?;
+    let (s, rest, next) = raw_header(host,"export", "GET",&url,vec![],b"","bdp-cursor").await?;
     let lines = (first.clone()+&rest).lines().map(serde_json::from_str::<serde_json::Value>)
         .collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
     if status != 200 || s != 200 || next.is_some() || first.lines().count() != 2 || lines.len() < 4 ||
@@ -3979,7 +4017,7 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
     {
         return Err("resumed export differs from the uncut snapshot".into());
     }
-    if raw_status(host,"GET",&format!("{url}&revisions=true"),vec![],b"").await? != 400 {
+    if raw_status(host,"export", "GET",&format!("{url}&revisions=true"),vec![],b"").await? != 400 {
         return Err("export cursor accepted a different selection".into());
     }
     Ok(vec![fault("export", 400)])
@@ -4011,7 +4049,7 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
 /// THE POSITIVE HALF IS ASSERTED, so a guard that refused every query string cannot pass this.
 async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     for target in ["/-/export?where=kind%3Dnote", "/-/export?select=id"] {
-        let (status, code) = raw_problem(host, "GET", target, Vec::new(), b"").await?;
+        let (status, code) = raw_problem(host, "export", "GET", target, Vec::new(), b"").await?;
         if status != 400 {
             return Err(format!(
                 "`{target}` answered {status}; `export` publishes neither parameter, and the \
@@ -4025,7 +4063,7 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
     }
     // The two inputs export DOES publish must still work, or this case passes by breaking the op.
     for target in ["/-/export", "/-/export?limit=1"] {
-        match raw_status(host, "GET", target, Vec::new(), b"").await? {
+        match raw_status(host, "export", "GET", target, Vec::new(), b"").await? {
             200 => {}
             s => {
                 return Err(format!(
@@ -4085,7 +4123,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
     // THE PROPOSAL RIDES `requestedId`, not a bare `id` (core.lumen#rep). This seed carried a bare
     // `id` and must keep naming the id it reads back below, so it moves channels rather than
     // dropping the proposal — a server-minted id here would make every read below a 404.
-    let created = raw_status(host, "POST", "/-/create", ct(),
+    let created = raw_status(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if created != 201 {
         return Err(format!("creating `{id}` answered {created}; the refusals below would say nothing"));
@@ -4093,7 +4131,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
 
     // AND THE POSITIVE ARM, before the refusals: the same read without a selector is a 200. A
     // subject that refused every `get` would otherwise satisfy the whole loop.
-    let plain = raw_status(host, "GET", &format!("/{id}"), Vec::new(), b"").await?;
+    let plain = raw_status(host, "show", "GET", &format!("/{id}"), Vec::new(), b"").await?;
     if plain != 200 {
         return Err(format!(
             "`GET /{id}` with no selector answered {plain}; it must be 200, or the refusals below \
@@ -4107,7 +4145,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
         "omit=/metadata",
         "expand=author",
     ] {
-        let (st, code) = raw_problem(host, "GET", &format!("/{id}?{q}"), Vec::new(), b"").await?;
+        let (st, code) = raw_problem(host, "show", "GET", &format!("/{id}?{q}"), Vec::new(), b"").await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "`GET /{id}?{q}` answered {st} `{code}`. This scope advertises \
@@ -4126,7 +4164,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
     Ok(vec![fault("show", 400)])
 }
 
-async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<SurfaceId>, String> {
+async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str, remote: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("limit-400".into()));
     let mut covered = Vec::new();
 
@@ -4142,7 +4180,7 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
         ("revisions", "/limit-400/-/revisions", "0"),
     ] {
         let (status, code) =
-            raw_problem(host, "GET", &format!("{path}?limit={bad}"), Vec::new(), b"").await?;
+            raw_problem(host, op_name, "GET", &format!("{path}?limit={bad}"), Vec::new(), b"").await?;
         if status != 400 {
             return Err(format!(
                 "`{path}?limit={bad}` answered {status}; an invalid parameter VALUE is a 400 (D.8), \
@@ -4162,10 +4200,15 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
 
     // THE POSITIVE HALF: a guard that refused every `limit` would satisfy the loop above while
     // breaking paging on both reads.
-    let _ = target;
-    for path in ["/-/enumerate?limit=1", "/limit-400/-/revisions?limit=1", "/-/enumerate", "/-/export?limit=1"] {
-        match raw_status(host, "GET", path, Vec::new(), b"").await? {
-            200 | 404 => {}
+    seed(remote, &target, "history witness").await?;
+    for (op_name, path) in [
+        ("enumerate", "/-/enumerate?limit=1"),
+        ("revisions", "/limit-400/-/revisions?limit=1"),
+        ("enumerate", "/-/enumerate"),
+        ("export", "/-/export?limit=1"),
+    ] {
+        match raw_status(host, op_name, "GET", path, Vec::new(), b"").await? {
+            200 => {}
             s => return Err(format!("`{path}` answered {s}; a VALID limit must be honored")),
         }
     }
@@ -4219,7 +4262,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     // A complete history needs no continuation
     // and no cursor" — which `revisions` shares (core.lumen#revisions). A `limit` is sent because an
     // ABSENT one is the service's choice, and only an explicit window makes "fits" a fact.
-    let fits = page_body(host, "/page-walk-1/-/revisions?limit=5").await?;
+    let fits = page_body(host, "revisions", "/page-walk-1/-/revisions?limit=5").await?;
     page_envelope("/page-walk-1/-/revisions?limit=5", &fits)?;
     if fits.get("channel").is_some() || fits.get("cursor").is_some() {
         return Err(format!(
@@ -4232,7 +4275,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let sort = bdp_protocol::http::pct_encode(r#"[{"field":["id"],"direction":"desc"}]"#);
     let first_target = format!("/-/enumerate?limit=1&sort={sort}");
     let first_target = first_target.as_str();
-    let (status, body, cache) = raw_header(host, "GET", first_target, Vec::new(), b"", "cache-control").await?;
+    let (status, body, cache) = raw_header(host, "enumerate", "GET", first_target, Vec::new(), b"", "cache-control").await?;
     if status != 200 {
         return Err(format!("`{first_target}` answered {status}: {body}"));
     }
@@ -4254,17 +4297,17 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let mut page = first;
     let cursor = page["cursor"].as_str().ok_or("missing continuation")?.to_owned();
     let next = format!("/-/enumerate?after={cursor}");
-    let before = page_body(host, &next).await?;
-    if page_body(host, &format!("{next}&sort={sort}")).await? != before {
+    let before = page_body(host, "enumerate", &next).await?;
+    if page_body(host, "enumerate", &format!("{next}&sort={sort}")).await? != before {
         return Err("repeating the original sort changed the continuation".into());
     }
     seed(r, &ResourceId::head(Scope::This, Id("page-walk-late".into())), "late").await?;
-    if page_body(host, &next).await? != before { return Err("cursor replay changed".into()); }
+    if page_body(host, "enumerate", &next).await? != before { return Err("cursor replay changed".into()); }
     let mut seen = BTreeSet::new();
     while let Some(c) = page["cursor"].as_str() {
         if !seen.insert(c.to_string()) || seen.len() > 1000 { return Err("page loop".into()); }
         let url = format!("/-/enumerate?limit=2&after={c}");
-        page = page_body(host, &url).await?;
+        page = page_body(host, "enumerate", &url).await?;
         page_envelope(&url, &page)?;
         let batch = page_ids(&page)?;
         if batch.is_empty() || batch.len() > 2 || page.get("channel").is_some() { return Err("bad continuation".into()); }
@@ -4277,31 +4320,34 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let rid = ResourceId::head(Scope::This, Id("page-walk-1".into()));
     seed(r, &rid, "second").await?;
     let revisions = "/page-walk-1/-/revisions";
-    let history = page_body(host, &format!("{revisions}?limit=1")).await?;
+    let history = page_body(host, "revisions", &format!("{revisions}?limit=1")).await?;
     let rev_cursor = history["cursor"].as_str().ok_or("missing history cursor")?;
     let resume = format!("{revisions}?after={rev_cursor}");
-    let second = page_body(host, &resume).await?;
+    let second = page_body(host, "revisions", &resume).await?;
     seed(r, &rid, "third").await?;
     if page_ids(&second)? != ["page-walk-1"] || second.get("cursor").is_some() ||
-        page_body(host, &resume).await? != second || page_body(host, &next).await? != before {
+        page_body(host, "revisions", &resume).await? != second || page_body(host, "enumerate", &next).await? != before {
         return Err("revisions continuation moved after a write".into());
     }
-    for url in [format!("{revisions}?after={cursor}"), format!("/page-walk-2/-/revisions?after={rev_cursor}"),
-                format!("{next}&sort=[]")] {
-        let (s,c) = raw_problem(host,"GET",&url,vec![],b"").await?;
+    for (op_name, url) in [
+        ("revisions", format!("{revisions}?after={cursor}")),
+        ("revisions", format!("/page-walk-2/-/revisions?after={rev_cursor}")),
+        ("enumerate", format!("{next}&sort=[]")),
+    ] {
+        let (s,c) = raw_problem(host,op_name, "GET", &url,vec![],b"").await?;
         if s != 400 || c != "invalid-parameter" { return Err(format!("mismatched cursor: {s}/{c}")); }
     }
-    for _ in 0..2 { page_body(host, "/-/enumerate?limit=1").await?; }
-    for url in [next, resume] {
-        let (s,c) = raw_problem(host,"GET",&url,vec![],b"").await?;
+    for _ in 0..2 { page_body(host, "enumerate", "/-/enumerate?limit=1").await?; }
+    for (op_name, url) in [("enumerate", next), ("revisions", resume)] {
+        let (s,c) = raw_problem(host,op_name, "GET", &url,vec![],b"").await?;
         if s != 410 || c != "cursor-expired" { return Err(format!("expired cursor: {s}/{c}")); }
     }
     Ok(vec![fault("enumerate",410),fault("revisions",410)])
 }
 
 
-async fn page_body(host: &str, target: &str) -> Result<serde_json::Value, String> {
-    let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
+async fn page_body(host: &str, op_name: &str, target: &str) -> Result<serde_json::Value, String> {
+    let (status, body) = raw_body(host, op_name, "GET", target, Vec::new(), b"").await?;
     if status != 200 {
         return Err(format!("`{target}` answered {status}: {body}"));
     }
@@ -4361,25 +4407,25 @@ async fn changes_and_negotiation(r: &RemoteScope, host: &str) -> Result<Vec<Surf
         return Err(format!("bad replay at {n}: {last}"));
     }
     for (url,status,expected) in [("/-/changes?limit=0",400,"invalid-parameter"),("/-/changes?after=0",410,"cursor-expired")] {
-        let (s,c) = raw_problem(host,"GET",url,vec![],b"").await?;
+        let (s,c) = raw_problem(host,"changes", "GET", url,vec![],b"").await?;
         if s != status || c != expected { return Err(format!("{url}: {s}/{c}")); }
     }
-    for (method,target,mime,status,code) in [
-        ("GET","/-/changes","application/json",406,"not-acceptable"),
-        ("POST",REFLECT_CALL_TARGET,"application/json",406,"not-acceptable"),
-        ("POST",REFLECT_CALL_TARGET,"application/jsonl",415,"unsupported-media-type"),
+    for (op_name,method,target,mime,status,code) in [
+        ("changes","GET","/-/changes","application/json",406,"not-acceptable"),
+        ("call","POST",REFLECT_CALL_TARGET,"application/json",406,"not-acceptable"),
+        ("call","POST",REFLECT_CALL_TARGET,"application/jsonl",415,"unsupported-media-type"),
     ] {
         let accept = if status == 415 { "*/*" } else { "text/plain" };
-        let (s,c) = raw_problem(host,method,target,vec![
+        let (s,c) = raw_problem(host,op_name, method, target,vec![
             ("Content-Type".into(),mime.into()), ("Accept".into(),accept.into()),
         ],b"{}").await?;
         if s != status || c != code { return Err(format!("{target}: {s}/{c}")); }
     }
     // Hold the URL fixed. A warm variant cannot satisfy either a different
     // correlation value or a client that excludes the offered representation.
-    for (method, target, body, accepted) in [
-        ("GET", "/-/changes", Vec::new(), "text/plain, application/*;q=0.1"),
-        ("POST", REFLECT_CALL_TARGET, reflect_req(&[]), "application/json"),
+    for (op_name, method, target, body, accepted) in [
+        ("changes", "GET", "/-/changes", Vec::new(), "text/plain, application/*;q=0.1"),
+        ("call", "POST", REFLECT_CALL_TARGET, reflect_req(&[]), "application/json"),
     ] {
         for (accept, cause, expected) in [
             (accepted, "probe-a", 200),
@@ -4389,7 +4435,7 @@ async fn changes_and_negotiation(r: &RemoteScope, host: &str) -> Result<Vec<Surf
             let mut headers = ctype("application/json");
             headers.push(("Accept".into(), accept.into()));
             headers.push(("BDP-Cause".into(), cause.into()));
-            let (status, _, vary) = raw_header(host, method, target, headers, &body, "vary").await?;
+            let (status, _, vary) = raw_header(host, op_name, method, target, headers, &body, "vary").await?;
             let vary = vary.unwrap_or_default();
             for key in ["Accept", "BDP-Cause"] {
                 if status != expected || !vary.split(',').any(|h| h.trim().eq_ignore_ascii_case(key)) {
@@ -4434,7 +4480,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // it has to be a create the post-ruling spec accepts; a bare `id` here would be refused 400 and
     // the whole case would report "this subject refuses every create" — true of the probe, not the
     // subject.
-    let ok = raw_status(host, "POST", "/-/create", ct(),
+    let ok = raw_status(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"closed-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if ok != 201 {
         return Err(format!(
@@ -4444,7 +4490,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     }
 
     // 1. An undefined envelope member is REFUSED, not ignored.
-    let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+    let (st, code) = raw_problem(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
@@ -4461,7 +4507,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // fragility. READ IT WITH THE CASE ABOVE: if a serde upgrade reworded `unknown field`, the
     // undefined-member case would start answering `malformed-request` and THIS case would still
     // pass, so neither arm settles anything alone. That is why the failure message names the pair.
-    let (st, code) = raw_problem(host, "POST", "/-/create", ct(), b"{not json").await?;
+    let (st, code) = raw_problem(host, "create", "POST", "/-/create", ct(), b"{not json").await?;
     if (st, code.as_str()) != (400, "malformed-request") {
         return Err(format!(
             "a create whose body is not JSON answered {st} / `{code}`; a body outside the \
@@ -4492,7 +4538,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // refusal instead of the service-managed one. A probe carries exactly the member it is about.
     for m in ["retired", "provenance", "createdAt"].iter() {
         let v = if *m == "retired" { "true" } else { r#""forged""# };
-        let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+        let (st, code) = raw_problem(host, "create", "POST", "/-/create", ct(),
             format!(r#"{{"type":{ty},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
@@ -4535,7 +4581,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // assertion above is, and it is not fragile in the way I described. A peer raised the detail
     // point and it was worth adding; the justification I attached was mine and wrong.
     {
-        let resp = send(Outgoing {
+        let resp = send_declared("create", Outgoing {
             method: "POST",
             host,
             target: "/-/create",
@@ -4571,7 +4617,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // forging an `id` into the representation" — so the positive arm is part of the obligation, not
     // a convenience. Both arms, over the SAME intent (propose `closed-id-ok`), so neither can be
     // satisfied by the subject having lost the capability.
-    let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+    let (st, code) = raw_problem(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"id":{{"scope":"this","id":"closed-id-bare"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
@@ -4586,7 +4632,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // client away from the channel that works. This reads the detail because `(status, code)`
     // cannot tell the two refusals apart.
     {
-        let resp = send(Outgoing {
+        let resp = send_declared("create", Outgoing {
             method: "POST",
             host,
             target: "/-/create",
@@ -4606,7 +4652,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
         }
     }
     // THE POSITIVE ARM: the same proposal through the channel that carries it.
-    let st = raw_status(host, "POST", "/-/create", ct(),
+    let st = raw_status(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"closed-id-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if st != 201 {
         return Err(format!(
@@ -4628,7 +4674,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // to `None` answers 201 and mints a server id, so a caller that asked for a leaf under `p/`
     // gets an unrelated id under a success. The decline is what makes the bool's one accepted cost
     // discoverable instead of invisible.
-    let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+    let (st, code) = raw_problem(host, "create", "POST", "/-/create", ct(),
         format!(r#"{{"type":{ty},"requestedId":{{"kind":"prefix","value":"closed-pfx/"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
@@ -4701,7 +4747,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // asserts the ignore for the members that DO round-trip, so the two treatments are read
     // together and neither can be collapsed onto the other.
     {
-        let (st, code) = raw_problem(host, "PUT", "/closed-3-reqid", ct(),
+        let (st, code) = raw_problem(host, "put", "PUT", "/closed-3-reqid", ct(),
             format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"elsewhere"}},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
@@ -4719,7 +4765,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
         ("closed-3c", "createdAt", r#""1999-01-01T00:00:00Z""#, Some("1999-01-01")),
     ] {
         let path = format!("/{seg}");
-        let st = raw_status(host, "PUT", &path, ct(),
+        let st = raw_status(host, "put", "PUT", &path, ct(),
             format!(r#"{{"type":{ty},"body":{{"v":1}},"metadata":{{}},"{member}":{forged}}}"#).as_bytes()).await?;
         if st != 200 {
             return Err(format!(
@@ -4729,7 +4775,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
                  which is the exact failure this arm exists to catch"
             ));
         }
-        let (readable, body) = raw_body(host, "GET", &path, Vec::new(), b"").await?;
+        let (readable, body) = raw_body(host, "show", "GET", &path, Vec::new(), b"").await?;
         if readable != 200 {
             return Err(format!(
                 "after a put carrying `{member}` the resource reads {readable}, so the member was \
@@ -4798,8 +4844,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     // `the_create_input_is_closed_and_retired_diverges`) and this scope must decline.
     let (status, code) = raw_problem(
         host,
-        "POST",
-        "/-/create",
+        "create", "POST", "/-/create",
         ctype("application/json"),
         br#"{"type":"note","requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
     )
@@ -4827,8 +4872,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     // about the guard and not about a missing resource.
     let seeded = raw_status(
         host,
-        "PUT",
-        "/dual-target",
+        "put", "PUT", "/dual-target",
         ctype("application/json"),
         br#"{"type":"note","body":{},"metadata":{}}"#,
     )
@@ -4846,7 +4890,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     ] {
         let mut headers = ctype(ct);
         headers.push(("if-match".into(), "some-rev".into()));
-        let (status, code) = raw_problem(host, method, target, headers, body).await?;
+        let (status, code) = raw_problem(host, op_name, method, target, headers, body).await?;
         match (status, code.as_str()) {
             (400, "invalid-parameter") => covered.push(fault(op_name, 400)),
             (412, _) => {
@@ -4880,8 +4924,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     headers.push(("if-none-match".into(), "*".into()));
     let (status, code) = raw_problem(
         host,
-        "PATCH",
-        "/dual-target",
+        "patch", "PATCH", "/dual-target",
         headers,
         br#"[{"op":"replace","path":"/body/text","value":"x"}]"#,
     )
@@ -5824,7 +5867,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut covered,
         &mut failures,
         &mut ran_ok,
-        an_invalid_limit_is_an_invalid_parameter_400(&addr),
+        an_invalid_limit_is_an_invalid_parameter_400(&addr, &remote),
     )
     .await;
     record(
