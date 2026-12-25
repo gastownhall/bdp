@@ -216,16 +216,25 @@ def lower_inline_record(body):
                 WARN.append(f"[spread] {field}: not a record declared `type {sm.group(1)} = {{ … }}`")
                 continue
             inner = lower_inline_record(target)
+            if isinstance(inner["additionalProperties"], dict) or isinstance(additional, dict):
+                raise ValueError("unsupported typed rest in spread")
             props.update(inner["properties"])
             required.extend(inner.get("required", []))
             additional = True
             continue
         if field.startswith('...'):   # { ...: any }
-            # This historical reader has only a Boolean rest. Never erase
-            # validation on the default path. Frozen replays opt in explicitly.
-            if not LEGACY_INHERIT_REST and not re.fullmatch(r'\.\.\.(?:\s*:\s*any)?', field):
+            if LEGACY_INHERIT_REST:
+                additional = True
+                continue
+            match = re.fullmatch(r'\.\.\.(?:\s*:\s*(.+))?', field)
+            if not match or additional is not False:
                 raise ValueError(f"unsupported typed rest: {field}")
-            additional = True; continue
+            expr = match.group(1) or "any"
+            warnings = len(WARN)
+            additional = True if expr == "any" else lower_type(expr)
+            if not additional or len(WARN) != warnings:
+                raise ValueError(f"unsupported typed rest: {field}")
+            continue
         f = parse_field(field)
         if f:
             nm, opt, sch = f
@@ -233,7 +242,7 @@ def lower_inline_record(body):
             if not opt: required.append(nm)
     sch = {"type": "object", "properties": props}
     if required: sch["required"] = required
-    sch["additionalProperties"] = True if additional else False
+    sch["additionalProperties"] = additional
     return sch
 
 # The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen.
@@ -843,6 +852,10 @@ def flat_record(name, seen=()):
         for k, v in own.items():
             if k not in ("type", "properties", "required", "additionalProperties"): flat.setdefault(k, v)
         flat["additionalProperties"] = own.get("additionalProperties", False)
+        for parent in parts:
+            inherited = parent.get("additionalProperties")
+            if isinstance(inherited, dict) and flat["additionalProperties"] not in (False, inherited):
+                raise ValueError(f"unproved typed rest refinement in {name}")
         if LEGACY_INHERIT_REST and base["additionalProperties"]:
             flat["additionalProperties"] = True
         if name in REL_MODIFIERS:

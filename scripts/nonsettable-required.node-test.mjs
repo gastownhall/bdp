@@ -202,11 +202,20 @@ type Alias is Depot
   assert.deepEqual(legacy.Bin.required, defs.Bin.required);
 });
 
-test("unsupported typed extras must not become unrestricted (#1237)", (t) => {
+test("typed extras must not become unrestricted (#1237)", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "typed-rest-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const input = path.join(dir, "f.lumen");
   const output = path.join(dir, "f.json");
+  writeFileSync(
+    input,
+    "type Base { ...: string }\ntype Child is Base { ...: string }\ntype Closed is Child {}\n",
+  );
+  execFileSync("python3", [generator, input, output]);
+  const defs = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.deepEqual(defs.Base.additionalProperties, { type: "string" });
+  assert.deepEqual(defs.Child.additionalProperties, { type: "string" });
+  assert.equal(defs.Closed.additionalProperties, false);
   writeFileSync(input, "type Base { ...: string }\ntype Child is Base { ...: any }\n");
   assert.throws(
     () => execFileSync("python3", [generator, input, output], { stdio: "pipe" }),
