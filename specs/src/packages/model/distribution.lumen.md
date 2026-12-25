@@ -135,6 +135,10 @@ and bind by exact name.
 
 Use `package` and `version` as the installed name and version.
 Bind an immutable authority URI at installation if the document omits it.
+A portable publication MUST supply its immutable authority explicitly.
+Preserve an assigned authority when exporting the installed definition.
+Identical source documents assigned different authorities remain distinct.
+
 On any record, including bead bodies, write `title`, `body`, `show` and
 `list` alongside `properties`. The first two contain property names and
 the other two contain ordered name arrays. These keys never occupy the
