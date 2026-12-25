@@ -840,6 +840,9 @@ impl WireProblem {
             // `invalid-parameter`, "the capability is advertised, so a client reads it and omits
             // `select` rather than being refused". `capability` rides so the client is told WHICH
             // advertised flag refused it, the same service `limit-exceeded`'s members do for a bound.
+            p::BdpError::InvalidValue { detail } => {
+                (400, "invalid-parameter", "Invalid parameter", Some(detail.clone()))
+            }
             p::BdpError::InvalidParameter { capability: cap, detail } => {
                 capability = Some(cap.clone());
                 (400, "invalid-parameter", "Capability not advertised", Some(detail.clone()))

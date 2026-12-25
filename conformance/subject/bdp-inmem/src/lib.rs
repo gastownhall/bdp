@@ -972,9 +972,9 @@ fn envelope_document(
 }
 
 /// Resolve a `FieldPath` against the envelope document. The first segment names a root; the rest
-/// walks object keys / array indices. `carrier` is the caller's parameter, for the refusal to name.
+/// walks object keys / array indices.
 ///
-/// `Err(InvalidParameter)` — the first segment is not one of the nine ruled roots, or there is no
+/// `Err(InvalidValue)` — the first segment is not one of the nine ruled roots, or there is no
 /// first segment at all (an empty `FieldPath` names no root). `Ok(None)` — a ruled root whose named
 /// sub-member is absent, or a root this scope does not expose: a NO-MATCH for this resource, not a
 /// fault. `Ok(Some(v))` — the value.
@@ -993,21 +993,18 @@ fn envelope_document(
 /// TRUE — so a typo in a root MATCHED EVERY RESOURCE IN THE SCOPE, with a 200. It now faults.
 fn field_value(
     envelope: &serde_json::Value,
-    carrier: &str,
     field: &FieldPath,
 ) -> Result<Option<serde_json::Value>, BdpError> {
     let segs = &field.0;
     let Some(root) = segs.first() else {
-        return Err(BdpError::InvalidParameter {
-            capability: carrier.into(),
+        return Err(BdpError::InvalidValue {
             detail: "an empty `FieldPath` names no root member: the first segment must be one of \
                      the nine closed envelope fields (core.lumen#listCondition)"
                 .into(),
         });
     };
     let Some(mut cur) = envelope.get(root.as_str()) else {
-        return Err(BdpError::InvalidParameter {
-            capability: carrier.into(),
+        return Err(BdpError::InvalidValue {
             detail: format!(
                 "`{root}` is not a root member: a `FieldPath`'s first segment must be one of the \
                  nine closed envelope fields — id, authority, type, body, metadata, provenance, \
@@ -1263,7 +1260,7 @@ fn matches_condition(
 ) -> Result<bool, BdpError> {
     Ok(match cond {
         ListCondition::Compare { field, op, value } => {
-            let lhs = field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v));
+            let lhs = field_value(envelope, field)?.and_then(|v| text_of(&v));
             let lhs = match lhs {
                 Some(t) => t,
                 None => return Ok(false), // null LHS → SQL null → not matched
@@ -1288,7 +1285,7 @@ fn matches_condition(
             }
         }
         ListCondition::Matches { field, pattern, using } => {
-            let lhs = match field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)) {
+            let lhs = match field_value(envelope, field)?.and_then(|v| text_of(&v)) {
                 Some(t) => t,
                 None => return Ok(false),
             };
@@ -1313,9 +1310,9 @@ fn matches_condition(
             }
         }
         ListCondition::Has { field } => {
-            matches!(field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
+            matches!(field_value(envelope, field)?.and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
         }
-        ListCondition::Missing { field } => field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)).is_none(),
+        ListCondition::Missing { field } => field_value(envelope, field)?.and_then(|v| text_of(&v)).is_none(),
         ListCondition::IsType { r#type, exact } => {
             let t = &r#type.0;
             if *exact {
@@ -1658,7 +1655,7 @@ impl BdpScope for InMemScope {
                 "provenance": null, "createdAt": null, "storageClass": null, "retired": null,
             });
             for key in sort {
-                field_value(&probe, "enumerate.sort", &key.field)?;
+                field_value(&probe, &key.field)?;
             }
         }
 
@@ -1700,7 +1697,7 @@ impl BdpScope for InMemScope {
                     sort_keys.push(
                         sort.iter()
                             .map(|k| {
-                                field_value(&envelope, "enumerate.sort", &k.field)
+                                field_value(&envelope, &k.field)
                                     .ok()
                                     .flatten()
                                     .and_then(|v| text_of(&v))
@@ -2102,8 +2099,7 @@ impl BdpScope for InMemScope {
             Builtin::AlwaysRefuses | Builtin::RemoveDependency => args.is_empty(),
         };
         if !valid {
-            return Err(BdpError::InvalidParameter {
-                capability: "arguments".into(),
+            return Err(BdpError::InvalidValue {
                 detail: "arguments do not match the operation signature".into(),
             });
         }
@@ -2235,8 +2231,7 @@ impl BdpScope for InMemScope {
             // declares [404, 409] — neither 400 nor 422 — so this refusal has no declared row to
             // land on whichever code it carries. The declaration question above is unchanged by
             // this move; 400 is the least-wrong carrier, not an answer to it.
-            return Err(BdpError::InvalidParameter {
-                capability: "cancel".into(),
+            return Err(BdpError::InvalidValue {
                 detail: "cancel takes `unpinned<AsyncResult>`: it carries no revision guard, and \
                          declares no 412 to report one failing. A pinned handle is refused rather \
                          than honoured as a precondition the declaration excludes."
@@ -2446,13 +2441,7 @@ fn reflect_outcome(
     args: serde_json::Map<String, serde_json::Value>,
     cause: &str,
 ) -> Result<BdpResult<CallOutcome>, BdpError> {
-    // A bad declared-input value faults `invalid-parameter`, carrying the field as `capability`
-    // (the subject's InvalidParameter extension member — see WireProblem::from_error). The wire
-    // `code` (invalid-parameter) and `status` (400) are the normative surface the case asserts.
-    let bad = |detail: String| BdpError::InvalidParameter {
-        capability: "reflect.memberType".to_string(),
-        detail,
-    };
+    let bad = |detail: String| BdpError::InvalidValue { detail };
 
     let mut member_type: Option<String> = None;
     let mut authority: Option<String> = None;
