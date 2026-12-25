@@ -32,6 +32,9 @@ BUNDLE_ID = "https://github.com/gastownhall/bdp/specs/generated/schema/core.sche
 src = open(sys.argv[1]).read().split('\n')
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 
+LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
+LEGACY_UNTYPED_REST = LEGACY_INHERIT_REST or '--legacy-untyped-rest' in sys.argv[3:]
+
 PRIMITIVES = {'string', 'number', 'integer', 'bool', 'boolean', 'any', 'text'}
 DEF_NAMES = set()   # populated after pass 1; used by the lowering to tell refs from nullary tags
 # scalar types used in core.lumen but declared elsewhere (no `## ` def here)
@@ -214,12 +217,25 @@ def lower_inline_record(body):
                 WARN.append(f"[spread] {field}: not a record declared `type {sm.group(1)} = {{ … }}`")
                 continue
             inner = lower_inline_record(target)
+            if isinstance(inner["additionalProperties"], dict) or isinstance(additional, dict):
+                raise ValueError("unsupported typed rest in spread")
             props.update(inner["properties"])
             required.extend(inner.get("required", []))
             additional = True
             continue
         if field.startswith('...'):   # { ...: any }
-            additional = True; continue
+            if LEGACY_UNTYPED_REST:
+                additional = True
+                continue
+            match = re.fullmatch(r'\.\.\.(?:\s*:\s*(.+))?', field)
+            if not match or additional is not False:
+                raise ValueError(f"unsupported typed rest: {field}")
+            expr = match.group(1) or "any"
+            warnings = len(WARN)
+            additional = True if expr == "any" else lower_type(expr)
+            if not additional or len(WARN) != warnings:
+                raise ValueError(f"unsupported typed rest: {field}")
+            continue
         f = parse_field(field)
         if f:
             nm, opt, sch = f
@@ -227,7 +243,7 @@ def lower_inline_record(body):
             if not opt: required.append(nm)
     sch = {"type": "object", "properties": props}
     if required: sch["required"] = required
-    sch["additionalProperties"] = True if additional else False
+    sch["additionalProperties"] = additional
     return sch
 
 # The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen.
@@ -783,7 +799,6 @@ PROJ_MEMO = {}            # def name -> name to reference (itself when nothing i
 # concrete declaration admits extra keys, even for an empty refinement of an open base.
 # Historical bundles inherited free extras (notably from rel<T>). Reproduce that behavior
 # only on explicit request from the compatibility pipeline.
-LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
 FLAT_MEMO = {}
 def _merge_member(prev, new):
     """A member both a base and its refinement declare. The same schema apart from its description
@@ -838,6 +853,10 @@ def flat_record(name, seen=()):
         for k, v in own.items():
             if k not in ("type", "properties", "required", "additionalProperties"): flat.setdefault(k, v)
         flat["additionalProperties"] = own.get("additionalProperties", False)
+        for parent in parts:
+            inherited = parent.get("additionalProperties")
+            if isinstance(inherited, dict) and flat["additionalProperties"] not in (False, inherited):
+                raise ValueError(f"unproved typed rest refinement in {name}")
         if LEGACY_INHERIT_REST and base["additionalProperties"]:
             flat["additionalProperties"] = True
         if name in REL_MODIFIERS:
