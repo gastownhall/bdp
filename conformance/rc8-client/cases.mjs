@@ -20,22 +20,31 @@ const item = inline({
   },
   $ref: "#/$defs/row",
 });
+const system = {
+  name: "includeSystem",
+  type: { kind: "scalar", of: "bool" },
+  default: false,
+  metadata: { "extern.cli": { flag: "include-system" } },
+};
 const list = {
-  parameters: ["where", "sort", "limit", "select"].map((name, i) => ({
-    name,
-    type: inline({
-      $defs: defs,
-      ...[
-        ref("core.Filter"),
-        { type: "array", items: ref("core.SortKey") },
-        ref("model.integer"),
-        ref("core.selector"),
-      ][i],
-    }),
-  })),
+  parameters: ["where", "sort", "limit", "select"]
+    .map((name, i) => ({
+      name,
+      type: inline({
+        $defs: defs,
+        ...[
+          ref("core.Filter"),
+          { type: "array", items: ref("core.SortKey") },
+          ref("model.integer"),
+          ref("core.selector"),
+        ][i],
+      }),
+    }))
+    .concat(system),
   success: { kind: "sequence", element: inline({ $defs: defs, ...ref("core.ProjectedResource") }) },
 };
 const rows = [{ id: { id: "n" }, type: "note" }];
+const mixed = [{ id: { id: "sys/x" }, type: "note" }, ...rows];
 const authority = "urn:example:trusted:core";
 export function* cases() {
   for (const mount of ["", "/v-bdp"]) {
@@ -57,6 +66,17 @@ export function* cases() {
       response: { status: 200, complete: true, body: rows },
       expected: "success",
     };
+    for (const includeSystem of [false, true]) {
+      yield {
+        mount,
+        includeSystem,
+        name: "intrinsic " + includeSystem,
+        mode: "intrinsic",
+        request: { method: "GET", path: mount + "/-/list?limit=2&includeSystem=" + includeSystem },
+        response: { status: 200, complete: true, body: includeSystem ? mixed : rows },
+        expected: "success",
+      };
+    }
     for (const method of ["GET", "POST"]) {
       const request =
         method === "GET"
@@ -74,6 +94,18 @@ export function* cases() {
       };
       const good = { ...installed, request, response: response(rows), expected: "success" };
       yield { ...good, name: "moved" };
+      for (const includeSystem of [false, true]) {
+        yield {
+          ...good,
+          includeSystem,
+          name: "moved " + includeSystem,
+          request:
+            method === "GET"
+              ? { method, path: path + "?limit=2&includeSystem=" + includeSystem }
+              : { method, path, body: { arguments: { limit: 2, includeSystem } } },
+          response: response(includeSystem ? mixed : rows),
+        };
+      }
       yield {
         ...good,
         name: "wrong authority",
@@ -88,6 +120,21 @@ export function* cases() {
       };
       for (const [name, signature] of [
         ["parameters", { ...list, parameters: [] }],
+        ["old signature", { ...list, parameters: list.parameters.slice(0, -1) }],
+        [
+          "wrong default",
+          { ...list, parameters: list.parameters.with(-1, { ...system, default: true }) },
+        ],
+        [
+          "wrong type",
+          {
+            ...list,
+            parameters: list.parameters.with(-1, {
+              ...system,
+              type: { kind: "scalar", of: "string" },
+            }),
+          },
+        ],
         [
           "required",
           {
@@ -144,7 +191,7 @@ export function checkTrace(c, trace) {
   assert.deepEqual(trace.retrievals, []);
   assert.deepEqual(trace.requests, c.expected === "refused" ? [] : [c.request]);
   assert.equal(trace.outcome, c.expected);
-  if (c.expected === "success") assert.deepEqual(trace.value, rows);
+  if (c.expected === "success") assert.deepEqual(trace.value, c.includeSystem ? mixed : rows);
   else assert.equal(trace.value, undefined);
   if (c.expected === "uncertain") assert.equal(trace.explicitUncertainty, true);
 }

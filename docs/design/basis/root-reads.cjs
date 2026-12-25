@@ -108,10 +108,11 @@ module.exports = () => {
         if (route === "native") requests.push(["native", request.argv]);
         else if (route === "intrinsic") {
           if (request.verb === "list") {
-            // This example implements only the intrinsic limit control.
-            if (Object.keys(args).some((name) => name !== "limit")) throw Error("unsupported");
             const url = new URL("-/list", base);
-            if (Object.hasOwn(args, "limit")) url.searchParams.set("limit", args.limit);
+            for (const [name, value] of Object.entries(args)) {
+              if (!["limit", "includeSystem"].includes(name)) throw Error("unsupported");
+              url.searchParams.set(name, value);
+            }
             requests.push(["GET", url.href]);
           } else {
             const url = new URL("./" + path(operand.id), base);
@@ -226,10 +227,24 @@ module.exports = () => {
       run({ ...bd, native }, [], "native");
     // The installed inventory cursor and the requested result cursor
     // are distinct. Following one result Page takes no second Call.
-    const firstPage = { status: 200, items: [], next: `${base}-/pages/result` };
+    const firstPage = {
+      status: 200,
+      items: [{ id: target, type: "Post" }],
+      next: `${base}-/pages/result`,
+    };
     const walk = run({ ...standard, follow: true }, [unrelated, [list]], listCall, firstPage);
     assert.deepEqual(walk, [["GET", `${base}-/pages/result`]]);
     assert.deepEqual(run(standard, [[list]], listCall, firstPage), []);
+    for (const includeSystem of [false, true]) {
+      const args = { limit: 2, includeSystem };
+      const options = { ...standard, args, follow: true };
+      const get = ["GET", `${base}-/list?limit=2&includeSystem=${includeSystem}`];
+      const post = ["POST", listCall[1], { arguments: args }];
+      assert.deepEqual(run(options, [[list]], post, firstPage), walk);
+      assert.deepEqual(run({ ...options, equivalent: true }, [[list]], get, firstPage), walk);
+      run(options, [[]], get, denial);
+      run(options, [[list]], post, denial);
+    }
     // Repeat operands independently, retaining the miss at its position.
     for (const [operand, expected, result] of [
       [target, showGet, { status: 200 }],

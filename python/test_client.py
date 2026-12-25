@@ -570,6 +570,22 @@ class Mounted(unittest.TestCase):
             self.invoke(*words)
             self.assertEqual(self.events[-1], ("POST", path, {"arguments": {}}))
 
+    def test_list_include_system(self):
+        row = self.install("core", "list", "mounted/read")
+        row["body"]["signature"]["parameters"] = [
+            {"name": "includeSystem", "type": {"kind": "scalar", "of": "bool"},
+             "default": False, "metadata": {"extern.cli": {"flag": "include-system"}}},
+        ]
+        path = "/store/mounted/read/-/call"
+        self.responses[path] = (200, {"outcome": {"kind": "success", "value": []}})
+        for words in (("list",), ("reflected", "core", "list")):
+            for flags, args in (([], {}), (["--include-system"], {"includeSystem": True})):
+                self.invoke(*words, *flags)
+                self.assertEqual(self.events[-1], ("POST", path, {"arguments": args}))
+            self.events.clear()
+            self.invoke(*words, "--include-system", "--include-system", status=1)
+            self.assertFalse(any(event[0] == "POST" for event in self.events))
+
     def test_literal_parameter_hints(self):
         row = self.install("memory", "remember", "actions/42")
         title = {"positional": 0}

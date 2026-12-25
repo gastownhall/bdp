@@ -50,7 +50,13 @@ function checkWrites(validator) {
     export: ["history?:bool"],
     import: ["records:[ExportRecord]", "dryRun?:bool", "conflict?:ImportPolicy"],
     show: ["target:ref<any>", "select?:selector"],
-    list: ["where?:Filter", "sort?:[SortKey]", "limit?:integer", "select?:selector"],
+    list: [
+      "where?:Filter",
+      "sort?:[SortKey]",
+      "limit?:integer",
+      "select?:selector",
+      "includeSystem?:bool",
+    ],
     create: [
       "type:PathString",
       "authority?:Authority | null",

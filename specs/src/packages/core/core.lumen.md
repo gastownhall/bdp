@@ -314,7 +314,7 @@ The reads share no snapshot guarantee.
 Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
 [Protocol List](../../protocol.lumen.md#s4-3) is the mandatory subset.
 Identify Core by authority and member. Keep GET Call for compatible
-arguments such as `limit` and POST Call for the whole signature.
+arguments such as `limit` and `includeSystem` and POST Call for the whole signature.
 Lower to the intrinsic only under Protocol's equivalence rule.
 
 ```lumen!
@@ -323,7 +323,10 @@ Lower to the intrinsic only under Protocol's equivalence rule.
 readonly operation list(where?: Filter, sort?: [SortKey],
                       limit?: integer,
                         ---extern.cli.flag: select
-                        select?: selector) -> seq<ProjectedResource>
+                        select?: selector,
+                        ---: Include visible system resources alongside ordinary resources.
+                        ---extern.cli.flag: include-system
+                        includeSystem: bool = false) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -407,8 +410,11 @@ type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "
 
 #### [core-list-selection] Select before limiting
 
-Start with visible current resources in the addressed scope. Exclude
-retired resources. Evaluate `where` and sort keys against the original
+Check enumeration permission and select the same population as
+[Protocol List](../../protocol.lumen.md#s4-3). Omission or false excludes
+decoded scope-relative IDs starting with `sys/`. True includes visible
+system and ordinary resources in one sequence. A type condition does
+not opt in. Evaluate `where` and sort keys against the original
 whole authorized representation, before expansion or projection.
 An absent or empty filter matches every candidate. Field paths start at
 the envelope, for example `["body","status"]`. The same conditions apply
@@ -421,6 +427,20 @@ Preserve the same default order across bindings. Apply a positive `limit` to
 the ordered sequence and only then apply `select`, including expansion,
 as for [Show](#show). Omitted or zero `limit` requests all
 matches. Return a finite sequence. JSON materializes it as an array. An empty success has zero JSONL or SSE items. Page links resume delivery within the selected result only.
+
+For example, given List installed at `actions/42` under `/blog/`,
+`GET /blog/actions/42/-/call?includeSystem=true&limit=2` selects the
+same first two matches as `POST /blog/actions/42/-/call` with this JSON
+Request.
+
+```json
+{"arguments":{"includeSystem":true,"limit":2}}
+```
+
+Use one lowercase Boolean on GET and a JSON Boolean in POST arguments.
+Reject malformed values and duplicate names before dispatch under the
+[Call rules](../../protocol.lumen.md#s5-2). A POST query cannot supply
+an argument.
 
 #### [core-dynamic-filter] Check the whole predicate before matching rows
 

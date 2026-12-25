@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:62892200fccd88b0ec4971b6e6cceb4161cadd8864131b3164db3a4314f70d49:core
+authority: urn:bdp:rc7:ff4e455d5cab1b9fea7b2af3f4e6f5ecacb9461bc4ded14b2a16ddcd24a9d3d7:core
 imports:
   model:
-    authority: urn:bdp:rc7:62892200fccd88b0ec4971b6e6cceb4161cadd8864131b3164db3a4314f70d49:model
+    authority: urn:bdp:rc7:ff4e455d5cab1b9fea7b2af3f4e6f5ecacb9461bc4ded14b2a16ddcd24a9d3d7:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -1102,6 +1102,14 @@ operations:
         $metadata:
           extern.cli:
             flag: select
+      includeSystem:
+        type: bool
+        optional: true
+        default: false
+        $metadata:
+          description: Include visible system resources alongside ordinary resources.
+          extern.cli:
+            flag: include-system
     success:
       type: sequence
       items:

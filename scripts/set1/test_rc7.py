@@ -470,7 +470,7 @@ class Model(unittest.TestCase):
         files = build(ROOT)
         for package, operation, order, name, flag, typ in (
             ("core", "show", "target select", "select", "select", "selector"),
-            ("core", "list", "where sort limit select", "select", "select", "selector"),
+            ("core", "list", "where sort limit select includeSystem", "select", "select", "selector"),
             ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
             ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
              "ifRevision", "if-revision", "model.Rev"),
@@ -486,6 +486,12 @@ class Model(unittest.TestCase):
                 self.assertEqual(field["type"], typ)
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
+
+        system = yaml.safe_load(files["core.yaml"])["operations"]["list"]["parameters"]["includeSystem"]
+        self.assertEqual(system["type"], "bool")
+        self.assertIs(system["optional"], True)
+        self.assertIs(system["default"], False)
+        self.assertEqual(system["$metadata"]["extern.cli"], {"flag": "include-system"})
 
     def test_core_cli_operands_and_preview(self):
         operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]

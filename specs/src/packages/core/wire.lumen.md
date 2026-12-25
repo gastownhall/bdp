@@ -931,22 +931,22 @@ The following is the entire response document.
 For Core List installed at `actions/42`, run
 
 ```sh
-bdp --output-format json list --limit 2 --workspace engineering --trace=false
+bdp --output-format json list --include-system --limit 2 --workspace engineering --trace=false
 ```
 
 ```http
 POST /actions/42/-/call HTTP/1.1
 Host: example.org
 Content-Type: application/json
-Content-Length: 102
+Content-Length: 123
 Accept: application/json
 BDP-Meta-workspaceId: "engineering"
 BDP-Meta-trace: false
 
-{"arguments":{"limit":2},"metadata":{"workspaceId":"engineering","trace":false},"outputFormat":"json"}
+{"arguments":{"limit":2,"includeSystem":true},"metadata":{"workspaceId":"engineering","trace":false},"outputFormat":"json"}
 ```
 
-The service uses budget 10 and keeps tracing off. It can return this Reply
+The service includes visible system resources, uses budget 10 and keeps tracing off. It can return this Reply
 even if the list is empty.
 
 ```json

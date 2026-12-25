@@ -46,7 +46,9 @@ def check():
             path, query = url.split("?", 1)
             if path != mount + "-/list":
                 raise ValueError(path)
-            args = controls(query, {"type", "body.s"})
+            args = controls(query, {"type", "body.s", "includeSystem"})
+            if args.get("includeSystem", "false") not in ("true", "false"):
+                raise ValueError(query)
             target = catalog[args["type"]]
             test = value(scalar(args["body.s"]))
             return [i for i, (identity, body) in enumerate(rows)
@@ -59,8 +61,10 @@ def check():
             ('"01"', 9), ('"[x]"', 10), ("%252B", 11), ("9007199254740992", 12),
         ]:
             assert first(url + raw) == [index]
+            assert first(url + raw + "&includeSystem=%74rue") == [index]
         assert first(url + "9007199254740993") == []
-        for raw in ["01", "[x]", "[1]", "{}", '"x', "%ff", "%xx", "1&debug=1", "1&body.%73=2"]:
+        for raw in ["01", "[x]", "[1]", "{}", '"x', "%ff", "%xx", "1&debug=1", "1&body.%73=2",
+                    "1&includeSystem=True", "1&includeSystem=true&include%53ystem=true"]:
             try:
                 first(url + raw)
             except ValueError:
