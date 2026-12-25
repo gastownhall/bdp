@@ -116,6 +116,26 @@ A ticket can reference another ticket through `blocks`. Changing either title pr
 
 ### Requirements
 
+#### [package-yaml] Preserve JSON values in YAML
+
+Apply this profile to package Markdown front matter, included fragments,
+assembled YAML and [Protocol Markdown](../../protocol.lumen.md#markdown-projection).
+Readers MUST accept block and flow collections. Resolve implicit scalars
+using YAML 1.2 Core, restricted to losslessly representable JSON values.
+Preserve exact numbers, including integers beyond binary64 precision.
+Reject lossy conversions and nonfinite numbers. Do not infer dates.
+Reject explicit tags, anchors and aliases. At every depth require string
+mapping keys and reject duplicate decoded keys before constructing a map.
+For example, `a` and `"\u0061"` collide in one mapping. Collection
+style never changes these rules.
+
+Writers MUST quote strings and keys whose type or value would otherwise
+change, including `"007"`, `"1.10"` and `"null"`. Also quote ambiguous
+spellings such as `"no"` for interoperability with older readers.
+Plain `color: red` is fine. On input, plain `no` is text, `007` is the
+integer seven and `null` is distinct from the string `"null"`.
+A reader with different implicit defaults MUST use the specified resolution.
+
 #### [package-document] Read declarations once
 
 Read the initial mapping between unindented `---` lines. Use string
