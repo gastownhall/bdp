@@ -432,7 +432,7 @@ The common control applies even where a GET has no route parameters.
 
 For the public root use [the descriptor projection](#discovery-overview).
 For other discovery Markdown, put the complete authorized JSON value in
-front matter using [JSON or block YAML rules](#markdown-projection).
+front matter using [JSON or YAML rules](#markdown-projection).
 Keep the discovery structure inline. Preserve structure,
 order of arrays, scalar types, false, null and empty values. Never
 include hidden or unselected fields. The overview remains a discovery
@@ -450,15 +450,17 @@ Do not fetch missing fields. Projection never changes the typed value.
 
 For HTTP Markdown preserve the entire authorized, selected JSON value.
 Use front matter between two lines consisting of `---`. The closing
-delimiter ends in LF. Readers MUST accept JSON and JSON-compatible
-block YAML. Writers MUST support at least one form and SHOULD support
-block YAML.
+delimiter ends in LF. Readers MUST accept JSON and both flow and
+block YAML under the [Model YAML 1.2 Core profile](packages/model/distribution.lumen.md#package-yaml-preserve-json-values-in-yaml).
+Writers MUST support at least one form and SHOULD support block YAML.
 Writers MUST use line breaks for readability. Place each top-level
 mapping entry on its own line and put the outer braces of a nonempty
 JSON object on separate lines. Readers MUST also accept compact input.
 Preserve structure, references, array order, empty containers, scalar
 types, nulls and exact numbers. Quote ambiguous strings and keys.
-Reject tags, anchors, aliases and duplicate keys.
+Reject tags, anchors, aliases, non-string keys and duplicate decoded
+keys at every depth. Refuse lossy numeric conversion. Plain `no` is
+text. Write it as `"no"` for interoperability.
 
 For the public root descriptor use [verbatim body extraction](#markdown-body-property)
 on `about` when present. Without it return only front matter. For
