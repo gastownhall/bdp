@@ -334,6 +334,12 @@
       "reason": "Baseline capture, pinning and verification controls."
     },
     {
+      "path": "scripts/domains/forget.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Memory forget uses the Core deletion contract on both revision profiles."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",

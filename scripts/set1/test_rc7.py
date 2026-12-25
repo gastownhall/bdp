@@ -396,6 +396,20 @@ class AccessSchema(unittest.TestCase):
 
         files = build(ROOT, memory=True)
         docs = {key: yaml.safe_load(files[key + ".yaml"]) for key in ("model", "core", "memory")}
+        operations = json.loads(files["memory.members.json"])
+        sig = next(row["body"]["signature"] for row in operations
+                   if row["body"].get("memberName") == "forget")
+        params = {p["name"]: p for p in sig["parameters"]}
+        self.assertEqual([k for k, p in params.items() if p["required"]], ["key"])
+
+        def named(package, member):
+            return {"kind": "type-ref",
+                    "id": {"authority": docs[package]["authority"], "memberName": member}}
+
+        self.assertEqual(params["key"]["type"], dict(named("core", "unpinned"),
+                                                     arguments=[named("memory", "Memory")]))
+        self.assertEqual(params["precondition"]["type"], named("core", "Filter"))
+        self.assertEqual(sig["success"], named("core", "DeleteResult"))
         compiler = MemoryProjection(docs)
         managed = {"current", "isSuperseded", "supersedes", "requiredBy", "subrequirements"}
         for mode in ("read", "create", "replace", "merge"):
