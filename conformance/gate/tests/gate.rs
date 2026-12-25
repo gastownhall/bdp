@@ -990,6 +990,74 @@ async fn delete_dry_run_previews_without_committing(r: &RemoteScope) -> Result<V
     Ok(vec![])
 }
 
+// A and B point to each other. Only A touches the root. C reaches B through
+// its source alone, so inspecting targets alone cannot recover the closure.
+async fn exact_cascade(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let root = missing("depth-root");
+    seed(r, &root, "root").await?;
+    let mut pinned = blocks_edge_body("other", "depth-root");
+    let head = r.get(&root, None).await.map_err(|e| format!("{e:?}"))?
+        .value.ok_or("missing root")?;
+    pinned.properties = RawJson(Bytes::from(serde_json::to_vec(&serde_json::json!({
+        "source": "other", "target": {"id": "depth-root", "rev": rep_rev_string(&head).ok_or("no pin")?}
+    })).unwrap()));
+    let mut live = vec!["depth-root"];
+    for (name, body) in [
+        ("depth-a", blocks_edge_body("depth-b", "depth-root")),
+        ("depth-b", blocks_edge_body("other", "depth-a")),
+        ("depth-c", blocks_edge_body("depth-b", "other")),
+        ("depth-foreign", blocks_edge_body("other", "elsewhere")),
+        ("depth-pinned", pinned),
+        ("depth-dangle", edge_body(DANGLE_KIND_PATH, "other", "depth-root")),
+        ("depth-old", blocks_edge_body("other", "depth-root")),
+    ] {
+        r.create(Some(Id(name.into())), body).await.map_err(|e| format!("{name}: {e:?}"))?
+            .value.ok_or("edge not created")?;
+        live.push(name);
+    }
+    r.delete(missing("depth-old"), None, false, false).await.map_err(|e| format!("{e:?}"))?
+        .value.ok_or("edge not retired")?;
+    let mut initial = std::collections::BTreeMap::new();
+    let mut retired_history = None;
+    for dry in [None, Some(true), Some(false)] {
+        if let Some(preview) = dry {
+            let dr = r.delete(root.clone(), None, true, preview).await
+                .map_err(|e| format!("closure: {e:?}"))?.value.ok_or("missing delete result")?;
+            let mut ids: Vec<_> = dr.cascaded.iter().map(|c| c.id.0.to_string()).collect();
+            ids.sort();
+            if ids != ["depth-a", "depth-b", "depth-c"] || dr.dry_run != preview
+                || dr.target.id != root.id
+                || dr.cascaded.iter().chain([&dr.target]).any(|c| c.scope != Scope::This || c.rev.is_some() == preview)
+            {
+                return Err(format!("wrong closure or pins on preview={preview}: {ids:?}"));
+            }
+        }
+        let history = r.revisions(&missing("depth-old"), None, Page::default()).await
+            .map_err(|e| format!("{e:?}"))?.value.ok_or("no tombstone history")?;
+        if history.is_empty() || *retired_history.get_or_insert(history.len()) != history.len() {
+            return Err("history changed for already retired depth-old".into());
+        }
+        for &name in &live {
+            let retired = name == "depth-old" || (dry == Some(false)
+                && matches!(name, "depth-root" | "depth-a" | "depth-b" | "depth-c"));
+            match r.get(&missing(name), None).await {
+                Err(BdpError::Erased { .. }) if retired => {}
+                Ok(got) if !retired && !got.not_implemented => {
+                    let row = got.value.ok_or("missing live edge")?;
+                    let rev = rep_rev_string(&row).ok_or("missing live revision")?;
+                    if dry.is_none() {
+                        initial.insert(name, rev);
+                    } else if initial[name] != rev {
+                        return Err(format!("unexpected change to {name}"));
+                    }
+                }
+                got => return Err(format!("unexpected {name} at {dry:?}: {got:?}")),
+            }
+        }
+    }
+    Ok(vec![])
+}
+
 /// THE SEAL (Donna-ruled the minimal non-vacuity bar for #515): `delete` WITHOUT cascade of a
 /// resource pointed at only by a DANGLE-typed edge SUCCEEDS, reaps nothing, and the edge SURVIVES
 /// (a dangle ref tolerates a retired endpoint — it now resolves to the tombstone). Claims no row.
@@ -1005,8 +1073,7 @@ async fn delete_dry_run_previews_without_committing(r: &RemoteScope) -> Result<V
 ///
 /// EXACT on the empty side: `cascaded` must be EMPTY (a dangle dependent is neither restricted nor
 /// reaped), so a subject that over-reaped a dangle edge is caught here even though the cascade cases
-/// only assert PRESENCE. (The richer exact-closure fixture — multi-hop, cycle, pinned, tombstoned,
-/// unrelated — is a tracked follow-up, Donna-ruled out of #515.)
+/// originally asserted presence alone. See exact_cascade for the multi-hop complement.
 async fn delete_with_dangle_dependent_succeeds(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("dangle-target".into()));
     let edge_id = Id("dangle-edge".into());
@@ -5483,6 +5550,10 @@ async fn run_cases(addr: String, restricted_addr: String) {
             }
         }
     }
+    // These cases discharge no unique status row. Require their own outcomes.
+    for label in ["exact cascade", "delete cascade reaps", "delete dryRun preview", "delete/dangle no-restrict"] {
+        assert!(ran_ok.contains(label), "{label} missing or failed: {failures:?}");
+    }
     assert!(
         unbacked.is_empty(),
         "executed-case binding: {} discharged obligation(s) have no live case backing them:\n  {}",
@@ -5596,6 +5667,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     record("delete/404", &mut covered, &mut failures, &mut ran_ok, delete_never_existed_404(&remote)).await;
     record("delete idempotent", &mut covered, &mut failures, &mut ran_ok, delete_twice_is_idempotent(&remote)).await;
     record("delete/409 restrict", &mut covered, &mut failures, &mut ran_ok, delete_restricted_by_dependent_409(&remote)).await;
+    record("exact cascade", &mut covered, &mut failures, &mut ran_ok, exact_cascade(&remote)).await;
     record("delete cascade reaps", &mut covered, &mut failures, &mut ran_ok, delete_cascade_reaps_dependents(&remote)).await;
     record("delete dryRun preview", &mut covered, &mut failures, &mut ran_ok, delete_dry_run_previews_without_committing(&remote)).await;
     record("delete/dangle no-restrict", &mut covered, &mut failures, &mut ran_ok, delete_with_dangle_dependent_succeeds(&remote)).await;
