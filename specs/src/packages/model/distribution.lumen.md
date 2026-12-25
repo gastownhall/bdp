@@ -279,8 +279,11 @@ Restrictions apply together. They may narrow only explicitly variable
 features and cannot change defaults, types, effects or mandatory guarantees.
 Schema validation alone does not establish these rules.
 
-For this example the full contract admits 1 through 100 hits. A present
-`maxHits` must be less than 100. A verified installation reporting
+For this example the full contract admits 1 through 100 hits inclusive.
+On a verified installation, omitting `maxHits` or setting it to 100
+leaves that range intact. A maximum of 99 admits 99 and refuses 100.
+No setting lowers the minimum or cancels another restriction. Without
+verified support, omission establishes nothing. A verified installation reporting
 `limitsFor: 1.2.0` and `limits: {maxHits: 25}` for package version 1.2.0
 accepts 25 and rejects 26. A value of 101 fits the field schema but
 violates the contract. See [Operation limits](model.lumen.md#operation-limits).
