@@ -19,10 +19,16 @@ module.exports = (schema) => {
       .update(JSON.stringify([base, target, "post-with-comments", members]))
       .digest("hex");
   }
-  function remove(db, args, { base = scope, denied, supported = true, registered = true } = {}) {
+  function remove(
+    db,
+    args,
+    { base = scope, denied, key, limits = { ifAffected: true }, registered = true } = {},
+  ) {
     assert.ok(schema("Args_delete")(args));
-    assert.ok(schema("DeleteLimits")({ ifAffected: supported }));
+    assert.ok(schema("DeleteLimits")(limits));
+    const supported = limits.ifAffected === true;
     if (args.ifAffected !== undefined && !supported) return 501;
+    if (key !== undefined) db.reserve(key);
     // The whole evaluation takes place on this invocation's state.
     const root = db.rows.find((row) => row.id === args.target.id);
     if (!root) return 404;
@@ -66,6 +72,7 @@ module.exports = (schema) => {
     }
     return result;
   }
+  const disabled = { ifAffected: false };
   const preview = { target: { id: "A" }, dryRun: true };
   const db = fixture();
   for (const denied of ["A", "B"]) {
@@ -78,7 +85,7 @@ module.exports = (schema) => {
   assert.ok(affectedToken.length);
   const report = { dryRun: true, cascadeRequired: true, affected: [{ id: "A" }, { id: "B" }] };
   assert.deepEqual(result, { ...report, affectedToken });
-  assert.deepEqual(remove(db, preview, { supported: false }), report);
+  assert.deepEqual(remove(db, preview, { limits: disabled }), report);
   assert.deepEqual(db, fixture());
   const commit = { target: { id: "A" }, cascade: true, dryRun: false, ifAffected: affectedToken };
   // Unsupported membership guards fail at binding, even when execution
@@ -97,9 +104,38 @@ module.exports = (schema) => {
       { ...guarded, target: { id: "missing" } },
       { ...guarded, ifRevision: "stale" },
     ]) {
-      assert.equal(remove(inaccessible, args, { supported: false }), 501);
+      assert.equal(remove(inaccessible, args, { limits: disabled }), 501);
     }
-    assert.equal(remove(inaccessible, guarded, { supported: false, denied: "B" }), 501);
+    assert.equal(remove(inaccessible, guarded, { limits: disabled, denied: "B" }), 501);
+  }
+  // A supplied unsupported guard cannot even consult a previously used key.
+  const reserved = new Set(["used"]);
+  const keyed = {
+    ...fixture(),
+    reserve(key) {
+      assert.ok(!reserved.has(key));
+      reserved.add(key);
+    },
+  };
+  for (const args of [{ ...preview, ifAffected: affectedToken }, commit]) {
+    assert.equal(remove(inaccessible, args, { limits: {} }), 501);
+    for (const key of ["used", "fresh"]) {
+      assert.equal(remove(keyed, args, { limits: disabled, key }), 501);
+      assert.deepEqual(reserved, new Set(["used"]));
+      assert.deepEqual({ rows: keyed.rows, events: keyed.events }, fixture());
+    }
+  }
+  assert.deepEqual(remove(keyed, preview, { limits: disabled, key: "fresh" }), report);
+  assert.deepEqual(reserved, new Set(["used", "fresh"]));
+  for (const guard of [
+    { ifRevision: "old" },
+    { precondition: [{ kind: "missing", field: ["body", "title"] }] },
+  ]) {
+    const state = fixture();
+    state.rows[0].title = "present";
+    const before = structuredClone(state);
+    assert.equal(remove(state, { ...preview, ...guard }, { limits: disabled }), 412);
+    assert.deepEqual(state, before);
   }
   assert.equal(remove(db, { ...commit, target: { id: "missing" } }), 404);
   assert.deepEqual(db, fixture());
@@ -138,7 +174,7 @@ module.exports = (schema) => {
     [null, { cascade: false }, {}, 409],
     [null, {}, { denied: "B" }, 403],
     [null, { cascade: false }, { denied: "B" }, 403],
-    [null, {}, { supported: false }, 501],
+    [null, {}, { limits: disabled }, 501],
   ]) {
     const state = fixture();
     modify?.(state);
@@ -182,7 +218,7 @@ module.exports = (schema) => {
 
   // Without registration, B survives even when cascade is authorized.
   const plain = fixture();
-  assert.deepEqual(remove(plain, preview, { registered: false, supported: false }), {
+  assert.deepEqual(remove(plain, preview, { registered: false, limits: disabled }), {
     affected: [{ id: "A" }],
     cascadeRequired: false,
     dryRun: true,
