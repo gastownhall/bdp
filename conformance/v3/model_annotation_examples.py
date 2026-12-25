@@ -3,6 +3,14 @@ import json
 import unittest
 
 
+def fold_flag(entries):
+    # Authoring contrast only. Reject duplicate slots before building a map.
+    keys = {key for key, _ in entries}
+    if {"extern.cli", "extern.cli.flag"} <= keys:
+        raise ValueError("competing flag")
+    return dict(entries)
+
+
 def checked(site, data):
     for key, value in data.items():
         if key == "bdp.cli.paths":
@@ -34,6 +42,12 @@ def reflect(field, beads, *, endpoint=False):
 
 
 class Distribution(unittest.TestCase):
+    def test_competing_spellings(self):
+        pair = [("extern.cli", {"flag": "meta"}), ("extern.cli.flag", "other")]
+        for entries in (pair, pair[::-1]):
+            with self.assertRaisesRegex(ValueError, "competing flag"):
+                fold_flag(entries)
+
     def test_sites(self):
         data = {"extern.cli": {"flag": "meta"},
                 "extern.vendor": {"bdp.cli.paths": [None, 0, False, {}, []]}}
