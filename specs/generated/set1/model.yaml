@@ -1,12 +1,18 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:239626d955707fc3887ae1266129b41dd78e7c8b7aa48199f03e4c95e20e7cc2:model
+authority: urn:bdp:rc7:8073a8f4f66710add2efe1e9dea65a5060d475f7f481e14ca4741f0034117e40:model
 beadSchemas:
   LocalName:
     $metadata:
       jsonschema:
         pattern: ^[A-Za-z][A-Za-z0-9_-]*$
     pattern: ^[A-Za-z][A-Za-z0-9_-]*$
+    type: string
+  NameSegment:
+    $metadata:
+      jsonschema:
+        pattern: ^([^./@-]|[^./@][^/@]|[.][^./@]|[^/@]{3,})$
+    pattern: ^([^./@-]|[^./@][^/@]|[.][^./@]|[^/@]{3,})$
     type: string
   MemberId:
     properties:
@@ -83,7 +89,7 @@ beadSchemas:
             items:
               properties:
                 name:
-                  type: string
+                  type: NameSegment
                 type:
                   type: BeadSchema
                 required:
@@ -105,20 +111,20 @@ beadSchemas:
           open:
             type: bool
           title:
-            type: LocalName
+            type: NameSegment
             optional: true
           body:
-            type: LocalName
+            type: NameSegment
             optional: true
           show:
             type: array
             items:
-              type: LocalName
+              type: NameSegment
             optional: true
           list:
             type: array
             items:
-              type: LocalName
+              type: NameSegment
             optional: true
       d-u:
         properties:
