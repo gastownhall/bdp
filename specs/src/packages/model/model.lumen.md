@@ -480,6 +480,26 @@ when validation is incomplete. A refusal leaves every owner unchanged.
 A restricted target fails both preview and commit with
 `referential-integrity`, even with cascade consent. Recheck at commit.
 
+#### [relationship-union] Prove graph behavior before activation
+
+For each stored union, including nested and imported alternatives, resolve
+the effective schemas and inherited family policies before activation.
+Accept disjoint alternatives. For alternatives that can accept the same
+stored value, the installer MUST prove that every shared value produces
+the same occurrences at the same paths, with identical endpoint checks,
+direction, family identities and constraints, including retirement.
+Count each occurrence once. If neither disjointness nor equivalence can
+be established, refuse activation atomically and preserve the prior
+installation. A first match or the strictest matching policy cannot decide
+the behavior. Apply this check independently of creation defaults.
+
+For example, an ordinary reference and a compact managed parent link
+both admit `{"id":"B"}`. Reject that union in either order. Two managed
+families with the same shape also conflict even if both restrict deletion.
+Distinct required literal tags such as `"citation"` and `"parent"` disambiguate
+the alternatives. Two aliases resolving to the same parent link with
+identical occurrence semantics may overlap.
+
 #### [schema-values] Check the declared value
 
 Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
