@@ -107,7 +107,7 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Expands each hit's resource inline.",
+          "about": "Includes the selected representation beside each hit's reference.",
           "metadata": {
             "extern": {
               "cli": {

@@ -316,7 +316,7 @@ readonly operation search(
     ---extern.cli.flag: mode
     mode:   SearchMode = "lexical",
 
-    ---: Expands each hit's resource inline.
+    ---: Includes the selected representation beside each hit's reference.
     ---extern.cli.flag: select
     select?: selector,
 
@@ -359,15 +359,30 @@ type SearchHit {
   score:    number,
 
   ---: An optional highlighted excerpt.
-  snippet?: string
+  snippet?: string,
+
+  ---: The selected representation of the matched resource.
+  representation?: ProjectedResource
 }
 ```
+
+Keep `resource` a reference whether or not the request supplies `select`.
+Without selection, omit `representation`. With selection, put the
+[projected resource](../core/core.lumen.md#projectedresource) in
+`representation`. Its `id` MUST equal `resource`, including any observed
+revision. Retain identity and type even when no body fields remain.
+Apply visibility before projection. Selection preserves the hit's score
+and any snippet. Return an empty array when there are no matches.
 
 ### Requirements
 
 #### [search-not-paged] Search is bounded, not paged
 
 `search` returns a ranked array bounded by `limit`.
+A service MUST NOT refuse an otherwise supported search because a
+common term matches too many candidates. The limit bounds returned
+hits, not the number of candidates examined. Advertised argument
+limits and [predicate field costs](#stdlib-field-cost) still apply.
 
 #### [search-modes] Lexical is the floor
 
@@ -505,9 +520,12 @@ cycle-closing edges in their respective counts. Equality fits. If either
 count exceeds its ceiling, return a `limit-exceeded` execution fault in the
 Reply with no graph, partial output or continuation. Never page a graph.
 
-#### [graph-depth-bound] Too deep faults rather than truncating
+#### [graph-depth-bound] Check depth before traversal
 
-`depth` is bounded by the advertised `maxGraphDepth`. A request above it faults `graph-depth-exceeded` rather than silently truncating.
+`depth` is bounded by the advertised `maxGraphDepth`. After access checks,
+refuse a request above that limit before dispatch with a bare 400
+`invalid-parameter` Problem carrying `stdlibReason: "graph-depth-exceeded"`.
+Do not truncate the depth or return a Reply fault, even on an empty graph.
 
 #### [graph-breadth-first] Traversal terminates on cycles
 

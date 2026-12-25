@@ -193,6 +193,10 @@
         "snippet": {
           "description": "An optional highlighted excerpt.",
           "type": "string"
+        },
+        "representation": {
+          "description": "The selected representation of the matched resource.",
+          "$ref": "core.schema.json#/$defs/ProjectedResource"
         }
       },
       "required": [
