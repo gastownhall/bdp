@@ -750,7 +750,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `ResourcePage`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `ResourcePage` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
         disposition: Disposition::Behavioural,
-        evidence: "export_rejects_an_ordinal_resume_400 also verifies frame placement and whole-stream count across a BDP-Cursor cut",
+        evidence: "export_rejects_an_ordinal_resume_400 also verifies frame placement, count and ordered resource equality against an uncut export across a BDP-Cursor cut",
     },
 ];
 
@@ -2364,9 +2364,9 @@ mod tests {
         // ACROSS REQUESTS by `limit`/`after` frames its chunks: `ExportBegin` on the first chunk
         // only, `BDP-Cursor` (a new D.6 `//` reply-header entry, not an obligation) carrying the
         // resume point on every non-final chunk, `ExportEnd` on the last chunk only with the WHOLE
-        // export's `count`. Registered WAIVED (gastownhall/bdp#713): the loopback / read-only
-        // subjects return a single-chunk export, so no case drives the multi-chunk frame placement
-        // yet. No denominator row moves — the chunk framing adds no op and no fault (its refusals
+        // export's `count`. Originally waived. The cursor case now
+        // compares reassembled rows against an independent uncut export (#713).
+        // No denominator row moves — the chunk framing adds no op and no fault (its refusals
         // are the existing #ExportEnd `400`s), and the reply header is appendix prose.
         //
         // 111 -> 119: BDP Reflection V1 (gastownhall/bdp#653) adds EIGHT `/// normative:` lines to
