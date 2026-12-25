@@ -17,6 +17,111 @@ def resolve(uri, trusted, installed, offline, retrieve=None):
     return candidate
 
 
+class Resolution(unittest.TestCase):
+    def test_fresh_and_protected(self):
+        a, b = ("urn:example:a", "Bug"), ("urn:example:b", "Bug")
+        installed = {"first": a, "mirror": a}
+
+        def fresh(name, authority=None):
+            # Bare suffixes only. No installed ID or binding prefix in these inputs.
+            matches = {pair for pair in installed.values()
+                       if (pair == (authority, name) if authority is not None
+                           else pair[1].split("/")[-1] == name)}
+            if len(matches) != 1:
+                raise ValueError("missing or ambiguous")
+            return matches.pop()
+
+        journal = {}
+
+        def bind_request(key, name):
+            if key in journal:
+                original, identity = journal[key]
+                if original != name:
+                    raise ValueError("different input")
+                return identity
+            identity = fresh(name)
+            journal[key] = name, identity
+            return identity
+
+        self.assertEqual(bind_request("request-1", "Bug"), a)
+        installed["second"] = b
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            fresh("Bug")
+        self.assertEqual(fresh("Bug", a[0]), a)
+        self.assertEqual(fresh("Bug", b[0]), b)
+        del installed["first"], installed["mirror"]
+        self.assertEqual(bind_request("request-2", "Bug"), b)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            fresh("Bug", a[0])
+        self.assertEqual(bind_request("request-1", "Bug"), a)
+        with self.assertRaisesRegex(ValueError, "different input"):
+            bind_request("request-1", "Task")
+
+    def test_consuming_recursion(self):
+        # Fixture reader for the zero-argument record, array and alias subset.
+        local, foreign = "urn:example:local", "urn:example:foreign"
+        operation = {"signature": {"success": {
+            "kind": "type-ref", "id": {"authority": local, "memberName": "Node"}}}}
+        definitions = {
+            local: {"imports": {"lib": {"authority": foreign, "version": "1.0.0"}},
+                    "beadSchemas": {
+                        "Node": {"properties": {
+                            "label": {"type": "lib.Label"},
+                            "children": {"type": "array", "items": {"type": "Node"}}}},
+                        "Label": {"type": "number"}}},
+            foreign: {"beadSchemas": {"Label": {"type": "string"}}},
+        }
+
+        def bind():
+            # Allocate before visiting children. Only a field or element
+            # consumes input. A chain of aliases alone cannot close a cycle.
+            readers = {}
+
+            def compile_type(owner, spec, aliases=()):
+                kind = spec["type"]
+                if kind in ("string", "number"):
+                    return lambda value: type(value) in ((str,) if kind == "string" else (float, int))
+                if kind == "array":
+                    element = compile_type(owner, spec["items"])
+                    return lambda value: isinstance(value, list) and all(map(element, value))
+                alias, _, name = kind.rpartition(".")
+                if alias:
+                    owner = definitions[owner]["imports"][alias]["authority"]
+                key = owner, name
+                if key in aliases:
+                    raise ValueError("non-consuming alias cycle")
+                declaration = definitions[owner]["beadSchemas"].get(name)
+                if declaration is None:
+                    raise ValueError("unresolved type")
+                if "properties" not in declaration:
+                    return compile_type(owner, declaration, (*aliases, key))
+                if key not in readers:
+                    readers[key] = None
+                    fields = {k: compile_type(owner, field)
+                              for k, field in declaration["properties"].items()}
+                    readers[key] = lambda value: (
+                        isinstance(value, dict) and value.keys() == fields.keys()
+                        and all(test(value[k]) for k, test in fields.items()))
+                return lambda value: readers[key](value)
+
+            identity = operation["signature"]["success"]["id"]
+            return compile_type(identity["authority"], {"type": identity["memberName"]})
+
+        accepts = bind()
+        leaf = {"label": "leaf", "children": []}
+        tree = {"label": "root", "children": [{"label": "child", "children": [leaf]}]}
+        self.assertTrue(accepts(tree))
+        leaf["label"] = 7
+        self.assertFalse(accepts(tree))
+        imported = definitions[foreign]["beadSchemas"]
+        del imported["Label"]
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            bind()
+        imported.update(Label={"type": "Other"}, Other={"type": "Label"})
+        with self.assertRaisesRegex(ValueError, "non-consuming"):
+            bind()
+
+
 class Authority(unittest.TestCase):
     def test_definition_visibility(self):
         definition = b'{"operations":{"A":{},"B":{}}}'
