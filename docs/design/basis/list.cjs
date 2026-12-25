@@ -2,7 +2,7 @@
 // Storage order here is insertion order, also used to break equal dates.
 const assert = require("node:assert/strict");
 
-module.exports = (schema, root, row) => {
+module.exports = (schema, root, row, negotiate) => {
   const data = ["Z", "A", "M", "D", "C", "T", "Q", "U", "R", "F", "X"].map((id, i) =>
     row(id, "r" + i, { date: i === 2 ? 3 : 2, published: id !== "D" }),
   );
@@ -41,6 +41,7 @@ module.exports = (schema, root, row) => {
     ...extra
   } = {}) {
     if (!enumerate) return 403;
+    if (typeof includeSystem !== "boolean") return 400;
     if (Object.keys(extra).length || !Number.isInteger(size) || size < 1) return 400;
     if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > 8)) return 400;
     const rows = data.filter(
@@ -66,9 +67,9 @@ module.exports = (schema, root, row) => {
     descriptor,
     "/" + descriptor,
   ]);
-  function intrinsic(query) {
+  function intrinsic(query, enumerate = true) {
     const args = {};
-    for (const [key, value] of new URLSearchParams(query)) {
+    for (const [key, value] of new URLSearchParams(query.replaceAll("+", "%2B"))) {
       if (key === "includeSystem") {
         if ("includeSystem" in args || !["true", "false"].includes(value)) return 400;
         args.includeSystem = value === "true";
@@ -92,7 +93,7 @@ module.exports = (schema, root, row) => {
       if (!name || Object.hasOwn(args, name) || !/^[0-9]+$/.test(value)) return 400;
       args[name] = name === "size" && BigInt(value) > 3n ? 3 : Number(value);
     }
-    return read(args);
+    return read({ ...args, enumerate });
   }
   function walk(first) {
     const deliveries = [];
@@ -183,6 +184,154 @@ module.exports = (schema, root, row) => {
   assert.equal(resume(first.next), 410);
   visible.clear();
   assert.deepEqual(intrinsic(""), { items: [] });
+
+  // Cross a full scan window before the first ordinary match. Neither the
+  // hidden row nor the tombstone may reappear on opt-in or after sorting.
+  const post = (id, date) => row(id, "r1", { date, published: true });
+  data.splice(
+    0,
+    data.length,
+    post("sys/private", 10),
+    row("sys/gone", "r2", null),
+    post("sys/a", 1),
+    post("sys/b", 4),
+    post("sys/c", 3),
+    post("sysadmin/x", 5),
+    post("sys/d", 2),
+    { ...post("sys/note", 6), type: "Note" },
+    post("z", 3),
+  );
+  for (const v of data.slice(1)) visible.add(v.id.id);
+  const ordinaryIds = ["sysadmin/x", "z"];
+  const both = ["sys/a", "sys/b", "sys/c", "sysadmin/x", "sys/d", "sys/note", "z"];
+
+  // A relocated installed List. Only model the scalar GET arguments
+  // and the exact Post predicate, descending date and ID projection used here.
+  function call(method, url, body, enumerate = true) {
+    if (!enumerate) return 403;
+    const target = new URL(url);
+    if (target.origin + target.pathname !== root + "actions/42/-/call") return 404;
+    const args = {};
+    if (method === "GET") {
+      for (const [key, value] of target.searchParams) {
+        if (Object.hasOwn(args, key)) return 400;
+        if (key === "includeSystem" && ["true", "false"].includes(value))
+          args.includeSystem = value === "true";
+        else if (key === "limit" && /^\d+$/.test(value)) args.limit = Number(value);
+        else return 400;
+      }
+    } else {
+      if (target.search || !schema("Request")(body)) return 400;
+      const { where, sort, select, ...rest } = body.arguments;
+      if (Object.keys(rest).some((k) => !["limit", "includeSystem"].includes(k))) return 400;
+      Object.assign(args, rest);
+      if (where) {
+        assert.deepEqual(where, [{ kind: "is-type", type: { type: "Post" }, match: "exact" }]);
+        args.identity = { type: "Post" };
+      }
+      if (sort) {
+        assert.deepEqual(sort, [{ field: ["body", "date"], direction: "desc" }]);
+        args.newest = true;
+      }
+      if (select) {
+        assert.deepEqual(select, { include: [] });
+        args.project = true;
+      }
+    }
+    return read(args);
+  }
+  const path = root + "actions/42/-/call";
+  for (const option of [{}, { includeSystem: false }, { includeSystem: true }]) {
+    const expected = option.includeSystem ? both : ordinaryIds;
+    const query = new URLSearchParams(option).toString();
+    const get = path + (query ? "?" + query : "");
+    assert.equal(call("GET", get, undefined, false), 403);
+    assert.equal(call("POST", path, { arguments: option }, false), 403);
+    assert.equal(intrinsic(query, false), 403);
+    for (const typed of [false, true]) {
+      const matches = typed ? expected.filter((id) => id !== "sys/note") : expected;
+      const search = [query, typed && "type=Post"].filter(Boolean).join("&");
+      const url = root + "-/list" + (search ? "?" + search : "");
+      for (const accept of [undefined, "text/markdown", "application/json"]) {
+        const { media, status } = negotiate("GET", url, { accept });
+        assert.equal(status, 200);
+        assert.equal(media, accept ?? "text/markdown");
+        const pages = walk(intrinsic(search));
+        assert.deepEqual(ids(pages), matches);
+        if (media === "text/markdown") assert.deepEqual(ids([pages[0]]), matches.slice(0, 2));
+      }
+      const args = typed
+        ? { ...option, where: [{ kind: "is-type", type: { type: "Post" }, match: "exact" }] }
+        : option;
+      assert.deepEqual(ids(walk(call("POST", path, { arguments: args }))), matches);
+      const projected = walk(
+        call("POST", path, {
+          arguments: {
+            ...args,
+            sort: [{ field: ["body", "date"], direction: "desc" }],
+            limit: 3,
+            select: { include: [] },
+          },
+        }),
+      );
+      assert.deepEqual(
+        ids(projected),
+        !option.includeSystem
+          ? ordinaryIds
+          : typed
+            ? ["sysadmin/x", "sys/b", "sys/c"]
+            : ["sys/note", "sysadmin/x", "sys/b"],
+      );
+      assert.ok(projected.flat().every((v) => !Object.hasOwn(v, "body")));
+    }
+    assert.deepEqual(ids(walk(call("GET", get))), expected);
+    const limited = new URLSearchParams({ ...option, limit: 1 }).toString();
+    for (const first of [
+      intrinsic(limited),
+      call("GET", path + "?" + limited),
+      call("POST", path, { arguments: { ...option, limit: 1 } }),
+    ]) {
+      assert.deepEqual(ids(walk(first)), expected.slice(0, 1));
+      assert.equal(first.next, undefined);
+    }
+  }
+  for (const bad of [
+    "includeSystem",
+    "includeSystem=",
+    "includeSystem=1",
+    "includeSystem=TRUE",
+    "includeSystem=null",
+    "includeSystem=%22true%22",
+    "includeSystem=true&include%53ystem=true",
+    "includeSystem=true&debug=1",
+    "include-system=true",
+    "includeSystem=%2574rue",
+  ]) {
+    assert.equal(intrinsic(bad), 400);
+    assert.equal(call("GET", path + "?" + bad), 400);
+  }
+  for (const includeSystem of [null, "true", 1, [], {}])
+    assert.equal(call("POST", path, { arguments: { includeSystem } }), 400);
+  assert.equal(call("POST", path + "?includeSystem=true", { arguments: {} }), 400);
+  const combined = call("POST", path, { arguments: { includeSystem: true } });
+  visible.delete("sys/c");
+  assert.equal(resume(combined.next), 403);
+  visible.add("sys/c");
+  assert.deepEqual(ids(walk(combined)), both);
+
+  for (const id of ordinaryIds) visible.delete(id);
+  for (const option of [{}, { includeSystem: false }, { includeSystem: true }]) {
+    const query = new URLSearchParams(option).toString();
+    for (const first of [
+      intrinsic(query),
+      call("GET", path + "?" + query),
+      call("POST", path, { arguments: option }),
+    ]) {
+      if (option.includeSystem)
+        assert.deepEqual(ids(walk(first)), ["sys/a", "sys/b", "sys/c", "sys/d", "sys/note"]);
+      else assert.deepEqual(first, { items: [] });
+    }
+  }
 
   // Exact identity precedes both limit and paging. Each definition describes
   // a different package, but all share one declared resource type.

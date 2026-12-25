@@ -396,6 +396,22 @@ If the returned priority is zero, show zero. If the caller also omits
 status, leave it absent. A missing title or description stays absent
 even when the client has a more complete copy in its cache.
 
+### List population
+
+On intrinsic List and installed Core List, including the corresponding
+root command, offer the positive switch `--include-system`. Without it,
+omit `includeSystem` for the default ordinary population. With it, send
+`includeSystem=true` on GET or `"includeSystem":true` inside POST
+`arguments`. For example, `bdp list --include-system --limit 2` requests
+the first two matches across both populations. Keep `--include` for
+projection. Reject repeated switches before dispatch.
+
+Check the installed Boolean parameter and its false default during route
+selection. Preserve the choice across type filters, output formats,
+terminal layouts and any equivalent lowering. Follow the supplied Page
+URL unchanged. Never filter a delivered page locally or retry without
+the option. Native Issue commands retain their own flags and defaults.
+
 ### Collection bounds and ordering
 
 Preserve native `-n` and `--limit` on Issue commands. Respect the

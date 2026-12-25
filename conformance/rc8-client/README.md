@@ -6,7 +6,10 @@ It does not start a service, fetch schemas or qualify a client.
 
 Import `cases` and `checkTrace` from `cases.mjs` for a separate client harness.
 Each case supplies a mount, selected mode, request, response and expected
-outcome. The installed cases use a fixture trust anchor
+outcome. List cases with `includeSystem` supply that explicit Boolean.
+Preserve it through the selected binding, including false. Omission uses
+the ordinary population. The opt-in result includes both rows in order.
+The installed cases use a fixture trust anchor
 `urn:example:trusted:core` and a moved address. Supply the signature slice
 in an otherwise valid installation. Expose the altered declaration consistently
 in inventory and point reads. Generic mode explicitly selects an operation

@@ -11,7 +11,7 @@ CONTROLS = {
 }
 READS = {
     "core/show": ({"target"}, {"select"}),
-    "core/list": (set(), {"where", "sort", "limit", "select"}),
+    "core/list": (set(), {"where", "sort", "limit", "select", "includeSystem"}),
     "stdlib/query": ({"scope", "where"}, {"sort", "limit", "select"}),
     "stdlib/show": ({"scope"}, {"refs", "select", "current", "asOf"}),
 }
@@ -153,6 +153,8 @@ def execute(request, read):
                 ]
             else:
                 require(args.get("scope") is None, "local reads only")
+                if op == "core/list":
+                    require(type(args.get("includeSystem", False)) is bool, "strict boolean required")
                 if op == "core/show":
                     ref = args["target"]
                     shape(ref, {"id"}, {"scope", "rev"})

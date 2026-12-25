@@ -12,7 +12,10 @@ function read(client, base, argv, context, send) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { "output-format": { type: "string" } },
+    options: {
+      "output-format": { type: "string" },
+      "include-system": { type: "boolean", multiple: true },
+    },
   });
   // This example takes a single local read after any remote resolution
   // and multi-operand expansion. Keep the rest of a pin opaque.
@@ -34,6 +37,9 @@ function read(client, base, argv, context, send) {
   const route = explicit ?? (preferred === "absent" ? "intrinsic" : first);
   if (route !== first && route !== "intrinsic") throw Error("unsupported route");
   if (route === first && preferred !== "available") throw Error("unavailable");
+  const system = values["include-system"];
+  if (system && (system.length !== 1 || verb !== "list" || route === "native"))
+    throw Error("unsupported or repeated --include-system");
   if (route === "native") return send({ route, verb, id });
   const signature = catalog["core/" + verb];
   const call = route === "installed" && signature.transport === "Call";
@@ -61,10 +67,14 @@ function read(client, base, argv, context, send) {
     base,
   );
   if (revision !== undefined) url.searchParams.set("revision", revision);
+  if (system && !call) url.searchParams.set("includeSystem", "true");
   if (select && !call) url.searchParams.set("select", JSON.stringify(select));
   const request = { route, method: call ? "POST" : "GET", url: url.href, accept: media[format] };
   if (call)
-    request.body = { arguments: select ? { select } : {}, ...(choice && { outputFormat: format }) };
+    request.body = {
+      arguments: { ...(select && { select }), ...(system && { includeSystem: true }) },
+      ...(choice && { outputFormat: format }),
+    };
   const result = send(request);
   if (result.status !== 200) return result;
   if (format === "markdown" || choice || !tty) return result;
@@ -237,6 +247,12 @@ module.exports = (validate) => {
     const intrinsic = { route: "intrinsic", method: "GET", url: base + "-/list", accept: json };
     for (const client of ["bd", "bdp"]) {
       const absent = { preferred: "absent" };
+      run(client, ["list", "--include-system"], absent, {
+        ...intrinsic,
+        url: intrinsic.url + "?includeSystem=true",
+      });
+      run(client, ["list", "--include-system", "--include-system"], absent);
+      run(client, ["show", "work/42", "--include-system"], absent);
       for (const argv of [
         ["show"],
         ["list", "ignored"],
@@ -308,6 +324,15 @@ module.exports = (validate) => {
     }
     for (const tty of [true, false]) {
       const explicit = { ...list, body: { arguments: {}, outputFormat: "json" } };
+      run(
+        "bdp",
+        ["list", "--include-system", "--output-format=json"],
+        { ...available, tty, select },
+        {
+          ...explicit,
+          body: { arguments: { select, includeSystem: true }, outputFormat: "json" },
+        },
+      );
       const incoming = { status: 200, value: [record] };
       for (const argv of [
         ["list", "--output-format=json"],

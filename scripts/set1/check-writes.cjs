@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "e6604fd8098caf4cfffbde1e11af67eba082f586de1d8f5346957dd384306d9d";
+  const sourceDigest = "d0ed9c459cbff0e1e400315592bc1b35ae08851ae8f7df0845f8a403c6bd3bcf";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -407,6 +407,11 @@ function exercise(schema) {
   assert.ok(schema("Args_show")({ target }));
   assert.ok(!schema("Args_show")({ refs: [target] }));
   assert.ok(schema("Args_list")({ limit: 1 }));
+  for (const includeSystem of [false, true, null, 0, "true", []])
+    assert.equal(
+      schema("Args_list")({ limit: 1, includeSystem }),
+      typeof includeSystem === "boolean",
+    );
   assert.ok(schema("Success_show")({ id: target, type: "task" }));
   assert.ok(!schema("Success_show")({ found: [], missing: [] }));
   assert.ok(schema("Success_list")([]));

@@ -6803,6 +6803,10 @@
         },
         "select": {
           "$ref": "#/$defs/core.selector"
+        },
+        "includeSystem": {
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false
