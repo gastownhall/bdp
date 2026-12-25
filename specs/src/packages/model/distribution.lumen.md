@@ -95,7 +95,7 @@ operations:
   rename:
     about: Change the title and return its new value.
     $metadata:
-      extern.cli: {command: rename}
+      extern.cli: {name: rename}
     parameters:
       ticket:
         type: ref
@@ -103,7 +103,7 @@ operations:
       title:
         type: Title
         $metadata:
-          extern.cli: {positional: 1}
+          extern.cli: {positional: 0}
     success:
       type: Title
 ---
@@ -165,6 +165,26 @@ nested arrays, objects and null values. Treat the contents as data.
   inline `metadata`. Keep `returns.$metadata` distinct from the success schema.
 - On a reusable schema, retain it with the definition. References do not
   copy annotations into the referring declaration's own metadata.
+
+Reserve `bdp.*` and `extern.bdp.*` for BDP and the exact key
+`extern.cli` for the CLI hint mapping. Dots here belong to literal keys.
+Before activation reject malformed or misplaced known annotations and
+attempts to supply service-only values. Preserve unrecognized data without
+granting it behavior. Never activate a contract whose required semantics
+cannot be enforced. Other vendors may use independent keys, including
+under `extern.`. These rules govern declaration annotations, not ordinary
+body properties or keys nested in opaque vendor values.
+
+| Key | Owner and validation |
+| --- | --- |
+| `bdp.create`, `bdp.update`, `bdp.delete` | Model resolves BeadType registrations and checks signature compatibility. Only the service publishes the effective local references under [write registration](model.lumen.md#package-write-registration-resolve-effective-registrations). |
+| `extern.bdp.unique` | Model checks a Boolean on relationship declarations and applies [inherited policy](model.lumen.md#relationship-policy-validate-each-declaring-family-atomically). |
+| `extern.cli` | Validate authored hints at their declaration sites against BDP CLI §6.1. Preserve that vocabulary and its precedence. |
+| `bdp.cli.paths` | Only the service computes these paths on installed Operations under BDP CLI §6. Reject authored copies. They never change dispatch identity. |
+
+An authoring tool that folds attributes such as `extern.cli.flag` into
+`extern.cli` MUST detect competing assignments before folding. Reject a
+collision in either order. Never merge annotations across declaration sites.
 
 For example, this parameter is named `metadata` and carries an annotation
 of its own. The caller supplies `arguments.metadata`. The CLI hint belongs
@@ -298,9 +318,19 @@ body. Use the mapped ID `actions/42` regardless of the CLI mount.
 Resolve `type: Title` to the local string schema in the example. Both title
 positions must enforce its minimum length. The ticket parameter stays a
 resource reference even though the ticket body has a known record schema.
-Outside [relationship endpoints](model.lumen.md#relationship), its type argument documents intent. Do not synthesize a `Ref.to` constraint
-from that argument. A separately declared enforced target requires a
-[membership check on assignment](model.lumen.md#relationship-occurrence-traverse-stored-references-once).
+An ordinary `core.ref` argument is advisory by default. For example,
+`{type: core.ref, arguments: [{type: issue.Issue}], enforce: true}`
+requires membership. Accept `enforce` only as a Boolean on an ordinary
+reference. When true, resolve the single argument in its declaring context
+to a BeadType before activation. Reject unresolved, non-bead or ambiguous
+targets. Put its exact installed MemberId in the reflected `Ref.to`.
+Reject a parallel distribution `to` field. For false or absent enforcement
+omit `Ref.to` and preserve the authored argument in the definition.
+
+Apply the [assignment check](model.lumen.md#relationship-occurrence-traverse-stored-references-once)
+without adding scheduling or retirement constraints. [Relationship endpoints](model.lumen.md#relationship)
+always require membership and cannot opt out. Keep the Link occurrence
+distinct from its endpoint declarations.
 Never interpret a type-shaped object inside metadata or a literal.
 
 The Model vocabulary itself requires recursion. A record property in
