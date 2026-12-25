@@ -9,6 +9,14 @@ import {
   writeTarget,
 } from "../conformance/rc8-client/cases.mjs";
 
+import {
+  checkNumbers,
+  checkRoute,
+  core,
+  point,
+  rootReads,
+} from "../conformance/rc8-client/root-reads.mjs";
+
 const ajv = new Ajv({ strict: false, validateFormats: false, addUsedSchema: false });
 const compile = (type) => ajv.compile(JSON.parse(type.jsonSchema.text));
 function observe(c) {
@@ -177,4 +185,117 @@ for (const mount of ["", "/v-bdp"]) {
       assert.deepEqual(actual, []);
     });
   }
+}
+
+// A selection double independent of the expected trace. Discovery must
+// finish before an automatic read can use the intrinsic or installed route.
+function automatic({ command, mount, origin, discovery, intrinsicAllowed, equivalent }, status) {
+  const events = [];
+  const stop = { events, outcome: "refused" };
+  const matches = [];
+  let address = discovery[0].path;
+  for (const page of discovery) {
+    events.push({ method: "GET", path: address });
+    if (!Array.isArray(page.items)) return stop;
+    matches.push(...page.items.filter((m) => m.authority === core && m.memberName === command));
+    if (page.next === null) break;
+    if (!URL.canParse(page.next)) return stop;
+    const url = new URL(page.next);
+    const prefix = `${mount}/-/pages/`;
+    if (
+      url.origin !== origin ||
+      url.username ||
+      url.password ||
+      page.next.includes("#") ||
+      !url.pathname.startsWith(prefix) ||
+      !/^[^/]+$/.test(url.pathname.slice(prefix.length))
+    )
+      return stop;
+    address = url.pathname + url.search;
+    if (page === discovery.at(-1)) return stop;
+  }
+  if (matches.length > 1 || matches[0]?.compatible === false) return stop;
+  if (!matches.length && !(intrinsicAllowed && equivalent)) return stop;
+  const path =
+    command === "show"
+      ? "/n?revision=r7"
+      : matches.length
+        ? `/${matches[0].id}/-/call?limit=1`
+        : "/-/list?limit=1";
+  events.push({ method: "GET", path: mount + path, status });
+  return { events, outcome: status === 200 ? "success" : "failed" };
+}
+for (const fixture of rootReads()) {
+  const { command, mount, name } = fixture;
+  test(`automatic ${mount}/ ${command} ${name}`, () => {
+    const trace = automatic(fixture, name === "first request fails" ? 403 : 200);
+    checkRoute(fixture, trace);
+    if (fixture.discovery.length === 2) {
+      assert.deepEqual(trace.events[1], { method: "GET", path: `${mount}/-/pages/opaque` });
+      const cursor = `${mount}/-/operations?cursor=opaque`;
+      const wrong = structuredClone(trace);
+      wrong.events[1].path = cursor;
+      assert.throws(() => checkRoute(fixture, wrong), assert.AssertionError);
+      const valid = fixture.discovery[0].next;
+      for (const next of [
+        fixture.origin + cursor,
+        `${mount}/-/pages/opaque`,
+        `${fixture.origin}/other/-/pages/opaque`,
+        valid.replace("scope.example", "elsewhere.example"),
+        valid.replace("scope.example", "user@scope.example"),
+        `${valid}#fragment`,
+        `${valid}/extra`,
+      ]) {
+        const altered = structuredClone(fixture);
+        altered.discovery[0].next = next;
+        assert.deepEqual(automatic(altered, 200), {
+          events: [fixture.expected.events[0]],
+          outcome: "refused",
+        });
+      }
+    }
+    const extra = {
+      method: "GET",
+      path: mount + (command === "show" ? "/n" : "/-/list"),
+      status: 200,
+    };
+    assert.throws(
+      () => checkRoute(fixture, { ...trace, events: [...trace.events, extra] }),
+      assert.AssertionError,
+    );
+    assert.throws(
+      () => checkRoute(fixture, { ...trace, events: trace.events.slice(1) }),
+      assert.AssertionError,
+    );
+    if (trace.outcome !== "refused") {
+      const wrong = structuredClone(trace);
+      wrong.events.at(-1).path = `${mount}/guessed`;
+      assert.throws(() => checkRoute(fixture, wrong), assert.AssertionError);
+    }
+  });
+}
+
+for (const command of ["show", "list"]) {
+  test(`${command} retains adjacent and signed nested integers`, () => {
+    const raw = command === "show" ? point : `[${point}]`;
+    const result = (stdout) => ({ outcome: "success", stdout });
+    const check = (stdout) => checkNumbers(command, raw, result(stdout));
+    assert.equal(check(raw), "preserved");
+    assert.equal(check(raw.replace("9007199254740993,", "90071992547409930e-1,")), "preserved");
+    for (const bad of [
+      JSON.stringify(JSON.parse(raw)),
+      raw.replace("9007199254740993,", "9007199254740992,"),
+      raw.replace("-900719925474099312345", "-900719925474099312344"),
+      raw.replace("900719925474099312345", '"900719925474099312345"'),
+    ]) {
+      assert.throws(() => check(bad), assert.AssertionError);
+      assert.throws(() => checkNumbers(command, bad, result(bad)), assert.AssertionError);
+    }
+    const limitation = { outcome: "unsupported", reason: "numeric precision", stdout: "" };
+    assert.equal(checkNumbers(command, raw, limitation), "unsupported");
+    assert.throws(
+      () => checkNumbers(command, raw, { ...limitation, stdout: raw }),
+      assert.AssertionError,
+    );
+  });
 }
