@@ -26,3 +26,28 @@ The target-slot examples separately exercise the checked-in Show and
 unpinned Update and Delete schemas. Their finite contrasts cannot establish
 general schema equivalence. These examples cover neither limits nor the
 broader schema retrieval policy. Historical fixtures are unchanged.
+
+## Automatic root reads and JSON precision
+
+The same test command covers bdp-cli §3 on two mounts. In
+`root-reads.mjs`, each `rootReads()` case supplies a caller-visible
+Operations discovery slice. The authority is trusted, Show permits an
+equivalent direct pinned read, and the installed List requires its own
+permission context. With no match the intrinsic is authorized and
+equivalent unless the case says otherwise. The continuation URL is
+opaque. Discovery starts after capabilities and ends before application
+dispatch. The failure case returns 403 on that first application GET.
+
+For `checkRoute`, record ordered discovery GETs (method and exact path
+including query), then every application attempt (also status). Include
+the observed outcome of success, refused before dispatch or failed after
+dispatch. Never infer the trace from exit status. These are fixed route
+contrasts, not a general discovery parser.
+
+For `checkNumbers` supply the original JSON text of the direct response
+(`point` for Show or a singleton array for List) and the corresponding
+JSON stdout string in a success result. Use Node 24 with JSON.parse
+reviver source support. Do not parse and reserialize either input first.
+The fixture checks the entire value against independently fixed numbers,
+including equivalent exponent spelling. An explicit numeric precision
+limitation without stdout is recorded separately as unsupported.
