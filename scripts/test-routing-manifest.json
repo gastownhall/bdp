@@ -388,6 +388,12 @@
       "reason": "Named generic instances (bdp#909): a generic carrying extern.jsonschema.name gets one named schema per use with its arguments substituted, a named alias is that instance, an unannotated generic still erases, and the generator refuses name clashes, templates missing a parameter and unnamed arguments."
     },
     {
+      "path": "scripts/domains/issue-actor.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Check Issue ownership failures, effective identity and refusal without mutation."
+    },
+    {
       "path": "scripts/check-spec-editorial-test.py",
       "runner": "python",
       "lane": "artifact",
