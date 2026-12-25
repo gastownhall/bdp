@@ -304,6 +304,18 @@
       "reason": "Offline projected CLI fixture and evidence controls."
     },
     {
+      "path": "conformance/v3/client/witness/test_core_evidence.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline Core CLI request, output and stored state evidence controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_rc8_exits.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
+    },
+    {
       "path": "conformance/v3/issue/native-compat/test_operands.py",
       "runner": "python",
       "lane": "artifact",
