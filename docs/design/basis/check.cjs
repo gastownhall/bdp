@@ -369,6 +369,7 @@ try {
   assert.ok(!schema({ kind: "type-ref", id: { memberName: "Node" } }));
   assert.ok(!schema({ kind: "type-ref", id: { ...member, authority: null } }));
   assert.ok(!schema({ kind: "rep", body: member }));
+  require("./representation.cjs")(validate, named);
   const relationship = { ...member, memberName: "Arc" };
   assert.ok(schema({ kind: "link", relationship, compact: false }));
   const graphChild = (refines) =>
