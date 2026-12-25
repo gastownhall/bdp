@@ -16,7 +16,7 @@ from package_documents import check_documents, negative_controls
 from safe_call import check_calls
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "dfa124df55afbb88218e37e186a2bb3344bf897544948d9a91c79f534cabce96"
+INDEX = "f1cf6a97e878e6037210eebe3d6ea0ff9c65e834ef97dd6225afeb1b99b35ecd"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 

@@ -1173,8 +1173,18 @@ readable and discoverable where offered.
 
 Check access to the PackageDefinition separately from access to the
 local binding map. Use ordinary authorized bead reads, revision semantics
-and visibility rules for the definition. Reading a definition grants
-no access to local bindings, installer evidence, instances or execution.
+and visibility rules for the definition.
+A reader of any installed member MUST be able to read its complete
+PackageDefinition, including the declarations of locally hidden members.
+
+For example, a caller allowed to read A but denied the local binding of B
+sees the same definition document as the administrator. Withhold the
+entire Package from that caller. Neither the definition nor A discloses
+B's private installed ID, handler availability or access policy. A caller
+denied invocation of B still cannot invoke it.
+
+Reading a definition grants no access to local bindings, installer
+evidence, instances or execution.
 A denied or unavailable read gives no license to use a namesake or an
 unverified copy.
 

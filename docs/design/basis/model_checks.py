@@ -18,6 +18,29 @@ def resolve(uri, trusted, installed, offline, retrieve=None):
 
 
 class Authority(unittest.TestCase):
+    def test_definition_visibility(self):
+        definition = b'{"operations":{"A":{},"B":{}}}'
+        bindings = {"A": "actions/42", "B": "private/17"}
+        before = bindings.copy()
+
+        def read(visible, invocable, *, imports_visible=True, definition_visible=False):
+            return (definition if visible or definition_visible else None,
+                    bindings.copy() if imports_visible and bindings.keys() <= visible else None,
+                    {name: bindings[name] for name in visible},
+                    "B" in invocable)
+
+        admin = read({"A", "B"}, {"A", "B"})
+        limited = read({"A"}, {"A"})
+        self.assertEqual(admin, (definition, before, before, True))
+        self.assertEqual(limited, (admin[0], None, {"A": "actions/42"}, False))
+        self.assertNotIn(b"private/17", limited[0])
+        self.assertEqual(read({"B"}, set()), (definition, None, {"B": "private/17"}, False))
+        self.assertEqual(read({"A", "B"}, set(), imports_visible=False),
+                         (definition, None, before, False))
+        self.assertEqual(read(set(), set(), definition_visible=True), (definition, None, {}, False))
+        self.assertEqual(read(set(), set()), (None, None, {}, False))
+        self.assertEqual(bindings, before)
+
     def test_resolution(self):
         urn, url = "urn:example:tasks", "https://example.org/tasks"
         copy = (b"Tasks", (("common", "a"), ("base", "b")))
