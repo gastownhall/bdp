@@ -884,6 +884,7 @@
     "core.rep__any"
   ],
   "core.unpinned__any": [
+    "model.Rev",
     "model.Scope"
   ],
   "core.Edit__any": [

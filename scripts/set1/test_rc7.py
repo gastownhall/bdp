@@ -552,7 +552,25 @@ class Model(unittest.TestCase):
         schemas = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
         self.assertEqual(schemas["core.ref__any"]["$ref"], "#/$defs/model.ResourceRef")
         self.assertIn("`delete //east/issues/42@r1`", section)
-        self.assertEqual(schemas["core.unpinned__any"]["properties"]["rev"], {"type": "null"})
+
+    def test_reference_narrowing(self):
+        from jsonschema import Draft202012Validator
+        from projection import Projection
+
+        files = build(ROOT)
+        docs = {key: yaml.safe_load(files[key + ".yaml"]) for key in ("model", "core", "stdlib")}
+        projection = Projection(docs)
+        projection.compile()
+        # pinned<T> is otherwise unused by this operation set. Exercise both
+        # siblings without letting either specialization change the parent.
+        pinned = projection.define("core.pinned", ["any"])
+        for key, expected in (("core.unpinned__any", [True, False, False]),
+                              (pinned, [False, True, False]),
+                              ("core.ref__any", [True, True, False])):
+            validator = Draft202012Validator({"$defs": projection.defs, "$ref": "#/$defs/" + key})
+            with self.subTest(key=key):
+                self.assertEqual([validator.is_valid({"id": "a", **extra})
+                                  for extra in ({}, {"rev": "r7"}, {"rev": None})], expected)
 
     def test_active_packages(self):
         files = build(ROOT)

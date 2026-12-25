@@ -155,7 +155,7 @@ class CliHints(unittest.TestCase):
                 ref = value
             if local and ref.get("scope") is not None:
                 raise ValueError("foreign")
-            if not pinned and ref.get("rev") is not None:
+            if not pinned and "rev" in ref:
                 raise ValueError("unpinned")
             if ref.get("scope") != "uri":
                 resource = ref["id"]
@@ -198,7 +198,10 @@ class CliHints(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid id"):
             lower({"id": "A@r1"})
         self.assertEqual(lower({"id": "x", "scope": None}, local=True), {"id": "x", "scope": None})
-        self.assertEqual(lower({"id": "x", "rev": None}, pinned=False), {"id": "x", "rev": None})
+        with self.assertRaisesRegex(ValueError, "unpinned"):
+            lower({"id": "x", "rev": None}, pinned=False)
+        data = {"id": "x", "rev": None}
+        self.assertEqual(lower(data, pinned=False, reference=False), data)
         self.assertEqual(lower({"id": "A@r1"}, reference=False), {"id": "A@r1"})
         uri = {"scope": "uri", "id": "mailto:a@example.org"}
         self.assertEqual(lower(uri), {"scope": "uri", "id": "mailto:a@example.org"})

@@ -10,7 +10,7 @@ for both profiles. From the repository root run the following command
 twice with distinct empty output directories and compare all bytes.
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile set1 --expect c338d8536df8d322701e2951757e71788f32e736b7a80d06fe338bfea69d32ea
+python3.11 -B -m lumen.backends.packages . OUT --profile set1 --expect 20f48dd863a909d2c252c8e02b76c35a8a4bfe8c672584bc1495bc084ad27157
 diff -qr specs/generated/set1 OUT
 ```
 

@@ -6902,7 +6902,14 @@
           "type": "string"
         },
         "rev": {
-          "type": "null"
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.Rev"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

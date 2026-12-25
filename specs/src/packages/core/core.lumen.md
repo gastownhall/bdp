@@ -616,7 +616,10 @@ A successful create or update returns
 the resulting representation, including service-managed fields. Apply the
 [revision rules](../../protocol.lumen.md#s2-1) to each affected resource.
 
-Update and delete take an unpinned target. Reject a supplied revision pin.
+Update and delete take an [unpinned target](wire.lumen.md#unpinned).
+If `target.rev` is present, even when null, reject the arguments before
+dispatch with a bare 400 `invalid-parameter` Problem. A separate
+`ifRevision` guards the write without selecting a target revision.
 After validation and authorization, compare guards atomically with the
 write. Reject unsupported guards under [write guard limits](#write-guard-limits-advertise-each-guard-independently).
 On a live target compare `ifRevision` by equality first, then require
