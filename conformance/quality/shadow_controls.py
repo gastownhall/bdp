@@ -1,6 +1,7 @@
 """Offline controls for the independent reader, with no checkout or network."""
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 import shadow
 
@@ -65,6 +66,25 @@ class ReaderTests(unittest.TestCase):
         self.rows[-1]["evidence"]["inputs"]["commit"] = "earlier"
         with self.assertRaises(ValueError):
             shadow.compare(self.rows, self.pins, self.cases)
+
+    def test_source_drift(self):
+        import json
+        sources, files = shadow.roster("set1")
+        model = "specs/src/packages/model/model.lumen.md"
+        self.assertIn(model, sources)
+        inputs = {path: b"old" for path in sources}
+        manifest = json.dumps({
+            "sources": {k: shadow.digest(v) for k, v in inputs.items()},
+            "sha256": dict.fromkeys(files, "unread"),
+        }).encode()
+        inputs[model] = b"edited"
+        inputs["specs/generated/set1/manifest.json"] = manifest
+        inputs["conformance/v3/combined-identities.json"] = b'{"manifest":"unused"}'
+        inputs["conformance/v3/set1.sha256"] = shadow.digest(manifest).encode()
+        inputs["conformance/v3/COMBINED.md"] = b"Lumen `" + b"a" * 40 + b"` produced"
+        with patch.object(shadow, "read_blobs", return_value=inputs):
+            with self.assertRaisesRegex(ValueError, "stale " + model):
+                shadow.replay("b" * 40)
 
     def test_incomplete(self):
         jobs = [dict(name=name, head_sha="candidate", conclusion="success",

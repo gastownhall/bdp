@@ -71,14 +71,45 @@ def vectors():
         )
 
 
+def roster(profile):
+    names = {"core/core", "core/wire", "stdlib/stdlib", "model/model",
+             "model/distribution", "model/expressions", "model/values"}
+    files = {"closure.json", "core.yaml", "model.yaml", "operations.json",
+             "schema-refs.json", "set1.schema.json", "stdlib.yaml"}
+    if profile == "combined":
+        for package in ("annotation", "issue", "memory"):
+            names.add(f"{package}/rc7/{package}")
+            files.update({package + ".yaml", package + ".members.json"})
+        names.update({"issue/rc7/operations", "memory/rc7/operations"})
+        files.add("relationships.json")
+    sources = {f"specs/src/packages/{name}.lumen.md" for name in names}
+    return sources | {"specs/src/protocol.lumen.md"}, files
+
+
+def read_blobs(head):
+    paths = {"conformance/v3/" + name for name in
+             ("combined-identities.json", "set1.sha256", "COMBINED.md")}
+    for profile in PROFILES:
+        sources, files = roster(profile)
+        paths.update(sources)
+        paths.update(f"specs/generated/{profile}/{name}" for name in files | {"manifest.json"})
+    ordered = sorted(paths)
+    request = "".join(f"{head}:{path}\n" for path in ordered).encode()
+    data = io.BytesIO(subprocess.check_output(
+        ["git", "cat-file", "--batch"], input=request, timeout=45))
+    result = {}
+    for path in ordered:
+        header = data.readline().split()
+        require(len(header) == 3 and header[1] == b"blob", "missing " + path)
+        result[path] = data.read(int(header[2]))
+        require(data.read(1) == b"\n", "truncated " + path)
+    return result
+
+
 def replay(head):
     require(re.fullmatch("[0-9a-f]{40}", head), "full commit required")
 
-    def blob(path):
-        return subprocess.check_output(
-            ["git", "cat-file", "blob", head + ":" + path], timeout=15
-        )
-
+    blob = read_blobs(head).__getitem__
     index = blob("conformance/v3/combined-identities.json")
     locks = {"combined": parse(index)["manifest"],
              "set1": blob("conformance/v3/set1.sha256").decode().strip()}
@@ -92,14 +123,17 @@ def replay(head):
         raw = blob(prefix + "manifest.json")
         require(digest(raw) == locks[profile], "stale manifest")
         manifest = parse(raw)
+        sources, files = roster(profile)
+        require(set(manifest["sources"]) == sources and set(manifest["sha256"]) == files,
+                "review changed profile roster")
+        for path in sorted(sources):
+            require(digest(blob(path)) == manifest["sources"][path], "stale " + path)
         payload = {}
-        for path in ("operations.json", "set1.schema.json"):
+        for path in sorted(files):
             data = blob(prefix + path)
             require(digest(data) == manifest["sha256"][path], "stale " + path)
-            payload[path] = parse(data)
-        for path in ("specs/src/protocol.lumen.md", "specs/src/packages/core/core.lumen.md",
-                     "specs/src/packages/core/wire.lumen.md"):
-            require(digest(blob(path)) == manifest["sources"][path], "stale " + path)
+            if path in ("operations.json", "set1.schema.json"):
+                payload[path] = parse(data)
         validator = Draft202012Validator(payload["set1.schema.json"], registry=Registry())
         for key, op, args, expected in vectors():
             ref = "#/$defs/core." + op + ".arguments"
