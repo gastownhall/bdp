@@ -34,6 +34,8 @@ module.exports = (schema, root, row) => {
     newest,
     project,
     published,
+    identity,
+    includeSystem = false,
     capacity = true,
     enumerate = true,
     ...extra
@@ -43,7 +45,11 @@ module.exports = (schema, root, row) => {
     if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > 8)) return 400;
     const rows = data.filter(
       (v) =>
-        allowed(v) && !v.retired && (published === undefined || v.body.published === published),
+        allowed(v) &&
+        !v.retired &&
+        (includeSystem || !v.id.id.startsWith("sys/")) &&
+        (!identity || (v.type === identity.type && v.authority === identity.authority)) &&
+        (published === undefined || v.body.published === published),
     );
     if (newest) rows.sort((a, b) => b.body.date - a.body.date);
     const selected = rows
@@ -52,9 +58,28 @@ module.exports = (schema, root, row) => {
     if (!capacity && selected.length > Math.min(size, 3)) return 422;
     return page(structuredClone(selected), Math.min(size, 3));
   }
+  const installed = { type: "PackageDefinition", authority: "urn:example:model" };
+  const descriptor = "sys/packages/model/PackageDefinition";
+  const definitionNames = new Set([
+    installed.type,
+    "model/" + installed.type,
+    descriptor,
+    "/" + descriptor,
+  ]);
   function intrinsic(query) {
     const args = {};
     for (const [key, value] of new URLSearchParams(query)) {
+      if (key === "includeSystem") {
+        if ("includeSystem" in args || !["true", "false"].includes(value)) return 400;
+        args.includeSystem = value === "true";
+        continue;
+      }
+      if (key === "type") {
+        if (args.identity) return 400;
+        // One unambiguous installed declaration in this fixture.
+        args.identity = definitionNames.has(value) ? installed : { type: value };
+        continue;
+      }
       if (key === "body.published") {
         if ("published" in args || !["true", "false"].includes(value)) return 400;
         args.published = value === "true";
@@ -158,4 +183,86 @@ module.exports = (schema, root, row) => {
   assert.equal(resume(first.next), 410);
   visible.clear();
   assert.deepEqual(intrinsic(""), { items: [] });
+
+  // Exact identity precedes both limit and paging. Each definition describes
+  // a different package, but all share one declared resource type.
+  const definition = (key, id) => ({
+    ...row(key, "rev-" + id, {
+      packageAuthority: "urn:example:" + id,
+      document: [
+        "---",
+        JSON.stringify({ package: "tools" + id, version: "1.0.0", authority: "urn:example:" + id }),
+        "---",
+        "# Tools " + id,
+      ].join("\n"),
+    }),
+    type: "PackageDefinition",
+    authority: "urn:example:model",
+  });
+  const definitions = ["f", "a", "e", "c", "d", "b"].map((id) => definition("sys/docs/" + id, id));
+  const decoy = (id) => ({ ...row(id, "old", definitions[0].body), type: installed.type });
+  // IDs here are decoded and scope-relative. Only full sys/ is reserved.
+  const ordinary = ["system/A", "inbox/sys/B", "sys-user/C"].map((id, i) =>
+    definition(id, "local" + i),
+  );
+  const legacy = decoy("legacy");
+  const other = { ...decoy("different"), type: "Other", authority: installed.authority };
+  const mixed = [
+    ...definitions.slice(0, 3),
+    ordinary[0],
+    legacy,
+    definitions[3],
+    decoy("sys/other"),
+    ordinary[1],
+    other,
+    ...definitions.slice(4),
+    ordinary[2],
+  ];
+  const hidden = definition("sys/private", "private");
+  for (const population of [definitions, mixed]) {
+    const image = [hidden, ...population];
+    for (const snapshot of [image, JSON.parse(JSON.stringify(image))]) {
+      data.splice(0, data.length, ...structuredClone(snapshot));
+      visible.clear();
+      for (const item of population) visible.add(item.id.id);
+      for (const option of ["", "includeSystem=false", "includeSystem=true"]) {
+        const expected =
+          option === "includeSystem=true"
+            ? population
+            : population === definitions
+              ? []
+              : [ordinary[0], legacy, ordinary[1], other, ordinary[2]];
+        const all = walk(intrinsic(option)).flat();
+        assert.deepEqual(all, expected);
+        assert.deepEqual(
+          walk(intrinsic([option, "limit=4"].filter(Boolean).join("&"))).flat(),
+          expected.slice(0, 4),
+        );
+        const matching = all.filter(
+          (item) => item.type === "PackageDefinition" && item.authority === "urn:example:model",
+        );
+        for (const name of [
+          "PackageDefinition",
+          "model/PackageDefinition",
+          "sys/packages/model/PackageDefinition",
+          "/sys/packages/model/PackageDefinition",
+        ]) {
+          const query = [option, "type=" + encodeURIComponent(name), "bdp-page-size=2"]
+            .filter(Boolean)
+            .join("&");
+          const pages = walk(intrinsic(query));
+          assert.deepEqual(pages.flat(), matching);
+          assert.ok(pages.every((items) => items.length <= 2));
+          assert.deepEqual(walk(intrinsic(query + "&limit=4")).flat(), matching.slice(0, 4));
+        }
+      }
+    }
+  }
+  for (const invalid of [
+    "includeSystem=maybe",
+    "includeSystem=true&includeSystem=false",
+    "type=PackageDefinition&type=PackageDefinition",
+  ])
+    assert.equal(intrinsic(invalid), 400);
+  assert.deepEqual(intrinsic("type=PackageDef&includeSystem=true"), { items: [] });
 };
