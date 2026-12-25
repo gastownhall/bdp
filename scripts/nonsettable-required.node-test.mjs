@@ -209,13 +209,25 @@ test("typed extras must not become unrestricted (#1237)", (t) => {
   const output = path.join(dir, "f.json");
   writeFileSync(
     input,
-    "type Base { ...: string }\ntype Child is Base { ...: string }\ntype Closed is Child {}\n",
+    `type Base { ...: string }
+type Child is Base { ...: string }
+type Closed is Child {}
+type ResourceRef { id: string }
+type Imports { ...: ResourceRef }
+type Members { ...: { id: string } }
+`,
   );
   execFileSync("python3", [generator, input, output]);
   const defs = JSON.parse(readFileSync(output, "utf8")).$defs;
   assert.deepEqual(defs.Base.additionalProperties, { type: "string" });
   assert.deepEqual(defs.Child.additionalProperties, { type: "string" });
   assert.equal(defs.Closed.additionalProperties, false);
+  assert.deepEqual(defs.Imports.additionalProperties, { $ref: "#/$defs/ResourceRef" });
+  assert.deepEqual(defs.Members.additionalProperties, defs.ResourceRef);
+  execFileSync("python3", [generator, input, output, "--legacy-untyped-rest"]);
+  const split = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(split.Imports.additionalProperties, true);
+  assert.equal(split.Closed.additionalProperties, false);
   writeFileSync(input, "type Base { ...: string }\ntype Child is Base { ...: any }\n");
   assert.throws(
     () => execFileSync("python3", [generator, input, output], { stdio: "pipe" }),

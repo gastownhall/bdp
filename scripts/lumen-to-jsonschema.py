@@ -33,6 +33,7 @@ src = open(sys.argv[1]).read().split('\n')
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 
 LEGACY_INHERIT_REST = '--legacy-inherit-rest' in sys.argv[3:]
+LEGACY_UNTYPED_REST = LEGACY_INHERIT_REST or '--legacy-untyped-rest' in sys.argv[3:]
 
 PRIMITIVES = {'string', 'number', 'integer', 'bool', 'boolean', 'any', 'text'}
 DEF_NAMES = set()   # populated after pass 1; used by the lowering to tell refs from nullary tags
@@ -223,7 +224,7 @@ def lower_inline_record(body):
             additional = True
             continue
         if field.startswith('...'):   # { ...: any }
-            if LEGACY_INHERIT_REST:
+            if LEGACY_UNTYPED_REST:
                 additional = True
                 continue
             match = re.fullmatch(r'\.\.\.(?:\s*:\s*(.+))?', field)
