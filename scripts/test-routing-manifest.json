@@ -340,6 +340,12 @@
       "reason": "Array call negotiation, incremental JSON Lines and SSE delivery, settlement and truncation."
     },
     {
+      "path": "scripts/rc8-client.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Offline RC8 installed signature, inline schema and Call settlement fixtures."
+    },
+    {
       "path": "scripts/wire-discrimination.node-test.mjs",
       "runner": "node",
       "lane": "current",
