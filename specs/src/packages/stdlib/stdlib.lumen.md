@@ -316,7 +316,7 @@ readonly operation search(
     ---extern.cli.flag: mode
     mode:   SearchMode = "lexical",
 
-    ---: Expands each hit's resource inline.
+    ---: Includes the selected representation beside each hit's reference.
     ---extern.cli.flag: select
     select?: selector,
 
@@ -359,9 +359,20 @@ type SearchHit {
   score:    number,
 
   ---: An optional highlighted excerpt.
-  snippet?: string
+  snippet?: string,
+
+  ---: The selected representation of the matched resource.
+  representation?: ProjectedResource
 }
 ```
+
+Keep `resource` a reference whether or not the request supplies `select`.
+Without selection, omit `representation`. With selection, put the
+[projected resource](../core/core.lumen.md#projectedresource) in
+`representation`. Its `id` MUST equal `resource`, including any observed
+revision. Retain identity and type even when no body fields remain.
+Apply visibility before projection. Selection preserves the hit's score
+and any snippet. Return an empty array when there are no matches.
 
 ### Requirements
 

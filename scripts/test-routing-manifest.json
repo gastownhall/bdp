@@ -340,6 +340,12 @@
       "reason": "Check graph depth before dispatch and distinguish search result limits from field costs."
     },
     {
+      "path": "scripts/domains/search-hit.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Check SearchHit identity and projection against both generated profiles."
+    },
+    {
       "path": "scripts/call-stream.node-test.mjs",
       "runner": "node",
       "lane": "current",
