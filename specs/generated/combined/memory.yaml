@@ -1,6 +1,6 @@
 package: memory
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:761b2c30eca9d0900bd914bcf47398d8ef0244d3efe8036cab216619cde922b8:memory
+authority: urn:bdp:rc7:3cbb7cb179a5aa3eacdbb8d65cbd339f49141d35ef5a90018b23d2e5b59e4be1:memory
 imports:
   model:
     authority: urn:bdp:rc7:07a2537cd0c886e9d39a807f4c7e0b0ad2a8855061a3b2bb4b6143e6e5f531c0:model
@@ -8,9 +8,6 @@ imports:
   core:
     authority: urn:bdp:rc7:07a2537cd0c886e9d39a807f4c7e0b0ad2a8855061a3b2bb4b6143e6e5f531c0:core
     version: 0.2.3
-$metadata:
-  extern.cli:
-    mount: /memory
 beadSchemas:
   Supersession:
     $metadata:

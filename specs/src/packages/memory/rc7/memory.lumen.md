@@ -4,7 +4,6 @@ status: draft
 implementation: partial
 package: memory
 version: 0.1.0-draft.1
-extern.cli.mount: /memory
 imports:
   model: "^0.2"
   core: "^0.2"
