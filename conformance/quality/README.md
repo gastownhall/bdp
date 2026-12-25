@@ -61,3 +61,48 @@ observer without proving any service performed the expected writes.
 The controls remove a row, duplicate one, substitute a stale commit,
 confuse 1 with true, transfer a schema observation to a provider,
 supply a wrong manifest pin and try a validator that rejects every update.
+
+## Contributing evidence
+
+Link the issue and clause in the PR. For each claim give the input commit,
+profile and manifest, required capabilities, command, positive control,
+destructive contrast, expected observation and actual result. Link the
+artifact for that run. Record missing observations as blocked. Distinguish
+a failure already present on the base from a change introduced by the PR.
+
+Use the four files in the advisory artifact independently. Check the
+outcome of each step before relying on its output. A failed process can
+leave a partial file. The JSON report retains the six blocked rows even
+when every offline example passes.
+
+| File | Reproduce from the repository root | What it can demonstrate |
+|---|---|---|
+| revisions.json | Run the report and verification commands above | Actual schema acceptance on both profiles |
+| fidelity.txt | `python3.11 -B conformance/v3/revision_fidelity.py` | Inherited revision restrictions and pinned Show survive the compiler checks. Live reflection requires separate trusted descriptors. |
+| effects.txt | `python3.11 -B conformance/v3/revision_effects.py` | Synthetic state comparisons detect missing or unexpected writes. Supply receipt and bystander observations in both snapshots. |
+| wire.jsonl | `node conformance/rc8-client/revision-wire.mjs` with Node 24 | [Synthetic route contrasts](../rc8-client/revision-wire.md). The source pin identifies the fixture contract. Use the job head for the runner. |
+
+A real implementation claim needs identified client and service builds,
+the mount and capability snapshot, raw application attempts and outcomes,
+and independent before/after observations for effects. Label whether
+dispatch was directly observed. A 400 alone cannot prove when a request
+stopped. Never transfer a synthetic pass to a live row.
+
+## Rechecking issue closures
+
+Review the PR description, destination and GitHub's closing references on
+opening, after edits or retargeting, and again immediately before landing.
+The advisory job refreshes the snapshot on PR edits even at an unchanged
+head. Recheck manually if it is missing, incomplete or stale.
+
+```sh
+gh pr view "$PR" --json headRefOid,baseRefName,baseRefOid,body,closingIssuesReferences
+```
+
+Read each issue's acceptance criteria and compare them with the evidence
+for the actual integrated tree. Inspect closing keywords in the description
+and commit messages even when the list is empty. A change from a stacked
+base to the default branch can activate them. For partial coverage use
+a related issue link and name the remaining work. After landing, verify the
+resulting tree and its checks before crediting the issue. The advisory jobs
+cannot edit or close issues.
