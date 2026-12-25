@@ -547,6 +547,13 @@ source requires an explicitly trusted resolution path. If a dialect,
 required vocabulary or reference cannot be evaluated, report the
 limitation before relying on the schema.
 
+Before activation verify the immutable content of every external schema
+dependency, including transitive dependencies, against the trusted
+installation closure. A URL alone does not pin content. Reject a missing
+or changed dependency without replacing the previous installation.
+Retain the verified closure for subsequent evaluation. A trusted offline
+copy with the same verified content suffices.
+
 A consumer unable to resolve or evaluate an opaque schema MUST report
 that limitation. It MUST NOT silently substitute `any`.
 

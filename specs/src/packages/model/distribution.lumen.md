@@ -321,6 +321,35 @@ check each finite child value. Blind expansion would never terminate.
 Reject alias cycles that consume no input, such as A naming B and B naming
 A. Reflect named applications with the [TypeRef arm](model.lumen.md#beadschema) and ordered schema arguments.
 
+Where the native vocabulary cannot preserve a constraint, put the
+complete JSON Schema object or Boolean under `jsonSchema` at the smallest
+lossless schema boundary. Keep declaration attributes such as `optional`
+and `$metadata` outside it. Reject a native schema or validation facet
+beside `jsonSchema` at that position. Inside the subtree interpret all
+keys as JSON Schema, including `type`, `properties` and `$ref`. Do not
+resolve them as package names.
+
+For example, the second element of this pair is a dictionary. Every
+entry must have a string value.
+
+```yaml
+beadSchemas:
+  LocalizedPair:
+    jsonSchema:
+      type: array
+      minItems: 2
+      prefixItems:
+        - {type: string}
+        - {type: object, additionalProperties: {type: string}}
+      items: false
+```
+
+Preserve this subtree as a JSON value through assembly. Reflect it as
+`kind: json-type` with `jsonSchema.kind: inline` and the serialized subtree
+in `jsonSchema.text`. Use [Model schema rules](model.lumen.md#bead-schema-wire-form-preserve-schema-structure)
+including Draft 2020-12, local pointers and sibling assertions. Reject
+activation if the declared validation semantics cannot be enforced.
+
 #### [package-bundle] Preserve the assembled contract
 
 A publisher MAY supply a YAML bundle alongside the Markdown root. Start
