@@ -561,6 +561,15 @@ An implementation that cannot check a generic transition must refuse it.
 Only an explicitly authorized force request can bypass workflow checks.
 Access checks still apply.
 
+When an open child or a direct blocker prevents an otherwise valid
+Core edit from closing the issue, return a 409 `referential-integrity`
+Reply fault with retry `after-state-change`. This applies both without
+a guard and when the guard matches. Preserve the issue and its revision.
+After resolving the obstacle, retry as a new invocation. A failed caller
+guard still yields 412 with `revision-mismatch` for a stale `ifRevision`
+or `precondition-failed` for a false predicate. The dedicated `closeIssue`
+operation retains its declared `not-closable` failure for a blocked close.
+
 A successful close sets `closedAt` and ends the lease. In the default
 workflow reopening clears `closedAt`, the assignee and claim state so
 the next worker can claim the issue if it is ready.
@@ -582,6 +591,25 @@ same result. Replaying the file cannot revive a lease. Lease-dependent
 privileges require a new claim. The source assignment grants no right
 to displace an active destination claim. The faithful history rules
 for stored revision values remain unchanged.
+
+A replacement that would clear or displace a live destination lease
+MUST conflict even when the assignees match. Preview and commit make
+the same decision on unchanged inputs. Preserve the destination on
+refusal and leave an unchanged replay untouched.
+
+An assignment without a lease has no expiry, whether restored or made
+by hand. `reclaimIssues` reclaims only actual expired leases. To requeue
+such an assignment, an authorized operator can use a guarded Core Update
+where supported. Read the assigned Issue, confirm that no lease exists
+and remove `/assignee` with a body JSON Patch. Guard the observed revision
+or use a precondition checking the observed assignee and absence of a
+lease. Recheck authorization and the guard in the write transaction.
+A matching assignee grants no permission. Refuse stale reassignment or
+revoked access without effects. Clearing the assignment makes the issue
+eligible for claim-next only if it also matches the filters and is ready.
+If no authorized guarded recovery action is available, document the
+missing administrative capability rather than treating the assignment
+as expired.
 
 #### [issue-ready-view] Use one snapshot for readiness
 
