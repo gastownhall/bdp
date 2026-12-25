@@ -201,3 +201,40 @@ type Alias is Depot
   assert.deepEqual(legacy.Bin.properties, defs.Bin.properties);
   assert.deepEqual(legacy.Bin.required, defs.Bin.required);
 });
+
+test("typed extras must not become unrestricted (#1237)", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "typed-rest-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, "f.lumen");
+  const output = path.join(dir, "f.json");
+  writeFileSync(
+    input,
+    `type Base { ...: string }
+type Child is Base { ...: string }
+type Closed is Child {}
+type ResourceRef { id: string }
+type Imports { ...: ResourceRef }
+type Members { ...: { id: string } }
+`,
+  );
+  execFileSync("python3", [generator, input, output]);
+  const defs = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.deepEqual(defs.Base.additionalProperties, { type: "string" });
+  assert.deepEqual(defs.Child.additionalProperties, { type: "string" });
+  assert.equal(defs.Closed.additionalProperties, false);
+  assert.deepEqual(defs.Imports.additionalProperties, { $ref: "#/$defs/ResourceRef" });
+  assert.deepEqual(defs.Members.additionalProperties, defs.ResourceRef);
+  execFileSync("python3", [generator, input, output, "--legacy-untyped-rest"]);
+  const split = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(split.Imports.additionalProperties, true);
+  assert.equal(split.Closed.additionalProperties, false);
+  writeFileSync(input, "type Base { ...: string }\ntype Child is Base { ...: any }\n");
+  assert.throws(
+    () => execFileSync("python3", [generator, input, output], { stdio: "pipe" }),
+    /typed rest/,
+  );
+  execFileSync("python3", [generator, input, output, "--legacy-inherit-rest"]);
+  const legacy = JSON.parse(readFileSync(output, "utf8")).$defs;
+  assert.equal(legacy.Base.additionalProperties, true);
+  assert.equal(legacy.Child.additionalProperties, true);
+});

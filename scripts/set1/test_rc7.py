@@ -11,6 +11,32 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class ProviderExamples(unittest.TestCase):
+    def test_typed_rest_refinement(self):
+        from jsonschema import Draft202012Validator
+        from projection import Projection
+
+        strings = {"type": "string"}
+        records = {
+            "Base": {"properties": {}, "additionalProperties": strings},
+            "Child": {"refines": "Base", "properties": {"label": strings},
+                      "additionalProperties": strings},
+            "Closed": {"refines": "Child", "properties": {}},
+        }
+
+        def compile_records():
+            return Projection({"model": {"beadSchemas": records}}).compile()[0]["$defs"]
+
+        defs = compile_records()
+        for name in ("Base", "Child", "Closed"):
+            accepts = Draft202012Validator(defs["model." + name]).is_valid
+            self.assertTrue(accepts({"label": "title"}))
+            self.assertEqual(accepts({"label": "title", "x": "value"}), name != "Closed")
+            self.assertFalse(accepts({"label": "title", "x": 2}))
+        for kind in ("any", "number"):
+            records["Child"]["additionalProperties"] = {"type": kind}
+            with self.assertRaisesRegex(ValueError, "typed rest"):
+                compile_records()
+
     def test_member_binding_example(self):
         from member_paths import declarations, pointer, relative, resolve
 

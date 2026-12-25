@@ -150,7 +150,9 @@ function contracts(dir, downstream) {
   const source = join(dir, "combined.lumen");
   const output = join(dir, "schema.json");
   writeFileSync(source, parts.join("\n"));
-  run("lumen-to-jsonschema", source, output);
+  // Replay the RC7 split fixture's Boolean rest encoding only. It already
+  // uses concrete record closure, so --legacy-inherit-rest would change it.
+  run("lumen-to-jsonschema", source, output, "--legacy-untyped-rest");
   const ajv = new Ajv({ strict: false, validateFormats: false });
   const defs = JSON.parse(read(output)).$defs;
   assert.doesNotMatch(JSON.stringify(defs), /UNLOWERED:/);
