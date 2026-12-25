@@ -78,7 +78,7 @@ readonly operation search(
     /// extern.cli.flag: mode
     mode:   SearchMode = "lexical",
 
-    /// description: Expands each hit's resource inline.
+    /// description: Includes the selected representation beside each hit's reference.
     /// extern.cli.flag: select
     select?: selector,
 
@@ -100,7 +100,10 @@ type SearchHit {
   score:    number,
 
   /// description: An optional highlighted excerpt.
-  snippet?: string
+  snippet?: string,
+
+  /// description: The selected representation of the matched resource.
+  representation?: ProjectedResource
 }
 
 /// description: Follow declared references from one or more roots into a `Subgraph`.
