@@ -1,12 +1,12 @@
 package: memory
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:3cbb7cb179a5aa3eacdbb8d65cbd339f49141d35ef5a90018b23d2e5b59e4be1:memory
+authority: urn:bdp:rc7:c42e99112c263d0e66eb9eb113f655589459f2c3b35318c0730b91806b328b19:memory
 imports:
   model:
-    authority: urn:bdp:rc7:07a2537cd0c886e9d39a807f4c7e0b0ad2a8855061a3b2bb4b6143e6e5f531c0:model
+    authority: urn:bdp:rc7:239626d955707fc3887ae1266129b41dd78e7c8b7aa48199f03e4c95e20e7cc2:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:07a2537cd0c886e9d39a807f4c7e0b0ad2a8855061a3b2bb4b6143e6e5f531c0:core
+    authority: urn:bdp:rc7:239626d955707fc3887ae1266129b41dd78e7c8b7aa48199f03e4c95e20e7cc2:core
     version: 0.2.3
 beadSchemas:
   Supersession:
