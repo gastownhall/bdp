@@ -49,6 +49,19 @@ class Blocks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "shadow"):
             execute(self.tree, self.fail)
 
+    def test_list_population(self):
+        flag = {"kind": "literal", "value": True}
+        call = {"op": {"id": "sys/packages/core/list"}, "arguments": {"includeSystem": flag}}
+        tree = {"body": {"steps": [{"call": call}]}}
+        for value in (True, False):
+            flag["value"] = value
+            reads = []
+            execute(tree, lambda op, args: reads.append((op, args)))
+            self.assertEqual(reads, [("core/list", {"includeSystem": value})])
+        flag["value"] = 1
+        with self.assertRaisesRegex(ValueError, "strict boolean"):
+            execute(tree, lambda *_: self.fail())
+
     def test_preflight_before_read(self):
         tree = decode(fixture("query"))
         tree["body"]["steps"][1]["call"]["op"]["id"] = "sys/packages/stdlib/delete"

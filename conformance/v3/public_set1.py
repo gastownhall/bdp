@@ -177,6 +177,10 @@ def check(schema, operations, authorities):
         exercise("success", result, None)
         if "limits" in op:
             exercise("limits", {}, {"unknown": True})
+        if path == "core/list":
+            for flag in (True, False):
+                for bad in (None, 1, "true", [], {}):
+                    exercise("arguments", dict(args, includeSystem=flag), dict(args, includeSystem=bad))
         # core-list-selection and query-result
         if path in ("core/list", "stdlib/query"):
             exercise("arguments", args, dict(args, after="token"))

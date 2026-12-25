@@ -21,17 +21,26 @@ const ajv = new Ajv({ strict: false, validateFormats: false, addUsedSchema: fals
 const compile = (type) => ajv.compile(JSON.parse(type.jsonSchema.text));
 function observe(c) {
   const trace = { requests: [], retrievals: [], outcome: "refused" };
-  if (c.mode === "intrinsic")
-    return { ...trace, requests: [c.request], outcome: "success", value: c.response.body };
+  const args =
+    c.includeSystem === undefined ? { limit: 1 } : { limit: 2, includeSystem: c.includeSystem };
+  const query = new URLSearchParams(args);
+  if (c.mode === "intrinsic") {
+    trace.requests.push({ method: "GET", path: `${c.mount}/-/list?${query}` });
+    return { ...trace, outcome: "success", value: c.response.body };
+  }
   const { parameters, success } = c.signature;
   if (c.mode === "installed") {
+    const system = parameters.find((p) => p.name === "includeSystem");
     if (
       c.authority !== "urn:example:trusted:core" ||
       c.memberName !== "list" ||
       parameters
         .map((p) => p.name)
         .sort()
-        .join() !== "limit,select,sort,where" ||
+        .join() !== "includeSystem,limit,select,sort,where" ||
+      system.default !== false ||
+      system.type.kind !== "scalar" ||
+      system.type.of !== "bool" ||
       parameters.some((p) => p.required) ||
       success.element.kind !== "json-type"
     )
@@ -57,9 +66,9 @@ function observe(c) {
       ? {
           method: "POST",
           path: `${c.mount}/${c.id}/-/call`,
-          body: { arguments: { limit: 1 } },
+          body: { arguments: args },
         }
-      : { method: "GET", path: `${c.mount}/${c.id}/-/call?limit=1` },
+      : { method: "GET", path: `${c.mount}/${c.id}/-/call?${query}` },
   );
   const { complete, status, body } = c.response;
   const outcome = post ? body.outcome : body;
@@ -85,6 +94,13 @@ for (const c of cases()) {
       assert.throws(() => checkTrace(c, { ...actual, explicitUncertainty: false }));
     if (c.expected === "success") {
       assert.throws(() => checkTrace(c, { ...actual, requests: [] }));
+      if (c.includeSystem) {
+        assert.throws(() => checkTrace(c, { ...actual, value: actual.value.slice(1) }));
+        const dropped = structuredClone(c.request);
+        if (dropped.body) delete dropped.body.arguments.includeSystem;
+        else dropped.path = dropped.path.split("&")[0];
+        assert.throws(() => checkTrace(c, { ...actual, requests: [dropped] }));
+      }
       assert.throws(() =>
         checkTrace(c, { ...actual, requests: [{ ...c.request, path: "/list/-/call" }] }),
       );

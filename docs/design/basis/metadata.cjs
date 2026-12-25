@@ -83,6 +83,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
     "output-format": { type: "string" },
     "request-metadata": { type: "string" },
     limit: { type: "string" },
+    "include-system": { type: "boolean" },
   };
   const flags = flagsFor(fields, new Set([...Object.keys(options), "output-mode"]));
   for (const flag of flags.keys()) options[flag] = { type: "string" };
@@ -103,6 +104,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
     assert.ok(!seen.has(name), "duplicate flag");
     seen.add(name);
     if (name === "limit") inputs.limit = Number(value);
+    else if (name === "include-system") inputs.includeSystem = true;
     else if (name === "output-format") mode = value;
     else if (name === "request-metadata") {
       const raw = objectInput(value);
@@ -183,7 +185,7 @@ module.exports = (wire, schema) => {
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
   // A hint cannot bring back a removed control or take over its replacement.
-  for (const flag of ["workspace", "output-mode", "output-format"]) {
+  for (const flag of ["workspace", "output-mode", "output-format", "include-system"]) {
     const advertised = structuredClone(caps);
     const field = advertised.requestMetadata.find((f) => f.name === "workspaceId");
     field.metadata["extern.cli"].flag = flag;

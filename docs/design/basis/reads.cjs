@@ -57,6 +57,12 @@ module.exports = (schema, choose) => {
       if (!allowed) return { status: 403 };
       if (path === "-/pages/expired") return { status: 410 };
       const params = new URLSearchParams(parsed.search.replaceAll("+", "%2B"));
+      const system = params.getAll("includeSystem");
+      if (
+        system.length &&
+        (path !== "-/list" || system.length !== 1 || !["true", "false"].includes(system[0]))
+      )
+        return { status: 400 };
       const rev = params.get("revision");
       const resource = path === "x";
       if (resource && rev === null) return { status: 410 };
@@ -162,6 +168,14 @@ module.exports = (schema, choose) => {
       ["-/pages/unknown", json, 404],
       ["-/types", "application/json;q=0,application/jsonl;q=0,text/markdown;q=0,*/*;q=1", 406],
       ["-/list", undefined, 200, md],
+      ["-/list?includeSystem=true", "*/*", 200, md],
+      ["-/list?includeSystem=false&bdp-format=json", md, 200, json],
+      ["-/list?includeSystem=true&include%53ystem=true", json, 400],
+      ["-/list?includeSystem=0", md, 400],
+      ["-/types?includeSystem=true", md, 400],
+      ["-/operations?includeSystem=true", json, 400],
+      ["-/changes?includeSystem=false", undefined, 400],
+      ["x?revision=old&includeSystem=true", json, 400],
       ["-/list", "*/*", 200, md],
       ["-/list", "text/html,*/*;q=0.8", 200, md],
       ["-/list", "text/html", 406],
@@ -224,6 +238,6 @@ module.exports = (schema, choose) => {
     assert.deepEqual(request("GET", page), first);
     assert.deepEqual(actions.slice(before.length), ["-/pages/live", "-/pages/live"]);
 
-    require("./list.cjs")(schema, root, row);
+    require("./list.cjs")(schema, root, row, request);
   }
 };

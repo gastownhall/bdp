@@ -21,7 +21,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/capabilities`](#s7-1) | — | Features and limits or Capabilities | Markdown, JSON |
 | [`GET /{id}`](#s4-2) | `revision`, `select` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/pages/{token}`](#pages) | Supplied next link | Page | JSON, Markdown |
-| [`GET /-/list`](#s4-3) | `limit`, predicates, `bdp-page-size` | Current representations | Markdown Page, JSON, JSONL, Page |
+| [`GET /-/list`](#s4-3) | `includeSystem`, `limit`, predicates, `bdp-page-size` | Current representations | Markdown Page, JSON, JSONL, Page |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `epoch`, `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
@@ -1264,10 +1264,21 @@ operation. Interpret Markdown here as a [Page](#pages).
 
 Every scope MUST implement List. Check enumeration permission even
 when individual IDs are readable. Never report denial as an empty result.
-Include each visible current non-retired resource once, including readable
-system resources. Apply [predicates](#list-predicates) to whole authorized
-representations. Use an implementation-defined deterministic total order.
-Resolve ties deterministically even with explicit Core sort keys.
+Start with visible current non-retired resources. On both intrinsic
+List and installed Core List, `includeSystem` defaults to false. Omission
+and false exclude exactly those resources whose decoded scope-relative
+ID starts with the case-sensitive prefix `sys/`. For example, `sysadmin/x`
+and `notes/sys/x` are ordinary IDs. True includes readable system resources
+alongside ordinary resources. It grants no access. Neither the resource
+type nor the requested representation changes this choice.
+
+Apply [predicates](#list-predicates) to whole authorized representations
+in that population. Order all matches together, each once, before the
+logical limit, page boundaries and any projection. Use an
+implementation-defined deterministic total order. Resolve ties
+deterministically even with explicit Core sort keys. This selection
+applies only to List. Direct Show, discovery indexes, Export and Changes
+retain their own scope.
 
 For the same scope, caller, visibility and data, equivalent requests via
 either binding MUST yield the same resources in the same order, independent
@@ -1275,6 +1286,18 @@ of format and page size. A client may lower Core List to intrinsic List
 only when it preserves all semantics, permissions, effective limits and
 requested response features. Honor an explicit route. Never drop an option
 or switch routes on refusal.
+
+On `GET /-/list` accept at most one `includeSystem` with decoded value
+`true` or `false`. Reject any other spelling, empty value or repeated
+control with 400 `invalid-parameter`. The only other query inputs are
+`limit`, `type`, `body.FIELD`, `bdp-format` and `bdp-page-size`.
+
+| Browser request | Markdown Page |
+|---|---|
+| `GET /blog/-/list` or `GET /blog/-/list?includeSystem=false` | Ordinary resources, empty on a system-only service |
+| `GET /blog/-/list?includeSystem=true` | Ordinary and system resources in one walk |
+| `GET /blog/-/list?type=PackageDefinition` | Ordinary matches only |
+| `GET /blog/-/list?type=PackageDefinition&includeSystem=true` | Matching definitions in either namespace |
 
 ###### [list-window] Bound the logical result
 
@@ -1710,7 +1733,9 @@ without issuance timestamps can conservatively count from the start of
 the request that first elicited each link, never from receipt or a retry.
 
 Apply filters before logical limits. Page size bounds each delivery
-independently of a requested total or operation ceiling. For both List bindings preserve membership, order, selected values and
+independently of a requested total or operation ceiling. For both List bindings
+bind the effective `includeSystem` to every successor, including after
+a POST. Follow the URL unchanged. Preserve membership, order, selected values and
 pins across inserts, edits and retirements. A fresh initial read can see
 new state. Reauthorize every continuation and retry. Refuse if the original
 authorized result cannot be delivered unchanged. If stability cannot

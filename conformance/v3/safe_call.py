@@ -6,7 +6,7 @@ from urllib.parse import unquote_plus, urlencode
 import yaml
 from jsonschema import Draft202012Validator
 
-from grade import need
+from grade import loads, need
 
 
 def sensitive(parameter):
@@ -130,7 +130,8 @@ def check_calls(payload, catalog, owners, protocol):
                 return 400
         elif method == "POST":
             validate("Request", supplied)
-            args = supplied["arguments"]
+            args = {k: p["default"] for k, p in op["parameters"].items() if "default" in p}
+            args.update(supplied["arguments"])
         else:
             return 405
         name = row["memberName"]
@@ -204,7 +205,8 @@ def check_calls(payload, catalog, owners, protocol):
         # even if the service refused it.
         if private or not permits_get(op) or any(sensitive(op["parameters"][k]) for k in args):
             return "POST", "", {"arguments": args}
-        return "GET", urlencode(args), None
+        return "GET", urlencode({k: json.dumps(v) if type(v) is bool else v
+                                 for k, v in args.items()}), None
 
     # Exercise a hypothetical marked scalar using the ordinary List argument
     # shape. No installed Core parameter acquires a marker from this example.
@@ -241,11 +243,37 @@ def check_calls(payload, catalog, owners, protocol):
     for name, op, raw, args in [
         ("show", show, pin, {"target": {"id": "issues/42", "rev": "r7"}}),
         ("show", show, "target=issues/42@end", {"target": {"id": "issues/42", "rev": "end"}}),
-        ("list", core["list"], "limit=8", {"limit": 8}),
     ]:
         get = invoke("core/" + name, op, "GET", raw)
         post = invoke("core/" + name, op, "POST", {"arguments": args})
         need(get == post["outcome"] and calls[-2][2] == args, "binding disagreement")
+
+    listing = core["list"]
+    for value in (None, False, True):
+        args = {"limit": 8}
+        raw = "limit=8"
+        if value is not None:
+            args["includeSystem"] = value
+            raw += "&includeSystem=" + json.dumps(value)
+        need(client(listing, args) == ("GET", raw, None), "List client binding")
+        get = invoke("core/list", listing, "GET", raw)
+        post = invoke("core/list", listing, "POST", {"arguments": args})
+        effective = {"limit": 8, "includeSystem": value is True}
+        need(get == post["outcome"] and all(call[2] == effective for call in calls[-2:]),
+             "List binding disagreement")
+    before = len(calls)
+    for raw in ("includeSystem", "includeSystem=", "includeSystem=True", "includeSystem=1",
+                "includeSystem=true&include%53ystem=true", "include-system=true", "type=Post"):
+        need(invoke("core/list", listing, "GET", raw) == 400, raw)
+    for raw in (r'{"arguments":{"includeSystem":false,"include\u0053ystem":true}}',
+                '{"arguments":{"includeSystem":true,"includeSystem":true}}'):
+        try:
+            request = loads(raw)
+        except ValueError as exc:
+            need(str(exc) == "duplicate JSON key", "expected malformed-request")
+        else:
+            invoke("core/list", listing, "POST", request)
+    need(len(calls) == before, "invalid List dispatched")
 
     fields = {"count": {"type": "model.integer", "default": 8},
               "tag": {"type": "array", "items": {"type": "string"}, "optional": True},
