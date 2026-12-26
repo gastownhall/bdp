@@ -83,6 +83,7 @@ class Mounted(unittest.TestCase):
         for bad in ({"version": "0.2.3-rc.7.1"},
                     {"version": "0.2.3-rc.8"},
                     {"version": "0.2.3-rc.8.1"},
+                    {"version": "0.2.3-rc.8.1.1"},
                     {"links": {"serviceMeta": self.url + "/sys/capabilities"}}):
             self.responses["/store/"] = (200, root | bad)
             self.events.clear()
@@ -656,6 +657,21 @@ class Mounted(unittest.TestCase):
         self.install("core", "list", "other/list")
         self.assertIn("ambiguous", self.invoke("list", status=5))
         self.assertFalse(any(e[0] == "POST" for e in self.events))
+
+    def test_dedicated_core_bindings_are_not_call_commands(self):
+        manifest = Path(__file__).resolve().parents[1] / "specs/generated/set1/manifest.json"
+        pins = json.loads(manifest.read_text())["authorities"]
+        names = ("types", "operations", "revisions", "changes", "export", "import", "invoke")
+        for name in names:
+            row = self.install("core", name, "relocated/" + name)
+            row["body"]["packageAuthority"] = pins["core"]
+        self.assertEqual(self.invoke("--help").strip(), "")
+        for name in names:
+            self.assertIn("unknown operation", self.invoke("reflected", "core", name, status=1))
+        self.assertIn("unknown operation", self.invoke("invoke", status=1))
+        self.assertFalse(any(e[0] == "POST" for e in self.events))
+        row["body"]["packageAuthority"] = pins["stdlib"]
+        self.assertEqual(self.invoke("--help").strip(), "invoke")
 
     def test_current_standard_packages(self):
         root = Path(__file__).resolve().parents[1]
