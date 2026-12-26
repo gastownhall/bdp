@@ -15,10 +15,10 @@ from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls, permits_get
 from model_installation import check_kernel
-from model_presence_examples import check_presence
+from model_presence_examples import check_list_presence, check_presence
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "0ddd60afccfa42fb604af40d80448e20b8abe4f47db4ea1fae0bd0c8072f4248"
+INDEX = "c060af9375368ae337c1e1913df66ea996204e1d8f1a3c4b6b20466323789749"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -132,6 +132,7 @@ def check(directory):
     )}
     need(retired.isdisjoint(operations), "unexpected former Issue operation")
     definitions = loads(payload["set1.schema.json"])["$defs"]
+    check_list_presence(core["list"]["parameters"], definitions["core.list.arguments"])
     comment = definitions["annotation.addComment.arguments"]
     need(set(comment["required"]) == {"target", "body"}
          and comment["properties"]["target"] == {"$ref": "#/$defs/core.ref__model.Bead"}

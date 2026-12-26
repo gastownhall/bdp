@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`d87f84236320b7845e9920d420927a14f8a96e75d02d79f86e56b67598427188`.
+`b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -88,7 +88,7 @@ outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requi
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect d87f84236320b7845e9920d420927a14f8a96e75d02d79f86e56b67598427188
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257
 diff -qr specs/generated/combined OUT
 ```
 
