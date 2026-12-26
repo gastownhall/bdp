@@ -78,6 +78,15 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     grade(data)
 
+    def test_matching_wrong_partial_exit(self):
+        for code in (0, 4, 5):
+            with self.subTest(code=code):
+                data = fixture()
+                for side in ("native", "projected"):
+                    data["partial"][side]["exit"] = code
+                with self.assertRaisesRegex(ValueError, "native exit 1"):
+                    grade(data)
+
     def test_unavailable(self):
         data = fixture()
         side = data["close"]["projected"]
