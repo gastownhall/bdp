@@ -48,7 +48,7 @@ def main():
     elif command in ("packages", "openapi"):
         runs = [[command, *args]]
     else:
-        raise SystemExit("usage: scripts/lumen.py [check | packages ... | openapi ...]")
+        raise SystemExit("usage: scripts/run-lumen.py [check | packages ... | openapi ...]")
 
     with tempfile.TemporaryDirectory() as tmp:
         with verified_archive(tmp) as archive:

@@ -82,7 +82,8 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-The original producer was Lumen `e912b1ed51b13911a18925e62bf26e85b9af2837`.
+Lumen `e912b1ed51b13911a18925e62bf26e85b9af2837` produced two identical
+outputs for the original RC8.1 build.
 The [current engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
 all 23 files in both profiles byte for byte. The recorded upstream Python CI
 result is informational. This snapshot has no release tag.
