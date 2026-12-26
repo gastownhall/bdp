@@ -114,7 +114,8 @@ a separately reviewed, pinned copy of shadow.py from outside the candidate.
 Run in an isolated environment with Python 3.11 and the trusted reviewer's
 jsonschema 4.25.1 installation. Keep network access off for replay and apply
 resource limits to untrusted data. The reader uses only fixed paths in the
-local Git object database. It does not check out or import candidate code.
+local Git object database. It checks the full RC8 source and payload roster
+for each profile. New paths require independent review of the roster. It does not check out or import candidate code.
 
 From the repository containing the candidate objects, set REVIEW to the
 absolute directory of that independent copy and HEAD_SHA to a full commit ID.
