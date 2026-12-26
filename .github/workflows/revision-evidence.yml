@@ -48,8 +48,13 @@ jobs:
             jq -r '.closingIssuesReferences | "Reported references \(.totalCount)", (.nodes[] | "- " + .url)' refs.json
             echo 'Review scope and any pending retarget manually. This snapshot authorizes no closures.'
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: failure()
-        run: echo '::warning title=Closure review incomplete::Refresh the PR and verify current closing references.'
+      - if: always()
+        env:
+          PRIOR_STATUS: ${{ job.status }}
+        run: |
+          if [ "$PRIOR_STATUS" != success ]; then
+            echo '::warning title=Closure review incomplete::Refresh the PR and verify current closing references.'
+          fi
 
   revision-report:
     runs-on: ubuntu-latest
@@ -96,8 +101,13 @@ jobs:
         if: always()
         run: node conformance/rc8-client/revision-wire.mjs > "$RUNNER_TEMP/wire.jsonl"
       - name: Flag incomplete checks
-        if: failure()
-        run: echo '::warning title=Revision checks incomplete::Review failed steps and rerun after correction. This advisory job does not block merging.'
+        if: always()
+        env:
+          PRIOR_STATUS: ${{ job.status }}
+        run: |
+          if [ "$PRIOR_STATUS" != success ]; then
+            echo '::warning title=Revision checks incomplete::Review failed steps and rerun after correction. This advisory job does not block merging.'
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
