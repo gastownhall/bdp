@@ -16,6 +16,7 @@
     "format:check": "biome format .",
     "lint": "biome lint .",
     "spec:revision": "node scripts/canonical-spec-revision.mjs",
+    "test:openapi-interop": "python3 conformance/openapi-interop/run.py",
     "test:markdown": "node --test scripts/markdown-schema.node-test.mjs",
     "test": "pnpm test:node",
     "test:node": "node --test \"scripts/**/*.node-test.mjs\"",
