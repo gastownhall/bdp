@@ -54,6 +54,10 @@ def check_pair(name, pair):
                 "invalid exit or commits")
     if name not in ("partial", "tracks", "guard"):
         require(native["exit"] == 0, "native control failed")
+    if name == "partial":
+        # Native bd closes the eligible Issue and reports the blocked one.
+        # Two clients agreeing on an incorrect exit do not establish parity.
+        require(native["exit"] == 1, "partial close must retain native exit 1")
     before, after = native["before"], native["after"]
     if name == "guard":
         require(native["exit"] != 0 and exact(before, after) and native["commits"] == [],
