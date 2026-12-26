@@ -1,7 +1,13 @@
 """Offline only. Destructive mutations target copies of the normalized observations."""
 
+import sys
 import unittest
 from copy import deepcopy
+from pathlib import Path
+
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "witness"
 
 from .core_evidence import encode
 from .delivery import (check_delivery, check_exit, check_observations, deletion,
@@ -115,3 +121,7 @@ class Delivery(unittest.TestCase):
                     bad = deepcopy(deletes)
                     bad[name][field] = value
                     self.assertRaises(ValueError, check_observations, mount, targets, bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
