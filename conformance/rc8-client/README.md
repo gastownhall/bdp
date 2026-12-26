@@ -57,3 +57,9 @@ reviver source support. Do not parse and reserialize either input first.
 The fixture checks the entire value against independently fixed numbers,
 including equivalent exponent spelling. An explicit numeric precision
 limitation without stdout is recorded separately as unsupported.
+
+## Login outcomes
+
+[Manual-only and device-only capture checks](login.md) cover #1212.
+The offline example tests the grader. A client claim needs independent
+observations from a separately authorized run.
