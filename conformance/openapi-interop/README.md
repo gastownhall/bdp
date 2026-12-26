@@ -1,0 +1,56 @@
+# OpenAPI client interoperability
+
+This advisory target uses the pinned Lumen compiler and Hey API 0.99.0 to
+generate a Fetch SDK. TypeScript compiles the generated client and its
+consumer in strict mode. The target leaves the generated files untouched.
+
+## Reproduce
+
+From the repository root use Node 24 and Python 3.11. Set exactly one of
+`LUMEN_ARCHIVE` and `LUMEN_CHECKOUT` to an absolute path for the
+[reviewed compiler](../../scripts/lumen-toolchain/pin.json).
+See the [bundle instructions](../v3/COMBINED.md#reproduction-by-maintainers).
+
+```sh
+python3.11 -m venv /tmp/bdp-openapi-venv
+. /tmp/bdp-openapi-venv/bin/activate
+python -m pip install PyYAML==6.0.5 jsonschema==4.25.1
+npm ci --prefix conformance/openapi-interop --ignore-scripts --no-audit --no-fund
+npm run test:openapi-interop -- --fixture --negative
+```
+
+Each profile runs at the root and at `/v-bdp/` on ephemeral loopback ports.
+The static peer serves one Operation and one BeadType from the public
+combined inventory. Both SDKs read the same data. Each sends four GETs
+using the generated server URL, covering ordinary and inclusive List,
+Operations and Types. The runner checks the exact request sequence,
+RC8.1.1 headers, media, membership and response schemas. The generated
+document hashes vary with the port.
+
+For an existing anonymous disposable loopback service, use the combined
+profile with its actual port and mount. This requires a visible installation
+and small unpaginated JSON inventories.
+
+```sh
+npm run test:openapi-interop -- --base http://127.0.0.1:8080/v-bdp/ --negative
+```
+
+## Raw and assisted paths
+
+Show and Revisions use in-memory Request capture only. The raw SDK encodes
+`a/b` as `a%2Fb` and an explicit trailing slash on a per-call base creates
+a double slash. The tests retain both observations so a generator change
+prompts review. Neither path goes to a listener.
+
+The [segment adapter](segments.ts) implements [Protocol §3.1](../../specs/src/protocol.lumen.md#s3-1)
+for these two operations and the two allowed loopback mounts. It validates
+the decoded ID, appends individually escaped parent segments to a per-call
+base and leaves the last segment for the SDK. A literal `%2F` becomes
+`%252F`. The shared base stays unchanged. These checks establish assisted
+URL construction only.
+
+The negative run rejects a stale manifest, wrong authority, independent
+Invoke endpoint, stale version header, malformed List resource and rebuilt
+SDK with a stale List route. The empty installation map exercises intrinsic
+reads only. Writes, installed Calls, streams, provider qualification and
+the full interoperability matrix remain separate.

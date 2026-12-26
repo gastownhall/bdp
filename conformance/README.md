@@ -578,3 +578,8 @@ Those are different properties, and conflating them is how a suite comes to over
 - A case that has **never been seen to fail is not yet evidence.** Each fix here was verified
   red-then-green: the fix removed, the case observed failing with the right diagnostic, the fix
   restored.
+
+## Generated clients
+
+Run the [OpenAPI interop target](openapi-interop/README.md) after changes to Lumen's
+BDP HTTP projection, the combined bundle, or the service's catalog or routes.
