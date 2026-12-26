@@ -9,6 +9,7 @@ module.exports = (validate) => {
   let now = 0,
     binding = 1,
     dispatches = 0;
+  const attempts = [];
   const cache = new Map();
   const path = "posts/newest/-/call?count=8";
   const noStore = { "Cache-Control": "no-store" };
@@ -24,6 +25,7 @@ module.exports = (validate) => {
       stream = false,
     } = {},
   ) {
+    attempts.push({ url, tag });
     if (!allowed || (stream && tag)) {
       const status = allowed ? 400 : 403;
       const code = allowed ? "invalid-parameter" : "forbidden";
@@ -91,9 +93,12 @@ module.exports = (validate) => {
     });
     const tag = first.headers.ETag;
     const before = dispatches;
+    const warm = attempts.length;
     now = 19;
     assert.equal(shared(url), first);
+    assert.equal(attempts.length, warm);
     const revalidated = origin(url, { tag });
+    assert.deepEqual(attempts.slice(warm), [{ url, tag }]);
     assert.equal(revalidated.status, 304);
     assert.deepEqual(Object.keys(revalidated.headers).sort(), ["Cache-Control", "ETag", "Vary"]);
     assert.ok(!Object.hasOwn(revalidated, "body"));
@@ -135,9 +140,15 @@ module.exports = (validate) => {
     }
     now = 20;
     assert.equal(shared(url, true), undefined);
+    const expired = attempts.length;
     const next = shared(url);
+    assert.deepEqual(attempts.slice(expired), [{ url, tag }]);
+    assert.equal(next.status, 200);
     assert.notEqual(next.headers.ETag, tag);
     assert.deepEqual(next.body.value, ["scheduled", ...first.body.value.slice(0, 7)]);
+    const updated = origin(url.split("?")[0], { method: "POST" });
+    assert.deepEqual(updated.body.outcome, next.body);
+    assert.deepEqual(updated.headers, noStore);
     binding++;
     const rebound = origin(url, { tag: next.headers.ETag });
     assert.equal(rebound.status, 200);
