@@ -79,7 +79,7 @@ when every offline example passes.
 |---|---|---|
 | revisions.json | Run the report and verification commands above | Actual schema acceptance on both profiles |
 | fidelity.txt | `python3.11 -B conformance/v3/revision_fidelity.py` | Inherited revision restrictions and pinned Show survive the compiler checks. Live reflection requires separate trusted descriptors. |
-| effects.txt | `python3.11 -B conformance/v3/revision_effects.py` | Synthetic state comparisons detect missing or unexpected writes. Supply receipt and bystander observations in both snapshots. |
+| effects.txt | `python3.11 -B conformance/v3/revision_effects.py` | Synthetic state comparisons detect missing or unexpected writes. The fresh unkeyed fixture requires empty receipts and a boolean bystander observation in both snapshots. |
 | wire.jsonl | `node conformance/rc8-client/revision-wire.mjs` with Node 24 | [Synthetic route contrasts](../rc8-client/revision-wire.md). The source pin identifies the fixture contract. Use the job head for the runner. |
 
 A real implementation claim needs identified client and service builds,
@@ -165,3 +165,5 @@ their timestamped digest before seeing results. Separate real defects from
 injected faults. Record misses, false alarms, ungraded cases, runtime and
 reviewer minutes by check and change class. Unknown paths or uncertain effects
 require broader review. No automatic merge, closure or policy change follows.
+
+The reader requires distinct completed jobs, completed steps, positive integer run and attempt identifiers, consistent runtime versions and the expected blocked observations with empty references. Verify the actual attempt independently. Matching job metadata alone cannot bind a downloaded artifact to an attempt. The inventory check verifies presence of the three companion files. Review their contents separately before relying on them.

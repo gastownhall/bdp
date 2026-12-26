@@ -3,7 +3,7 @@
 Each input uses a fresh versioned target, no dependents, no idempotency key
 and an isolated store. The observer supplies whole reads and durable snapshots.
 History is normalized oldest first, with id, rev, prev_rev, op and properties.
-The synthetic fixture records an explicit receipt list and a boolean
+The synthetic fixture records an empty receipt list for the fresh unkeyed fixture and a boolean
 bystander observation in both snapshots. These comparisons
 cannot establish dispatch timing or exclude writes rolled back between reads.
 """
@@ -42,7 +42,7 @@ def check(case, row):
     equal(sorted(after), ["history", "other"], "snapshot outputs")
     for snapshot in (before, after):
         other = snapshot["other"]
-        if (not isinstance(other, dict) or not isinstance(other.get("receipts"), list)
+        if (not isinstance(other, dict) or other.get("receipts") != []
                 or not isinstance(other.get("bystander"), bool)):
             raise ValueError("missing receipt or bystander observation")
     first, = before["history"]
@@ -160,7 +160,8 @@ def challenge(case, row):
 def missing_observations():
     # Two equally incomplete snapshots cannot demonstrate unchanged storage.
     case = ("update", "null", True)
-    for incomplete in (None, {}, {"receipts": []}, {"bystander": False},
+    for incomplete in (None, {}, {"receipts": [None], "bystander": False},
+                       {"receipts": ["unexpected"], "bystander": False}, {"receipts": []}, {"bystander": False},
                        {"receipts": None, "bystander": False}, {"receipts": [], "bystander": 0}):
         row = example(case)
         for side in ("before", "after"):

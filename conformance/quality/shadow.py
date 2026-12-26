@@ -1,6 +1,7 @@
 """Independent advisory #1329 replay. Run a reviewed copy outside the candidate."""
 import argparse
 import hashlib
+from decimal import Decimal
 import itertools
 import json
 import re
@@ -13,6 +14,14 @@ from jsonschema import Draft202012Validator
 from referencing import Registry
 
 BLOCKED = ("reflection", "wire", "state", "client", "provider", "interop")
+GAPS = {
+    "reflection": "Retain the revision intersection in live descriptors.",
+    "wire": "Reject null and pinned write targets with bare 400 before dispatch.",
+    "state": "Refusals preserve head, history and effects. Valid guards commit once.",
+    "client": "Use the compatible binding once, keeping guards separate from pins.",
+    "provider": "Demonstrate guarded writes and pinned reads on both mounts.",
+    "interop": "Correlate argv, HTTP, exit and durable effects on both mounts.",
+}
 PROFILES = ("set1", "combined")
 STEPS = {
     "closure-review": {"Refresh GitHub closing references"},
@@ -41,7 +50,7 @@ def invalid(token):
 
 
 def parse(data):
-    return json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
+    return json.loads(data, object_pairs_hook=unique, parse_constant=invalid, parse_float=Decimal)
 
 
 def digest(data):
@@ -149,11 +158,19 @@ def compare(rows, pins, cases):
     blocked = {"1329-" + layer: layer for layer in BLOCKED}
     require(len(rows) == 64 and {r["id"] for r in rows} == set(cases) | shared | set(blocked),
             "wrong case inventory")
+    runtime = rows[0]["evidence"]["inputs"]["python"]
+    require(re.fullmatch(r"3[.]11[.][0-9]+", runtime), "review Python version")
     for row in rows:
         key, e = row["id"], row["evidence"]
         require(row["issue"] == 1329 and row["layer"] == blocked.get(key, "schema"), key)
         require(all(e["inputs"][k] == v for k, v in pins.items()), "stale inputs")
         require(e["verdict"] == ("blocked" if key in blocked else "passed"), key)
+        require(e["inputs"]["python"] == runtime and e["inputs"]["jsonschema"] == "4.25.1",
+                "inconsistent runtime")
+        if key in blocked:
+            require(row["expected"] == GAPS[blocked[key]] and row["command"] is None
+                    and e.get("references") == []
+                    and e.get("observations") == "Requires separate public evidence", key)
         if key in cases:
             want, got = cases[key]
             require(want is got and row["expected"]["accepted"] is want
@@ -165,10 +182,17 @@ def compare(rows, pins, cases):
 def inventory(jobs, head):
     require(len(jobs) == len(STEPS) and {j["name"] for j in jobs} == set(STEPS),
             "missing or duplicate job")
+    identifiers = [j["id"] for j in jobs]
+    require(all(type(i) is int and i > 0 for i in identifiers)
+            and len(set(identifiers)) == len(jobs), "invalid job identities")
     for job in jobs:
+        require(job["status"] == "completed" and job["workflow_name"] == "Revision evidence pilot",
+                "wrong workflow or pending job")
+        for field in ("run_id", "run_attempt"):
+            require(type(job[field]) is int and job[field] > 0, "invalid " + field)
         require(job["head_sha"] == head and job["conclusion"] == "success", "job incomplete")
         steps = job["steps"]
-        require(all(s["conclusion"] == "success" for s in steps)
+        require(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps)
                 and STEPS[job["name"]] <= {s["name"] for s in steps}, "incomplete steps")
 
 
@@ -187,7 +211,7 @@ def hosted(folder, run, pins, cases):
             "mixed runs or attempts")
     artifact, = artifacts["artifacts"]
     origin = artifact["workflow_run"]
-    require(origin["id"] == run and origin["head_sha"] == pins["commit"]
+    require(type(origin["id"]) is int and origin["id"] == run and origin["head_sha"] == pins["commit"]
             and artifact["name"] == "revision-evidence" and artifact["expired"] is False,
             "stale or wrong artifact")
     path = folder / f"{run}.zip"
