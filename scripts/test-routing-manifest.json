@@ -328,6 +328,12 @@
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
     },
     {
+      "path": "conformance/v3/test_publication_rehearsal.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline authority, import and protected version reference checks."
+    },
+    {
       "path": "conformance/v3/issue/native-compat/test_operands.py",
       "runner": "python",
       "lane": "artifact",
