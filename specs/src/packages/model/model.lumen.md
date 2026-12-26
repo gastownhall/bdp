@@ -909,8 +909,18 @@ and MUST leave unsupplied inputs absent on the wire. See the
 
 #### [signature-binding] Bind a call by name
 
-An omitted parameter list is empty. A parameter is optional unless
-`required` is true. Bind the exact names in the Protocol arguments object,
+An omitted parameter list is empty. In an operation Signature, a declared
+parameter is required when `required` is absent or true. Only
+`required: false` permits omission without a default. This rule applies
+to operation inputs. It does not change Core's [service metadata
+binding](../core/wire.lumen.md#capabilities) for request or reply declarations.
+
+Interpret older Signatures under their original contract. When migrating
+from optional-by-default Signatures, materialize each missing `required`
+as false before conversion. Preserve explicit Booleans. Never infer the
+version from a missing key or reinterpret a frozen descriptor in place.
+
+Bind the exact names in the Protocol arguments object,
 including when the object is empty. Optionality allows omission. Only
 the schema can admit an explicit null. Reject duplicate names, unknown
 arguments and required inputs still absent after defaulting as specified by

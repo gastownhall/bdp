@@ -105,7 +105,7 @@ def check_parameters(source, reflected):
     require(list(source) == [p["name"] for p in reflected], "parameter order")
     for param in reflected:
         field = source[param["name"]]
-        require(param.get("required", False) is (not field.get("optional", False)), "requiredness")
+        require(param.get("required", True) is (not field.get("optional", False)), "requiredness")
         require(("default" in field) == ("default" in param)
                 and value_key(field.get("default")) == value_key(param.get("default")), "default")
 
@@ -135,7 +135,7 @@ operations:
     closure = tuple((alias, dep["version"], dep["authority"]) for alias, dep in header["imports"].items())
     source = header["operations"]["write"]["parameters"]
     params = [{"name": "value", "type": {"kind": "any"}, "required": True, "default": None},
-              {"name": "audit", "type": {"kind": "scalar", "of": "bool"}, "default": False},
+              {"name": "audit", "type": {"kind": "scalar", "of": "bool"}, "required": False, "default": False},
               {"name": "label", "type": {"kind": "scalar", "of": "string"}, "required": False}]
     check_parameters(source, params)
     for index, key, value in [(0, "required", False), (1, "default", 0), (2, "default", None)]:
