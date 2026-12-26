@@ -82,15 +82,32 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-The unissued Protocol review sources in this tree and
 Lumen `e912b1ed51b13911a18925e62bf26e85b9af2837` produced two identical
-outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requires access
-to that compiler. With its Python directory on PYTHONPATH run
+outputs for the original RC8.1 build.
+The [current engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
+all 23 files in both profiles byte for byte. The recorded upstream Python CI
+result is informational. This snapshot has no release tag.
+
+Regeneration needs Python 3.11, PyYAML 6.0.5, jsonschema 4.25.1 and access to
+the pinned compiler. The compiler is external. Choose **one** input below.
+An archive needs no Lumen checkout. Maintainers can produce it with
+`python3.11 scripts/package-python.py /tmp/producer.zip` in the pinned Lumen checkout.
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257
+export LUMEN_ARCHIVE=/tmp/producer.zip
+# Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
+python3.11 scripts/run-lumen.py check
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257
 diff -qr specs/generated/combined OUT
 ```
+
+The runner verifies the exact ZIP digest and embedded commit, then runs
+the unpacked compiler in isolation. Use `python3.11 scripts/run-lumen.py openapi --help`
+for the HTTP backend. To refresh the pin, use a clean reviewed Lumen checkout
+and its completed upstream Python workflow run. With GitHub CLI access run
+`python3.11 scripts/lumen-toolchain/refresh.py /path/to/lumen RUN_ID`,
+then repeat the checks above against the new input. The refresh updates only
+the receipt. Public contract checks continue to use committed outputs.
 
 When inputs change, review the new authority closure, member names,
 schema and relationship targets before updating the index and digest.
