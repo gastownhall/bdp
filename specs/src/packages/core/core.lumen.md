@@ -317,6 +317,14 @@ Identify Core by authority and member. Keep GET Call for compatible
 arguments such as `limit` and `includeSystem` and POST Call for the whole signature.
 Lower to the intrinsic only under Protocol's equivalence rule.
 
+All five List inputs (`where`, `sort`, `limit`, `select` and `includeSystem`)
+are optional. The installed Signature MUST declare `required: false` on
+each. Only `includeSystem` has a default, the Boolean `false`. Its Lumen
+initializer makes it optional. A required parameter with the same default
+would be a different Signature. When the caller omits `includeSystem`,
+leave it absent on the wire. The service applies the default. Explicit
+`null` is invalid.
+
 ```lumen!
 ---extern.bdp.limits: ListLimits
 ---bdp.path: core/list

@@ -1,4 +1,4 @@
-"""Offline operation presence checks against the published Common package pairs."""
+"""Offline operation presence checks for Core List and the published Common package pairs."""
 import json
 from pathlib import Path
 
@@ -33,6 +33,46 @@ def validate(fields, schema, supplied, expected):
     if valid:
         require(value_key(effective) == value_key(expected), "effective arguments")
     require(value_key(supplied) == before, "changed wire input")
+
+
+def check_list_presence(fields, arguments):
+    """Core List has no members file. Check each bundle against the declared contract."""
+    names = ("where", "sort", "limit", "select", "includeSystem")
+    expected = {name: {"optional": True} for name in names}
+    expected["includeSystem"]["default"] = False
+    require(tuple(fields) == names, "Core List parameters")
+    require(all(field.get("optional") is True for field in fields.values()), "Core List optional")
+    parameters = reflect(fields)
+    check_parameters(expected, parameters)
+    require(arguments.get("required", []) == [], "Core List required arguments")
+    props = arguments["properties"]
+    require(props.keys() == expected.keys(), "Core List argument names")
+
+    def reject_change(index, replacement, reason):
+        changed = parameters.copy()
+        changed[index] = replacement
+        rejected(lambda: check_parameters(expected, changed), reason)
+
+    for index, name in enumerate(names):
+        require(value_key(literal(props[name])) == value_key(literal(expected[name])),
+                "Core List argument default " + name)
+        # Omission still binds when a required input has a default. Test the
+        # declaration independently, including the implicit required case.
+        original = parameters[index]
+        implicit = {"name": name, **literal(original)}
+        for bad in (implicit, dict(original, required=True)):
+            reject_change(index, bad, "requiredness")
+        wrong = ({"name": name, "required": False} if name == "includeSystem"
+                 else dict(original, default=False))
+        reject_change(index, wrong, "default")
+    for bad in (True, 0, None):
+        reject_change(-1, dict(parameters[-1], default=bad), "default")
+
+    schema = Draft202012Validator(arguments)
+    validate(fields, schema, {}, {"includeSystem": False})
+    for flag in (False, True):
+        validate(fields, schema, {"includeSystem": flag}, {"includeSystem": flag})
+    validate(fields, schema, {"includeSystem": None}, None)
 
 
 def check_presence(directory):
@@ -125,4 +165,11 @@ def check_presence(directory):
 
 
 if __name__ == "__main__":
-    check_presence(Path(__file__).resolve().parents[2] / "specs/generated/combined")
+    generated = Path(__file__).resolve().parents[2] / "specs/generated"
+    for profile in ("set1", "combined"):
+        directory = generated / profile
+        core = yaml.safe_load((directory / "core.yaml").read_bytes())
+        definitions = json.loads((directory / "set1.schema.json").read_bytes())["$defs"]
+        check_list_presence(core["operations"]["list"]["parameters"], definitions["core.list.arguments"])
+        print(f"Verified {profile} Core List presence and defaults")
+    check_presence(generated / "combined")

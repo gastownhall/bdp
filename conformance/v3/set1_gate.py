@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
+from model_presence_examples import check_list_presence
 from public_set1 import check, load, require
 
 HERE = Path(__file__).resolve().parent
@@ -166,7 +167,10 @@ def main():
     folder = ROOT / "specs/generated/set1"
     pin = (HERE / "set1.sha256").read_text().strip()
     manifest, files = load(folder, pin)
-    projection = Projection(consistency(manifest, files))
+    docs = consistency(manifest, files)
+    check_list_presence(docs["core"]["operations"]["list"]["parameters"],
+                        json.loads(files["set1.schema.json"])["$defs"]["core.list.arguments"])
+    projection = Projection(docs)
     if args.access_schema is not None:
         try:
             schema = projection.access_schema(args.access_schema, args.mode)
