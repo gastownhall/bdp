@@ -106,3 +106,61 @@ base to the default branch can activate them. For partial coverage use
 a related issue link and name the remaining work. After landing, verify the
 resulting tree and its checks before crediting the issue. The advisory jobs
 cannot edit or close issues.
+
+## Independent advisory replay
+
+The pilot reporter and its controls can change together. A reviewer should use
+a separately reviewed, pinned copy of shadow.py from outside the candidate.
+Run in an isolated environment with Python 3.11 and the trusted reviewer's
+jsonschema 4.25.1 installation. Keep network access off for replay and apply
+resource limits to untrusted data. The reader uses only fixed paths in the
+local Git object database. It does not check out or import candidate code.
+
+From the repository containing the candidate objects, set REVIEW to the
+absolute directory of that independent copy and HEAD_SHA to a full commit ID.
+
+```sh
+(cd "$REVIEW" && python3.11 -B shadow_controls.py)
+python3.11 -I -B "$REVIEW/shadow.py" "$HEAD_SHA"
+```
+
+For the control suite, run from the trusted directory with a clean Python
+environment and use `python3.11 -B shadow_controls.py` so it can import the
+adjacent reader. Run the reader itself with isolated imports.
+
+For a hosted comparison, use the GitHub Actions run from the exact PR,
+repository and workflow. Check the current base, head and attempt separately.
+Download its metadata and digest-identified archive from GitHub, never from a
+link supplied in a report. Use a fresh private folder. Do not extract the zip.
+
+```sh
+api=repos/gastownhall/bdp/actions
+gh api "$api/runs/$RUN/jobs" > "$OUT/$RUN-jobs.json"
+gh api "$api/runs/$RUN/artifacts" > "$OUT/$RUN-artifacts.json"
+artifact=$(jq -er '.artifacts | select(length == 1) | .[0].id' "$OUT/$RUN-artifacts.json")
+gh api "$api/artifacts/$artifact/zip" > "$OUT/$RUN.zip"
+python3.11 -I -B "$REVIEW/shadow.py" "$HEAD_SHA" --folder "$OUT" --run "$RUN"
+```
+
+Only credit a successful full invocation. A missing record, stale snapshot,
+failed step, unsupported archive format or reader error needs investigation.
+The replay independently evaluates 56 typed inputs. It checks the identities
+of two additional shared rows and six blocked layers. It checks the presence
+of the other three files, without attesting their contents. A matching answer
+cannot prove which inputs the reporter actually ran. No reflection, HTTP,
+state, client, provider or interoperability pass follows.
+
+### Shadow measurement
+
+Keep one record per PR, head, base, body digest, closure snapshot, policy,
+exception set, run and attempt. Track integration evidence separately.
+Compare with a matching baseline. Keep inherited gaps visible without treating
+them as new failures. Record incomplete and skipped runs in the denominator.
+A changed policy, input or base requires another review. Always check legacy
+catalogs even when both current manifest digests agree.
+
+For prospective grading, a non-author records the expected obligations and
+their timestamped digest before seeing results. Separate real defects from
+injected faults. Record misses, false alarms, ungraded cases, runtime and
+reviewer minutes by check and change class. Unknown paths or uncertain effects
+require broader review. No automatic merge, closure or policy change follows.
