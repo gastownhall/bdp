@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import Ajv from "ajv/dist/2020.js";
 import {
   cases,
@@ -8,7 +10,7 @@ import {
   showTarget,
   writeTarget,
 } from "../conformance/rc8-client/cases.mjs";
-
+import { checkLoginMatrix } from "../conformance/rc8-client/login.mjs";
 import {
   checkNumbers,
   checkRoute,
@@ -328,3 +330,62 @@ for (const command of ["show", "list"]) {
     );
   });
 }
+
+test("login evidence requires both clients and both single-method offers", () => {
+  const script = fileURLToPath(new URL("../conformance/rc8-client/login.mjs", import.meta.url));
+  const matrix = JSON.parse(execFileSync(process.execPath, [script, "--example"]));
+  checkLoginMatrix(matrix);
+  assert.equal(matrix.length, 8);
+  assert.throws(() => checkLoginMatrix(matrix.slice(1)));
+  assert.throws(() => checkLoginMatrix(matrix.with(0, matrix[1])));
+  for (const { client, flow, base, rows } of matrix) {
+    assert.ok(["bd", "bdp"].includes(client));
+    const device = flow === "oauth-device";
+    const prefix = device
+      ? ["trusted", "device-start", "poll", "approved", "poll"]
+      : ["guide", "provisioned"];
+    for (const account of ["alice", "bob"]) {
+      const start = rows.findIndex(([kind, , who]) => kind === "acquired" && who === account);
+      assert.deepEqual(
+        rows.slice(start - prefix.length, start).map(([kind]) => kind),
+        prefix,
+      );
+      assert.deepEqual(rows.slice(start, start + 4), [
+        ["acquired", base, account],
+        ["read", `${base}-/capabilities`, account, 200, account],
+        ["read", `${base}sample`, account, 200, account],
+        ["result", account, "success"],
+      ]);
+    }
+    // Each omitted observation must fail even if all other cells pass.
+    for (let i = 0; i < rows.length; i++) {
+      const [removed] = rows.splice(i, 1);
+      assert.throws(() => checkLoginMatrix(matrix));
+      rows.splice(i, 0, removed);
+    }
+  }
+  for (const [event, index, value] of [
+    ["root", 4, "private"],
+    ["discover", 4, []],
+    ["gate", 3, 404],
+    ["trusted", 3, "https://example.org/other/"],
+    ["poll", 1, "issued"],
+    ["guide", 1, "auto-follow"],
+    ["acquired", 2, "bob"],
+    ["read", 3, 401],
+    ["conditional", 4, 200],
+    ["revoked", 4, 304],
+    ["revoked", 5, "tag-a"],
+    ["redirect", 2, "forwarded"],
+    ["audit", 1, { fallback: 1 }],
+  ]) {
+    const changed = structuredClone(matrix);
+    changed.flatMap((cell) => cell.rows).find(([kind]) => kind === event)[index] = value;
+    assert.throws(() => checkLoginMatrix(changed), /failed at event/);
+  }
+  matrix.at(-1).rows.push(["unexpected", "private-canary"]);
+  assert.throws(
+    () => checkLoginMatrix(matrix),
+    (error) => !error.message.includes("private-canary"),
+  );
+});
