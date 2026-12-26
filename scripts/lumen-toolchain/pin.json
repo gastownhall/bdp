@@ -1,8 +1,8 @@
 {
-  "commit": "6078fe46640b12b64b1b7cf6d98359544d449922",
-  "sha256": "11160d6200f2e3e5272c4842f8d6e2bc1e7368e1e88e49459db016eb3ba395d5",
+  "commit": "27817b71d920fd6740f9f8e9405aa40fe2bb46d6",
+  "sha256": "7dd3216e91d59cd7690787640556a2403b4744e5347059aacc26744da4782fa3",
   "pythonCI": {
-    "url": "https://github.com/donnabox/lumen/actions/runs/52011312840",
+    "url": "https://github.com/donnabox/lumen/actions/runs/52018868512",
     "result": "success"
   }
 }

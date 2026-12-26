@@ -608,7 +608,13 @@ class Model(unittest.TestCase):
         files = build(ROOT)
         defs = json.loads(files["set1.schema.json"])["$defs"]
         ops = json.loads(files["operations.json"])
-        self.assertEqual(len(ops), 12)
+        self.assertEqual(len(ops), 17)
+        self.assertEqual({k for k in ops if ops[k]["transport"] == "Dispatch"}, {"core/invoke"})
+        self.assertEqual(ops["core/invoke"]["intrinsic"], "call")
+        self.assertNotIn("core/call", ops)
+        for member in ("types", "operations", "revisions", "changes"):
+            self.assertEqual(ops["core/" + member]["transport"], "GET")
+            self.assertNotIn("requestFormat", ops["core/" + member])
         backup, restore = ops["core/export"], ops["core/import"]
         self.assertEqual(backup["transport"], "GET")
         self.assertNotIn("requestFormat", backup)

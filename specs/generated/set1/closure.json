@@ -454,6 +454,81 @@
   "core.list.limits": [
     "core.ListLimits"
   ],
+  "core.types.arguments": [],
+  "core.types.success": [
+    "core.rep__model.GraphType",
+    "model.GraphType"
+  ],
+  "core.rep__model.GraphType": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "core.Transaction",
+    "model.Authority",
+    "model.GraphType",
+    "model.Metadata",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.types.responseItem": [
+    "core.rep__model.GraphType",
+    "model.GraphType"
+  ],
+  "core.operations.arguments": [],
+  "core.operations.success": [
+    "core.rep__model.Operation",
+    "model.Operation"
+  ],
+  "core.rep__model.Operation": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "core.Transaction",
+    "model.Authority",
+    "model.Metadata",
+    "model.Operation",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.operations.responseItem": [
+    "core.rep__model.Operation",
+    "model.Operation"
+  ],
+  "core.revisions.arguments": [
+    "core.Cursor",
+    "core.unpinned__any",
+    "model.integer"
+  ],
+  "core.unpinned__any": [
+    "core.ref__any"
+  ],
+  "core.revisions.success": [
+    "core.Resource"
+  ],
+  "core.revisions.responseItem": [
+    "core.Resource"
+  ],
+  "core.changes.arguments": [
+    "core.Epoch",
+    "core.Ordinal",
+    "model.integer"
+  ],
+  "core.changes.success": [],
+  "core.changes.responseItem": [
+    "core.ChangeEvent"
+  ],
+  "core.invoke.arguments": [
+    "core.Request",
+    "core.unpinned__model.Operation",
+    "model.Operation"
+  ],
+  "core.unpinned__model.Operation": [
+    "core.ref__model.Operation",
+    "model.Operation"
+  ],
+  "core.invoke.success": [
+    "core.Reply"
+  ],
   "core.export.arguments": [],
   "core.export.success": [
     "core.ExportRecord"
@@ -489,9 +564,6 @@
     "model.Metadata",
     "model.PathString",
     "model.Rev"
-  ],
-  "core.unpinned__any": [
-    "core.ref__any"
   ],
   "core.Edit__any": [
     "core.JsonPatch"

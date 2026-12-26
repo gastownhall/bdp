@@ -13,7 +13,7 @@ module.exports = (validate) => {
     jsonl: "application/jsonl",
   };
   const scope = "urn:example:archive";
-  const version = "0.2.3-rc.8.1";
+  const version = "0.2.3-rc.8.1.1";
   const successor = "0.2.4";
   const root = {
     version,
@@ -85,6 +85,7 @@ module.exports = (validate) => {
     opened = false,
     key,
     pause,
+    address = "actions/report",
   }) {
     if (input !== json) return 415;
     // Parsed names and simple weighted media ranges, as in the GET fixture.
@@ -160,7 +161,7 @@ module.exports = (validate) => {
       kind: "call-enter",
       ordinal: frames.length + 1,
       outputFormat: format,
-      operation: { id: "actions/report" },
+      operation: { id: address },
     };
     const streamed = actual === "jsonl" || actual === "sse";
     const leave = {
@@ -546,4 +547,82 @@ module.exports = (validate) => {
     [scope, "A", [group[0], ["B", "three"]]],
   ])
     assert.notEqual(token, guard(...values));
+
+  // [call-target-only] Invoke has no forwarding endpoint. The report fixture
+  // deliberately has the same member name under another authority.
+  const catalog = require("../../../specs/generated/set1/operations.json");
+  const trusted = catalog["core/show"].packageAuthority;
+  const installed = new Map([
+    ["actions/report", { packageAuthority: "other", memberName: "invoke", transport: "Call" }],
+  ]);
+  const grants = [];
+  function addressed(path, method, options, access = 200, capability = true) {
+    grants.push(path);
+    if (access !== 200) return access;
+    if (!capability) return 501;
+    if (path === "retired") return 410;
+    const op = installed.get(path);
+    if (!op) return 404;
+    if (op.packageAuthority === trusted && op.transport !== "Call" && op.memberName !== "show")
+      return { status: 405, allow: "" };
+    if (method !== "POST") return 405; // This report is not safe.
+    return call({ ...options, address: path });
+  }
+  const report = "actions/report";
+  const delivery = { key: "report-2", items: [false], wanted: "json" };
+  const snapshot = () => structuredClone({ dispatches, frames, receipts, attempts });
+  const start = snapshot();
+  // Direct Call with no installed Invoke and no preceding descriptor read.
+  assert.equal(addressed(report, "POST", delivery), 200);
+  assert.deepEqual(grants, [report]);
+  assert.deepEqual(dispatches.slice(start.dispatches.length), [
+    { arguments: {}, idempotencyKey: "report-2", outputFormat: "json" },
+  ]);
+  const emitted = frames.slice(start.frames.length);
+  assert.deepEqual(
+    emitted.map((f) => f.kind),
+    ["call-enter", "call-leave"],
+  );
+  assert.deepEqual(emitted[0].operation, { id: report });
+  const targetReply = {
+    callId: emitted[0].callId,
+    cause: "caller",
+    outcome: { kind: "success", value: [false] },
+  };
+  assert.equal(emitted[0].cause, targetReply.cause);
+  assert.equal(emitted[1].callId, targetReply.callId);
+  assert.equal(emitted[1].cause, targetReply.cause);
+  assert.deepEqual(emitted[1].outcome, targetReply.outcome);
+  assert.deepEqual(receipts.get(delivery.key), targetReply);
+  assert.equal(receipts.size, start.receipts.size + 1);
+  const settled = snapshot();
+  for (const name of [
+    "invoke",
+    "types",
+    "operations",
+    "revisions",
+    "changes",
+    "import",
+    "export",
+  ]) {
+    const path = "tools/" + (name === "invoke" ? "run" : name);
+    installed.set(path, catalog["core/" + name]);
+    for (const method of ["GET", "POST"]) {
+      for (const status of [401, 403, 404]) {
+        assert.equal(addressed(path, method, delivery, status, false), status);
+        assert.equal(addressed(path, method, delivery, status), status);
+      }
+      assert.equal(addressed(path, method, delivery, 200, false), 501);
+      assert.deepEqual(addressed(path, method, delivery), { status: 405, allow: "" });
+    }
+  }
+  assert.equal(addressed("unknown", "POST", delivery), 404);
+  assert.equal(addressed("retired", "POST", delivery), 410);
+  assert.equal(addressed(report, "POST", delivery, 403), 403);
+  assert.deepEqual(snapshot(), settled);
+  grants.length = 0;
+  assert.deepEqual(addressed(report, "POST", delivery), { format: "json", reply: targetReply });
+  assert.deepEqual(grants, [report]);
+  settled.attempts.push({ arguments: {}, idempotencyKey: "report-2", outputFormat: "json" });
+  assert.deepEqual(snapshot(), settled);
 };

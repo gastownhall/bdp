@@ -12,7 +12,7 @@ files:
 
 # Core
 
-[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [export](#export) · [import](#import) · [Wire formats](wire.lumen.md)
+[show](#show) · [list](#list) · [create](#create) · [update](#update) · [delete](#delete) · [types](#types) · [operations](#operations) · [revisions](#revisions) · [changes](#changes) · [invoke](#invoke) · [export](#export) · [import](#import) · [Wire formats](wire.lumen.md)
 
 Core defines application data behavior. It imports the
 [type vocabulary](../model/model.lumen.md) and supplies the exact
@@ -562,6 +562,91 @@ all. Use `bdp-page-size` for bounded delivery of the same stable result.
 Follow only Page `next` links. Refuse `after` as an unknown argument.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
+
+## types
+
+Read visible installed graph type descriptions.
+
+```lumen!
+---bdp.path: core/types
+readonly operation types() -> seq<rep<GraphType>>
+```
+
+Use [GET /-/types](../../protocol.lumen.md#s4-6). Include each visible
+installed BeadType and RelationshipType once, including abstract types.
+
+## operations
+
+Read visible installed operation descriptions.
+
+```lumen!
+---bdp.path: core/operations
+readonly operation operations() -> seq<rep<Operation>>
+```
+
+Use [GET /-/operations](../../protocol.lumen.md#s4-7). Include specialized
+members even when their Call suffix admits no methods. Exclude transient
+operations. Both indexes use whole representations for machine data,
+linked summaries for Markdown and the supplied next URL for paging.
+Keep page size and format in delivery controls.
+
+## revisions
+
+Read retained states of one local resource, including tombstones.
+
+```lumen!
+---bdp.path: core/revisions
+readonly operation revisions(target: unpinned<any>, after?: Cursor, limit?: integer) -> seq<Resource>
+```
+
+Use [GET /{id}/-/revisions](../../protocol.lumen.md#s4-4). Encode the
+unpinned local ID by segment. Pass the opaque cursor and positive window
+limit in the query when supplied. Follow the next Link for the opening
+snapshot. Preserve commit order and tombstones even for a deleted ID.
+
+## changes
+
+Catch up with the scope log or follow it.
+
+```lumen!
+---bdp.path: core/changes
+readonly operation changes(epoch?: Epoch, after?: Ordinal, limit?: integer) -> stream<ChangeEvent>
+```
+
+Use [GET /-/changes](../../protocol.lumen.md#s4-5). Preserve omission of
+`after` separately from zero. Require the epoch for a positive position.
+Deliver finite JSONL through the captured head or follow by SSE only
+when advertised. Honor the limit, epoch header, Last-Event-ID precedence
+and transaction boundaries in either applicable mode. Neither mode
+adds a terminal Reply.
+
+## invoke
+
+Describe one invocation of the addressed operation.
+
+```lumen!
+---bdp.path: core/invoke
+operation invoke(target: unpinned<Operation>, request: Request) -> Reply
+```
+
+### Requirements
+
+#### [core-invoke-binding] Use the addressed operation directly
+
+Bind `core/invoke` to [Call](../../protocol.lumen.md#s5-2). The target
+identifies a local operation by its actual unpinned ID. The logical
+Request and Reply describe whole JSON POST. Put the target in the URL
+and send the Request itself. Never serialize a pair of `target` and
+`request` around the target's arguments. For GET bind the target's own
+query arguments. Retain its native streaming, Page, outcome, error and
+correlation formats without wrapping them in a Reply.
+
+Use exactly the target's authorization and execution contract. Add no
+second invocation, cause, trace, retry, receipt or transaction. Neither
+a specialized member nor Invoke itself can be a Call target. Apply the
+[disclosure order](../../protocol.lumen.md#call-target-only) before
+reporting refusal. An operation outside Core named `invoke` does not
+acquire this binding.
 
 ## export
 

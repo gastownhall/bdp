@@ -158,10 +158,18 @@ test("the CLI names each published Set 1 member with its actual binding", () => 
   assert.deepEqual(rows.map(([, key]) => key).sort(), Object.keys(operations).sort());
   for (const [, key, binding] of rows) {
     // The single catalog transport for Show names its preferred lowering.
-    // Its installed Call remains available. Only the backups are exclusive.
+    // Its installed Call remains available.
     if (key === "core/show") {
       assert.equal(operations[key].transport, "GET");
       assert.equal(binding, "GET (preferred direct resource read) or Call");
+    } else if (key === "core/invoke") {
+      assert.equal(operations[key].transport, "Dispatch");
+      assert.equal(operations[key].intrinsic, "call");
+      assert.equal(binding, "Dispatch to the addressed operation (`call`)");
+    } else if (["core/types", "core/operations", "core/revisions", "core/changes"].includes(key)) {
+      const prefix = key === "core/revisions" ? "/{id}" : "";
+      assert.equal(operations[key].transport, "GET", key);
+      assert.equal(binding, `GET ${prefix}/-/${key.slice(5)}`, key);
     } else if (key === "core/export" || key === "core/import") {
       const method = key === "core/export" ? "GET" : "POST";
       assert.equal(operations[key].transport, method, key);

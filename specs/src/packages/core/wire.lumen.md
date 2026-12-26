@@ -8,7 +8,7 @@ implementation: partial
 
 These declarations complete the [Protocol](../../protocol.lumen.md) contract.
 Use the shared values of the [type system](../model/model.lumen.md).
-The five data operations are declared in [Core](core.lumen.md).
+The operations are declared in [Core](core.lumen.md).
 
 ```lumen!
 using model
@@ -1057,7 +1057,12 @@ type PageCapabilities {
 
 ### IntrinsicCapabilities
 
-Each entry describes an intrinsic offered by this service.
+Each entry describes an intrinsic offered by this service. Map `show`,
+`list`, `types`, `operations`, `revisions`, `changes`, `export` and `import`
+to the identically named Core member. Map `call` to [Invoke](core.lumen.md#invoke).
+There is no `invoke` capability or `core/call` alias. Discovery and
+capabilities bootstrap the service independently of Core. Page and import
+continuations use only the supplied URLs.
 
 ```lumen!
 type IntrinsicCapabilities {

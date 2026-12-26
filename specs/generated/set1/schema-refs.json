@@ -498,6 +498,77 @@
   "core.list.limits": [
     "core.ListLimits"
   ],
+  "core.types.arguments": [],
+  "core.rep__model.GraphType": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "core.Transaction",
+    "model.Authority",
+    "model.GraphType",
+    "model.Metadata",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.types.success": [
+    "core.rep__model.GraphType"
+  ],
+  "core.types.responseItem": [
+    "core.rep__model.GraphType"
+  ],
+  "core.operations.arguments": [],
+  "core.rep__model.Operation": [
+    "core.Provenance",
+    "core.StorageClass",
+    "core.Timestamp",
+    "core.Transaction",
+    "model.Authority",
+    "model.Metadata",
+    "model.Operation",
+    "model.PathString",
+    "model.ResourceId"
+  ],
+  "core.operations.success": [
+    "core.rep__model.Operation"
+  ],
+  "core.operations.responseItem": [
+    "core.rep__model.Operation"
+  ],
+  "core.unpinned__any": [
+    "model.Rev",
+    "model.Scope"
+  ],
+  "core.revisions.arguments": [
+    "core.Cursor",
+    "core.unpinned__any",
+    "model.integer"
+  ],
+  "core.revisions.success": [
+    "core.Resource"
+  ],
+  "core.revisions.responseItem": [
+    "core.Resource"
+  ],
+  "core.changes.arguments": [
+    "core.Epoch",
+    "core.Ordinal",
+    "model.integer"
+  ],
+  "core.changes.success": [],
+  "core.changes.responseItem": [
+    "core.ChangeEvent"
+  ],
+  "core.unpinned__model.Operation": [
+    "model.Rev",
+    "model.Scope"
+  ],
+  "core.invoke.arguments": [
+    "core.Request",
+    "core.unpinned__model.Operation"
+  ],
+  "core.invoke.success": [
+    "core.Reply"
+  ],
   "core.export.arguments": [],
   "core.export.success": [
     "core.ExportRecord"
@@ -523,10 +594,6 @@
   ],
   "core.create.success": [
     "core.rep__any"
-  ],
-  "core.unpinned__any": [
-    "model.Rev",
-    "model.Scope"
   ],
   "core.Edit__any": [
     "core.JsonPatch"

@@ -18,7 +18,7 @@ from model_installation import check_kernel
 from model_presence_examples import check_list_presence, check_presence
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "c060af9375368ae337c1e1913df66ea996204e1d8f1a3c4b6b20466323789749"
+INDEX = "5860e51cbfe05e6f14a8c6642f4e0fb6bd6877f1d55ac054ad9632d40ae9f349"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -106,13 +106,13 @@ def check(directory):
                 check_kernel({k: v for k, v in definitions.items() if k.startswith("model.")},
                              owners["model"], permits_get)
             # Only the standalone projection adds these non-asserting transfer hints.
-            for operation in ("core.list", "core.export", "stdlib.query"):
+            for operation in ("core.list", "core.types", "core.operations", "core.revisions", "core.export", "stdlib.query"):
                 need(subset[operation + ".success"].pop("x-bdp-sequence") is True, operation)
             records = subset["core.import.arguments"]["properties"]["records"]
             need(records.pop("x-bdp-sequence") is True, "import")
         need(all(combined[k] == v for k, v in subset.items()), file + " Set 1 mismatch")
     operations = loads(payload["operations.json"])
-    need(len(operations) == 59, "catalog size")
+    need(len(operations) == 64, "catalog size")
     check_revision_targets(loads(payload["set1.schema.json"]), operations)
     check_core_tags(loads(payload["set1.schema.json"]), operations)
     check_calls(payload, operations, owners, (ROOT / "specs/src/protocol.lumen.md").read_text())
