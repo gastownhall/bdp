@@ -292,6 +292,12 @@
       "reason": "Retained for the Rust subsumption inventory and historical replay only."
     },
     {
+      "path": "conformance/quality/advisory_test.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline revision notices distinguish new, inherited and unavailable evidence."
+    },
+    {
       "path": "conformance/v3/client/witness/test_cli_package.py",
       "runner": "python",
       "lane": "artifact",
