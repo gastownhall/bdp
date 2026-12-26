@@ -22,6 +22,7 @@ const item = inline({
 });
 const system = {
   name: "includeSystem",
+  required: false,
   type: { kind: "scalar", of: "bool" },
   default: false,
   metadata: { "extern.cli": { flag: "include-system" } },
@@ -30,6 +31,7 @@ const list = {
   parameters: ["where", "sort", "limit", "select"]
     .map((name, i) => ({
       name,
+      required: false,
       type: inline({
         $defs: defs,
         ...[
@@ -118,8 +120,30 @@ export function* cases() {
         response: response([{ id: { id: 7 }, type: "note" }]),
         expected: "uncertain",
       };
+      // Model signature-binding: omitted required means true, even on a
+      // defaulted parameter. Compare the declaration before sending arguments.
+      for (const [index, parameter] of list.parameters.entries()) {
+        const implicit = { ...parameter };
+        delete implicit.required;
+        for (const changed of [implicit, { ...parameter, required: true }]) {
+          const mode = changed.required ? "explicit" : "implicit";
+          yield {
+            ...good,
+            name: `${mode} required ${parameter.name}`,
+            signature: { ...list, parameters: list.parameters.with(index, changed) },
+            expected: "refused",
+          };
+        }
+      }
       for (const [name, signature] of [
         ["parameters", { ...list, parameters: [] }],
+        [
+          "added limit default",
+          {
+            ...list,
+            parameters: list.parameters.map((p) => (p.name === "limit" ? { ...p, default: 1 } : p)),
+          },
+        ],
         ["old signature", { ...list, parameters: list.parameters.slice(0, -1) }],
         [
           "wrong default",
@@ -133,15 +157,6 @@ export function* cases() {
               ...system,
               type: { kind: "scalar", of: "string" },
             }),
-          },
-        ],
-        [
-          "required",
-          {
-            ...list,
-            parameters: list.parameters.map((p) =>
-              p.name === "where" ? { ...p, required: true } : p,
-            ),
           },
         ],
         ["opaque element", { ...list, success: { kind: "sequence", element: inline({}) } }],

@@ -43,7 +43,8 @@ function observe(c) {
       system.default !== false ||
       system.type.kind !== "scalar" ||
       system.type.of !== "bool" ||
-      parameters.some((p) => p.required) ||
+      parameters.some((p) => p.required !== false) ||
+      parameters.some((p) => p !== system && Object.hasOwn(p, "default")) ||
       success.element.kind !== "json-type"
     )
       return trace;
@@ -84,6 +85,26 @@ function observe(c) {
     return { ...trace, outcome: "uncertain", explicitUncertainty: true };
   return { ...trace, outcome: "success", value: outcome.value };
 }
+test("List declaration and argument omission are distinct", () => {
+  const { signature } = Array.from(cases()).find((c) => c.name === "moved");
+  assert.deepEqual(
+    signature.parameters.map(({ name, required }) => [name, required]),
+    ["where", "sort", "limit", "select", "includeSystem"].map((name) => [name, false]),
+  );
+  const system = signature.parameters.find((p) => p.name === "includeSystem");
+  assert.equal(system.default, false);
+  // Even a required parameter can be omitted if the service supplies its
+  // default. That does not make the changed declaration an exact match.
+  const schema = localDefs["core.list.arguments"];
+  assert.equal(schema.properties.includeSystem.default, system.default);
+  const accepts = ajv.compile({ $defs: localDefs, ...schema });
+  for (const args of [{}, { includeSystem: false }, { includeSystem: true }]) {
+    const original = structuredClone(args);
+    assert.equal(accepts(args), true);
+    assert.deepEqual(args, original);
+  }
+  assert.equal(accepts({ includeSystem: null }), false);
+});
 for (const c of cases()) {
   test([c.mount || "/", c.request.method, c.name].join(" "), () => {
     const actual = observe(c);
