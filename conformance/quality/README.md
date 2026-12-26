@@ -167,3 +167,14 @@ reviewer minutes by check and change class. Unknown paths or uncertain effects
 require broader review. No automatic merge, closure or policy change follows.
 
 The reader requires distinct completed jobs, completed steps, positive integer run and attempt identifiers, consistent runtime versions and the expected blocked observations with empty references. Verify the actual attempt independently. Matching job metadata alone cannot bind a downloaded artifact to an attempt. The inventory check verifies presence of the three companion files. Review their contents separately before relying on them.
+
+### Submitter feedback
+
+On each push, open, reopen or edit, check the latest Revision evidence pilot
+run. New or changed stale inputs and newly failing #1329 cases produce
+file annotations and summary entries. Unavailable comparisons are flagged
+without assigning blame. Identical failures on the event base appear as
+notices. Stale locks prevent schema comparison. For a source-only change,
+link the exact integrated regeneration for review. A corrected head gets
+a fresh result. Old run annotations remain in history. No PR comments,
+notification delivery or merge restrictions are configured here.

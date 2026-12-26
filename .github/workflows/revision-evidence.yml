@@ -48,6 +48,8 @@ jobs:
             jq -r '.closingIssuesReferences | "Reported references \(.totalCount)", (.nodes[] | "- " + .url)' refs.json
             echo 'Review scope and any pending retarget manually. This snapshot authorizes no closures.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: echo '::warning title=Closure review incomplete::Refresh the PR and verify current closing references.'
 
   revision-report:
     runs-on: ubuntu-latest
@@ -60,11 +62,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.11"
       - run: python -m pip install -r conformance/v3/client/requirements.txt
+      - name: Compare revision inputs with the PR base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -B conformance/quality/advisory_test.py
+          python -B conformance/quality/advisory.py "$BASE_SHA" "$HEAD_SHA"
       - name: Report actual Core arguments and evidence gaps
         run: |
           python -B conformance/quality/revisions.py --summary "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/revisions.json"
@@ -85,6 +95,9 @@ jobs:
       - name: Challenge synthetic HTTP observations
         if: always()
         run: node conformance/rc8-client/revision-wire.mjs > "$RUNNER_TEMP/wire.jsonl"
+      - name: Flag incomplete checks
+        if: failure()
+        run: echo '::warning title=Revision checks incomplete::Review failed steps and rerun after correction. This advisory job does not block merging.'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
