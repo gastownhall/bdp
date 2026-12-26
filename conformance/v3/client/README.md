@@ -135,3 +135,36 @@ evidence. Neither the example nor a passing file establishes coverage.
 This narrow fixture leaves other routes, remote names, array conversion,
 cascade consent, direct Call defaults and full response validation outside
 the check. It leaves the frozen suite and its scores unchanged.
+
+### Offline RC8 delivery contrasts
+
+From this directory run `python3.11 -B -m unittest witness.test_delivery`.
+This uses normalized observations and destructive mutations only. No server,
+client process or terminal is started. Apply the same expectations independently
+to bd on its BDP route and bdp. Neither implementation earns credit here.
+
+* [CLI §10](../../../specs/src/bdp-cli.lumen.md#10-errors-exit-status-outcome-rendering)
+  and [the existing exit matrix](EXITS.md) supply the BDP statuses, bare
+  Problems, dispatched outcomes and lost reply. Keep the [native close and
+  missing-update cases](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/cmd/bd/protocol/exit_codes_test.go)
+  and [native guard-only status](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/cmd/bd/update.go#L973-L988)
+  on their own route. Status alone establishes no effect.
+* Use the Core fixture above with positional hints removed. Keep named
+  flags. The unrelated echo target remains flag-only. Include all application
+  attempts. Mixed Show aggregation stays ungraded. Reuse the existing
+  repeated guard checks with their before and after reads.
+* The additional Delete rows use independent versioned fixtures. In the
+  two dependent cases a registered policy adds child. The caller can
+  delete both but supplied no cascade consent. Record allocated revisions
+  and resource change events separately from invocation frames. The direct
+  HTTP omission control has no argv or process status.
+* For output delivery use the unsafe rename operation from the exit
+  matrix with tracing enabled, and a direct GET of item. Record argv
+  after scope selection, terminal attachment, exact application attempts,
+  projected enter and leave fields, exit, delivery mode and both output
+  channels as bytes. The fixed Show response has body "v" and no pin.
+  JSON remains machine output on terminals. A requested Markdown Call
+  can [settle as a JSON failure](../../../specs/src/protocol.lumen.md#call-format-selection).
+  Do not synthesize frames from the request. Missing trace access blocks
+  that comparison. Retired option usage produces no application traffic.
+  These examples do not grade native presentation or the frozen suite.
