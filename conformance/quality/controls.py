@@ -18,6 +18,10 @@ class Evidence(unittest.TestCase):
         cls.pins = r.inputs()
         cls.rows = r.report(cls.pins)
 
+    def test_compiler_matches_engineering_pin(self):
+        receipt = json.loads((r.ROOT / "scripts/lumen-toolchain/pin.json").read_bytes())
+        self.assertEqual(self.pins["declaredCompiler"], receipt["commit"])
+
     def test_coverage(self):
         self.assertEqual(len(self.rows), 64)
         self.assertEqual(len({row["id"] for row in self.rows}), 64)

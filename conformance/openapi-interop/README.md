@@ -29,7 +29,9 @@ document hashes vary with the port.
 
 For an existing anonymous disposable loopback service, use the combined
 profile with its actual port and mount. This requires a visible installation
-and small unpaginated JSON inventories.
+and small unpaginated JSON inventories. Keep the snapshot stable across
+requests. Each inventory must have unique IDs and match the revision
+values or omissions in inclusive List.
 
 ```sh
 npm run test:openapi-interop -- --base http://127.0.0.1:8080/v-bdp/ --negative

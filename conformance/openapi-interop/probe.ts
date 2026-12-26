@@ -28,7 +28,43 @@ function expected(route: string) {
   };
 }
 
+type Identity = { id: { id: string; rev?: unknown } };
+
+function compare(inclusive: Identity[], ...groups: Identity[][]) {
+  const pins = new Map(inclusive.map(row => [row.id.id, row.id.rev]));
+  check(pins.size === inclusive.length, "duplicate inclusive ID");
+  for (const group of groups) {
+    const seen = new Set<string>();
+    for (const {id} of group) {
+      check(!seen.has(id.id), "duplicate ID");
+      seen.add(id.id);
+      check(pins.has(id.id), "List missing " + id.id);
+      check(pins.get(id.id) === id.rev, "revision mismatch");
+    }
+  }
+}
+
+function challenge() {
+  const current = {id: {id: "a"}};
+  const pinned = {id: {id: "a", rev: "r1"}};
+  const changed = {id: {id: "a", rev: "r2"}};
+  compare([pinned], [pinned]);
+  for (const [list, rows, reason] of [
+    [[current], [current, current], "duplicate ID"],
+    [[current], [pinned], "revision mismatch"],
+    [[pinned], [current], "revision mismatch"],
+    [[pinned], [changed], "revision mismatch"],
+  ] as const) {
+    try { compare([...list], [...rows]); } catch (error) {
+      if (error instanceof Error && error.message === reason) continue;
+      throw error;
+    }
+    throw Error("undetected " + reason);
+  }
+}
+
 async function probe() {
+  challenge();
   await checkSegments();
   const ordinary = (await list(expected("/-/list"))).data;
   const inclusive = (await list({
@@ -45,11 +81,8 @@ async function probe() {
     }
   }
   check(ops.length && catalog.length, "empty installation");
-  const ids = new Set(inclusive.map(row => row.id.id));
-  check(ids.size === inclusive.length && ids.size > ordinary.length, "includeSystem ineffective");
-  for (const row of [...ordinary, ...ops, ...catalog]) {
-    check(ids.has(row.id.id), "List missing " + row.id.id);
-  }
+  check(inclusive.length > ordinary.length, "includeSystem ineffective");
+  compare(inclusive, ordinary, ops, catalog);
   console.log(JSON.stringify([ordinary, inclusive, ops, catalog]));
 }
 

@@ -84,8 +84,9 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-Lumen `e912b1ed51b13911a18925e62bf26e85b9af2837` produced two identical
-outputs for the original RC8.1 build.
+Lumen `27817b71d920fd6740f9f8e9405aa40fe2bb46d6` produced both RC8.1.1
+profiles twice with identical bytes. The original RC8.1 build used
+`e912b1ed51b13911a18925e62bf26e85b9af2837`.
 The [RC8.1.1 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
 all 23 files in both profiles byte for byte. This snapshot has no release tag.
 
