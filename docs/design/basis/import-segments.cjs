@@ -467,6 +467,53 @@ module.exports = (schema, begin, history) => {
       assert.deepEqual(t.send(pending[1].next, data), finish);
       assert.deepEqual(t.published, last === "B" ? [a, row(last)] : []);
     }
+    // #1175. Fork from the same retained first segment. The sender learns
+    // the continuation only by replaying the lost 202 after restart.
+    for (const opts of [{ early: true }, { atomic: true }, { preview: true }]) {
+      const upload = transfer(base, opts);
+      const original = upload.send(initial, parts[0]);
+      const saved = upload.snapshot();
+      const resume = () => transfer(base, opts, structuredClone(saved));
+      const retry = resume();
+      const progress = retry.send(initial, parts[0], { now: 1 });
+      assert.deepEqual(progress, original);
+      assert.deepEqual(retry.snapshot(), saved);
+      assert.equal(progress[0], 202);
+      assert.equal(progress[1].receivedThrough, 100);
+      // This fixture publishes only one independent row early. Other
+      // implementations may retain any safe prefix through position 99.
+      const prefix = opts.early ? rows.slice(0, 1) : [];
+      assert.deepEqual(retry.published, prefix);
+      if (opts.early) assert.equal(progress[1].acceptedThrough, prefix.length);
+      else assert.ok(!Object.hasOwn(progress[1], "acceptedThrough"));
+
+      const url = progress[1].next;
+      const tail = encode([rows[100], end(101)]);
+      const settled = retry.send(url, tail, { now: 59 });
+      assert.equal(settled[0], 200);
+      assert.equal(settled[1].created, 101);
+      const committed = retry.snapshot();
+      const restarted = transfer(base, opts, structuredClone(committed));
+      assert.deepEqual(restarted.send(url, tail, { now: 61 }), settled);
+      assert.deepEqual(restarted.snapshot(), committed);
+      assert.deepEqual(restarted.published, opts.preview ? [] : rows.slice(0, 101));
+
+      // A malformed record at 101 cannot satisfy the pending reference.
+      const broken = resume();
+      const bad = "{broken}\n";
+      const failure = broken.send(url, bad, { now: 2 });
+      assert.equal(failure[0], 400);
+      if (opts.early) {
+        assert.equal(failure[1].offendingRecord, 101);
+        assert.equal(failure[1].partialReport.acceptedThrough, prefix.length);
+        assert.equal(failure[1].partialReport.created, prefix.length);
+      }
+      const retained = broken.snapshot();
+      const recovered = transfer(base, opts, structuredClone(retained));
+      assert.deepEqual(recovered.send(url, bad, { now: 3 }), failure);
+      assert.deepEqual(recovered.snapshot(), retained);
+      assert.deepEqual(recovered.published, prefix);
+    }
     const { send, published } = transfer(base);
     let key = initial;
     assert.deepEqual(send(initial, encode([open, ...rows.slice(0, 101)])), [413]);

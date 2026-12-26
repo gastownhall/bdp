@@ -184,6 +184,21 @@ module.exports = (wire, schema) => {
   const valid = (name, value) =>
     assert.ok(schema(name)(value), JSON.stringify(schema(name).errors));
   valid("Capabilities", caps);
+  // Both directions share a declaration shape with operation inputs but retain optional keys.
+  for (const direction of ["requestMetadata", "replyMetadata"]) {
+    for (const presence of [{}, { required: false }, { required: true }]) {
+      const fields = [{ name: "trace", type: { kind: "scalar", of: "bool" }, ...presence }];
+      valid("Capabilities", { ...caps, [direction]: fields });
+      const absent = {};
+      if (presence.required === true) assert.throws(() => bind(fields, absent), /missing required/);
+      else assert.deepEqual(bind(fields, absent), {});
+      assert.deepEqual(bind(fields, { trace: false }), { trace: false });
+      assert.throws(() => bind(fields, { trace: null }), /invalid value/);
+      if (direction === "requestMetadata")
+        assert.deepEqual(bind([{ ...fields[0], default: false }], absent), { trace: false });
+      assert.deepEqual(absent, {});
+    }
+  }
   // A hint cannot bring back a removed control or take over its replacement.
   for (const flag of ["workspace", "output-mode", "output-format", "include-system"]) {
     const advertised = structuredClone(caps);
@@ -562,7 +577,7 @@ module.exports = (wire, schema) => {
       const before = called.length;
       const entries = [
         ["accept", "application/json"],
-        ["bdp-version", "0.2.3-rc.8"],
+        ["bdp-version", "0.2.3-rc.8.1"],
         ...Object.entries(h).map(([k, v]) => [k.toLowerCase(), JSON.stringify(v)]),
       ];
       assert.deepEqual(fetchPublic(url, new Map(entries), reusable), result);
@@ -584,7 +599,7 @@ module.exports = (wire, schema) => {
       [["accept", "application/json"]],
       [
         ["accept", "application/json;q=0.9"],
-        ["bdp-version", "0.2.3-rc.8"],
+        ["bdp-version", "0.2.3-rc.8.1"],
       ],
     ]) {
       const before = called.length;

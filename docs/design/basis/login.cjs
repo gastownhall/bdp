@@ -14,7 +14,7 @@ module.exports = (validate, root) => {
   // method can complete. A denial never changes account or starts fallback.
   function attempt(doc, config, events) {
     const { base, account, methods, registration, issuerMetadata, response } = config;
-    if (doc.version !== "0.2.3-rc.8" || !validate("ServiceDescriptor")(doc)) return false;
+    if (doc.version !== "0.2.3-rc.8.1" || !validate("ServiceDescriptor")(doc)) return false;
     if (!doc.authentication || new URL(base).protocol !== "https:") return false;
     const [method] = doc.authentication.methods;
     const acquire = methods.get(method.flow);
@@ -117,6 +117,7 @@ module.exports = (validate, root) => {
       check({ ...manual, helper: "remote" }, {}, false, []);
       for (const doc of [
         { ...descriptor(manual), version: "0.2.3-rc.7.1" },
+        { ...descriptor(manual), version: "0.2.3-rc.8" },
         { version: root.version },
       ]) {
         events.length = 0;

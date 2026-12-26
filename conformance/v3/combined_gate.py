@@ -15,9 +15,10 @@ from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls, permits_get
 from model_installation import check_kernel
+from model_presence_examples import check_presence
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "425ec3ee163747ee042846102272bbe1444e22bdf6a3b15726dfe293d9a15d0a"
+INDEX = "738a7dee10ba3f346c9bb57c165b1931d73cefbc246bc6498e963dc5c1a9b952"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -113,6 +114,7 @@ def check(directory):
         need(row["packageAuthority"] == owners[name.split("/")[0]], name)
     members = {name: loads(payload[name + ".members.json"]) for name in PACKAGES}
     check_documents(ROOT, members, owners, payload, definitions)
+    check_presence(directory)
     negative_controls(members, owners, payload, ROOT)
     result = audit(owners, loads(payload["relationships.json"]), members, comment_owner="annotation", graph=True)
     need(result == {"links": {"issue": 28, "memory": 22, "annotation": 3}, "failures": []},

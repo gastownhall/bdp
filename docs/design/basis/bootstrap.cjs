@@ -3,7 +3,8 @@
 const assert = require("node:assert/strict");
 
 module.exports = (validate, choose) => {
-  const rc = "0.2.3-rc.8";
+  const rc = "0.2.3-rc.8.1";
+  const previous = "0.2.3-rc.8";
   const future = "0.2.4";
   const offers = ["text/markdown", "application/json"];
   const contracts = [rc, future].map((version) => ({
@@ -37,7 +38,7 @@ module.exports = (validate, choose) => {
     return { ...result, headers };
   }
   // Test representatives of the parsed exact version strings.
-  const exact = new Set([rc, future, "0.2.3", "0.2.3-rc.7.1"]);
+  const exact = new Set([rc, previous, future, "0.2.3", "0.2.3-rc.7.1"]);
   function serve(
     base,
     { selectors = [], account, accept, mutation = false, continuation, key, only } = {},
@@ -242,6 +243,17 @@ module.exports = (validate, choose) => {
     assert.equal(refused.status, 406);
     assert.equal(refused.body.code, "unsupported-version");
     assert.equal(calls.length, start);
+    // Ruling 66. A shared prerelease prefix does not confirm a contract.
+    for (const [only, want] of [
+      [previous, rc],
+      [rc, previous],
+    ]) {
+      for (const mutation of [false, true]) {
+        const reply = serve(base, { only, selectors: [want], mutation });
+        assert.deepEqual(reply, failure(406, "unsupported-version"));
+        assert.equal(calls.length, start);
+      }
+    }
     const allowed = "https://reader.example.org";
     for (const reply of [root, serve(base, { selectors: [rc], accept: "text/plain" })]) {
       const exposed = browser(allowed, reply);
@@ -262,6 +274,7 @@ module.exports = (validate, choose) => {
       [["0.2"], undefined, 400, "invalid-parameter"],
       [[rc, rc], undefined, 400, "invalid-parameter"],
       [["0.2.3"], undefined, 406, "unsupported-version"],
+      [[previous], undefined, 406, "unsupported-version"],
       [["0.2.3-rc.7.1"], undefined, 406, "unsupported-version"],
       [[rc], "text/plain", 406, "not-acceptable"],
     ]) {
@@ -332,5 +345,42 @@ module.exports = (validate, choose) => {
       { base, version: rc },
       { base, version: rc },
     ]);
+    // Old default with an explicit successor offer. Keep both versions
+    // advertised on confirmation. A failed confirmation permits no Call.
+    const versions = [previous, rc].map((version) => ({
+      version,
+      spec: "https://example.org/spec/" + version,
+    }));
+    const descriptor = (version) => ({
+      status: 200,
+      headers: { "BDP-Version": version },
+      body: { version, supportedVersions: versions },
+    });
+    for (const [first, confirmation, expected] of [
+      [descriptor(rc), null, true],
+      [descriptor(previous), descriptor(rc), true],
+      [serve(base, { only: previous }), null, false],
+      [descriptor(previous), descriptor(previous), false],
+      [descriptor(previous), { ...descriptor(rc), headers: descriptor(previous).headers }, false],
+      [descriptor(previous), { ...descriptor(rc), body: descriptor(previous).body }, false],
+      [descriptor(previous), failure(406, "unsupported-version"), false],
+    ]) {
+      const trace = [];
+      const confirmed = connect((selectors) => {
+        trace.push(["GET", base, ...selectors]);
+        return selectors.length ? confirmation : first;
+      });
+      const before = calls.length;
+      if (confirmed) {
+        const reply = serve(base, { selectors: [rc], mutation: true });
+        assert.equal(reply.status, 200);
+        trace.push(["POST", base + "actions/edit/-/call", reply.headers["BDP-Version"]]);
+      }
+      assert.deepEqual(calls.slice(before), expected ? [{ base, version: rc }] : []);
+      const wanted = [["GET", base]];
+      if (confirmation) wanted.push(["GET", base, rc]);
+      if (expected) wanted.push(["POST", base + "actions/edit/-/call", rc]);
+      assert.deepEqual(trace, wanted);
+    }
   }
 };

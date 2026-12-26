@@ -1,15 +1,15 @@
 package: issue
 version: 0.1.0-draft.1
-authority: urn:bdp:rc7:a7c137da57ce09035ff94066fc52d3b176574aca737c64c79eb3e94bcde4842f:issue
+authority: urn:bdp:rc7:108e6f9e625453702d166e87f6f52749c3c78ddbcd75461e07b090588cfc320f:issue
 imports:
   model:
-    authority: urn:bdp:rc7:ff4e455d5cab1b9fea7b2af3f4e6f5ecacb9461bc4ded14b2a16ddcd24a9d3d7:model
+    authority: urn:bdp:rc7:0d087ef9c841e6d0b80967b22de31a4811b8ba3f5097dca644ceb0bf894b7b26:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:ff4e455d5cab1b9fea7b2af3f4e6f5ecacb9461bc4ded14b2a16ddcd24a9d3d7:core
+    authority: urn:bdp:rc7:0d087ef9c841e6d0b80967b22de31a4811b8ba3f5097dca644ceb0bf894b7b26:core
     version: 0.2.3
   annotation:
-    authority: urn:bdp:rc7:370f318dbd1539769ea5a25faa30a6f35f0e20447c60e5ad0698523b52a535d8:annotation
+    authority: urn:bdp:rc7:eee90b987c89add8b7da33fb55d62fbc431af94bdf8c598ce1d0c313d9707ce5:annotation
     version: 0.1.0
 $metadata:
   extern.cli:

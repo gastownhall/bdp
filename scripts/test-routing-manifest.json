@@ -310,6 +310,12 @@
       "reason": "Offline Core CLI request, output and stored state evidence controls."
     },
     {
+      "path": "conformance/v3/client/witness/test_delivery.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline delivery, exit, target and Delete evidence checks."
+    },
+    {
       "path": "conformance/v3/client/witness/test_rc8_exits.py",
       "runner": "python",
       "lane": "artifact",

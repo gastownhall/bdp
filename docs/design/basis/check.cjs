@@ -438,7 +438,7 @@ try {
     assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3-rc.8",
+    version: "0.2.3-rc.8.1",
   };
   assert.ok(
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),

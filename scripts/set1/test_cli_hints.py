@@ -197,6 +197,36 @@ class CliHints(unittest.TestCase):
                 dispatch(index, alias)
         self.assertEqual(calls, ["actions/42", "tools/add", "actions/42"])
 
+        # Only the installed Operations are visible. Use a synthetic second
+        # binding without changing the catalog or its authored Memory mount.
+        remember = deepcopy(member)
+        remember["body"]["memberName"] = "remember"
+        remember["metadata"]["extern.cli"] = {"name": "remember", "aliases": ["/remember"]}
+        local = install("memory", "ops/17", remember)
+        saved = install("archive", "moved/91", remember)
+        short = ("remember",)
+        calls.clear()
+        for rows in ([local, saved], [saved, local]):
+            index = commands(rows, True)
+            self.assertEqual({words for words, ids in index.items() if len(ids) == 1},
+                             {("memory", "remember"), ("archive", "remember")})
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                dispatch(index, short)
+            dispatch(index, ("memory", "remember"))
+            dispatch(index, ("archive", "remember"))
+        self.assertEqual(calls, ["ops/17", "moved/91"] * 2)
+        relocated = install("library", "new/place", remember)
+        index = commands([local, relocated], True)
+        self.assertNotIn(("archive", "remember"), index)
+        self.assertEqual(index[short], {"ops/17", "new/place"})
+        self.assertEqual(relocated["metadata"][key], [
+            {"words": ["library", "remember"], "outside": False},
+            {"words": ["remember"], "outside": True},
+        ])
+        dispatch(index, ("library", "remember"))
+        dispatch(commands([local], True), short)
+        self.assertEqual(calls[-2:], ["new/place", "ops/17"])
+
     def test_references_by_type(self):
         # Offline consumer of the examples in cli-reference-input.
         from urllib.parse import quote, urlencode

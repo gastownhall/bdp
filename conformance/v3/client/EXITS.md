@@ -46,7 +46,7 @@ execution unknown. It establishes neither cancellation nor rollback.
 
 The runner invokes `--scope <loopback-url> --output-format json call actions/rename --arg ifRevision=r7`
 with pipes, no stdin and a 15-second timeout. It serves synthetic
-`0.2.3-rc.8` discovery, capabilities, inventories and the operation
+`0.2.3-rc.8.1` discovery, capabilities, inventories and the operation
 descriptor. These optional bootstrap GETs are recorded separately.
 The operation is unsafe and non-idempotent with no keyed retry support.
 This small fixture accepts a Content-Length framed request up to 64 KiB,

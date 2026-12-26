@@ -988,10 +988,14 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [discovery-version] Identify the wire contract before use <a id="discovery-version"></a>
 
-For RC8 the root `ServiceDescriptor.version` MUST be
-`0.2.3-rc.8`. Each incompatible candidate MUST use a distinct SemVer
+For the consolidated RC8 successor the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.8.1`. Each incompatible candidate MUST use a distinct SemVer
 prerelease. This value identifies the Protocol contract independently
 of declaration versions, operation limits and implementation builds.
+The earlier `rc8-kernel` and `rc8-core` snapshots retain
+`0.2.3-rc.8`. Never infer argument omission or List population rules
+across these contracts.
+
 Preserve the names, types and meanings of the discovery floor across
 versions. Only `version` is required. `revision` is the optional opaque
 revision of the specification implemented by this response. `scope`
@@ -1115,14 +1119,14 @@ last link ends at its closing parenthesis with no trailing LF.
 ```http
 HTTP/1.1 200 OK
 Content-Type: text/markdown; charset=utf-8
-BDP-Version: 0.2.3-rc.8
+BDP-Version: 0.2.3-rc.8.1
 Vary: Origin, Accept, BDP-Version
 ```
 
 ```markdown
 ---
 {
-  "version": "0.2.3-rc.8",
+  "version": "0.2.3-rc.8.1",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "$bdp": {
     "bodyProperty": "about"
@@ -1142,7 +1146,7 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "0.2.3-rc.8",
+  "version": "0.2.3-rc.8.1",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "# Gas Town\n\nIssue tracking and project coordination.\n\n- [Capabilities](https://example.org/stores/a/-/capabilities)\n- [Types](https://example.org/stores/a/-/types)\n- [Operations](https://example.org/stores/a/-/operations)"
 }

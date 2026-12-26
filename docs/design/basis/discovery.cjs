@@ -128,8 +128,13 @@ module.exports = (protocol) => {
     ]);
   }
   const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
-  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8");
-  assert.equal(root.version, "0.2.3-rc.8");
+  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8.1");
+  assert.equal(root.version, "0.2.3-rc.8.1");
+  assert.ok(
+    example("s4-1", "http")
+      .split("\n")
+      .includes("BDP-Version: " + root.version),
+  );
   assert.ok(!Object.hasOwn(root, "links"));
   const caps = JSON.parse(example("s7-3", "json"));
   const overview = example("s4-1");

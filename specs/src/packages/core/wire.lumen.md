@@ -820,6 +820,9 @@ Apply the [capabilities requirements](../../protocol.lumen.md#s7-1) to the live 
 
 Each list uses Model’s [ParameterDeclaration](../model/model.lumen.md#parameterdeclaration).
 Declarations are optional. An absent list is empty.
+In either direction a declared metadata key is optional when `required`
+is absent or false. Only `required: true` requires a value after applying
+any permitted default. The default for operation inputs does not apply here.
 Bind by exact name within each direction. Both
 records remain open. Preserve unfamiliar keys and values, including
 structured JSON, without treating them as arguments or credentials.

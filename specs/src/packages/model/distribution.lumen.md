@@ -238,6 +238,13 @@ explicit null, independently of `optional`. Apply the [default rule](model.lumen
 when binding an invocation. The installed Signature still uses an ordered
 array of declarations.
 
+For each operation parameter, generators MUST emit an explicit
+`required` Boolean in the Signature. Emit false for `optional: true`
+and true for omitted or false `optional`. In reverse, emit `optional: true`
+for `required: false` and omit `optional` for a required parameter. Resolve
+omitted `required` under the [source Signature's contract](model.lumen.md#signature)
+before converting. Neither a default nor a nullable type changes this mapping.
+
 On a stored property, carry `default` verbatim into the corresponding
 [record property](model.lumen.md#schema-values-check-the-declared-value).
 An absent key declares no default. A present null is a literal. Keep

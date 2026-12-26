@@ -4,11 +4,15 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 [identity index](combined-identities.json) and [verification gate](combined_gate.py).
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
-The RC8 review build uses the exact Protocol version
-`0.2.3-rc.8` and uses the mounted `/-/capabilities` route. Model,
+The consolidated RC8 successor uses the exact Protocol version
+`0.2.3-rc.8.1` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
+
+Report the exact wire version, source commit and generated manifest
+and identity index digests exercised. Keep evidence for `rc8-kernel`
+and `rc8-core` under their original `0.2.3-rc.8` contract.
 
 The draft adds optional metadata on both export boundaries. Omit these
 fields for older readers with closed schemas. The wire version alone
@@ -48,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`aea1b1963f31b18eab637d75dcd5354a5b7d62da22b024c6293f2a659ccf1af7`.
+`bdf82c3070f0a6ac9cb2eceb4649a91aca4abc1e83a33cecce58391d9849590b`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -84,7 +88,7 @@ outputs with Python 3.11, PyYAML 6.0.5 and jsonschema 4.25.1. Regeneration requi
 to that compiler. With its Python directory on PYTHONPATH run
 
 ```sh
-python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect aea1b1963f31b18eab637d75dcd5354a5b7d62da22b024c6293f2a659ccf1af7
+python3.11 -B -m lumen.backends.packages . OUT --profile combined --expect bdf82c3070f0a6ac9cb2eceb4649a91aca4abc1e83a33cecce58391d9849590b
 diff -qr specs/generated/combined OUT
 ```
 

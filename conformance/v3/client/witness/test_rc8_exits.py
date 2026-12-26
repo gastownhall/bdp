@@ -25,15 +25,15 @@ mode, flag, base, fmt, output, verb, member, option, arg = sys.argv[1:]
 assert (flag, fmt, output, verb, member, option) == (
     "--scope", "--output-format", "json", "call", "actions/rename", "--arg")
 authority = urllib.parse.urlsplit(base).netloc
-headers = {"Content-Type": "application/json", "Accept": "application/json", "BDP-Version": "0.2.3-rc.8"}
+headers = {"Content-Type": "application/json", "Accept": "application/json", "BDP-Version": "0.2.3-rc.8.1"}
 def send(method, path, body=None):
     conn = http.client.HTTPConnection(authority, timeout=3)
     conn.request(method, path, body, headers)
     reply = conn.getresponse()
-    assert reply.getheader("BDP-Version") == "0.2.3-rc.8"
+    assert reply.getheader("BDP-Version") == "0.2.3-rc.8.1"
     return reply.status, reply.getheader("Content-Type"), json.loads(reply.read())
 
-assert send("GET", "/")[2]["version"] == "0.2.3-rc.8"
+assert send("GET", "/")[2]["version"] == "0.2.3-rc.8.1"
 assert "call" in send("GET", "/-/capabilities")[2]["intrinsics"]
 assert send("GET", "/-/operations")[2][0]["id"]["id"] == member
 if "=" not in arg and mode != "dispatch-usage":

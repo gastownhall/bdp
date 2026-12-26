@@ -10,7 +10,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-VERSION = "0.2.3-rc.8"
+VERSION = "0.2.3-rc.8.1"
 MEMBER = "actions/rename"
 CALL = f"/{MEMBER}/-/call"
 STRING = {"kind": "scalar", "of": "string"}
