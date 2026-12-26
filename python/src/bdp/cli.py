@@ -20,9 +20,10 @@ PREFIX_SET1 = "urn:bdp:rc7:90286059ba6607b7044dcef5241c27b81889979ff3bc88a325f93
 PAGED_SET1 = "urn:bdp:rc7:707d5c5a98c64a42d2fb2d16c2e81813b89c0c8afc91e399f4ebed9afaaf11ab"
 EXPORT_SET1 = "urn:bdp:rc7:67432cf2dd1e5ac8280c9a01d74f5d2050d3348495ab7e63693ed30e1dd96d40"
 RC8_SET1 = "urn:bdp:rc7:8b539b9fc4a09d8e2653c323fa15f09ceae09a6a39bde720339cb5e740088fea"
+RC811_SET1 = "urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c"
 STANDARD = {
     f"{pin}:{name}": name
-    for pin in (SET1, CURRENT_SET1, GROUPED_SET1, PREFIX_SET1, PAGED_SET1, EXPORT_SET1, RC8_SET1)
+    for pin in (SET1, CURRENT_SET1, GROUPED_SET1, PREFIX_SET1, PAGED_SET1, EXPORT_SET1, RC8_SET1, RC811_SET1)
     for name in ("core", "stdlib")
 }
 LEGACY = {
@@ -395,6 +396,12 @@ def project(client, tokens, *, reflected=False, machine=False):
     for row in client._catalog(caps, reflected):
         body = row["body"]
         member = body["memberName"]
+        # These Core declarations have no Call suffix. Keep direct commands
+        # separate from both root and reflected operation projection.
+        if body.get("packageAuthority") == RC811_SET1 + ":core" and member in (
+            "types", "operations", "revisions", "changes", "export", "import", "invoke"
+        ):
+            continue
         if reflected:
             h = operation_hints(row, body)
         else:

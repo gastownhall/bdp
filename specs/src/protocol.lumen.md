@@ -988,8 +988,8 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [discovery-version] Identify the wire contract before use <a id="discovery-version"></a>
 
-For the consolidated RC8 successor the root `ServiceDescriptor.version` MUST be
-`0.2.3-rc.8.1`. Each incompatible candidate MUST use a distinct SemVer
+For RC8.1.1 the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.8.1.1`. Each incompatible candidate MUST use a distinct SemVer
 prerelease. This value identifies the Protocol contract independently
 of declaration versions, operation limits and implementation builds.
 The earlier `rc8-kernel` and `rc8-core` snapshots retain
@@ -1119,14 +1119,14 @@ last link ends at its closing parenthesis with no trailing LF.
 ```http
 HTTP/1.1 200 OK
 Content-Type: text/markdown; charset=utf-8
-BDP-Version: 0.2.3-rc.8.1
+BDP-Version: 0.2.3-rc.8.1.1
 Vary: Origin, Accept, BDP-Version
 ```
 
 ```markdown
 ---
 {
-  "version": "0.2.3-rc.8.1",
+  "version": "0.2.3-rc.8.1.1",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "$bdp": {
     "bodyProperty": "about"
@@ -1146,7 +1146,7 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "0.2.3-rc.8.1",
+  "version": "0.2.3-rc.8.1.1",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "# Gas Town\n\nIssue tracking and project coordination.\n\n- [Capabilities](https://example.org/stores/a/-/capabilities)\n- [Types](https://example.org/stores/a/-/types)\n- [Operations](https://example.org/stores/a/-/operations)"
 }
@@ -1787,7 +1787,10 @@ for a date sort.
 
 Intrinsics retain their fixed HTTP bindings. Reflection alone does not
 make them callable. Installed Core Show and List are callable operations.
-Core Export and Import retain only their specialized backup bindings.
+Core Types, Operations, Revisions and Changes use only the fixed reads
+in [§4](#s4). Core Export and Import retain their specialized backup
+bindings. [Core Invoke](packages/core/core.lumen.md#invoke) describes
+Call at the addressed target. It has no invocation endpoint of its own.
 A Call targets the operation resource’s path
 in the scope. A client that knows the contract can invoke
 it without first fetching the descriptor. The same rules apply to an
@@ -1813,8 +1816,28 @@ The caller MUST use the operation’s actual path in the target scope. The servi
 
 After authorization and disclosure checks a known non-callable target
 returns 405 `method-not-allowed` with an empty `Allow` at the Call suffix.
-The same applies to the specialized Core members `export` and `import`,
-identified by authority and exact member name regardless of local address.
+This includes the specialized Core members `types`, `operations`,
+`revisions`, `changes`, `export`, `import` and `invoke`. Identify each by
+verified Core authority and exact member name regardless of local address.
+A namesake under a different authority keeps its own contract.
+
+###### [call-target-only] Dispatch once at the addressed operation <a id="call-target-only"></a>
+
+Apply [§3.8](#s3-8) before exposing availability, method support or a
+saved result. Challenge missing required credentials with 401. On denial
+return 403 or conceal with 404. Where disclosure permits, an absent Call
+capability gives 501 under [§7.3](#s7-3). With Call available, distinguish
+an unknown target (404), retired permanent target (410) and live
+non-callable target (405 with an empty `Allow`) before checking input
+media or arguments. In particular, GET and POST to the Call suffix of
+Core Invoke itself fail this method check even with a valid inner target.
+
+For example, with Invoke installed at `tools/run`, a POST to
+`/blog/actions/rename/-/call` addresses only `actions/rename`. Apply
+its permission, signature, guarantees, negotiation and retry rules.
+Never require a read, installation or separate grant for `tools/run`.
+A POST to `/blog/tools/run/-/call` cannot forward that request.
+Refuse it as above without dispatch, receipt reservation or Call frames.
 
 For competing pre-dispatch errors apply the following order to checks
 that can be made on the request. Resolve disclosure and target first,
@@ -1840,10 +1863,9 @@ already disclosed. This is a choice before dispatch, never a retry.
 
 ###### [call-safe-get] Bind a safe invocation without a body
 
-Exclude the specialized Core Export and Import bindings from both
-Call methods, even when safe. Identify them by Core authority and
-member name. A known such target under `/-/call` admits neither GET
-nor POST. Apply the normal disclosure and 405 rules there.
+Exclude all [specialized Core bindings](#call-target-only) from both
+Call methods at their own IDs, even when safe. Apply the disclosure
+and method rules above.
 
 For ordinary callable operations retain POST. Also support GET when
 the resolved callable declares
@@ -3157,7 +3179,7 @@ Omission of this policy does not disable a required offer.
 Supply both positive integer fields when advertising this policy. Omission
 advertises neither a ceiling nor a minimum lifetime. It does not disable paging.
 
-Always include `show`, `list`, `types` and `operations`. Offer each optional intrinsic exactly when its member is present. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
+Always include `show`, `list`, `types` and `operations`. Offer each optional intrinsic exactly when its key is present in `intrinsics`. Installation alone cannot enable it. An absent optional intrinsic MUST yield 501 `capability-not-supported` when requested. A service advertising revisions must support versioned state. An advertised maximum must be positive.
 
 #### Example
 

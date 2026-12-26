@@ -277,6 +277,17 @@ class Projection:
                 elif path == "core/import":
                     entry["requestFormat"] = ["jsonl"]
                     entry["responseFormat"] = ["json"]
+                if path in ("core/types", "core/operations", "core/revisions", "core/changes"):
+                    entry["transport"] = "GET"
+                    entry.pop("requestFormat", None)
+                    entry["responseFormat"] = {
+                        "core/revisions": ["json", "jsonl"],
+                        "core/changes": ["jsonl", "sse"],
+                    }.get(path, ["markdown", "json", "jsonl"])
+                elif path == "core/invoke":
+                    entry.pop("requestFormat", None)
+                    entry.pop("responseFormat", None)
+                    entry.update(transport="Dispatch", intrinsic="call")
                 if "limits" in op:
                     roots["limits"] = op["limits"]
                 for role, value in roots.items():

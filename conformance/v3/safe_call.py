@@ -110,14 +110,15 @@ def check_calls(payload, catalog, owners, protocol):
 
     core = yaml.safe_load(payload["core.yaml"])["operations"]
     forget = yaml.safe_load(payload["memory.yaml"])["operations"]["forget"]
-    backups = {(owners["core"], "export"), (owners["core"], "import")}
+    special = ("types", "operations", "revisions", "changes", "export", "import", "invoke")
+    fixed = {(owners["core"], name) for name in special}
     calls = []
 
     def invoke(path, op, method, supplied, allowed=True, replacement=None):
         row = catalog[path]
         if not allowed:
             return 403
-        if (row["packageAuthority"], row["memberName"]) in backups:
+        if (row["packageAuthority"], row["memberName"]) in fixed:
             return 405
         if replacement:
             op = replacement
@@ -182,9 +183,12 @@ def check_calls(payload, catalog, owners, protocol):
                      ("core/list", dict(core["list"], safe=False)),
                      ("core/list", {"cacheable": True, "idempotent": True})]:
         need(invoke(path, op, "GET", "") == 405, path)
-    for member in ("export", "import"):
+    for member in special:
         for method in ("GET", "POST"):
+            before = len(calls)
+            need(invoke("core/" + member, core[member], method, "", allowed=False) == 403, member)
             need(invoke("core/" + member, core[member], method, "") == 405, member)
+            need(len(calls) == before, "specialized member dispatched")
     for param in ["stream", "sequence", "selector", "any"]:
         need(not permits_get(dict(show, parameters={"x": {"type": param}})), param)
     reserved = {"bdp-format": {"type": "string"}}

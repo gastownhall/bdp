@@ -5,7 +5,7 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
 The consolidated RC8 successor uses the exact Protocol version
-`0.2.3-rc.8.1` and uses the mounted `/-/capabilities` route. Model,
+`0.2.3-rc.8.1.1` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
@@ -36,7 +36,7 @@ Compared with the initial draft at `90bc586a`, Annotation owns
 `listBlockingDependencies` under the existing CLI spelling.
 The three [Beads Common workflows](../../specs/src/packages/beads-common/issue-workflows.lumen.md)
 are separate source declarations. This bundle does not supply their installation.
-Use this index for the 96 domain members and this catalog for the 59 operations.
+Use this index for the 96 domain members and this catalog for the 64 operations.
 Keep historical Issue replays on their original names and authorities.
 
 ## Verify from the repository root
@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257`.
+`9ce698ea57428172cb49aa380dd808f33a99519890a9ba0bc73d11ed46718847`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -60,8 +60,10 @@ and preferred bindings. For RC8, determine GET Call eligibility from
 the resolved safe declaration and supplied inputs under [Protocol §5](../../specs/src/protocol.lumen.md#s5-2).
 The catalog gives one transport per member. Core Show's GET describes
 direct Show, with its own offers. Both installed Show and List also
-support ordinary Call. Export and Import retain their backup routes. The combined schema describes materialized values.
-Four standalone sequence hints are absent there. All shared operation
+support ordinary Call. Export and Import retain their backup routes.
+Types, Operations, Revisions and Changes use fixed GET routes. Invoke
+describes target dispatch and has no independent route or media offers. The combined schema describes materialized values.
+Seven standalone sequence hints are absent there. All shared operation
 entries agree. The three member files describe reference installations.
 Use the actual service's discovery results for installed addresses.
 Each reference installation contains one Package and one PackageDefinition
@@ -84,9 +86,8 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 Lumen `e912b1ed51b13911a18925e62bf26e85b9af2837` produced two identical
 outputs for the original RC8.1 build.
-The [current engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
-all 23 files in both profiles byte for byte. The recorded upstream Python CI
-result is informational. This snapshot has no release tag.
+The [RC8.1.1 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
+all 23 files in both profiles byte for byte. This snapshot has no release tag.
 
 Regeneration needs Python 3.11, PyYAML 6.0.5, jsonschema 4.25.1 and access to
 the pinned compiler. The compiler is external. Choose **one** input below.
@@ -97,7 +98,7 @@ An archive needs no Lumen checkout. Maintainers can produce it with
 export LUMEN_ARCHIVE=/tmp/producer.zip
 # Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
 python3.11 scripts/run-lumen.py check
-python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect b172e6f7d1d359cb24ecd897d1cab9b1fc3ca9f907645da44684da5000890257
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect 9ce698ea57428172cb49aa380dd808f33a99519890a9ba0bc73d11ed46718847
 diff -qr specs/generated/combined OUT
 ```
 

@@ -781,7 +781,7 @@ the selected value using these roles, including
 
 ## Installed members
 
-Installation binds a member to a local address. A callable advertises its signature. The signature determines the available formats.
+Installation binds a member to a local address. A callable advertises its signature. For an ordinary Call the signature determines the available formats.
 
 ### PackageMember
 
@@ -856,6 +856,16 @@ explicit parent establishes refinement.
 #### [operation-is-resource] Expose each callable signature
 
 Every callable, including a transient operation, MUST have a readable `rep<Operation>` at its own ID while callable. A client may invoke a known address directly.
+
+An installed Operation can describe a specialized Protocol binding.
+Reflect its complete declaration in the installed index and on point
+reads subject to visibility. A descriptor alone grants neither access
+nor a Call method. Resolve the exact installed member and trusted Core
+authority before applying [specialized bindings](../../protocol.lumen.md#call-target-only).
+For Core Invoke the reflected signature describes dispatch. Resolve
+all argument constraints, defaults, sensitivity, result types, limits
+and effect guarantees from the addressed operation. Never substitute
+Invoke's signature or combine its guarantees with those of the target.
 
 #### [operation-effect-markers] Declare guarantees explicitly
 
@@ -1309,7 +1319,7 @@ unverified copy.
 Use the installed member ID for a point read. Where offered,
 [types](../../protocol.lumen.md#s4-6) includes only installed BeadType and RelationshipType descriptors
 and [operations](../../protocol.lumen.md#s4-7) includes installed
-callables. Apply visibility before enumeration. Include each visible
+operations, including those with specialized bindings. Apply visibility before enumeration. Include each visible
 installed ID once in its collection. Transient operations remain
 individually readable while callable and stay out of both collections.
 

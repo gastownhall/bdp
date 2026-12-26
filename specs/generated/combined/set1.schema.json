@@ -6823,6 +6823,240 @@
     "core.list.limits": {
       "$ref": "#/$defs/core.ListLimits"
     },
+    "core.types.arguments": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "core.rep__model.GraphType": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/model.ResourceId"
+        },
+        "authority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "type": {
+          "$ref": "#/$defs/model.PathString"
+        },
+        "body": {
+          "$ref": "#/$defs/model.GraphType"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
+        },
+        "provenance": {
+          "$ref": "#/$defs/core.Provenance"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/core.Timestamp"
+        },
+        "storageClass": {
+          "$ref": "#/$defs/core.StorageClass"
+        },
+        "retired": {
+          "type": "boolean"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "transaction": {
+          "$ref": "#/$defs/core.Transaction"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "body"
+      ]
+    },
+    "core.types.success": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/core.rep__model.GraphType"
+      }
+    },
+    "core.types.responseItem": {
+      "$ref": "#/$defs/core.rep__model.GraphType"
+    },
+    "core.operations.arguments": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "core.rep__model.Operation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/model.ResourceId"
+        },
+        "authority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "type": {
+          "$ref": "#/$defs/model.PathString"
+        },
+        "body": {
+          "$ref": "#/$defs/model.Operation"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
+        },
+        "provenance": {
+          "$ref": "#/$defs/core.Provenance"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/core.Timestamp"
+        },
+        "storageClass": {
+          "$ref": "#/$defs/core.StorageClass"
+        },
+        "retired": {
+          "type": "boolean"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "transaction": {
+          "$ref": "#/$defs/core.Transaction"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "body"
+      ]
+    },
+    "core.operations.success": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/core.rep__model.Operation"
+      }
+    },
+    "core.operations.responseItem": {
+      "$ref": "#/$defs/core.rep__model.Operation"
+    },
+    "core.unpinned__any": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/model.Scope"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.Rev"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "core.revisions.arguments": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/core.unpinned__any"
+        },
+        "after": {
+          "$ref": "#/$defs/core.Cursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/model.integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ]
+    },
+    "core.revisions.success": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/core.Resource"
+      }
+    },
+    "core.revisions.responseItem": {
+      "$ref": "#/$defs/core.Resource"
+    },
+    "core.changes.arguments": {
+      "type": "object",
+      "properties": {
+        "epoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
+        "after": {
+          "$ref": "#/$defs/core.Ordinal"
+        },
+        "limit": {
+          "$ref": "#/$defs/model.integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "core.changes.success": {
+      "not": {},
+      "x-bdp-stream": true
+    },
+    "core.changes.responseItem": {
+      "$ref": "#/$defs/core.ChangeEvent"
+    },
+    "core.unpinned__model.Operation": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/model.Scope"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.Rev"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "core.invoke.arguments": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/core.unpinned__model.Operation"
+        },
+        "request": {
+          "$ref": "#/$defs/core.Request"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "request"
+      ]
+    },
+    "core.invoke.success": {
+      "$ref": "#/$defs/core.Reply"
+    },
     "core.export.arguments": {
       "type": "object",
       "properties": {
@@ -6899,31 +7133,6 @@
     },
     "core.create.success": {
       "$ref": "#/$defs/core.rep__any"
-    },
-    "core.unpinned__any": {
-      "type": "object",
-      "properties": {
-        "scope": {
-          "$ref": "#/$defs/model.Scope"
-        },
-        "id": {
-          "type": "string"
-        },
-        "rev": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/model.Rev"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "id"
-      ]
     },
     "core.Edit__any": {
       "oneOf": [

@@ -47,8 +47,32 @@ def check_revision_targets(schema, operations):
                 require(validate.is_valid(args) == allowed, f"{path} revision binding: {args}")
 
 
+def check_intrinsics(schema, operations):
+    """Account for the entire advertised surface, including the one name change."""
+    capabilities = schema["$defs"]["core.IntrinsicCapabilities"]
+    bindings = {"show": "GET", "list": "Call", "types": "GET", "operations": "GET",
+                "revisions": "GET", "changes": "GET", "export": "GET", "import": "POST",
+                "call": "Dispatch"}
+    require(capabilities["properties"].keys() == bindings.keys(), "review intrinsic coverage")
+    require(set(capabilities["required"]) == {"show", "list", "types", "operations"},
+            "review mandatory intrinsics")
+    require("core/call" not in operations and "core/apply" not in operations, "dispatch alias")
+    for key, transport in bindings.items():
+        member = "invoke" if key == "call" else key
+        op = operations["core/" + member]
+        require(op["memberName"] == member and op["transport"] == transport and
+                op["packageAuthority"] == operations["core/show"]["packageAuthority"],
+                f"wrong intrinsic binding {key}")
+        if key == "call":
+            require(op.get("intrinsic") == key and
+                    not {"requestFormat", "responseFormat"}.intersection(op), "wrong Dispatch")
+        else:
+            require(op.get("intrinsic", key) == key, f"substituted intrinsic {key}")
+
+
 def check_core_tags(schema, operations):
     """Exercise actual Core signatures and event arms in both profiles."""
+    check_intrinsics(schema, operations)
     validator = Draft202012Validator(schema)
 
     def expect(ref, value, accepted):
@@ -126,6 +150,12 @@ def check(schema, operations, authorities):
               {"kind": "export-end", "count": 0}]
     cases = {
         "core/show": ({"target": ref}, row),
+        "core/types": ({}, []),
+        "core/operations": ({}, []),
+        "core/revisions": ({"target": ref, "after": "a", "limit": 2}, [row]),
+        "core/changes": ({"epoch": "e", "after": 0, "limit": 3}, None),
+        "core/invoke": ({"target": ref, "request": {"arguments": {}}},
+                        {"outcome": {"kind": "success", "value": False}, "cause": "c1", "callId": "c1"}),
         "core/list": ({"where": [], "limit": 1}, [row]),
         "core/create": ({"type": "Item", "body": {}}, row),
         "core/update": ({"target": ref, "body": {"kind": "replace", "value": {}}}, row),
@@ -142,7 +172,9 @@ def check(schema, operations, authorities):
     }
     require(cases.keys() == operations.keys(), "review operation coverage")
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    # Show prefers direct GET. Only the backups have exclusive special routes.
+    # Fixed reads and target-dependent dispatch never receive a generic Call offer.
+    reads = {"core/types": ["markdown", "json", "jsonl"], "core/operations": ["markdown", "json", "jsonl"],
+             "core/revisions": ["json", "jsonl"], "core/changes": ["jsonl", "sse"]}
     backups = {"core/export": "GET", "core/import": "POST"}
     for path, (args, result) in cases.items():
         op = operations[path]
@@ -151,7 +183,12 @@ def check(schema, operations, authorities):
         require(op["packageAuthority"] == authorities[package] and
                 op["memberName"] == member and op["memberPointer"] == f"/body/members/{member}" and
                 op["declaration"] == f"{package}.yaml#/operations/{member}", f"wrong binding {path}")
-        if path in backups:
+        if path in reads:
+            require(op["transport"] == "GET" and op["responseFormat"] == reads[path] and
+                    "requestFormat" not in op, f"wrong intrinsic read {path}")
+        elif path == "core/invoke":
+            require(op["arguments"] == "#/$defs/core.invoke.arguments", "dispatch arguments")
+        elif path in backups:
             require(op["transport"] == backups[path], f"wrong backup binding {path}")
         elif path == "core/show":
             require(op["transport"] == "GET" and op["responseFormat"] == ["markdown", "json"],
@@ -174,7 +211,17 @@ def check(schema, operations, authorities):
             require(not validate.is_valid(bad), f"{path} {role} accepted {bad!r}")
 
         exercise("arguments", args, dict(args, scope=None))
-        exercise("success", result, None)
+        if path == "core/changes":
+            event = {"kind": "call-leave", "at": "2026-12-01T00:00:00Z", "epoch": "e", "ordinal": 1,
+                     "callId": "c1", "cause": "c1", "outputFormat": "json",
+                     "outcome": {"kind": "success", "value": False}}
+            exercise("responseItem", event, {})
+            require(not validator.evolve(schema={"$ref": op["success"]}).is_valid([event]),
+                    "Changes stream admitted as whole array")
+        else:
+            exercise("success", result, None)
+        if path in ("core/revisions", "core/invoke"):
+            exercise("arguments", args, dict(args, target={"id": "a", "rev": "r7"}))
         if "limits" in op:
             exercise("limits", {}, {"unknown": True})
         if path == "core/list":

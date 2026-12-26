@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:8b539b9fc4a09d8e2653c323fa15f09ceae09a6a39bde720339cb5e740088fea:core
+authority: urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c:core
 imports:
   model:
-    authority: urn:bdp:rc7:8b539b9fc4a09d8e2653c323fa15f09ceae09a6a39bde720339cb5e740088fea:model
+    authority: urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -1118,6 +1118,71 @@ operations:
     idempotent: true
     limits:
       type: ListLimits
+  types:
+    parameters: {}
+    success:
+      type: sequence
+      items:
+        type: rep
+        arguments:
+        - type: model.GraphType
+    safe: true
+    idempotent: true
+  operations:
+    parameters: {}
+    success:
+      type: sequence
+      items:
+        type: rep
+        arguments:
+        - type: model.Operation
+    safe: true
+    idempotent: true
+  revisions:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+      after:
+        type: Cursor
+        optional: true
+      limit:
+        type: model.integer
+        optional: true
+    success:
+      type: sequence
+      items:
+        type: Resource
+    safe: true
+    idempotent: true
+  changes:
+    parameters:
+      epoch:
+        type: Epoch
+        optional: true
+      after:
+        type: Ordinal
+        optional: true
+      limit:
+        type: model.integer
+        optional: true
+    success:
+      type: stream
+      items:
+        type: ChangeEvent
+    safe: true
+    idempotent: true
+  invoke:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: model.Operation
+      request:
+        type: Request
+    success:
+      type: Reply
   export:
     parameters:
       history:

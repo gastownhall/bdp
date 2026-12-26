@@ -150,6 +150,11 @@ Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
 | `core/delete` | Call |
 | `core/show` | GET (preferred direct resource read) or Call |
 | `core/list` | Call |
+| `core/types` | GET /-/types |
+| `core/operations` | GET /-/operations |
+| `core/revisions` | GET /{id}/-/revisions |
+| `core/changes` | GET /-/changes |
+| `core/invoke` | Dispatch to the addressed operation (`call`) |
 | `core/import` | POST |
 | `core/export` | GET |
 | `stdlib/query` | Call |
@@ -157,6 +162,20 @@ Use [§6.2](#62-names-from-a-module-to-a-command) to resolve an installation.
 | `stdlib/count` | Call |
 | `stdlib/groupCount` | Call |
 | `stdlib/graph` | Call |
+
+For the four fixed reads preserve the selected mount and follow the
+[Protocol read bindings](protocol.lumen.md#s4). Use the Revisions
+response Link for history windows. For Changes preserve omitted versus
+zero positions and require an SSE offer to follow. Never append
+`/-/call` to a specialized member or retry a refusal by another route.
+
+Keep `call <path>` as the generic command. The `Dispatch` catalog entry
+for `core/invoke` maps to `intrinsics.call`. It defines no new command
+alias, endpoint or static request or response format. Derive the command
+arguments and delivery from the addressed operation alone. Send one
+request to its existing Call URL without inserting an Invoke operand
+or wrapping its arguments. Resolve discovery and capabilities directly
+even on a service with no Core installation.
 
 The current `core/import` binding posts JSONL to
 [`/-/import`](protocol.lumen.md#s6-3) and returns an

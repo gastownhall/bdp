@@ -1,6 +1,25 @@
-// Only for the legacy callable reader in the two review checks. Materialize
-// finite slots for whole-value validation. The RC7 publisher reads source
-// directly and validates item schemas and transport offers separately.
+// The RC7 fixture has seven operations. Check the exact additional declarations
+// before replaying its original surface. The current gates consume all twelve
+// directly, including Changes as a stream and Invoke as target dispatch.
+const assert = require("node:assert/strict");
+
 module.exports = function finiteCore(source) {
-  return source.replace(/\bseq<(ProjectedResource|ExportRecord)>/g, "[$1]");
+  const expected = [
+    "readonly operation types() -> seq<rep<GraphType>>",
+    "readonly operation operations() -> seq<rep<Operation>>",
+    "readonly operation revisions(target: unpinned<any>, after?: Cursor, limit?: integer) -> seq<Resource>",
+    "readonly operation changes(epoch?: Epoch, after?: Ordinal, limit?: integer) -> stream<ChangeEvent>",
+    "operation invoke(target: unpinned<Operation>, request: Request) -> Reply",
+  ];
+  const added =
+    /^((?:\/\/\/ .*\n)*)((?:readonly )?operation (types|operations|revisions|changes|invoke)\(.*)$/gm;
+  const rows = [...source.matchAll(added)];
+  assert.deepEqual(
+    rows.map((row) => row[2]),
+    expected,
+  );
+  for (const [, comments, , name] of rows) {
+    assert.ok(comments.split("\n").includes(`/// bdp.path: core/${name}`));
+  }
+  return source.replace(added, "").replace(/\bseq<(ProjectedResource|ExportRecord)>/g, "[$1]");
 };
