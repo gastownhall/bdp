@@ -4,11 +4,15 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 [identity index](combined-identities.json) and [verification gate](combined_gate.py).
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
-The RC8 review build uses the exact Protocol version
-`0.2.3-rc.8` and uses the mounted `/-/capabilities` route. Model,
+The consolidated RC8 successor uses the exact Protocol version
+`0.2.3-rc.8.1` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
+
+Report the exact wire version, source commit and generated manifest
+and identity index digests exercised. Keep evidence for `rc8-kernel`
+and `rc8-core` under their original `0.2.3-rc.8` contract.
 
 The draft adds optional metadata on both export boundaries. Omit these
 fields for older readers with closed schemas. The wire version alone

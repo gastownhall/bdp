@@ -6,7 +6,7 @@ module.exports = (schema, choose) => {
   const json = "application/json";
   const md = "text/markdown";
   const machine = `${json};bdp=page`;
-  const version = "0.2.3-rc.8";
+  const version = "0.2.3-rc.8.1";
   const row = (id, rev, body) => ({
     id: { id, rev },
     type: "Post",

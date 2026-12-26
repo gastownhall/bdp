@@ -13,7 +13,7 @@ module.exports = (validate) => {
     jsonl: "application/jsonl",
   };
   const scope = "urn:example:archive";
-  const version = "0.2.3-rc.8";
+  const version = "0.2.3-rc.8.1";
   const successor = "0.2.4";
   const root = {
     version,

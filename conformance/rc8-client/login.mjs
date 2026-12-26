@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const accounts = ["alice", "bob"];
-const version = "0.2.3-rc.8";
+const version = "0.2.3-rc.8.1";
 const issuer = "https://id.example.org/tenant";
 const clientId = "bdp-public";
 const instructions = "https://guide.example.org/start";

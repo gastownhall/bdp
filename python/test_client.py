@@ -82,6 +82,7 @@ class Mounted(unittest.TestCase):
             self.client.bootstrap()
         for bad in ({"version": "0.2.3-rc.7.1"},
                     {"version": "0.2.3-rc.8"},
+                    {"version": "0.2.3-rc.8.1"},
                     {"links": {"serviceMeta": self.url + "/sys/capabilities"}}):
             self.responses["/store/"] = (200, root | bad)
             self.events.clear()

@@ -26,7 +26,7 @@ Accept: application/json
 
 ```json
 {
-  "version": "0.2.3-rc.8",
+  "version": "0.2.3-rc.8.1",
   "metadata": {"example.org/region": "west"},
   "authentication": {
     "methods": [
