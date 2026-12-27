@@ -23,6 +23,9 @@ provenance record has to resist. `basis` is the same shape of rule one level dow
 "`channel-authenticated` is service-assigned only".
 """
 
+from jsonschema import FormatChecker
+
+URI = FormatChecker(formats=["uri"])
 ALLOWED = ("principals", "message", "metadata")
 SERVICE_ONLY = ("inception", "committedAt", "previousRevision")
 # `displayName?` BELONGS HERE and I left it out, so this module refused a legitimate
@@ -46,10 +49,13 @@ class BadProvenance(Exception):
         self.status, self.code, self.detail = 400, "invalid-parameter", detail
 
 
+def validate_request(request):
+    """Omission is valid. Explicit null is a supplied value."""
+    if "provenance" in request:
+        validate(request["provenance"])
+
+
 def validate(prov):
-    """Validate caller-supplied provenance, or raise."""
-    if prov is None:
-        return
     if not isinstance(prov, dict):
         raise BadProvenance("provenance: expected an object")
 
@@ -67,9 +73,12 @@ def validate(prov):
             "`metadata`; refused: %s"
             % ", ".join("`%s`" % k for k in sorted(unknown)))
 
-    principals = prov.get("principals")
-    if principals is None:
-        return
+    if "message" in prov and not isinstance(prov["message"], str):
+        raise BadProvenance("provenance.message: expected a string")
+    if "metadata" in prov and not isinstance(prov["metadata"], dict):
+        raise BadProvenance("provenance.metadata: expected an object")
+
+    principals = prov.get("principals", [])
     if not isinstance(principals, list):
         raise BadProvenance("provenance.principals: expected a list")
     for i, p in enumerate(principals):
@@ -85,13 +94,20 @@ def validate(prov):
         extra = [k for k in p if k not in PRINCIPAL_ALLOWED]
         if extra:
             raise BadProvenance(
-                "provenance.principals[%d]: a `CallerPrincipal` carries only `id` and "
-                "`roles`; refused: %s"
+                "provenance.principals[%d]: a `CallerPrincipal` carries only `id`, "
+                "`displayName` and `roles`; refused: %s"
                 % (i, ", ".join("`%s`" % k for k in sorted(extra))))
         if "id" not in p:
             raise BadProvenance(
                 "provenance.principals[%d]: `id` is REQUIRED — a principal with no "
                 "identity attests nothing" % i)
+        if not isinstance(p["id"], str) or not URI.conforms(p["id"], "uri"):
+            raise BadProvenance("provenance.principals[%d].id: expected an absolute URI" % i)
+        if "displayName" in p and not isinstance(p["displayName"], str):
+            raise BadProvenance("provenance.principals[%d].displayName: expected a string" % i)
+        roles = p.get("roles", [])
+        if not isinstance(roles, list) or not all(isinstance(role, str) for role in roles):
+            raise BadProvenance("provenance.principals[%d].roles: expected a list of strings" % i)
 
 
 def recorded(caller_prov, at):

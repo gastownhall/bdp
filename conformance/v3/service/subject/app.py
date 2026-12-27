@@ -430,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
         # after dispatch would answer the same 400 while having already performed the
         # call -- the status would look right and the effect would be wrong.
         try:
-            provenancing.validate(request.get("provenance"))
+            provenancing.validate_request(request)
         except provenancing.BadProvenance as e:
             return self._problem(e.status, e.code, e.detail)
 
