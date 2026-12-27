@@ -88,7 +88,7 @@ class SequenceHandler(app.Handler):
             return self.refuse(400, "malformed-request")
 
         try:
-            provenancing.validate(req.get("provenance"))
+            provenancing.validate_request(req)
         except provenancing.BadProvenance:
             return self.refuse(400, "invalid-parameter")
         if not (core023.accepts(args) if mode == "bind" else not args):

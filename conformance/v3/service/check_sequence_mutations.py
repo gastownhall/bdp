@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 # file, test suffix, original, defect, diagnostic required
 CASES = [
     ("sequences", "export_storage", 'if r.get("storageClass", "durable") == "durable"', "if True", "Lists differ"),
-    ("sequences", "input_and_problem", 'provenancing.validate(req.get("provenance"))', "pass", "200 != 400"),
+    ("sequences", "input_and_problem", 'provenancing.validate_request(req)', "pass", "200 != 400"),
     ("core023", "selector", "for p in omit or []", "for p in []", " != "),
     ("sequences", "guarded_put", "if row is None or not core023.matches(row, conditions):", "if row is None:", "200 != 412"),
     ("core023", "order", "return (3, value)", "return (3, str(value))", "Lists differ"),

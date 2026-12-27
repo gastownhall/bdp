@@ -490,6 +490,12 @@
       "reason": "Current keyed Call refusal and authentication controls with OpenAPI bindings."
     },
     {
+      "path": "conformance/v3/service/witness/test_caller_provenance.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline caller provenance validation in the V3 demo Call handlers."
+    },
+    {
       "path": "conformance/v3/service/witness/test_corpus.py",
       "runner": "python",
       "lane": "artifact",
