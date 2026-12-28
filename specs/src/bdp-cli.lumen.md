@@ -1,7 +1,7 @@
 # Beads Protocol — CLI (`bdp`)
 
-The `bdp` CLI discovers installed types and operations at runtime. A
-command can use domain vocabulary without hard-coding a package name or
+The `bdp` CLI discovers installed types and operations at runtime.
+A command can use domain vocabulary without hard-coding a package name or
 an installation path. See [§7](#7-introspection) for discovery and
 [§6.2](#62-names-from-a-module-to-a-command) for command names.
 
