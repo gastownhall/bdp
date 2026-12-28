@@ -143,7 +143,7 @@ This uses normalized observations and destructive mutations only. No server,
 client process or terminal is started. Apply the same expectations independently
 to bd on its BDP route and bdp. Neither implementation earns credit here.
 
-* [CLI §10](../../../specs/src/bdp-cli.lumen.md#10-errors-exit-status-outcome-rendering)
+* [CLI §8](../../../specs/src/bdp-cli.lumen.md#8-errors-exit-status-outcome-rendering)
   and [the existing exit matrix](EXITS.md) supply the BDP statuses, bare
   Problems, dispatched outcomes and lost reply. Keep the [native close and
   missing-update cases](https://github.com/gastownhall/beads/blob/d021f43ba033056bf87a02768f85747f418f96b8/cmd/bd/protocol/exit_codes_test.go)

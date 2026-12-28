@@ -382,10 +382,15 @@ function exercise(schema) {
   checkResourceIds(schema);
   require("./selection.cjs")(schema);
   require("./affected.cjs")(schema);
-  // cli-batch-message uses the current Request schema, independently of block binding.
-  const batch = read("specs/src/bdp-cli.lumen.md").split("### Batch commit message")[1];
-  const request = JSON.parse(batch.split("```json\n")[1].split("```")[0]);
-  const message = batch.match(/bd batch -m "([^"]+)"/)[1];
+  const cliExample = read("specs/src/bdp-cli.lumen.md").split("### Example · Core Create")[1];
+  const createRequest = JSON.parse(cliExample.split("```json\n")[1].split("```")[0]);
+  assert.ok(schema("Request")(createRequest));
+  assert.ok(schema("Args_create")(createRequest.arguments));
+  assert.deepEqual(createRequest.arguments, { type: "Note", body: { title: "First note" } });
+  assert.equal(createRequest.outputFormat, "json");
+
+  const message = "First note";
+  const request = { ...createRequest, provenance: { message } };
   assert.deepEqual(request.provenance, { message });
   assert.equal(request.metadata, undefined);
   assert.ok(schema("Request")(request));

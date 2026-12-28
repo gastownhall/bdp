@@ -519,7 +519,7 @@ class Model(unittest.TestCase):
         protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
         row = re.search(r"JSON Outcome with canceled \| HTTP ([0-9]+)", protocol)
         self.assertEqual(row[1], "200")
-        errors = " ".join(cli.split("## 10. Errors", 1)[1].split())
+        errors = " ".join(cli.split("## 8. Errors", 1)[1].split())
         self.assertIn(f"`canceled` (HTTP {row[1]} for a settled JSON Outcome", errors)
         self.assertIn("`canceled` → `0`", errors)
         self.assertNotIn("202-settled", errors)
@@ -574,16 +574,15 @@ class Model(unittest.TestCase):
 
         cli = (ROOT / "specs/src/bdp-cli.lumen.md").read_text()
         section = cli.split("[cli-reference-input]", 1)[1].split("## 5.", 1)[0]
-        binding = re.search(r"`east` bound to `([^`]+)`", section)[1]
-        values = re.findall(r"`--related ([^`]+)`", section)
+        values = re.findall(r"--related ([^` ]+)", section)
         flags = [value for record in csv.reader(values) for value in record]
-        self.assertEqual(flags, ["//east/issues/42@r1", "local", "//east/issues/42@r1"])
+        self.assertEqual(flags, ["notes/42@r1", "local", "notes/42@r1"])
         wire = json.loads(section.split("```json", 1)[1].split("```", 1)[0])
-        remote = {"scope": binding, "id": "issues/42", "rev": "r1"}
-        self.assertEqual(wire, [remote, {"id": "local"}, remote])
+        pinned = {"id": "notes/42", "rev": "r1"}
+        self.assertEqual(wire, [pinned, {"id": "local"}, pinned])
         schemas = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
         self.assertEqual(schemas["core.ref__any"]["$ref"], "#/$defs/model.ResourceRef")
-        self.assertIn("`delete //east/issues/42@r1`", section)
+        self.assertIn("Reject pins on unpinned targets", section)
 
     def test_reference_narrowing(self):
         from jsonschema import Draft202012Validator

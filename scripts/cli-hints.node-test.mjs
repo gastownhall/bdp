@@ -148,35 +148,37 @@ test("every operation, parameter and field hint in the packages is emitted, and 
   }
 });
 
-test("the CLI names each published Set 1 member with its actual binding", () => {
+test("the CLI covers exactly the Core bindings and arguments in both profiles", () => {
   const spec = readFileSync(path.join(root, "specs/src/bdp-cli.lumen.md"), "utf8");
-  const operations = JSON.parse(
-    readFileSync(path.join(root, "specs/generated/set1/operations.json"), "utf8"),
-  );
-  const table = spec.split("### Installed operations\n")[1].split("### Frozen route ledger")[0];
-  const rows = [...table.matchAll(/^\| `([^`]+)` \| ([^|\n]+) \|$/gm)];
-  assert.deepEqual(rows.map(([, key]) => key).sort(), Object.keys(operations).sort());
-  for (const [, key, binding] of rows) {
-    // The single catalog transport for Show names its preferred lowering.
-    // Its installed Call remains available.
-    if (key === "core/show") {
-      assert.equal(operations[key].transport, "GET");
-      assert.equal(binding, "GET (preferred direct resource read) or Call");
-    } else if (key === "core/invoke") {
-      assert.equal(operations[key].transport, "Dispatch");
-      assert.equal(operations[key].intrinsic, "call");
-      assert.equal(binding, "Dispatch to the addressed operation (`call`)");
-    } else if (["core/types", "core/operations", "core/revisions", "core/changes"].includes(key)) {
-      const prefix = key === "core/revisions" ? "/{id}" : "";
-      assert.equal(operations[key].transport, "GET", key);
-      assert.equal(binding, `GET ${prefix}/-/${key.slice(5)}`, key);
-    } else if (key === "core/export" || key === "core/import") {
-      const method = key === "core/export" ? "GET" : "POST";
-      assert.equal(operations[key].transport, method, key);
-      assert.equal(binding, method, key);
-    } else {
-      assert.equal(operations[key].transport, "Call", key);
-      assert.equal(binding, "Call", key);
+  const table = spec
+    .split("### Protocol routes and installed Core bindings\n")[1]
+    .split("### Current Call binding")[0];
+  const rows = table
+    .split("\n")
+    .filter((line) => line.startsWith("| `core/"))
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+  for (const profile of ["set1", "combined"]) {
+    const bundle = (file) =>
+      JSON.parse(readFileSync(path.join(root, "specs/generated", profile, file), "utf8"));
+    const operations = bundle("operations.json");
+    const defs = bundle("set1.schema.json").$defs;
+    assert.deepEqual(
+      rows.map(([name]) => name.slice(1, -1)).sort(),
+      Object.keys(operations)
+        .filter((key) => key.startsWith("core/"))
+        .sort(),
+    );
+    for (const [name, binding, fields] of rows) {
+      const op = operations[name.slice(1, -1)];
+      assert.equal(binding, op.transport, name);
+      const args = defs[op.arguments.split("/").at(-1)];
+      const actual = fields === "None" ? [] : fields.split(", ").map((field) => field.slice(1, -1));
+      assert.deepEqual(actual.sort(), Object.keys(args.properties ?? {}).sort(), name);
     }
   }
 });
