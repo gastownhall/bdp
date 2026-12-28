@@ -10,11 +10,33 @@ module.exports = (validate, root) => {
   const clientId = "bdp-public";
   const descriptor = (method) => ({ ...root, authentication: { methods: [method] } });
 
+  const browserLogin = "https://example.org/sign-in";
+  const interactive = (methods, url) => ({
+    ...root,
+    about: `[Sign in](${url})`,
+    authentication: { methods, browserLogin: url },
+  });
+  const valid = validate("ServiceDescriptor");
+  for (const methods of [[manual], [device], [device, manual]]) {
+    assert.ok(valid(interactive(methods, browserLogin)));
+    for (const url of [
+      null,
+      "/login",
+      "http://example.org/",
+      "https://user@example.org/",
+      browserLogin + "?account=x",
+      browserLogin + "#fragment",
+    ])
+      assert.ok(!valid(interactive(methods, url)));
+  }
+  assert.ok(!valid(interactive([], browserLogin)));
+  assert.ok(!valid({ ...root, authentication: { browserLogin } }));
+
   // The selected mount and account are local inputs. Only an available
   // method can complete. A denial never changes account or starts fallback.
   function attempt(doc, config, events) {
     const { base, account, methods, registration, issuerMetadata, response } = config;
-    if (doc.version !== "0.2.3-rc.8.1.1" || !validate("ServiceDescriptor")(doc)) return false;
+    if (doc.version !== "0.2.3-rc.8.1.2" || !validate("ServiceDescriptor")(doc)) return false;
     if (!doc.authentication || new URL(base).protocol !== "https:") return false;
     const [method] = doc.authentication.methods;
     const acquire = methods.get(method.flow);
@@ -56,9 +78,11 @@ module.exports = (validate, root) => {
         response: 200,
       };
       const check = (offer, overrides, success, expected) => {
-        events.length = 0;
-        assert.equal(attempt(descriptor(offer), { ...configured, ...overrides }, events), success);
-        assert.deepEqual(events, expected);
+        for (const doc of [descriptor(offer), interactive([offer], browserLogin)]) {
+          events.length = 0;
+          assert.equal(attempt(doc, { ...configured, ...overrides }, events), success);
+          assert.deepEqual(events, expected);
+        }
       };
       const read = ["read", base + "-/capabilities", account];
       const provision = ["delegate", "manual", base, account];

@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "83839af5595d8bedfb78addbb9a1fc3cbb1de5f3806146ea15a209a4d7fbe056";
+  const sourceDigest = "c8f0eb6ffd92cd4bc3f578d59627dfb6463c928629779cc1d865383818620759";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(

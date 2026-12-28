@@ -410,10 +410,10 @@ unpaged offers and Markdown. This preference requires an explicit
 Treat Page and whole JSON as distinct offers. On an initial request,
 only an explicit Page range selects machine paging by Accept. Plain
 JSON and wildcards alone never opt in. Honor a more specific `q=0`
-exclusion. Use the route default only when `Accept` is absent. For the root, Capabilities, Types, Operations and intrinsic List,
-among the remaining offers prefer Markdown on ties, then JSON, then JSONL where offered. For
-projected Show prefer JSON on a tie. Thus `Accept: */*` selects
-Markdown on the four discovery routes and List, and JSON on Show.
+exclusion. Use the route default only when `Accept` is absent. For the root, Capabilities, Types, Operations, intrinsic List and intrinsic Show,
+prefer Markdown on equal positive quality, then JSON, then JSONL where offered.
+A browser navigation header that matches both through the same wildcard
+therefore selects Markdown. Do not infer the format from User-Agent.
 For other routes a missing `Accept` selects the first offer unless the
 route defines a different default. A POST with missing or
 unsupported request media fails with 415. Negotiate before dispatch.
@@ -988,8 +988,8 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [discovery-version] Identify the wire contract before use <a id="discovery-version"></a>
 
-For RC8.1.1 the root `ServiceDescriptor.version` MUST be
-`0.2.3-rc.8.1.1`. Each incompatible candidate MUST use a distinct SemVer
+For RC8.1.2 the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.8.1.2`. Each incompatible candidate MUST use a distinct SemVer
 prerelease. This value identifies the Protocol contract independently
 of declaration versions, operation limits and implementation builds.
 The earlier `rc8-kernel` and `rc8-core` snapshots retain
@@ -1065,6 +1065,16 @@ require credentials for every read. Keep the
 descriptor identical across accounts. Never publish tokens, client
 secrets, account information or executable credential helpers.
 
+A service offering interactive browser sign-in MUST advertise
+`authentication.browserLogin` on the anonymous root and link to it
+in the descriptor’s authored `about` so that it appears in the Markdown
+overview without altering the verbatim projection. Use the same public link for all accounts.
+After successful interactive login the service MUST return the browser
+to the same scope and mount. The service manages the browser session.
+Do not send API credentials to the link or replace the advertised
+manual or device methods with this link. Protected API requests still
+use the specified challenges and authorization checks.
+
 ###### [login-client-methods] Support both acquisition methods
 
 A generic client MUST support both guided manual Bearer provisioning
@@ -1119,14 +1129,14 @@ last link ends at its closing parenthesis with no trailing LF.
 ```http
 HTTP/1.1 200 OK
 Content-Type: text/markdown; charset=utf-8
-BDP-Version: 0.2.3-rc.8.1.1
+BDP-Version: 0.2.3-rc.8.1.2
 Vary: Origin, Accept, BDP-Version
 ```
 
 ```markdown
 ---
 {
-  "version": "0.2.3-rc.8.1.1",
+  "version": "0.2.3-rc.8.1.2",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "$bdp": {
     "bodyProperty": "about"
@@ -1146,7 +1156,7 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "0.2.3-rc.8.1.1",
+  "version": "0.2.3-rc.8.1.2",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "# Gas Town\n\nIssue tracking and project coordination.\n\n- [Capabilities](https://example.org/stores/a/-/capabilities)\n- [Types](https://example.org/stores/a/-/types)\n- [Operations](https://example.org/stores/a/-/operations)"
 }
@@ -1170,11 +1180,10 @@ namesakes distinct scope URLs.
 
 For a successful Show of a current or pinned resource covered by
 [Markdown projection](#markdown-projection),
-offer `application/json`
-and `text/markdown`, in that order. If the request omits `Accept`, the
+offer `text/markdown` and `application/json`. If the request omits `Accept`, the
 service MUST return `text/markdown`. For a present `Accept`, apply
 [§3.2](#s3-2). Thus `application/json` requests JSON, `*/*` alone selects
-JSON on a tie, and excluding both offers yields 406.
+Markdown on a tie, and excluding both offers yields 406.
 
 Show MUST support `include` and `omit`. Expansion is optional. Advertise
 it with `intrinsics.show.expand: true` only when available. Absent or
@@ -1194,7 +1203,8 @@ has Markdown front matter equivalent to
 `{"type":"Note","$bdp":{"id":{"id":"notes/7"},"bodyOmitted":true}}`
 and no invented body. On a Markdown List a
 bodyless row without display hints can still link [notes/7](https://example.org/notes/7)
-using its ID. Omitted Accept on Show selects Markdown, `*/*` selects JSON.
+using its ID. Both omitted Accept and `*/*` select Markdown on Show. Use
+`?bdp-format=json` to request JSON explicitly in a browser.
 
 Resolve the requested state and enforce visibility. Apply the
 [Core selector](packages/core/core.lumen.md#show) before rendering.
@@ -1221,7 +1231,7 @@ requests illustrate the selection.
 |---|---|
 | Header absent | 200 `text/markdown` |
 | `application/json` | 200 `application/json` with revision `r7` |
-| `*/*` | 200 `application/json` |
+| `*/*` | 200 `text/markdown` |
 | `text/markdown, application/json;q=0.5` | 200 `text/markdown` |
 | `*/*, text/markdown;q=0` | 200 `application/json` |
 | `text/html` | 406 |
@@ -1886,7 +1896,8 @@ UTF-8. Thus `+` and `%20` both yield space, `%2B` yields literal plus
 and `%252B` yields the three characters `%2B`. Apply this before type
 binding, including the split between ID and opaque revision. Never
 decode again or apply form decoding to path segments.
-Separate Protocol controls, then bind exact declared names. Use literal
+Separate Protocol controls first. Choose one of two argument encodings
+on this same route. For ordinary parameters bind exact declared names. Use literal
 strings (including empty strings), lowercase `true` and `false`, JSON
 number syntax for numeric types and [local references](#s1-2) for typed
 references. After resolving aliases and decoding the argument, apply
@@ -1928,21 +1939,47 @@ POST before constructing a URL for any supplied sensitive argument,
 including other data known to be sensitive. Never probe with GET first.
 Supply it in POST `arguments`. The operation retains its safety guarantee.
 
-A required input without a default must have a query encoding.
-A name starting with `bdp-` cannot bind an argument on GET. A required
-one without a default precludes GET. Otherwise omit it to use GET or
-supply it in POST arguments. Names such as `format` and `pageSize`
-bind only as declared arguments on GET Call. Optional
-or defaulted complex inputs may be omitted. Use POST for explicit null,
-empty arrays, records, ambiguous alternatives, nonlocal references,
-sequence or stream inputs, sensitive or oversized arguments and Request
-fields such as provenance, parent links and retry keys. Keep metadata
-in [GET headers](#s3-5). Reject a GET body, malformed encoding, unknown
-or repeated scalar names, missing required inputs and unsupported or
-invalid supplied values before dispatch with 400 `invalid-parameter`.
-Never infer a type by parsing a string as JSON.
-On POST keep arguments in the Request. Reject query arguments and
-`bdp-format` there. Allow `bdp-page-size` under [§4.8](#pages).
+Alternatively supply exactly one `bdp-args` on GET Call. Reject this
+control on every other binding with 400 `invalid-parameter` after
+disclosure and method checks. Serialize the
+object that would occupy POST `Request.arguments` as JSON and form-encode
+its UTF-8 bytes as one value. Parse the decoded value once. Bind every
+member as argument data, even a name like `arguments` or `bdp-format`
+when declared. Never unwrap a Request or interpret members as controls.
+The `bdp-` reservation applies to query names. Use this object or POST
+for a declared name with that prefix. Ordinary query names such as
+`format` and `pageSize` still bind only as declared arguments.
+
+Never mix ordinary arguments with `bdp-args`, even an empty object.
+Independent controls such as `bdp-format` and `bdp-page-size` remain
+outside it and subject to their usual negotiation and compatibility
+rules. For example a decoded object and its GET query are:
+
+```json
+{"label":"A + %2B & café","tag":[]}
+```
+
+`?bdp-args=%7B%22label%22%3A%22A+%2B+%252B+%26+caf%C3%A9%22%2C%22tag%22%3A%5B%5D%7D&bdp-format=json`
+
+Apply POST argument validation, defaults, limits and authorization to
+the same typed values. Preserve nested records, arrays including empty
+arrays, reference objects, Unicode and numeric precision. Distinguish
+explicit null from omission. A required record alone does not preclude
+GET. Never parse ordinary strings as JSON.
+
+After disclosure and method checks, return a bare 400 `invalid-parameter`
+before dispatch for a GET body, malformed encoding or JSON, a non-object,
+duplicate decoded JSON keys at any depth, repeated controls, mixed forms,
+unknown or repeated scalar arguments, missing required arguments or
+invalid supplied values. Check uniqueness after decoding escapes and form
+names. Apply these shape checks before negotiation. Keep metadata in
+[GET headers](#s3-5). Keep the sensitive input restrictions above for
+both forms. A required sequence or stream input without a default also
+precludes GET. Choose POST up front for any supplied sequence or stream
+input, sensitive or oversized data, provenance, parent correlation or
+retry keys. Never redispatch after refusal. On POST keep arguments in
+the Request. Reject query arguments, `bdp-args` and `bdp-format` there.
+Allow `bdp-page-size` under [§4.8](#pages).
 
 For example, `GET /blog/posts/newest/-/call?count=8` with JSON Accept and
 a POST to the same path with `{"arguments":{"count":8}}` select the same

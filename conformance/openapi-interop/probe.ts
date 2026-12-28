@@ -1,8 +1,9 @@
+import { checkStructured } from "./structured";
 import { checkSegments } from "./segments";
 import { list, operations, types } from "./client";
 import { base } from "./target";
 
-const version = "0.2.3-rc.8.1.1";
+const version = "0.2.3-rc.8.1.2";
 const headers = { "BDP-Version": version, Accept: "application/json" } as const;
 
 function check(ok: unknown, message: string): asserts ok {
@@ -66,6 +67,7 @@ function challenge() {
 async function probe() {
   challenge();
   await checkSegments();
+  await checkStructured();
   const ordinary = (await list(expected("/-/list"))).data;
   const inclusive = (await list({
     ...expected("/-/list?includeSystem=true"),

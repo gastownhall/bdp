@@ -246,6 +246,7 @@
   ],
   "core.Authentication": [
     "core.DeviceBearer",
+    "core.LoginUrl",
     "core.ManualBearer"
   ],
   "core.ManualBearer": [

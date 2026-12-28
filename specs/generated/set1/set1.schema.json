@@ -2262,6 +2262,9 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "browserLogin": {
+          "$ref": "#/$defs/core.LoginUrl"
         }
       },
       "additionalProperties": false,

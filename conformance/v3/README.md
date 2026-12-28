@@ -3,7 +3,7 @@
 ## Choose the contract first
 
 The current [Protocol](../../specs/src/protocol.lumen.md#discovery-version)
-uses `0.2.3-rc.8.1.1`. The manifest profile `rc7-model-experiment`
+uses `0.2.3-rc.8.1.2`. The manifest profile `rc7-model-experiment`
 identifies a bundle format. Package versions, historical authority prefixes
 and that profile never select a wire version.
 

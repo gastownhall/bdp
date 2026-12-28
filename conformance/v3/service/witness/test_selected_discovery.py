@@ -56,7 +56,7 @@ class SelectedDiscovery(unittest.TestCase):
                         selected(schema, mount, mount, request, response, body)
 
                     check()
-                    for old in ("0.2.3", "0.2.3-rc.8.1", "rc7-model-experiment"):
+                    for old in ("0.2.3", "0.2.3-rc.8.1", "0.2.3-rc.8.1.1", "rc7-model-experiment"):
                         with self.assertRaisesRegex(ValueError, "root confirmation"):
                             check(body={"version": old})
                         with self.assertRaisesRegex(ValueError, "selected version"):
@@ -158,7 +158,7 @@ class SelectedDiscovery(unittest.TestCase):
                                    {"status": 406, "code": "unsupported-version"}):
                         with self.assertRaisesRegex(ValueError, "selector refusal"):
                             selector_refusal(schema, headers, change.get("status", 400), {**problem, **change})
-            for value in ("0.2.3-rc.8.1", VERSION, "0.2.3-rc.9+build.01"):
+            for value in ("0.2.3-rc.8.1", "0.2.3-rc.8.1.1", VERSION, "0.2.3-rc.9+build.01"):
                 with self.assertRaises(ValueError):
                     selector_refusal(schema, [("BDP-Version", value)], 400, problem)
 

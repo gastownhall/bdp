@@ -10,7 +10,7 @@ an installation path. See [§7](#7-introspection) for discovery and
 descriptors. [Core](packages/core/core.lumen.md) defines the data
 operations and their bindings.
 
-This document describes the CLI for [Protocol 0.2.3-rc.8.1.1](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
+This document describes the CLI for [Protocol 0.2.3-rc.8.1.2](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
 
 ## 1. Connecting to a scope
 
@@ -146,7 +146,10 @@ GET URL to decide whether POST is needed. A required marked parameter
 without a default excludes GET. Leave omitted optional or defaulted
 parameters absent. Never switch methods on refusal.
 
-For GET Call use form encoding, including for local reference pins.
+For GET Call use ordinary form parameters (including local reference
+pins) or one `bdp-args` containing the complete JSON arguments object.
+Never mix the two. Choose POST before constructing a URL for oversized
+arguments and for sequence or stream inputs.
 Encode a literal plus as `%2B`. Both `+` and `%20` represent space.
 
 Use GET metadata fields and `Accept` without a
@@ -678,7 +681,7 @@ For `bdp scope`, render both discovery results. Read the public root
 and resolve `-/capabilities` under the trusted mount. Request JSON
 explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is the direct Core Capabilities record.
-Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.1` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
+Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.2` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
 does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories
