@@ -562,6 +562,12 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_selected_discovery.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.1 Protocol discovery examples against both generated profiles."
+    },
+    {
       "path": "conformance/v3/service/witness/test_sequences.py",
       "runner": "python",
       "lane": "artifact",

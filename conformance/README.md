@@ -1,6 +1,11 @@
 # `conformance/` — the BDP wire-level conformance gate (Rust)
 
-**New here? Start with these three lines.** This directory is the Beads Protocol's lockstep merge
+For **RC8.1.1**, start with the [V3 coverage guide](v3/README.md).
+The Rust gate below measures the repository's compatibility OpenAPI
+against a local reference. Its Core source witness comes from frozen RC6.
+It does not exercise the RC8.1.1 discovery contract against your service.
+
+**Compatibility checks.** This directory is the Beads Protocol's lockstep merge
 gate: a native-Rust, **wire-level, black-box** conformance suite whose cases run over HTTP against
 one in-memory reference endpoint. Build and run all of it in one command:
 
@@ -14,7 +19,7 @@ this file; read those for the *why*, not to run the suite.
 
 ---
 
-**Spec:** core **v0.2.3**, read **live** from `specs/generated/` in this working tree (merged
+**Compatibility inputs** for core **v0.2.3** are read from `specs/generated/` in this working tree (merged
 commits, never draft tips). Because the gate reads the spec tree directly, `git rev-parse HEAD` is
 the only pin there is, and every count in this file is reproducible by running the gate — so prefer
 running it to trusting the prose.
