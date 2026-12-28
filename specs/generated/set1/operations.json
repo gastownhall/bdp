@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -75,7 +75,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -212,7 +212,7 @@
     ]
   },
   "core/types": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "types",
     "transport": "GET",
     "memberPointer": "/body/members/types",
@@ -352,7 +352,7 @@
     ]
   },
   "core/operations": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "operations",
     "transport": "GET",
     "memberPointer": "/body/members/operations",
@@ -502,7 +502,7 @@
     ]
   },
   "core/revisions": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "revisions",
     "transport": "GET",
     "memberPointer": "/body/members/revisions",
@@ -620,7 +620,7 @@
     ]
   },
   "core/changes": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "changes",
     "transport": "GET",
     "memberPointer": "/body/members/changes",
@@ -755,7 +755,7 @@
     ]
   },
   "core/invoke": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "invoke",
     "transport": "Dispatch",
     "memberPointer": "/body/members/invoke",
@@ -863,7 +863,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -995,7 +995,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -1154,7 +1154,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -1224,7 +1224,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -1328,7 +1328,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -1406,7 +1406,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -1545,7 +1545,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -1644,7 +1644,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -1763,7 +1763,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1822,7 +1822,7 @@
     ]
   },
   "stdlib/groupCount": {
-    "packageAuthority": "urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib",
+    "packageAuthority": "urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib",
     "memberName": "groupCount",
     "transport": "Call",
     "memberPointer": "/body/members/groupCount",

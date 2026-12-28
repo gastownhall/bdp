@@ -1469,7 +1469,6 @@
       },
       "additionalProperties": false,
       "required": [
-        "id",
         "basis"
       ]
     },
@@ -2932,10 +2931,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "id"
-      ]
+      "additionalProperties": false
     },
     "core.IdempotencyKey": {
       "type": "string",

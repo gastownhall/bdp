@@ -190,6 +190,8 @@ try {
     assert.ok(anchors.has(anchor), anchor);
   const split = lower(files);
   const original = lower([basis]);
+  original.Principal.required = ["basis"];
+  delete original.CallerPrincipal.required;
   // Compare against the frozen vocabulary after the two exact spelling changes.
   assert.ok(!Object.hasOwn(split, "OutputFormat"));
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));

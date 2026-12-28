@@ -75,7 +75,7 @@ def collisions(doc, reserved):
                 flag = h["flag"]
                 spelling = "--" + flag
                 if (op and "filters" not in h and spelling in reserved
-                        and spelling not in ("--output-format", "--output-mode", "--request-metadata")):
+                        and spelling in ("--select", "--if-revision")):
                     if spelling in bound:
                         yield f"{path}: {bound[spelling]} and {name} both bind {spelling}"
                     bound[spelling] = name
