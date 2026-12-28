@@ -148,7 +148,7 @@ Paths are relative to the selected service root. The nine [Protocol intrinsics](
 | `core/revisions` | GET | `target`, `after`, `limit` | `GET /{id}/-/revisions` |
 | `core/changes` | GET | `epoch`, `after`, `limit` | `GET /-/changes` |
 | `core/invoke` | Dispatch | `target`, `request` | Resolve the addressed operation and dispatch once to its own binding. |
-| `core/export` | GET | `history` | `GET /-/export` |
+| `core/export` | GET | `history`, `dataOnly` | `GET /-/export` |
 | `core/import` | POST | `records`, `dryRun`, `conflict` | `POST /-/import` |
 | `core/create` | Call | `type`, `authority`, `body`, `metadata`, `requestedId` | POST to the installed operation. |
 | `core/update` | Call | `target`, `type`, `authority`, `body`, `metadata`, `ifRevision`, `precondition`, `upsert`, `ifAbsent` | POST to the installed operation. |
@@ -171,6 +171,24 @@ arguments and delivery from the addressed operation alone. Send one
 request to its existing Call URL without inserting an Invoke operand
 or wrapping its arguments. Resolve discovery and capabilities directly
 even on a service with no Core installation.
+
+Document `bdp export --data-only` in export help as a partial transfer
+requiring matching installed packages. Omission keeps whole backup.
+Bind the bare flag or `--data-only=true` to `dataOnly=true` and explicit
+false to `dataOnly=false`. Reject repeated flags or simultaneous true
+history and data-only choices in either order as usage errors before
+dispatch. For true require the export offer before requesting the file.
+Check the opening kind against the request, required fields, emitted
+count and clean completion before reporting success.
+
+Import takes no mode switch. Inspect the first line before upload.
+For `data-export-begin` require the data-only import offer,
+including for preview and segmented upload. Refuse unknown openings,
+unsupported peers and malformed framing. Explain that ad hoc types keep
+their names subject to destination admission. Show reported partial
+progress on failure without claiming completion. Never downgrade, strip fields,
+install dependencies or retry as a whole backup. Identify partial transfers
+in human summaries and keep diagnostics out of JSONL and JSON results.
 
 The current `core/import` binding posts JSONL to
 [`/-/import`](protocol.lumen.md#s6-3) and returns an

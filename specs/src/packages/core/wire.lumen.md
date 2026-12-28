@@ -703,12 +703,62 @@ type ExportBegin {
 }
 ```
 
+### DataOnlyLimits
+
+Advertise fixed whole-file ceilings for the offered direction.
+Omit each dimension without a fixed ceiling. Per-request limits are separate.
+
+```lumen!
+type DataOnlyLimits {
+  ---jsonschema: { minimum: 1 }
+  maxPackages?: integer,
+  ---jsonschema: { minimum: 1 }
+  maxRecords?: integer,
+  ---jsonschema: { minimum: 1 }
+  maxBytes?: integer
+}
+```
+
+### DataRequirement
+
+One verified installation in the resolved closure. Map each import alias
+to its selected installed authority, including an empty map for a leaf.
+See [Protocol §6.1](../../protocol.lumen.md#s6-1) for the digest input.
+
+```lumen!
+type DataRequirement {
+  authority: Authority,
+  definitionAuthority: Authority,
+  version: SemVer,
+  ---jsonschema: { pattern: "^[0-9a-f]{64}$" }
+  documentSha256: string,
+  imports: { ...: Authority }
+}
+```
+
+### DataExportBegin
+
+This alternative opening identifies a partial current transfer.
+The array is required even when empty.
+
+```lumen!
+type DataExportBegin {
+  kind: "data-export-begin",
+  scope: AbsoluteHttpUrl,
+  cursor: Cursor,
+  requirements: [DataRequirement],
+  changeEpoch?: Epoch,
+  changeOrdinal?: Ordinal,
+  metadata?: Metadata
+}
+```
+
 ### ExportRecord
 
 A backup contains a beginning record, resource records and an end record.
 
 ```lumen!
-type ExportRecord is ExportBegin | Resource | ExportEnd
+type ExportRecord is ExportBegin | DataExportBegin | Resource | ExportEnd
 ```
 
 ### ExportEnd
@@ -1070,9 +1120,11 @@ type IntrinsicCapabilities {
   changes?: { sse: bool, tracing?: bool },
   types: {},
   operations: {},
-  export?: { history: bool, continuation?: bool },
+  export?: { history: bool, dataOnly?: bool, dataOnlyLimits?: DataOnlyLimits, continuation?: bool },
   import?: {
     history: bool,
+    dataOnly?: bool,
+    dataOnlyLimits?: DataOnlyLimits,
     atomic?: bool,
     ---jsonschema: { minimum: 1 }
     maxRecords?: integer,

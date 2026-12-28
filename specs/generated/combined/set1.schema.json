@@ -3000,10 +3000,100 @@
         "cursor"
       ]
     },
+    "core.DataOnlyLimits": {
+      "type": "object",
+      "properties": {
+        "maxPackages": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "maxRecords": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "maxBytes": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "core.DataRequirement": {
+      "type": "object",
+      "properties": {
+        "authority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "definitionAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "version": {
+          "$ref": "#/$defs/model.SemVer"
+        },
+        "documentSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "imports": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "$ref": "#/$defs/model.Authority"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "authority",
+        "definitionAuthority",
+        "version",
+        "documentSha256",
+        "imports"
+      ]
+    },
+    "core.DataExportBegin": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "data-export-begin"
+        },
+        "scope": {
+          "$ref": "#/$defs/core.AbsoluteHttpUrl"
+        },
+        "cursor": {
+          "$ref": "#/$defs/core.Cursor"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/core.DataRequirement"
+          }
+        },
+        "changeEpoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
+        "changeOrdinal": {
+          "$ref": "#/$defs/core.Ordinal"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scope",
+        "cursor",
+        "requirements"
+      ]
+    },
     "core.ExportRecord": {
       "anyOf": [
         {
           "$ref": "#/$defs/core.ExportBegin"
+        },
+        {
+          "$ref": "#/$defs/core.DataExportBegin"
         },
         {
           "$ref": "#/$defs/core.Resource"
@@ -3179,6 +3269,12 @@
             "history": {
               "type": "boolean"
             },
+            "dataOnly": {
+              "type": "boolean"
+            },
+            "dataOnlyLimits": {
+              "$ref": "#/$defs/core.DataOnlyLimits"
+            },
             "continuation": {
               "type": "boolean"
             }
@@ -3193,6 +3289,12 @@
           "properties": {
             "history": {
               "type": "boolean"
+            },
+            "dataOnly": {
+              "type": "boolean"
+            },
+            "dataOnlyLimits": {
+              "$ref": "#/$defs/core.DataOnlyLimits"
             },
             "atomic": {
               "type": "boolean"
@@ -7060,6 +7162,9 @@
       "type": "object",
       "properties": {
         "history": {
+          "type": "boolean"
+        },
+        "dataOnly": {
           "type": "boolean"
         }
       },

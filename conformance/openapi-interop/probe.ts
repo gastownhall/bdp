@@ -1,6 +1,6 @@
 import { checkStructured } from "./structured";
 import { checkSegments } from "./segments";
-import { list, operations, types } from "./client";
+import { export_, list, operations, types } from "./client";
 import { base } from "./target";
 
 const version = "0.2.3-rc.8.1.2";
@@ -64,7 +64,28 @@ function challenge() {
   }
 }
 
+// Check query placement without sending a transfer or interpreting a file.
+async function exportQueries() {
+  const seen: string[] = [];
+  for (const dataOnly of [undefined, false, true]) {
+    await export_({
+      headers: { "BDP-Version": version },
+      query: dataOnly === undefined ? {} : { dataOnly },
+      throwOnError: true,
+      fetch: async input => {
+        check(input instanceof Request && input.method === "GET", "expected export GET");
+        seen.push(input.url);
+        return new Response(null, {status: 204});
+      },
+    });
+  }
+  const route = base + "/-/export";
+  check(JSON.stringify(seen) === JSON.stringify([route, route + "?dataOnly=false", route + "?dataOnly=true"]),
+        "export query drift");
+}
+
 async function probe() {
+  await exportQueries();
   challenge();
   await checkSegments();
   await checkStructured();
