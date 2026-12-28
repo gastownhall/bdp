@@ -47,10 +47,13 @@ def collisions(doc, reserved):
         path = doc["package"] + "/" + relative(parts)
         op = group == "operations"
         bound = {}
+        selector = member.get("parameters", {}).get("select", {})
+        projected = op and selector.get("type") in ("selector", "core.selector")
+        applicable = reserved | {"--select"} if projected else reserved
 
         def check(flag, source, *, short=False):
             spelling = ("-" if short else "--") + flag
-            if spelling in reserved or spelling == "--output-mode":
+            if spelling in applicable or spelling == "--output-mode":
                 yield f"{path}: {source} claims reserved {spelling}"
 
         cli = hints(member)
@@ -71,11 +74,14 @@ def collisions(doc, reserved):
                     yield from check(filt["flag"], name + " filter")
                     if "short" in filt:
                         yield from check(filt["short"], name + " filter", short=True)
+            if projected and name == "select" and "flag" not in h:
+                # Built-in projection. No derived --select.
+                continue
             if "flag" in h:
                 flag = h["flag"]
                 spelling = "--" + flag
-                if (op and "filters" not in h and spelling in reserved
-                        and spelling in ("--select", "--if-revision")):
+                if (op and "filters" not in h and spelling in applicable
+                        and spelling == "--if-revision"):
                     if spelling in bound:
                         yield f"{path}: {bound[spelling]} and {name} both bind {spelling}"
                     bound[spelling] = name

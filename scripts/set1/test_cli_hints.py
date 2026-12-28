@@ -29,10 +29,14 @@ class CliHints(unittest.TestCase):
                 universal_flags(bad)
 
     def test_binding(self):
+        for typ in ("selector", "core.selector"):
+            self.assertEqual(self.errors(command(select={"type": typ})), [])
+            param = {"type": typ, **hinted(flag="select")}
+            self.assertIn("reserved --select", self.errors(command(select=param))[0])
+            self.assertTrue(self.errors(command(select={"type": typ}, x=hinted(aliases=["select"]))))
         self.flags |= {"--select", "--if-revision"}
-        self.assertEqual(self.errors(command(select=hinted(flag="select"))), [])
-        errs = self.errors(command(a=hinted(flag="select"), b=hinted(flag="select")))
-        self.assertIn("both bind --select", errs[0])
+        errs = self.errors(command(a=hinted(flag="if-revision"), b=hinted(flag="if-revision")))
+        self.assertIn("both bind --if-revision", errs[0])
         self.assertEqual(len(self.errors(command(select={}, ifRevision={}))), 2)
         self.assertEqual(self.errors(command(scope=hinted(positional=0),
                                              select=hinted(source={"stdin": True}),

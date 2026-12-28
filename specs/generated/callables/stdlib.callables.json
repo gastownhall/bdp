@@ -29,14 +29,7 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Projects each resource.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "flag": "select"
-              }
-            }
-          }
+          "about": "Projects each resource."
         },
         {
           "name": "limit",
@@ -107,14 +100,7 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Expands each hit's resource inline.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "flag": "select"
-              }
-            }
-          }
+          "about": "Expands each hit's resource inline."
         },
         {
           "name": "limit",
@@ -206,14 +192,7 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Expands each node's resource inline.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "flag": "select"
-              }
-            }
-          }
+          "about": "Expands each node's resource inline."
         }
       ],
       "returns": "Subgraph",

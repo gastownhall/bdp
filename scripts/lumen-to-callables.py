@@ -15,8 +15,8 @@
 # the generated schema bundles).
 #
 # `about` is the declaration's full description, carried verbatim (bdp#873 Q1/Q3, Donna
-# 2026-12-11): there is no derived summary, since a client takes short help from its first
-# sentence. CLI hints sit where bdp-cli §6.1 puts them: an operation's under its own
+# 2026-12-11): there is no derived summary. Extended guidance uses longHelp.
+# CLI hints sit where bdp-cli §6.1 puts them: an operation's under its own
 # `metadata.extern.cli`, a parameter's under the parameter's own `metadata.extern.cli`, and a
 # record property's under the property's own. A service loads them into the matching
 # declarations, and a CLI renders from them. `mount` comes from the package source's front matter (MD, argv[3]), since
@@ -141,7 +141,7 @@ def _type_aliases(lines, keyword="type"):
 
 # the CLI hint vocabulary: bdp-cli.lumen.md §6.1 (`CliOperationHints`, `CliParameterHints`,
 # `CliPropertyHints`, `CliTypeHints`), checked closed (`cli-hint-closed`).
-OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
+OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf', 'longHelp'}
 PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source', 'aliases'}
 PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'aliases'}
 TYPE_HINTS = {'selectors'}
@@ -237,6 +237,12 @@ def hint_value(key, raw, where):
         if raw.startswith('-') or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', unquote(raw)):
             fail(f"{where}: `flag` must be a bare long name (no dashes in front), got `{raw}`")
         return unquote(raw)
+    if key == 'longHelp':
+        import yaml
+        value = yaml.safe_load(raw)
+        if not isinstance(value, str) or not value.strip():
+            fail(f"{where}: `longHelp` must be a nonempty string")
+        return value
     if key == 'modeOf':
         v = flow_map(raw, where, {'of', 'flag'}, ('of', 'flag'))
         if not isinstance(v['flag'], str) or not FLAG_RE.fullmatch(v['flag']):
@@ -943,8 +949,9 @@ for op in ops:
             decl = re.search(r'^---bdp\.path: core/create\s+operation create\(([^()]*)\)',
                              core.read_text(encoding='utf-8'), re.M)
             if decl:
-                base_params, _ = signature([decl[0]])
-                if len(base_params) != len(split_top(decl[1])):
+                args = re.sub(r'^\s*---: [^\n]*$', '', decl[1], flags=re.M)
+                base_params, _ = signature([f'create({args})'])
+                if len(base_params) != len(split_top(args)):
                     fail("cannot determine Core create flags for createGraph")
                 target = {'name': 'create', 'params': base_params, 'param_hints': {}}
         if not target:

@@ -466,12 +466,12 @@ class Model(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reference resolution"):
             reflect()
 
-    def test_explicit_universal_parameters(self):
+    def test_projected_parameter_bindings(self):
         files = build(ROOT)
         for package, operation, order, name, flag, typ in (
-            ("core", "show", "target select", "select", "select", "selector"),
-            ("core", "list", "where sort limit select includeSystem", "select", "select", "selector"),
-            ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
+            ("core", "show", "target select", "select", None, "selector"),
+            ("core", "list", "where sort limit select includeSystem", "select", None, "selector"),
+            ("stdlib", "query", "where sort select limit", "select", None, "core.selector"),
             ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
              "ifRevision", "if-revision", "model.Rev"),
             ("core", "delete", "target ifRevision precondition cascade ifAffected dryRun",
@@ -482,7 +482,10 @@ class Model(unittest.TestCase):
                 params = doc["operations"][operation]["parameters"]
                 self.assertEqual(list(params), order.split())
                 field = params[name]
-                self.assertEqual(field["$metadata"]["extern.cli"], {"flag": flag})
+                if flag is None:
+                    self.assertNotIn("extern.cli", field.get("$metadata", {}))
+                else:
+                    self.assertEqual(field["$metadata"]["extern.cli"], {"flag": flag})
                 self.assertEqual(field["type"], typ)
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
@@ -492,6 +495,93 @@ class Model(unittest.TestCase):
         self.assertIs(system["optional"], True)
         self.assertIs(system["default"], False)
         self.assertEqual(system["$metadata"]["extern.cli"], {"flag": "include-system"})
+
+    def test_core_published_help(self):
+        from copy import deepcopy
+
+        ops = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
+        self.assertEqual(set(ops), set("show list types operations revisions changes invoke "
+                                       "export import create update delete".split()))
+        source = (ROOT / "specs/src/packages/core/core.lumen.md").read_text()
+
+        def check(name, op):
+            short = op.get("about", "")
+            long = op.get("$metadata", {}).get("extern.cli", {}).get("longHelp", "")
+            command = "call" if name == "invoke" else name
+            if not (short.strip() and len(short.splitlines()) == 1 and len(short) < len(long)
+                    and f"bdp {command}" in long):
+                raise ValueError("missing or incomplete command help")
+            for param in op["parameters"].values():
+                if not param.get("$metadata", {}).get("description", "").strip():
+                    raise ValueError("missing parameter help")
+            return short, long
+
+        for name, op in ops.items():
+            short, long = check(name, op)
+            self.assertIn(f"---: {short}\n---extern.cli.longHelp: {long}\n---bdp.path: core/{name}\n", source)
+            for key in ("about", "$metadata"):
+                bad = deepcopy(op)
+                del bad[key]
+                with self.assertRaises(ValueError):
+                    check(name, bad)
+            for param in op["parameters"]:
+                bad = deepcopy(op)
+                del bad["parameters"][param]["$metadata"]["description"]
+                with self.assertRaises(ValueError):
+                    check(name, bad)
+
+        short, long = check("delete", ops["delete"])
+        self.assertIn("Preview", short)
+        for term in ("--output-format json", "outcome.value.affectedToken",
+                     '--dry-run=false --if-affected "$token"', "--if-revision", "--cascade",
+                     "membership changes", "no token is issued", "Direct Call"):
+            self.assertIn(term, long)
+
+        # Normalize only presentation whitespace outside the authored sections.
+        # The fixture offers the same binding at the root and under core.
+        def page(name, listing, sections, path, protected=True):
+            short, detail = check(name, ops[name])
+            if name == "delete" and not protected:
+                detail = ("Nothing changes by default. No token is issued. Membership can change. "
+                          "Only --dry-run=false requests deletion here.")
+            detail = detail.replace("bdp " + ("call" if name == "invoke" else name), path)
+            if listing != short or sections[:3] != [short, detail, "Usage: " + path]:
+                raise ValueError("help text or order")
+            params = ops[name]["parameters"]
+            expected = {k: v["$metadata"]["description"] for k, v in params.items()
+                        if protected or k != "ifAffected"}
+            if sections[3:] != [expected]:
+                raise ValueError("parameter coverage")
+
+        # Exercise the published bytes independently of the fresh source build.
+        for profile in ("set1", "combined"):
+            package = ROOT / "specs/generated" / profile / "core.yaml"
+            compiled = yaml.safe_load(package.read_bytes())["operations"]
+            self.assertEqual(set(compiled), set(ops))
+            self.assertEqual(compiled["show"]["parameters"]["target"]["$metadata"]["description"],
+                             "Give the ID of the bead to read.")
+            for name, op in compiled.items():
+                short, detail = check(name, op)
+                self.assertNotEqual(short, detail)
+                self.assertEqual((short, detail), check(name, ops[name]))
+                command = "call" if name == "invoke" else name
+                for prefix in ("bdp ", "bdp core "):
+                    path = prefix + command
+                    descriptions = {k: v["$metadata"]["description"] for k, v in op["parameters"].items()}
+                    sections = [short, detail.replace("bdp " + command, path), "Usage: " + path, descriptions]
+                    page(name, short, sections, path)
+                    with self.assertRaises(ValueError):
+                        page(name, detail, sections, path)
+                    for i in range(len(sections)):
+                        with self.assertRaises(ValueError):
+                            page(name, short, sections[:i] + sections[i+1:], path)
+                    if name == "delete":
+                        with self.assertRaises(ValueError):
+                            page(name, short, sections, path, False)
+                        del descriptions["ifAffected"]
+                        sections[1] = ("Nothing changes by default. No token is issued. Membership can change. "
+                                       "Only --dry-run=false requests deletion here.")
+                        page(name, short, sections, path, False)
 
     def test_core_cli_operands_and_preview(self):
         operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]

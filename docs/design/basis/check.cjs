@@ -94,6 +94,10 @@ function checkWrites(validator) {
       list: "[ProjectedResource]",
       delete: "DeleteResult",
     };
+    if (verb === "show" || verb === "list") {
+      const selector = op.parameters.find((p) => p.name === "select");
+      assert.equal(selector.metadata?.extern?.cli?.flag, undefined, "retired --select hint");
+    }
     assert.equal(op.returns, results[verb] ?? "rep<any>");
     assert.deepEqual(
       op.parameters
