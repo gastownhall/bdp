@@ -12,10 +12,15 @@ module.exports = function finiteCore(source) {
     "operation invoke(target: unpinned<Operation>, request: Request) -> Reply",
   ];
   const added =
-    /^((?:\/\/\/ .*\n)*)((?:readonly )?operation (types|operations|revisions|changes|invoke)\(.*)$/gm;
+    /^((?:\/\/\/ .*\n)*)((?:readonly )?operation (types|operations|revisions|changes|invoke)\([^)]*\) -> .+)$/gm;
   const rows = [...source.matchAll(added)];
   assert.deepEqual(
-    rows.map((row) => row[2]),
+    rows.map((row) =>
+      row[2]
+        .replace(/^ +\/\/\/ description: .+\n/gm, "")
+        .replace(/\(\s+/g, "(")
+        .replace(/,\s+/g, ", "),
+    ),
     expected,
   );
   for (const [, comments, , name] of rows) {

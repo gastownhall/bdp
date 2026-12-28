@@ -148,13 +148,16 @@ A pin does not select a historical snapshot of the surrounding store.
 Read a resource at its current or pinned revision. Supply a [selector](#selector) to retrieve a projection.
 
 ```lumen!
+---: Show one bead or a saved version of it.
+---extern.cli.longHelp: Without a revision you get the current bead. For example, bdp show notes/42@r1 reads the version named r1.
 ---bdp.path: core/show
 readonly operation show(
-                        ---extern.cli.positional: 0
-                        ---extern.cli.flag: target
-                        target: ref<any>,
-                        ---extern.cli.flag: select
-                        select?: selector) -> ProjectedResource
+    ---: Give the ID of the bead to read.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: ref<any>,
+    ---: Choose which fields to return for each matching bead.
+    select?: selector) -> ProjectedResource
 ```
 
 ### selector
@@ -329,14 +332,21 @@ leave it absent on the wire. The service applies the default. Explicit
 
 ```lumen!
 ---extern.bdp.limits: ListLimits
+---: List the beads you can see.
+---extern.cli.longHelp: System beads stay hidden by default. Try bdp list --limit 5 to see the first five matches.
 ---bdp.path: core/list
-readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer,
-                        ---extern.cli.flag: select
-                        select?: selector,
-                        ---: Include visible system resources alongside ordinary resources.
-                        ---extern.cli.flag: include-system
-                        includeSystem: bool = false) -> seq<ProjectedResource>
+readonly operation list(
+    ---: Keep beads that match all supplied conditions.
+    where?: Filter,
+    ---: Choose which fields determine the order of matching beads.
+    sort?: [SortKey],
+    ---: Return the first matching beads in order. Zero or omission requests all matches.
+    limit?: integer,
+    ---: Choose which fields to return for each matching bead.
+    select?: selector,
+    ---: Include visible system beads alongside ordinary beads.
+    ---extern.cli.flag: include-system
+    includeSystem: bool = false) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -633,6 +643,8 @@ a successful result to a service ceiling.
 Read visible installed graph type descriptions.
 
 ```lumen!
+---: List the bead and relationship types you can see.
+---extern.cli.longHelp: Use bdp types to find a type before creating a bead.
 ---bdp.path: core/types
 readonly operation types() -> seq<rep<GraphType>>
 ```
@@ -645,6 +657,8 @@ installed BeadType and RelationshipType once, including abstract types.
 Read visible installed operation descriptions.
 
 ```lumen!
+---: List the actions you can discover.
+---extern.cli.longHelp: Use bdp operations to find an action and inspect its inputs before calling it.
 ---bdp.path: core/operations
 readonly operation operations() -> seq<rep<Operation>>
 ```
@@ -660,8 +674,16 @@ Keep page size and format in delivery controls.
 Read retained states of one local resource, including tombstones.
 
 ```lumen!
+---: Show the saved history of a bead, including when it was deleted.
+---extern.cli.longHelp: For example, bdp revisions --target notes/42 lists retained versions in commit order.
 ---bdp.path: core/revisions
-readonly operation revisions(target: unpinned<any>, after?: Cursor, limit?: integer) -> seq<Resource>
+readonly operation revisions(
+    ---: Give the bead ID without a revision to see its history.
+    target: unpinned<any>,
+    ---: Continue after the position returned by an earlier read.
+    after?: Cursor,
+    ---: Limit how many results to return.
+    limit?: integer) -> seq<Resource>
 ```
 
 Use [GET /{id}/-/revisions](../../protocol.lumen.md#s4-4). Encode the
@@ -674,8 +696,16 @@ snapshot. Preserve commit order and tombstones even for a deleted ID.
 Catch up with the scope log or follow it.
 
 ```lumen!
+---: List recent changes to beads or watch for new ones.
+---extern.cli.longHelp: By default read through the captured head. Try bdp changes --limit 10 to bound the result.
 ---bdp.path: core/changes
-readonly operation changes(epoch?: Epoch, after?: Ordinal, limit?: integer) -> stream<ChangeEvent>
+readonly operation changes(
+    ---: Identify the change log that supplied the position.
+    epoch?: Epoch,
+    ---: Continue after the position returned by an earlier read.
+    after?: Ordinal,
+    ---: Limit how many results to return.
+    limit?: integer) -> stream<ChangeEvent>
 ```
 
 Use [GET /-/changes](../../protocol.lumen.md#s4-5). Preserve omission of
@@ -690,8 +720,14 @@ adds a terminal Reply.
 Describe one invocation of the addressed operation.
 
 ```lumen!
+---: Run an action at its installed address.
+---extern.cli.longHelp: Use bdp call actions/new --arg type=Note to request a new note if that action is installed there.
 ---bdp.path: core/invoke
-operation invoke(target: unpinned<Operation>, request: Request) -> Reply
+operation invoke(
+    ---: Give the installed ID of the action to run.
+    target: unpinned<Operation>,
+    ---: Supply the arguments and controls for the addressed action.
+    request: Request) -> Reply
 ```
 
 ### Requirements
@@ -718,8 +754,12 @@ acquire this binding.
 Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
 
 ```lumen!
+---: Save a backup of the current state of the store.
+---extern.cli.longHelp: Use bdp export --history=true > backup.jsonl to include saved versions and deletions on a supporting service.
 ---bdp.path: core/export
-readonly operation export(history?: bool) -> seq<ExportRecord>
+readonly operation export(
+    ---: Include retained versions and deletions in the backup.
+    history?: bool) -> seq<ExportRecord>
 ```
 
 ### Requirements
@@ -738,8 +778,16 @@ Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
 [ImportReport](wire.lumen.md#importreport).
 
 ```lumen!
+---: Restore beads from a backup.
+---extern.cli.longHelp: By default import applies changes. Review the import report. Try bdp import --dry-run=true < backup.jsonl to check for conflicts without making changes.
 ---bdp.path: core/import
-operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPolicy) -> ImportReport
+operation import(
+    ---: Supply the backup records in their original order.
+    records: seq<ExportRecord>,
+    ---: Set true to check the backup without applying it.
+    dryRun?: bool,
+    ---: Choose how to handle different values already in the store.
+    conflict?: ImportPolicy) -> ImportReport
 ```
 
 ### Requirements
@@ -975,9 +1023,20 @@ internal create path as Core. Internal dispatch requires no extra request.
 Create a resource with the supplied type and initial values. The service returns the resulting representation, including assigned fields. See the [shared write rules](#writes).
 
 ```lumen!
+---: Create a bead with its initial values.
+---extern.cli.longHelp: For example, bdp create --type Note creates a note if that type permits an empty body. Read the assigned ID from the returned bead.
 ---bdp.path: core/create
-operation create(type: PathString, authority?: Authority | null,
-                 body?: any, metadata?: Metadata, requestedId?: RequestedId)
+operation create(
+    ---: Name the type of bead to create.
+    type: PathString,
+    ---: Identify the package that defines the type.
+    authority?: Authority | null,
+    ---: Supply the initial content of the bead.
+    body?: any,
+    ---: Supply additional information to store with the bead.
+    metadata?: Metadata,
+    ---: Supply an exact ID or a literal prefix for an assigned ID.
+    requestedId?: RequestedId)
   -> rep<any>
 ```
 
@@ -997,7 +1056,11 @@ type RequestedId {
 #### [write-create] Allocate the ID and validate the initial state
 
 Omit `requestedId` to delegate allocation. An exact request requires
-that ID. A prefix constrains service allocation. Create MUST fail on an occupied or retired
+that ID without fallback. For a prefix request, append a nonempty suffix
+to the literal nonempty decoded value to form a valid available ID.
+Never insert, trim or normalize a separator. For example, `xy_`,
+`parentid.`, `notes/` and `notes` can yield `xy_42`, `parentid.42`,
+`notes/42` and `notes42` respectively. Create MUST fail on an occupied or retired
 permanent ID. Use upsert for revival. After resolving the type, apply
 its effective [stored property defaults](../model/model.lumen.md#schema-values-check-the-declared-value)
 to absent properties before checking requiredness. For a record body
@@ -1014,16 +1077,31 @@ one transformation of its own value. Omitted edits preserve existing values.
 
 ```lumen!
 ---extern.bdp.limits: UpdateLimits
+---: Change a bead while keeping fields you leave alone.
+---extern.cli.longHelp: Use bdp update notes/42 --if-revision r1 --set-property title=Draft to guard against intervening edits. On success inspect the updated bead.
 ---bdp.path: core/update
 operation update(
-                 ---extern.cli.positional: 0
-                 ---extern.cli.flag: target
-                 target: unpinned<any>, type?: PathString | null,
-                 authority?: Authority | null, body?: Edit<any>,
-                 metadata?: Edit<Metadata>,
-                 ---extern.cli.flag: if-revision
-                 ifRevision?: Rev,
-                 precondition?: Filter, upsert?: bool, ifAbsent?: bool)
+    ---: Give the ID of the bead to change.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: unpinned<any>,
+    ---: Choose a new type for the bead.
+    type?: PathString | null,
+    ---: Identify the package defining the replacement type.
+    authority?: Authority | null,
+    ---: Describe the changes to the bead content.
+    body?: Edit<any>,
+    ---: Describe changes to the information stored with the bead.
+    metadata?: Edit<Metadata>,
+    ---: Proceed only if the bead still has this revision.
+    ---extern.cli.flag: if-revision
+    ifRevision?: Rev,
+    ---: Proceed only if the bead matches every condition.
+    precondition?: Filter,
+    ---: Allow creation or revival if the bead is missing or deleted.
+    upsert?: bool,
+    ---: Proceed only if there is no live bead at this ID.
+    ifAbsent?: bool)
   -> rep<any>
 ```
 
@@ -1175,17 +1253,26 @@ Retire one target and handle declared dependents. Use a dry run to inspect the a
 
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
+---: Preview which beads would be deleted.
+---extern.cli.longHelp: Review bdp delete notes/42 --output-format json first. Nothing changes by default. Check affected beads and cascade requirements. On supporting services copy outcome.value.affectedToken unchanged into token and run bdp delete notes/42 --dry-run=false --if-affected "$token" on the same scope and target. This guards membership only. Preserve --if-revision separately and add --cascade only to consent to required deletions. If membership changes stop and preview again. Without protection no token is issued and membership can change. Only --dry-run=false requests deletion here. Direct Call without dryRun requests deletion.
 ---bdp.path: core/delete
 operation delete(
-                 ---extern.cli.positional: 0
-                 ---extern.cli.flag: target
-                 target: unpinned<any>,
-                 ---extern.cli.flag: if-revision
-                 ifRevision?: Rev,
-                 precondition?: Filter, cascade?: bool,
-                 ifAffected?: string,
-                 ---extern.cli.default: true
-                 dryRun?: bool)
+    ---: Give the ID of the bead to delete.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: unpinned<any>,
+    ---: Proceed only if the bead still has this revision.
+    ---extern.cli.flag: if-revision
+    ifRevision?: Rev,
+    ---: Proceed only if the bead matches every condition.
+    precondition?: Filter,
+    ---: Allow deletion of dependents covered by the cascade policy.
+    cascade?: bool,
+    ---: Require the same set of beads as the preview. Copy its affectedToken unchanged.
+    ifAffected?: string,
+    ---: Set false to commit a projected preview. Direct Call defaults to execution.
+    ---extern.cli.default: true
+    dryRun?: bool)
   -> DeleteResult
 ```
 
@@ -1301,8 +1388,9 @@ These examples apply to higher-level adapters that combine several single-resour
   later inputs are skipped for earlier cascade and earlier target,
   respectively. A blocked root claims nothing. Preserve its proposed
   affected set when consent is missing.
-- The CLI sends `dryRun` explicitly, true for preview or in the absence of
-  force. Force alone grants neither cascade nor an orphan policy.
+- The CLI sends `dryRun` explicitly, true unless the user
+  supplies `--dry-run=false`. Follow the [CLI preview workflow](../../bdp-cli.lumen.md#6-typed-commands)
+  before a guarded commit. Confirmation never grants cascade consent.
 
 ### CLI examples
 
@@ -1322,8 +1410,8 @@ arguments independently of request metadata.
 | Change priority and replace metadata | Send a body merge and a separate metadata replacement. Preserve false, zero and null property values. |
 | Assign and remove properties together | Use one ordered JSON Patch relative to the body. Escape each pointer segment. Apply the same rule independently to metadata. |
 | Guard a change | Put the literal revision token in `ifRevision`. Use `precondition` only for predicates with equivalent semantics. |
-| Delete without confirmation or with explicit preview | Send `dryRun: true`, even if force accompanies the preview. |
-| Confirm a delete without cascade | Send `dryRun: false` and `cascade: false`. Force never supplies cascade consent. |
+| Delete without confirmation or with explicit preview | Send `dryRun: true`. |
+| Confirm a delete without cascade | Send `dryRun: false`. Omit `cascade` or send false. |
 
 A raw patch across the envelope or an operation with product-specific
 side effects may have no equivalent Core call. Reject an unsupported

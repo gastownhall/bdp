@@ -316,16 +316,34 @@
       "reason": "Offline Core CLI request, output and stored state evidence controls."
     },
     {
+      "path": "conformance/v3/client/witness/test_delete_preview.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 delete preview conformance controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_delivery.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Offline delivery, exit, target and Delete evidence checks."
     },
     {
+      "path": "conformance/v3/client/witness/test_playtest_812.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest 812 conformance controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_playtest_cli.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Offline RC8.1.2 playtest cli conformance controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_playtest_root.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest root conformance controls."
     },
     {
       "path": "conformance/v3/client/witness/test_rc8_exits.py",

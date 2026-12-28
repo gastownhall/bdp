@@ -1,6 +1,8 @@
 # Projected CLI conformance
 
 For RC8 use the [CLI exit matrix](EXITS.md) and the [Core capture check](#offline-core-cli-observations).
+For RC8.1.2 see the [CLI vectors](PLAYTEST_812.md) and
+[human Delete preview checks](DELETE_PREVIEW.md).
 The following instructions cover the historical profile.
 
 ## RC6 profile

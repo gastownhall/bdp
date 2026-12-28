@@ -198,7 +198,6 @@ readonly operation query(
     sort?: [ SortKey ],
 
     ---: Projects each resource.
-    ---extern.cli.flag: select
     select?: selector,
 
     ---: Maximum number of matches to deliver.
@@ -317,7 +316,6 @@ readonly operation search(
     mode:   SearchMode = "lexical",
 
     ---: Expands each hit's resource inline.
-    ---extern.cli.flag: select
     select?: selector,
 
     ---: The most hits to return (`-n`).
@@ -407,7 +405,6 @@ readonly operation graph(
     depth:     integer = 1,
 
     ---: Expands each node's resource inline.
-    ---extern.cli.flag: select
     select?:    selector,
 
     ---: Override select for roots.
