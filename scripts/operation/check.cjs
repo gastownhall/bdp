@@ -117,9 +117,22 @@ function check(bundle) {
     apply: { kind: "operation", op: { id: "local/f" } },
   });
   validate("Args_map", { ...inputs.get("map"), item: "1" }, false);
-  // cli-batch-message belongs outside the operation and its nested calls.
-  const batch = read(join(source, "../../bdp-cli.lumen.md")).split("### Batch commit message")[1];
-  const request = JSON.parse(batch.split("```json\n")[1].split("```")[0]);
+  // Caller provenance belongs to the outer request, never a nested operation.
+  const request = {
+    arguments: {
+      body: {
+        steps: [
+          {
+            call: {
+              op: { id: "work/close" },
+              arguments: { issue: { kind: "literal", value: { id: "work/42" } } },
+            },
+          },
+        ],
+      },
+    },
+    provenance: { message: "Cleaning up backlog" },
+  };
   const { message } = request.provenance;
   validate("Args_exec", request.arguments);
   validate("Args_exec", { ...request.arguments, message }, false);

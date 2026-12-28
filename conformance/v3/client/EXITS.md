@@ -1,6 +1,6 @@
 # RC8 CLI exit matrix
 
-Run this opt-in check of [CLI §10](../../../specs/src/bdp-cli.lumen.md#10-errors-exit-status-outcome-rendering)
+Run this opt-in check of [CLI §8](../../../specs/src/bdp-cli.lumen.md#8-errors-exit-status-outcome-rendering)
 with Python 3.11 and the standard library from `conformance/v3/client`.
 The tests use a separate Python process as the CLI. To check a real
 implementation, set `BDP` to a trusted executable that accepts the
@@ -55,7 +55,7 @@ argument and no idempotency key. Other routes or request profiles need
 a different peer. The fixture does not grade version negotiation,
 validate every header or implement a package store.
 
-CLI §10 leaves the choice of output channel open. This profile accepts
+CLI §8 leaves the choice of output channel open. This profile accepts
 one complete UTF-8 JSON document on either channel. It compares decoded
 values with unique object keys, allowing whitespace and key reordering.
 A bare Problem may appear directly or inside a single `problem` field.

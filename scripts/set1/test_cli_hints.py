@@ -19,9 +19,8 @@ class CliHints(unittest.TestCase):
         return list(collisions(doc, self.flags))
 
     def test_table(self):
-        self.assertTrue({"--scope", "--principal", "--select", "--include", "--omit",
-                         "--expand", "--if-revision", "--request-metadata", "--output-format"} <= self.flags)
-        text = CLI.read_text().replace("`--scope <uri>`", "`--future <uri>` / `-F`")
+        self.assertEqual(self.flags, {"--request-metadata", "--output-format"})
+        text = CLI.read_text().replace("`--output-format <format>`", "`--future <uri>` / `-F`")
         doc = command(future={}, other=hinted(short="F"))
         self.assertEqual(len(list(collisions(doc, universal_flags(text)))), 2)
         for bad in ("", text.replace("`-F`", "-F"), "## 2. Universal flags\n## 3. Commands"):
@@ -29,10 +28,11 @@ class CliHints(unittest.TestCase):
                 universal_flags(bad)
 
     def test_binding(self):
+        self.flags |= {"--select", "--if-revision"}
         self.assertEqual(self.errors(command(select=hinted(flag="select"))), [])
         errs = self.errors(command(a=hinted(flag="select"), b=hinted(flag="select")))
         self.assertIn("both bind --select", errs[0])
-        self.assertEqual(len(self.errors(command(scope={}, ifRevision={}))), 2)
+        self.assertEqual(len(self.errors(command(select={}, ifRevision={}))), 2)
         self.assertEqual(self.errors(command(scope=hinted(positional=0),
                                              select=hinted(source={"stdin": True}),
                                              omit=hinted(filters={"from": "issue/Issue"}))), [])
@@ -53,15 +53,16 @@ class CliHints(unittest.TestCase):
             self.assertIn("reserved --output-mode", self.errors(doc)[0])
 
     def test_indirect_flags(self):
+        self.flags |= {"--select", "--include", "--expand", "--omit", "--principal", "--if-revision"}
         doc = command(value=hinted(aliases=["expand"], source={"file": "include"}))
         doc["operations"]["find"].update(hinted(modeOf={"of": "demo/list", "flag": "principal"}))
         doc["beadTypes"] = {"Row": {
             **hinted(selectors=[{"flag": "select"}]),
-            "properties": {"title": hinted(flag="scope", filters=[{"flag": "omit"}])},
+            "properties": {"title": hinted(flag="if-revision", filters=[{"flag": "omit"}])},
         }}
         errors = self.errors(doc)
         self.assertEqual(len(errors), 6)
-        for flag in ("expand", "include", "principal", "select", "scope", "omit"):
+        for flag in ("expand", "include", "principal", "select", "if-revision", "omit"):
             self.assertTrue(any("--" + flag in e for e in errors), flag)
 
     def test_no_service_or_command_alias_binding(self):
@@ -231,18 +232,12 @@ class CliHints(unittest.TestCase):
         # Offline consumer of the examples in cli-reference-input.
         from urllib.parse import quote, urlencode
 
-        bindings = {"east": "https://example.org/blog/"}
 
         def lower(value, *, reference=True, local=False, pinned=True):
             if not reference:
                 return value
             if isinstance(value, str):
                 ref = {}
-                if value.startswith("//"):
-                    name, _, value = value[2:].partition("/")
-                    if name not in bindings:
-                        raise ValueError("unknown")
-                    ref["scope"] = bindings[name]
                 ref["id"], sep, revision = value.partition("@")
                 if sep:
                     ref["rev"] = revision
@@ -271,27 +266,26 @@ class CliHints(unittest.TestCase):
                 reads.append(path)
             self.assertEqual(reads, [mount + tail for tail in
                                      ("A?revision=r1", "B?revision=r2%40x", "C", "A?revision=r1")])
-        remote = "//east/issues/42@r1"
-        values = array_values([remote + ",local", remote])
-        pinned = {"scope": bindings["east"], "id": "issues/42", "rev": "r1"}
+        operand = "notes/42@r1"
+        values = array_values([operand + ",local", operand])
+        pinned = {"id": "notes/42", "rev": "r1"}
         self.assertEqual([lower(v) for v in values], [pinned, {"id": "local"}, pinned])
-        self.assertEqual(lower(remote, reference=False), remote)
+        self.assertEqual(lower(operand, reference=False), operand)
         self.assertEqual(lower("local", local=True), {"id": "local"})
         self.assertEqual(lower("a/b", pinned=False), {"id": "a/b"})
-        self.assertEqual(lower("//east/A"), {"id": "A", "scope": bindings["east"]})
         explicit = {"id": "text", "rev": "a@b"}
         self.assertEqual(lower(explicit), {"id": "text", "rev": "a@b"})
         with self.assertRaisesRegex(ValueError, "foreign"):
-            lower(remote, local=True)
-        with self.assertRaisesRegex(ValueError, "unknown"):
-            lower("//unknown/issues/42")
+            lower({"scope": "https://example.org/blog/", **pinned}, local=True)
+        with self.assertRaisesRegex(ValueError, "invalid id"):
+            lower("//unknown/notes/42")
         with self.assertRaisesRegex(ValueError, "unpinned"):
-            lower(remote, pinned=False)
+            lower(operand, pinned=False)
 
         with self.assertRaisesRegex(ValueError, "unpinned"):
             lower(explicit, pinned=False)
         with self.assertRaisesRegex(ValueError, "foreign"):
-            lower(pinned, local=True)
+            lower({"scope": "https://example.org/blog/", "id": "A"}, local=True)
         with self.assertRaisesRegex(ValueError, "invalid id"):
             lower({"id": "A@r1"})
         self.assertEqual(lower({"id": "x", "scope": None}, local=True), {"id": "x", "scope": None})
