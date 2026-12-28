@@ -1,5 +1,6 @@
 """Offline checks for selected JSON discovery observations. No network or peer verdict."""
 import re
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -29,6 +30,21 @@ def check_vary(headers):
     require({"accept", "bdp-version"} <= vary, "selection dimensions")
 
 
+def advertised(body):
+    """Check semantics beyond the generated string and generic URI constraints."""
+    if "supportedVersions" not in body:
+        return {body["version"]}
+    versions = set()
+    for entry in body["supportedVersions"]:
+        version = entry["version"]
+        require(SEMVER.fullmatch(version) and version not in versions, "advertised versions")
+        spec = urlsplit(entry["spec"])
+        require(spec.scheme in ("http", "https") and spec.hostname, "absolute HTTP(S) spec")
+        versions.add(version)
+    require(body["version"] in versions, "advertised versions")
+    return versions
+
+
 def bootstrap(schema, mount, trace):
     """Check two JSON discovery GETs at a stable mount. No application dispatch."""
     require(len(trace) == 2, "expected default and explicit root reads")
@@ -38,7 +54,8 @@ def bootstrap(schema, mount, trace):
                 "expected successful root GET")
     require(not fields(first["request"], "BDP-Version"), "expected unselected startup")
     floor = first["body"]
-    default = floor["version"]
+    require(isinstance(floor, dict), "default descriptor")
+    default = floor.get("version")
     require(isinstance(default, str) and SEMVER.fullmatch(default), "default version")
     require(fields(first["response"], "BDP-Version") == [default], "default confirmation")
     check_vary(first["response"])
@@ -46,13 +63,17 @@ def bootstrap(schema, mount, trace):
     # Read only the shared floor before applying the selected closed schema.
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     inventory = validator.evolve(schema={"$ref": "#/$defs/core.ServiceDescriptor"})
-    for body in (floor, second["body"]):
-        common = {k: body[k] for k in ("version", "supportedVersions") if k in body}
-        inventory.validate(common)
-        versions = [entry["version"] for entry in common.get("supportedVersions", [common])]
-        require({default, VERSION} <= set(versions) and len(versions) == len(set(versions)),
-                "incomplete discovery inventory")
-    selected(schema, mount, second["path"], second["request"], second["response"], second["body"])
+    common = {k: floor[k] for k in ("version", "supportedVersions") if k in floor}
+    if isinstance(common.get("supportedVersions"), list):
+        common["supportedVersions"] = [
+            {k: entry[k] for k in ("version", "spec") if k in entry} if isinstance(entry, dict) else entry
+            for entry in common["supportedVersions"]
+        ]
+    inventory.validate(common)
+    versions = advertised(common)
+    require(VERSION in versions, "selected version unavailable")
+    confirmed = selected(schema, mount, second["path"], second["request"], second["response"], second["body"])
+    require(versions == confirmed, "changed discovery inventory")
 
 
 def selected(schema, mount, path, request_headers, response_headers, body):
@@ -72,9 +93,7 @@ def selected(schema, mount, path, request_headers, response_headers, body):
     validator.evolve(schema={"$ref": "#/$defs/core." + name}).validate(body)
     if name == "ServiceDescriptor":
         require(body["version"] == VERSION, "root confirmation")
-        if "supportedVersions" in body:
-            versions = [entry["version"] for entry in body["supportedVersions"]]
-            require(VERSION in versions and len(versions) == len(set(versions)), "advertised versions")
+        return advertised(body)
     else:
         scope = body["scope"]
         if scope["revisionModel"] == "versioned":

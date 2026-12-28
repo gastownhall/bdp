@@ -72,6 +72,10 @@ class SelectedDiscovery(unittest.TestCase):
                             check(response=self.request + [("Vary", missing)])
                     entry = {"version": VERSION, "spec": "https://example.org/spec"}
                     check(body={"version": VERSION, "supportedVersions": [entry]})
+                    for bad in (dict(entry, version="bad version"),
+                                dict(entry, version="1.2.3", spec="urn:example:spec")):
+                        with self.assertRaises(ValueError):
+                            check(body={"version": VERSION, "supportedVersions": [entry, bad]})
                     for entries in ([entry, entry], [{**entry, "version": "0.2.3"}]):
                         with self.assertRaisesRegex(ValueError, "advertised versions"):
                             check(body={"version": VERSION, "supportedVersions": entries})
@@ -93,6 +97,25 @@ class SelectedDiscovery(unittest.TestCase):
                     final = dict(initial, request=initial["request"] + self.request,
                                  response=self.response, body=confirmed)
                     bootstrap(schema, mount, [initial, final])
+
+                    def with_extra(row, extra):
+                        body = dict(row["body"], supportedVersions=entries + [extra])
+                        return dict(row, body=body)
+
+                    third = {"version": "0.2.3-rc.9", "spec": "http://example.org/next"}
+                    reordered = dict(confirmed, supportedVersions=[third, *reversed(entries)])
+                    bootstrap(schema, mount, [with_extra(initial, dict(third, priorOnly=True)),
+                                              dict(final, body=reordered)])
+                    for extra in (third, dict(third, version="bad version"),
+                                  dict(third, spec="ftp://example.org/spec"), dict(third, spec="https:/spec")):
+                        for i in (0, 1):
+                            pair = [initial, final]
+                            pair[i] = with_extra(pair[i], extra)
+                            with self.assertRaises(ValueError):
+                                bootstrap(schema, mount, pair)
+                        if extra != third:
+                            with self.assertRaises(ValueError):
+                                bootstrap(schema, mount, [with_extra(row, extra) for row in (initial, final)])
                     # The same two reads are legal but redundant for a current-only service.
                     current = dict(final, body={"version": VERSION})
                     bootstrap(schema, mount, [dict(current, request=[]), current])
@@ -113,6 +136,8 @@ class SelectedDiscovery(unittest.TestCase):
                                 bootstrap(schema, mount, trace)
                     with self.assertRaises(ValueError):
                         bootstrap(schema, mount, [dict(initial, request=[("BDP-Version", "")]), final])
+                    with self.assertRaises(ValueError):
+                        bootstrap(schema, mount, [dict(initial, body={}), final])
                     for inventory in (entries[:1], entries[1:], entries * 2,
                                       [entries[0], {"version": VERSION}]):
                         with self.assertRaises((ValueError, ValidationError)):
