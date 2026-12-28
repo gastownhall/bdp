@@ -1,12 +1,12 @@
 package: stdlib
 version: 0.2.3
-authority: urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:stdlib
+authority: urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:stdlib
 imports:
   model:
-    authority: urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:model
+    authority: urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:model
     version: 0.2.3
   core:
-    authority: urn:bdp:rc7:5fabb88346715209c457dd2a86e3c65c6204ee53cc697658309e48e882caa49c:core
+    authority: urn:bdp:rc7:48edb556d1c0fb181f550f3471bd178fb9cd5f78f196757f90a95bd1a9b863df:core
     version: 0.2.3
 $metadata:
   extern.cli:

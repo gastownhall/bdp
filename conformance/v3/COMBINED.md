@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`b3772a5aac4862cc467c823e6332a6d4be7bf491aace4cb7d9b088561efe0fa2`.
+`e1b317a8e78e6f0d8202a75c7eb327ab19b79cc969251f357fd316e2192130f3`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -100,7 +100,7 @@ An archive needs no Lumen checkout. Maintainers can produce it with
 export LUMEN_ARCHIVE=/tmp/producer.zip
 # Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
 python3.11 scripts/run-lumen.py check
-python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect b3772a5aac4862cc467c823e6332a6d4be7bf491aace4cb7d9b088561efe0fa2
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect e1b317a8e78e6f0d8202a75c7eb327ab19b79cc969251f357fd316e2192130f3
 diff -qr specs/generated/combined OUT
 ```
 

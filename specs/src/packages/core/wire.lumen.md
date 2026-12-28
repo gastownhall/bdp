@@ -195,11 +195,11 @@ type CreationEvidence {
 
 ### Principal
 
-A principal identifies a participant and the basis for that attribution.
+A principal identifies a participant and the basis for that attribution. Require an ID or a nonempty display name. Only the service assigns the basis. Channel-authenticated principals MUST have an ID.
 
 ```lumen!
 type Principal {
-  id:           AbsoluteUri,
+  id?:          AbsoluteUri,
   displayName?: string,
   roles?:       [ string ],
   basis:        IdentityBasis,
@@ -542,11 +542,11 @@ type CallerProvenance {
 
 ### CallerPrincipal
 
-This is the caller’s account of a participant in the operation.
+This is the caller’s account of a participant in the operation. Require an ID or a nonempty display name. Preserve a name-only assertion without manufacturing a URI.
 
 ```lumen!
 type CallerPrincipal {
-  id:           AbsoluteUri,
+  id?:          AbsoluteUri,
   displayName?: string,
   roles?:       [ string ]
 }
@@ -887,14 +887,11 @@ values agree. Check supplied values and missing required inputs without
 defaults before sending, subject to the Protocol bootstrap exception.
 Never fill in an omitted default on the client.
 
-##### [service-actor-hint] Treat actor as a service flag
+##### [service-actor-hint] Reserve caller attribution flags
 
-Expose `--actor` as a service flag only when the selected service
-advertises that spelling on a request metadata declaration and the
-usual precedence rules permit it. For example, a declaration named
-`attribution` with flag `actor` sends the value under `attribution`.
-This creates no universal flag. The value MUST NOT override the
-authenticated principal or grant authority.
+The CLI reserves `--actor`, `--actor-id` and `--provenance` for caller
+assertions. A service metadata hint cannot capture them. Use
+`--request-metadata` for the underlying service key.
 
 ##### [service-output-mode] Use one standard format preference
 

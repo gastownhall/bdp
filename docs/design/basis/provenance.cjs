@@ -38,6 +38,11 @@ module.exports = (schema) => {
     const { principals = [], ...other } = request.provenance ?? {};
     const evidence = principals.map((p) => ({ ...p, basis: "writer-supplied" }));
     if (actor) evidence.push(actor);
+    for (const person of evidence) {
+      if (Object.hasOwn(person, "id")) assert.ok(URL.canParse(person.id), "invalid ID");
+      assert.ok(person.id || person.displayName, "missing identity");
+      if (person.basis === "channel-authenticated") assert.ok(person.id, "authenticated ID");
+    }
     const write = { principals: evidence, committedAt, ...other };
     const state = { ...write, inception, creation: previous ? previous.creation : write };
     assert.ok(schema("Provenance")(state));
@@ -46,12 +51,38 @@ module.exports = (schema) => {
   function project(state) {
     const ids = new Set(state?.creation?.principals.map((person) => person.id));
     return {
-      ...(ids.size === 1 ? { createdBy: [...ids][0] } : {}),
+      ...(ids.size === 1 && !ids.has(undefined) ? { createdBy: [...ids][0] } : {}),
       ...(state ? { updatedAt: state.committedAt } : {}),
     };
   }
   const empty = { arguments: {} };
   const request = { ...empty, provenance: supplied };
+
+  const byName = (displayName) => ({
+    arguments: {},
+    provenance: { principals: [{ displayName }] },
+  });
+  const named = commit(versioned, byName("Alex"), undefined, t1, "create");
+  const updated = commit(versioned, byName("Sam"), alice, t2, "create", named);
+  assert.deepEqual(updated.creation.principals, [
+    { displayName: "Alex", basis: "writer-supplied" },
+  ]);
+  assert.deepEqual(updated.principals, [{ displayName: "Sam", basis: "writer-supplied" }, alice]);
+  assert.deepEqual(project(updated), { updatedAt: t2 });
+  for (const person of [{}, { roles: ["author"] }, { displayName: "" }])
+    assert.throws(
+      () =>
+        commit(
+          versioned,
+          { arguments: {}, provenance: { principals: [person] } },
+          alice,
+          t1,
+          "create",
+        ),
+      /missing identity/,
+    );
+  const unauthenticated = { displayName: "Alex", basis: "channel-authenticated" };
+  assert.throws(() => commit(versioned, empty, unauthenticated, t1, "create"), /authenticated ID/);
 
   // Read a prior pin after a later edit. The test checks retained
   // evidence, including a caller identity different from the channel.

@@ -29,8 +29,11 @@ A failed connection leaves the previous default intact. A command requiring a de
 |---|---|
 | `--output-format <format>` | Select the response representation (§5.1). |
 | `--request-metadata <json>` | Supply request metadata for the requested operation. |
+| `--actor <name>` | Set the caller principal’s display name. |
+| `--actor-id <uri>` | Set the same principal’s absolute URI. |
+| `--provenance <json>` | Supply the complete caller provenance record instead of either shortcut. |
 
-These options are client controls. Neither supplies an operation argument. A local command sends nothing to a service.
+These options are client controls. None supplies an operation argument. A local command sends nothing to a service.
 
 Accept `--request-metadata` even when the service declares no keys.
 Apply [Core flag binding](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)
@@ -41,9 +44,43 @@ without dispatching the requested operation or emitting a Problem.
 Internal bootstrap reads omit user values. An empty object adds no
 request metadata headers.
 
+### Caller attribution
+
+Combine the two actor shortcuts into one entry in `Request.provenance.principals`.
+Either field suffices. For multiple principals, roles, a message or attribution
+metadata, pass the complete [CallerProvenance](packages/core/wire.lumen.md#callerprovenance)
+as `--provenance`. For example, to credit two participants, use
+
+```sh
+bdp --provenance '{"principals":[{"displayName":"Alex","roles":["author"]},{"displayName":"Sam"}]}' call actions/reconcile
+```
+
+These are caller assertions. They neither authenticate the caller nor
+grant authority. Only the service assigns the basis. Keep request metadata,
+resource metadata and attribution separate even when their keys coincide.
+
+With no explicit attribution, use the Beads actor default on writes by
+POST Call. Use the first nonempty name from `BEADS_ACTOR`, Git `user.name`
+and `USER` as the display name. Omit attribution
+when unknown. Never resolve a default for reads or supplement any explicit
+input, including an ID alone or an empty record.
+
+Preserve explicit empty values and omissions. Never merge a complete record
+with defaults. Reject mixing it with either shortcut, duplicate keys,
+malformed values or service-only facts as usage errors before dispatch.
+Explicit attribution uses POST Call, even for a safe operation. Refuse when
+that binding is unavailable. Never forward assertions on bootstrap reads,
+retry without attribution or fall back to another route. A service refusing
+caller evidence MUST leave application state unchanged. Report the refusal.
+
+Root and POST Call command help MUST show all three options, their
+precedence and an example. Explain that they are assertions, independent
+of service hints and authentication. On other commands mark them unavailable
+or omit them. Reject them on local commands and routes without POST Call.
+Do not accept `--principal`, `--principals` or `--actor-roles` as aliases.
+
 ### Flags with narrower scope
 
-- `--principal <uri>` on a POST Call supplies a caller assertion in `Request.provenance.principals`. It does not authenticate the caller. Do not derive it from a product actor name. The complete [CallerProvenance](packages/core/wire.lumen.md#callerprovenance) input is deferred to [#1428](https://github.com/gastownhall/bdp/issues/1428).
 - `--select`, `--include`, `--omit` and `--expand` require a selector on the selected read (§5). Returning a representation or reference alone grants no selector support.
 - `--if-revision` supplies the write precondition on Core Update and Delete (§6). Use a pin on the operand for a historical read.
 
@@ -634,7 +671,7 @@ declaration order. An explicit `extern.cli` flag of `preferred-color` on
 the exact declared key. Never reverse a lossy transformation. Structured
 JSON input retains both keys unchanged.
 
-- [cli-universal-bind] Reserve the two universal flags on every command. Reject collisions with applicable built-in options. On a command supporting selection, an explicit `flag: select` binds the argument to `--select` once. A matching derived name is insufficient. Preserve Core precedence for built-in, operation and service flags.
+- [cli-universal-bind] Reserve all five universal flags on every command. Reject collisions with applicable built-in options. On a command supporting selection, an explicit `flag: select` binds the argument to `--select` once. A matching derived name is insufficient. Preserve Core precedence for built-in, operation and service flags.
 
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.

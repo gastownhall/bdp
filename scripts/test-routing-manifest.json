@@ -322,6 +322,12 @@
       "reason": "Offline delivery, exit, target and Delete evidence checks."
     },
     {
+      "path": "conformance/v3/client/witness/test_playtest_cli.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest cli conformance controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_rc8_exits.py",
       "runner": "python",
       "lane": "artifact",

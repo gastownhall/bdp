@@ -19,7 +19,8 @@ class CliHints(unittest.TestCase):
         return list(collisions(doc, self.flags))
 
     def test_table(self):
-        self.assertEqual(self.flags, {"--request-metadata", "--output-format"})
+        self.assertEqual(self.flags, {"--request-metadata", "--output-format",
+                                      "--actor", "--actor-id", "--provenance"})
         text = CLI.read_text().replace("`--output-format <format>`", "`--future <uri>` / `-F`")
         doc = command(future={}, other=hinted(short="F"))
         self.assertEqual(len(list(collisions(doc, universal_flags(text)))), 2)
@@ -36,7 +37,7 @@ class CliHints(unittest.TestCase):
         self.assertEqual(self.errors(command(scope=hinted(positional=0),
                                              select=hinted(source={"stdin": True}),
                                              omit=hinted(filters={"from": "issue/Issue"}))), [])
-        for flag in ("output-format", "request-metadata"):
+        for flag in ("output-format", "request-metadata", "actor", "actor-id", "provenance"):
             self.assertTrue(self.errors(command(arg=hinted(flag=flag))))
 
     def test_output_format_is_client_owned(self):

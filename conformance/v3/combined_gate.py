@@ -19,7 +19,7 @@ from model_installation import check_kernel
 from model_presence_examples import check_list_presence, check_presence
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "c25a3398020755d69d4b37835c2654afc18c119b743f65832d04743809b49602"
+INDEX = "2964cfb6a30153befec339130d6b6a5571fe6266cf216894ec0711c2aeaa902a"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
