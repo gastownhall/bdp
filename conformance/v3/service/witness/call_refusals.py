@@ -1,13 +1,33 @@
 """Grade instrumented, disposable provider observations for the Call refusal profile."""
 
 import argparse
+from functools import cache
 import json
 import sys
 from pathlib import Path
 
 from bdp_provider import Failure, Incomplete, decode, require
 
-from .discovery import validate
+from jsonschema import Draft202012Validator, FormatChecker
+
+V3 = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(V3))
+from public_set1 import load
+
+
+@cache
+def current_schema():
+    """Use the reviewed Set 1 pin. Legacy discovery retains its own C0 schema."""
+    _, files = load(V3.parents[1] / "specs/generated/set1", (V3 / "set1.sha256").read_text().strip())
+    return json.loads(files["set1.schema.json"])
+
+
+def validate(name, value):
+    validator = Draft202012Validator(current_schema(), format_checker=FormatChecker())
+    error = next(validator.evolve(schema={"$ref": "#/$defs/" + name}).iter_errors(value), None)
+    if error:
+        raise Failure(f"{name} {error.json_path}: {error.validator}")
+
 
 JSON = "application/json"
 PROBLEM = "application/problem+json"
@@ -80,6 +100,8 @@ def check(name, row):
     require("callId" not in body and "outcome" not in body, "expected bare Problem")
     require(body["status"] == status and body["code"] == code, "wrong Problem")
     require(body["type"] == "tag:bdp.dev,2026:problem/" + code, "wrong Problem type")
+    expected_retry = "never" if status == 400 else "after-state-change"
+    require(body["retry"] == expected_retry, "wrong retry hint")
     if status == 401:
         headers = row.get("headers", [])
         require(

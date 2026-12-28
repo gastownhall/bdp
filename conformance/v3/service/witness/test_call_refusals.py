@@ -27,7 +27,7 @@ def example(denial="forbid"):
                 "code": code,
                 "status": status,
                 "title": "Refused",
-                "retry": "never",
+                "retry": "never" if status == 400 else "after-state-change",
             },
         }
 
@@ -61,7 +61,9 @@ def example(denial="forbid"):
 class CallRefusals(unittest.TestCase):
     def test_binding(self):
         path = Path(__file__).resolve().parents[1] / "call-refusals.openapi.json"
-        post = json.loads(path.read_text())["paths"]["/actions/append/-/call"]["post"]
+        document = json.loads(path.read_text())
+        self.assertEqual(document["info"]["version"], "0.2.3-rc.8.1.1")
+        post = document["paths"]["/actions/append/-/call"]["post"]
         responses = post["responses"]
         self.assertEqual(set(responses), {"200", "400", "401", "403", "404"})
         schema = "../../../specs/generated/set1/set1.schema.json#/$defs/core."
@@ -85,8 +87,28 @@ class CallRefusals(unittest.TestCase):
                     self.assertEqual(decl["$ref"], schema + "Reply")
                 else:
                     self.assertEqual(decl["$ref"], schema + "Problem")
-                    for field in ("status", "code"):
+                    for field in ("status", "code", "retry"):
                         self.assertEqual(decl["properties"][field]["const"], row["body"][field])
+
+    def test_retry_must_match_status(self):
+        for denial in ("forbid", "conceal"):
+            for name in ("challenge", denial, "mismatch"):
+                with self.subTest(denial=denial, name=name):
+                    observed = example(denial)
+                    body = observed["observations"][name]["body"]
+                    body["retry"] = "after-state-change" if name == "mismatch" else "never"
+                    with self.assertRaisesRegex(Failure, "retry"):
+                        grade(observed, denial)
+
+    def test_current_request_and_legacy_boundary(self):
+        from .discovery import validate as legacy
+        request = {"arguments": {}, "outputFormat": "json"}
+        validate("core.Request", request)
+        with self.assertRaises(Failure):
+            legacy("core.Request", request)
+        for value in ("JSON", None, False):
+            with self.assertRaises(Failure):
+                validate("core.Request", {**request, "outputFormat": value})
 
     def test_distinct_denials(self):
         for denial, other in (("forbid", "conceal"), ("conceal", "forbid")):
@@ -139,6 +161,14 @@ class CallRefusals(unittest.TestCase):
             dict(rows[2], name="restored", dispatch=0, effects=0),
         ]
         self.assertEqual(len(grade(provider_trace(rows, retry), "forbid")), 5)
+        wrong_hint = deepcopy(retry)
+        wrong_hint[0]["body"]["retry"] = "never"
+        with self.assertRaisesRegex(Failure, "retry"):
+            provider_trace(rows, wrong_hint)
+        preferred = deepcopy(rows)
+        for row in preferred:
+            row["request"]["outputFormat"] = "json"
+        self.assertEqual(len(grade(provider_trace(preferred), "forbid")), 5)
         with self.assertRaisesRegex(Failure, "challenge"):
             empty = [dict(rows[0], media=None, body=None), *rows[1:]]
             grade(provider_trace(empty, retry), "forbid")

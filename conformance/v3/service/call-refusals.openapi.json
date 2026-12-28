@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BDP Call refusal fixture",
-    "version": "0.2.3",
+    "version": "0.2.3-rc.8.1.1",
     "description": "Current Set 1 provider checks for a protected keyed write. Describes only the observed fixture outcomes. A provider substitutes its installed operation path and declares all applicable execution and refusal alternatives."
   },
   "paths": {
@@ -40,7 +40,8 @@
                   "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
                   "properties": {
                     "status": {"const": 400},
-                    "code": {"const": "invalid-parameter"}
+                    "code": {"const": "invalid-parameter"},
+                    "retry": {"const": "never"}
                   }
                 }
               }
@@ -58,7 +59,8 @@
                   "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
                   "properties": {
                     "status": {"const": 401},
-                    "code": {"const": "unauthenticated"}
+                    "code": {"const": "unauthenticated"},
+                    "retry": {"const": "after-state-change"}
                   }
                 }
               }
@@ -73,7 +75,8 @@
                   "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
                   "properties": {
                     "status": {"const": 403},
-                    "code": {"const": "forbidden"}
+                    "code": {"const": "forbidden"},
+                    "retry": {"const": "after-state-change"}
                   }
                 }
               }
@@ -88,7 +91,8 @@
                   "$ref": "../../../specs/generated/set1/set1.schema.json#/$defs/core.Problem",
                   "properties": {
                     "status": {"const": 404},
-                    "code": {"const": "resource-not-found"}
+                    "code": {"const": "resource-not-found"},
+                    "retry": {"const": "after-state-change"}
                   }
                 }
               }
