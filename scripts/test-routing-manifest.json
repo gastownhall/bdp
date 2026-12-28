@@ -328,6 +328,12 @@
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
     },
     {
+      "path": "conformance/v3/client/witness/test_scope.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline installation identity and ordinary List dispatch controls at root and mounted scopes."
+    },
+    {
       "path": "conformance/v3/test_publication_rehearsal.py",
       "runner": "python",
       "lane": "artifact",
