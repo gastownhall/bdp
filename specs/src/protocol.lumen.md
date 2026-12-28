@@ -26,7 +26,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/changes`](#s4-5) | `epoch`, `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Index or installed operation representations | Markdown, JSON, JSONL |
-| [`GET /-/export`](#s6-2) | `history`, `limit`, `after` | Backup file or segment | JSONL |
+| [`GET /-/export`](#s6-2) | `history`, `dataOnly`, `limit`, `after` | Backup file or segment | JSONL |
 | [`GET /{opPath}/-/call`](#s5-2) | Safe Call query | Outcome, presentation, page or item stream | By signature |
 | [`POST /{opPath}/-/call`](#s5-2) | JSON or JSONL | Reply, presentation, page or item stream | JSON, Markdown, JSONL or SSE |
 | [`POST /-/import`](#s6-3) | JSONL backup, `dryRun`, `conflict`, optional `segmented` | ImportReport or ImportProgress | JSON |
@@ -65,7 +65,7 @@ implementing an unrelated operation.
 | Types and Operations | Return both indexes, even when independently empty. Decode actual members through [graph type descriptors](packages/model/model.lumen.md#graphtype) and [operation descriptors](packages/model/model.lumen.md#operation), including authority, member name and signature. These indexes do not imply Call. |
 | Call, when offered | [Signature](packages/model/model.lumen.md#signature) and [parameter declarations](packages/model/model.lumen.md#parameterdeclaration) determine safety, sensitivity, defaults and sequence versus array framing. Use [Request](packages/core/wire.lumen.md#request), [IdempotencyKey](packages/core/wire.lumen.md#idempotencykey), [Outcome](packages/core/wire.lumen.md#outcome), [Reply](packages/core/wire.lumen.md#reply), CallId, Cause and Transaction. |
 | Historical reads and Changes, when offered | Retained resource identities, [Epoch](packages/core/wire.lumen.md#epoch), Ordinal, [ChangeEvent](packages/core/wire.lumen.md#changeevent), change content and applicable Call records. |
-| Backup, per offered direction | [Cursor](packages/core/wire.lumen.md#cursor), Epoch, Ordinal, [ExportBegin](packages/core/wire.lumen.md#exportbegin), ExportRecord and ExportEnd, including for zero resources. For restore add ImportPolicy, ImportConflict and [ImportReport](packages/core/wire.lumen.md#importreport). Segmented restore also uses IdempotencyKey syntax and [ImportProgress](packages/core/wire.lumen.md#importprogress). |
+| Backup, per offered direction | [Cursor](packages/core/wire.lumen.md#cursor), Epoch, Ordinal, [ExportBegin](packages/core/wire.lumen.md#exportbegin), ExportRecord and ExportEnd, including for zero resources. For data-only add DataExportBegin and DataRequirement. For restore add ImportPolicy, ImportConflict and [ImportReport](packages/core/wire.lumen.md#importreport). Segmented restore also uses IdempotencyKey syntax and [ImportProgress](packages/core/wire.lumen.md#importprogress). |
 
 A minimal service still implements discovery, Capabilities, Show, List
 and both indexes. Optional rows apply only to supported bindings.
@@ -2535,6 +2535,47 @@ requirement.
 
 ##### Requirements
 
+###### [data-only-file] Identify a partial transfer before its first resource
+
+Whole current and historical backups open with `export-begin` as before.
+Only [DataExportBegin](packages/core/wire.lumen.md#dataexportbegin)
+opens a data-only file. Its `kind` is `data-export-begin`. Require the
+same scope, cursor and change position rules. Forbid `history` on this
+opening and `requirements` on the whole opening. Never infer either
+mode or any dependency from metadata. Use the same `export-end` and
+count only emitted resources across all parts. Even with a verified
+end, this file cannot establish a complete backup or replay baseline.
+
+Require one entry in `requirements` per distinct installed authority
+of the emitted types and their complete transitive resolved imports.
+Array order has no meaning. Reject duplicates, omissions and extras.
+Ad hoc rows add no requirement. For zero resources or only ad hoc
+rows require `[]`. For each installation record:
+
+- Copy `authority` and exact `version` from the verified installation.
+- Copy `definitionAuthority` from its PackageDefinition. Set
+  `documentSha256` to the 64 lowercase hexadecimal digits of SHA-256
+  over the UTF-8 bytes of its assembled `document` string, without
+  normalization, JSON quoting or line ending changes.
+- Map every direct import alias in `imports` to the exact installed
+  authority selected for that alias. Use `{}` for no imports.
+
+Compare strings exactly under [Model installation rules](packages/model/model.lumen.md#package-resolution-preserve-both-publication-and-installed-meaning).
+Different local installation IDs and mounts are immaterial. A digest
+checks content agreement. It authenticates neither the file nor its author.
+Require trusted local installation evidence independently on both sides.
+
+Services MUST advertise any fixed whole-file limits for this mode in
+`intrinsics.export.dataOnlyLimits` or `intrinsics.import.dataOnlyLimits`
+for the respective direction. Each optional positive integer bounds an
+inclusive total. Count distinct required installations in `maxPackages`,
+emitted resources in `maxRecords` and decoded UTF-8 JSONL bytes including
+framing and line endings in `maxBytes`, before Page wrapping. Count each
+accepted segment once across retries. No default ceilings apply. Reject
+excess with 422 `limit-exceeded` before effects. Per-request import limits
+and their 413 retry rules still apply first. Repartitioning cannot cure
+an excessive file total.
+
 ###### [export-end-required] Verify a complete backup
 
 The service emits one opening record, one line per resource state and
@@ -2545,7 +2586,7 @@ and a clean transport end.
 
 ###### [export-frame-metadata] Carry optional transfer annotations <a id="export-frame-metadata"></a>
 
-For both current and historical backups, `export-begin` and `export-end`
+For all modes, the opening record and `export-end`
 MAY each carry a `metadata` JSON object. Its keys are open and its values
 may be any JSON values, including null. Omit the field when unused.
 An empty object is valid. A non-object bag is malformed framing.
@@ -2609,10 +2650,35 @@ because it supplies no matching change position or history.
 
 ##### Requirements
 
+###### [data-only-export] Select all current data at one cut
+
+Only `dataOnly=true` selects this mode. Omission or false preserves
+whole backup. Reject true together with `history=true` with 400
+`invalid-parameter`. Require full current export permission including
+omitted records and permission to disclose the requirements, even for
+zero data. Repeat the snapshot authorization check on every delivery.
+Bind mode, manifest and role evidence to the same cut as the records
+through every Page, segment and retry. Verify eligibility and bounds
+before sending the opening. The reader MUST check the opening kind
+against the requested mode and verify completion under §6.1.
+
+Determine each live durable record's role from verified type lineage
+and installation and registry evidence at that cut. Exclude installation
+definitions, installations and the bindings and descriptors derived
+from them. Include every other data record, including system data.
+Neither an ID prefix such as `sys/` nor a claim in a body proves role.
+Require an explicit installed authority and relative member path for
+each declared type. For verified ad hoc data omit `authority`, keep the
+unqualified type and never infer a declaration from its name. Preserve the whole current representation including
+ID, type identity, stored values, computed values and source evidence.
+Refuse the entire transfer for unknown or mixed roles, unresolved
+declared types, unverifiable dependencies or unsafe references
+under §6.3 with 409 `referential-integrity`, subject to §3.8.
+
 ###### [export-snapshot] Hold one cut for the entire file
 
 Without pagination the service MUST return one complete file at one
-commit boundary. Export always covers the entire scope. Omit retired
+commit boundary. Whole backup covers the entire scope. Omit retired
 heads from the current-state export. Include retained tombstones with
 history. Reject unsupported history on export or import with 501
 `capability-not-supported` and an
@@ -2662,7 +2728,7 @@ or adding `history=false` changes this request even if the effective
 default would be the same.
 
 Follow the supplied same-scope link without changing controls. Bind
-continuations to the original cut, ordering, history selection and
+continuations to the original cut, ordering, history and data-only selections and
 caller view. Reauthorize each request. Reject mismatched controls with
 400 and an expired cut with 410 `cursor-expired`. Never silently select
 a new cut. Discard an interrupted segment and retry its original URL.
@@ -2701,6 +2767,72 @@ from the number of bytes uploaded.
 | `conflict` | `fail` | Stop on conflict, `skip` the conflicting record or request `replace` |
 
 ##### Requirements
+
+###### [data-only-preflight] Verify the entire transfer before writing
+
+Detect the mode solely from the opening, without an import switch.
+Reject unknown or contradictory openings, missing required fields,
+invalid framing, tombstones, `current: false` and malformed or duplicate
+manifest entries with 400 `invalid-parameter`. Never fall back to whole restore.
+
+For data-only stage bytes privately through the verified end and clean
+final transport completion, including for segmented uploads. Bind the
+opening and mode to upload state. A 202 acknowledges receipt only.
+Report `acceptedThrough: 0` on non-atomic commit receipts and omit it
+for atomic uploads and previews. No prefix can commit during receipt.
+Apply the same checks to preview and independently to each new commit,
+even after successful preview and under `skip` or `replace`:
+
+1. Verify every record, including conflicts. With absent `authority`
+   preserve the ad hoc identity even under an installed namesake.
+   Never run shorthand lookup or convert between namespaces. Apply
+   [Core admission](packages/core/core.lumen.md#ad-hoc-write-preserve-ad-hoc-identity-across-edits)
+   and reserved-name and authorization checks. Refuse new ad hoc
+   admission or revival without `scope.adHoc: true` with 501
+   `capability-not-supported` before writes. Disabled admission alone
+   does not forbid edits to existing live ad hoc data. Never interpret
+   opaque ad hoc JSON through a namesake schema.
+   For declared types require the exact installed authority and member
+   path. Derive the full closure from trusted destination installations.
+   Compare every §6.1 entry and effective type binding. Reject missing, extra, ambiguous, divergent or untrusted
+   requirements. Never fetch, install, activate or create aliases.
+   Apply the export role exclusions to incoming and occupied identities,
+   including retired identities. Never overwrite installation state.
+2. Validate authorization, restore constraints and conflicts. For a
+   possible commit check integrity against the prospective snapshot
+   after conflict handling, including retained values on skip. For
+   `fail` still check file safety and dependencies throughout before
+   reporting the first ordinary conflict. Preserve ordinary current-state
+   counts and conflict positions. Do not delete omitted records.
+3. On export and import inspect references identified by the effective
+   contract, including inherited and nested values. Never guess from
+   JSON shape. Require record IDs without explicit scope. Preserve source
+   revision evidence. For references with absent or null scope require
+   an unpinned target in this file, live
+   and type-compatible at the source and in any publishable result.
+   Accept forward and mutual references. Refuse a target skipped for
+   conflict, even if a namesake exists. This bounded mode excludes
+   dangling local references, references to omitted bindings and all
+   local pins. A new destination revision cannot prove pin identity.
+   Refuse explicit scope URLs naming the source on export or import,
+   and those naming the destination on import. Include aliases in
+   these checks and refuse uncertain locality. Preserve proven foreign and `uri`
+   references unchanged without following them. Never rewrite a reference.
+
+Refuse unsafe data or dependency failures with 409
+`referential-integrity` subject to §3.8. Do not treat them as skippable
+conflicts. Complete preflight before even tentative resource writes.
+Preview and preflight failure leave all state untouched apart from
+transfer receipts and staging. After successful preflight apply ordinary
+[import progress](#import-progress) rules. Guard the verified dependencies,
+authorization and reference assumptions through each publication. Stop
+on drift before publishing affected work. Atomic failure publishes nothing.
+Non-atomic failure may retain only a durably resolved, independently
+valid prefix. Publish mutually dependent rows together as needed.
+Report actual counts and conflict positions for that prefix, including
+`acceptedThrough` on a partial commit report. On a Problem after progress
+include that report as `partialReport`. Never advance through staged work.
+Protected receipt replay retains its original result.
 
 ###### [import-record-identity] Report each resource record by position
 
@@ -2741,7 +2873,7 @@ revision. History imports follow the separate faithful restore rules.
 
 ###### [import-file] Require valid framing
 
-Receive `records` as one logical JSONL file. Initial import options are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail`. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
+Receive `records` as one logical JSONL file. Initial import options are query parameters. Refuse unsupported media with 415 and malformed framing with 400. A completed evaluation returns a JSON ImportReport with the conflict positions. Stop on the first conflict under `fail` after any required data-only preflight. Under `skip`, skip the entire conflicting source commit for history or the conflicting record for current state. Replacement still respects identity and integrity constraints.
 
 A current-state file MUST NOT repeat a logical ID, even with identical
 content or different source revisions. Reject a second occurrence with
@@ -2837,7 +2969,9 @@ an open database transaction between requests. Only a verified trailer
 and clean transport end can complete the backup. Return one final 200
 ImportReport for the whole evaluation. A failed evaluation may stop early
 under the existing rules. An evaluated fail conflict ends the transfer
-with its 200 report, even before the final segment. Return no successor.
+with its 200 report. Whole backup may do so before the final segment.
+For data-only defer conflict settlement until whole-file preflight
+succeeds, even if the first record conflicts. Return no successor.
 Replay the terminal receipt if the response is lost. Never count such
 a stop as complete delivery.
 Without the trailer an abandoned transfer remains incomplete even if
@@ -3009,7 +3143,7 @@ Do not rewind a newer destination head on replay. An incompatible store
 must decline faithful restore. A restored scope need not share the
 source's change log, credentials or idempotency journal.
 
-###### [import-progress] Recover at complete source commits
+###### [import-progress] Recover at complete source commits <a id="import-progress"></a>
 
 For history, always validate and apply a source transaction as a unit.
 Stage through its final member before publishing anything in that
@@ -3204,7 +3338,15 @@ the presence or visibility of existing ad hoc resources.
 
 ### 7.3  Intrinsic capabilities <a id="s7-3"></a>
 
-An empty capability record declares support without additional options. A limit record constrains a single response. An absent maximum does not advertise a bound.
+Advertise `intrinsics.export.dataOnly` and `intrinsics.import.dataOnly`
+independently. Only true offers that direction. Import atomicity is independent.
+Clients MUST require a valid offer before
+sending a data-only request or file. A service receiving an unsupported
+selection or data-only opening MUST refuse with 501
+`capability-not-supported` before effects. Never rely on a legacy peer
+to recognize an added query parameter.
+
+An empty capability record declares support without additional options. Read limits constrain a single response. Data-only limits cover a logical file. An absent maximum does not advertise a bound.
 
 ##### Requirements
 

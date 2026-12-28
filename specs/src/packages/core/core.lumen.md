@@ -751,15 +751,18 @@ acquire this binding.
 
 ## export
 
-Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
+Read a whole-scope backup or partial current data transfer as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
 
 ```lumen!
 ---: Save a backup of the current state of the store.
----extern.cli.longHelp: Use bdp export --history=true > backup.jsonl to include saved versions and deletions on a supporting service.
+---extern.cli.longHelp: Use bdp export --history=true > backup.jsonl to include saved versions and deletions on a supporting service. Use bdp export --data-only > data.jsonl for current data without packages. This partial file requires matching installations for declared types. Do not combine with history.
 ---bdp.path: core/export
 readonly operation export(
     ---: Include retained versions and deletions in the backup.
-    history?: bool) -> seq<ExportRecord>
+    history?: bool,
+    ---: Transfer current data without package definitions, installations or derived bindings and descriptors.
+    ---extern.cli.flag: data-only
+    dataOnly?: bool) -> seq<ExportRecord>
 ```
 
 ### Requirements
@@ -767,7 +770,9 @@ readonly operation export(
 #### [core-export-binding] Preserve the backup file
 
 Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
-Pass an explicit history choice as the `history` query parameter. Use
+Pass explicit `history` and `dataOnly` choices as same-named query
+parameters. Reject two true values. Require the selected offer and
+verify the opening kind against the request. Use
 JSONL for file transfer or [pages](../../protocol.lumen.md#pages) for bounded delivery. If using continuation, keep the same snapshot and present
 one logical file. Verify its closing record and clean end before reporting
 success. Do not add a Call opening or terminal Reply.
@@ -779,7 +784,7 @@ Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
 
 ```lumen!
 ---: Restore beads from a backup.
----extern.cli.longHelp: By default import applies changes. Review the import report. Try bdp import --dry-run=true < backup.jsonl to check for conflicts without making changes.
+---extern.cli.longHelp: By default import applies changes. Review the import report. Try bdp import --dry-run=true < backup.jsonl to check for conflicts without making changes. A data-only file selects its own mode. Check package requirements and ad hoc admission before restoring.
 ---bdp.path: core/import
 operation import(
     ---: Supply the backup records in their original order.
@@ -795,6 +800,9 @@ operation import(
 #### [core-import-binding] Preserve import controls
 
 Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
+Recognize [DataExportBegin](wire.lumen.md#dataexportbegin) from the file.
+Require data-only import support. Apply [Protocol §6.3](../../protocol.lumen.md#s6-3)
+whole-file preflight before any writes, then ordinary import atomicity.
 Send the original JSONL backup with supplied `dryRun` and `conflict`
 as query parameters on the initial request. For an advertised
 [segmented import](../../protocol.lumen.md#segmented-import), follow

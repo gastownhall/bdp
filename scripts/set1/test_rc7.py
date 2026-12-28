@@ -530,6 +530,11 @@ class Model(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check(name, bad)
 
+        data = ops["export"]["parameters"]["dataOnly"]
+        self.assertTrue(data["optional"])
+        self.assertEqual(data["$metadata"]["extern.cli"], {"flag": "data-only"})
+        self.assertIn("--data-only", check("export", ops["export"])[1])
+        self.assertIn("data-only", check("import", ops["import"])[1])
         short, long = check("delete", ops["delete"])
         self.assertIn("Preview", short)
         for term in ("--output-format json", "outcome.value.affectedToken",
@@ -692,6 +697,46 @@ class Model(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual([validator.is_valid({"id": "a", **extra})
                                   for extra in ({}, {"rev": "r7"}, {"rev": None})], expected)
+
+    def test_data_only_binding(self):
+        from jsonschema import Draft202012Validator
+
+        defs = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
+
+        def accepts(name, value):
+            return Draft202012Validator(
+                {"$defs": defs, "$ref": "#/$defs/core." + name}
+            ).is_valid(value)
+
+        self.assertTrue(accepts("export.arguments", {"dataOnly": True}))
+        self.assertFalse(accepts("export.arguments", {"dataOnly": "true"}))
+        offers = defs["core.IntrinsicCapabilities"]["properties"]
+        for direction in ("export", "import"):
+            self.assertEqual(offers[direction]["properties"]["dataOnly"], {"type": "boolean"})
+
+            self.assertEqual(offers[direction]["properties"]["dataOnlyLimits"],
+                             {"$ref": "#/$defs/core.DataOnlyLimits"})
+        for key in ("maxPackages", "maxRecords", "maxBytes"):
+            self.assertTrue(accepts("DataOnlyLimits", {key: 1}))
+            for invalid in (0, -1, True, "1"):
+                self.assertFalse(accepts("DataOnlyLimits", {key: invalid}))
+        self.assertTrue(accepts("DataOnlyLimits", {}))
+        self.assertNotIn("dataOnly", defs["core.import.arguments"]["properties"])
+
+        cut = dict(scope="https://source.example/", cursor="cut")
+        whole = dict(cut, kind="export-begin")
+        partial = dict(cut, kind="data-export-begin")
+        package = dict(authority="urn:a", definitionAuthority="urn:d", version="1.0.0",
+                       documentSha256="a" * 64, imports={})
+        for binding in ("export.responseItem", "import.requestItem"):
+            for good in (whole, dict(whole, history=True), dict(partial, requirements=[]),
+                         dict(partial, requirements=[package])):
+                self.assertTrue(accepts(binding, good), (binding, good))
+            for bad in (partial, dict(partial, metadata={"requirements": []}),
+                        dict(partial, history=False, requirements=[]),
+                        dict(whole, requirements=[]), dict(partial, requirements=[{}]),
+                        dict(partial, requirements=[dict(package, documentSha256="ABC")])):
+                self.assertFalse(accepts(binding, bad), (binding, bad))
 
     def test_active_packages(self):
         files = build(ROOT)

@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`d856ac21689d436095171f4d85a64634f38e2f437e69f20c3dca1f796dc06398`.
+`f8c2817d9d8ed9534f530553587ff5c32ccddede8fff25f5637cb56c98e00122`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -84,7 +84,7 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-Lumen `8a57db78cb71cdca800f13dddab0a857b06f669e` produced both RC8.1.2
+Lumen `ff7ab921e26d59aeee419043671571974559e9ab` produced both RC8.1.2
 profiles twice with identical bytes. The RC8.1.1 build used
 `27817b71d920fd6740f9f8e9405aa40fe2bb46d6`. The original RC8.1 build used
 `e912b1ed51b13911a18925e62bf26e85b9af2837`.
@@ -100,7 +100,7 @@ An archive needs no Lumen checkout. Maintainers can produce it with
 export LUMEN_ARCHIVE=/tmp/producer.zip
 # Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
 python3.11 scripts/run-lumen.py check
-python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect d856ac21689d436095171f4d85a64634f38e2f437e69f20c3dca1f796dc06398
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect f8c2817d9d8ed9534f530553587ff5c32ccddede8fff25f5637cb56c98e00122
 diff -qr specs/generated/combined OUT
 ```
 

@@ -502,6 +502,18 @@
       "reason": "Offline shadow routing safety controls."
     },
     {
+      "path": "conformance/v3/recovery/test_data_file.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline data-only transfer preflight, dependency and atomicity controls."
+    },
+    {
+      "path": "conformance/v3/recovery/test_data_only.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline data-only export and import observation checks."
+    },
+    {
       "path": "conformance/v3/service/witness/test_blocks.py",
       "runner": "python",
       "lane": "artifact",

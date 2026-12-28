@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:726daab560ef80abc49dd59263f379245f0e5069360a978546398e8816c0bfa4:core
+authority: urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core
 imports:
   model:
-    authority: urn:bdp:rc7:726daab560ef80abc49dd59263f379245f0e5069360a978546398e8816c0bfa4:model
+    authority: urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -843,9 +843,72 @@ beadSchemas:
       metadata:
         type: model.Metadata
         optional: true
+  DataOnlyLimits:
+    properties:
+      maxPackages:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxRecords:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxBytes:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+  DataRequirement:
+    properties:
+      authority:
+        type: model.Authority
+      definitionAuthority:
+        type: model.Authority
+      version:
+        type: model.SemVer
+      documentSha256:
+        type: string
+        $metadata:
+          jsonschema:
+            pattern: ^[0-9a-f]{64}$
+        pattern: ^[0-9a-f]{64}$
+      imports:
+        properties: {}
+        additionalProperties:
+          type: model.Authority
+  DataExportBegin:
+    properties:
+      kind:
+        const: data-export-begin
+      scope:
+        type: AbsoluteHttpUrl
+      cursor:
+        type: Cursor
+      requirements:
+        type: array
+        items:
+          type: DataRequirement
+      changeEpoch:
+        type: Epoch
+        optional: true
+      changeOrdinal:
+        type: Ordinal
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
   ExportRecord:
     anyOf:
     - type: ExportBegin
+    - type: DataExportBegin
     - type: Resource
     - type: ExportEnd
   ExportEnd:
@@ -1029,6 +1092,12 @@ beadSchemas:
         properties:
           history:
             type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
           continuation:
             type: bool
             optional: true
@@ -1037,6 +1106,12 @@ beadSchemas:
         properties:
           history:
             type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
           atomic:
             type: bool
             optional: true
@@ -1251,6 +1326,14 @@ operations:
         optional: true
         $metadata:
           description: Include retained versions and deletions in the backup.
+      dataOnly:
+        type: bool
+        optional: true
+        $metadata:
+          description: Transfer current data without package definitions, installations
+            or derived bindings and descriptors.
+          extern.cli:
+            flag: data-only
     success:
       type: sequence
       items:
@@ -1261,7 +1344,9 @@ operations:
     $metadata:
       extern.cli:
         longHelp: Use bdp export --history=true > backup.jsonl to include saved versions
-          and deletions on a supporting service.
+          and deletions on a supporting service. Use bdp export --data-only > data.jsonl
+          for current data without packages. This partial file requires matching installations
+          for declared types. Do not combine with history.
   import:
     parameters:
       records:
@@ -1287,7 +1372,8 @@ operations:
       extern.cli:
         longHelp: By default import applies changes. Review the import report. Try
           bdp import --dry-run=true < backup.jsonl to check for conflicts without
-          making changes.
+          making changes. A data-only file selects its own mode. Check package requirements
+          and ad hoc admission before restoring.
   create:
     parameters:
       type:

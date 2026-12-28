@@ -69,3 +69,7 @@ fixture checks for mixed inputs, sensitive values and unsafe numbers
 before building a URL. Its numeric subset is safe integers. It does not
 implement lossless arbitrary JSON numbers or exercise a running Call
 handler. The four loopback reads per profile and mount remain intrinsic.
+
+The export check also captures Requests in memory. It distinguishes an
+omitted `dataOnly` from explicit false and true. It does not transfer
+records or evaluate admission, authorization or preflight.

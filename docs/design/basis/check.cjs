@@ -47,7 +47,7 @@ function checkWrites(validator) {
     assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
   }
   const expected = {
-    export: ["history?:bool"],
+    export: ["history?:bool", "dataOnly?:bool"],
     import: ["records:[ExportRecord]", "dryRun?:bool", "conflict?:ImportPolicy"],
     show: ["target:ref<any>", "select?:selector"],
     list: [
@@ -310,6 +310,12 @@ try {
   original.CallLeave.properties.streamed = { type: "boolean" };
   for (const name of ["ExportBegin", "ExportEnd"])
     original[name].properties.metadata = { $ref: "#/$defs/Metadata" };
+  original.ExportRecord.oneOf.splice(1, 0, { $ref: "#/$defs/DataExportBegin" });
+  for (const route of ["export", "import"]) {
+    const fields = original.BasisCapabilities.properties[route].properties;
+    fields.dataOnly = { type: "boolean" };
+    fields.dataOnlyLimits = { $ref: "#/$defs/DataOnlyLimits" };
+  }
   original.ExportBegin.properties.history = { type: "boolean" };
   for (const name of ["created", "updated", "unchanged", "identities", "revisions"])
     original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
