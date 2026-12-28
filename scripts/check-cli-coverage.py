@@ -10,6 +10,16 @@ BUNDLES = ROOT / "specs/generated"
 
 
 def check(text, bundles):
+    protocol = SPEC.with_name("protocol.lumen.md").read_text()
+    rule = protocol.split("###### [discovery-version]", 1)[1].split("\n###### ", 1)[0]
+    version = re.search(r"`ServiceDescriptor\.version` MUST be\s+`([^`]+)`", rule)
+    if not version:
+        raise ValueError("missing Protocol discovery version")
+    if re.findall(r"\[Protocol ([^\]]+)\]\(protocol\.lumen\.md#discovery-version\)", text) != [version[1]]:
+        raise ValueError("CLI contract does not match Protocol discovery version")
+    if re.findall(r"`BDP-Version: ([^`]+)`", text) != [version[1]]:
+        raise ValueError("CLI request header does not match Protocol discovery version")
+
     section = text.split("### Protocol routes and installed Core bindings\n", 1)[1].split("\n### ", 1)[0]
     matches = re.findall(r"^\| `(core/[^|\s`]+)` \| (GET|POST|Call|Dispatch) \| ([^|]+) \| ([^|]+) \|$", section, re.M)
     rows = {name: (method, fields, detail) for name, method, fields, detail in matches}
