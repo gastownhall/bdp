@@ -16,8 +16,14 @@ against both generated bundles. The tests compare the root Markdown
 and JSON values, check exact confirmation, and challenge malformed
 or repeated selectors, unavailable versions and incorrect scope traits.
 
-The [offline checks](witness/selected_discovery.py) cover an explicitly
-selected JSON exchange. Supply the trusted mount independently. The
+The [offline checks](witness/selected_discovery.py) cover explicit JSON selection
+and a two-GET startup at a stable root. The first GET omits the selector.
+Read only the discovery floor when the default differs. The second GET
+selects RC8.1.1 explicitly and must confirm it in the header and descriptor.
+This optional two-read path gives no evidence of application dispatch.
+Malformed selectors (including nonempty invalid SemVer) require 400
+`invalid-parameter` with retry `never`. A well-formed unavailable version
+requires 406 `unsupported-version`. Supply the trusted mount independently. The
 capabilities path is `/-/capabilities` under that mount and returns
 the record directly. The tests make no network requests. They cannot
 establish actual provider behavior, authentication or route coverage.

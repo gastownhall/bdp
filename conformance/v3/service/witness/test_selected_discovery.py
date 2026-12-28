@@ -12,7 +12,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "witness"
 
-from .selected_discovery import VERSION, selected, selector_refusal
+from .selected_discovery import VERSION, bootstrap, selected, selector_refusal
 
 ROOT = Path(__file__).resolve().parents[4]
 PROTOCOL = (ROOT / "specs/src/protocol.lumen.md").read_text(encoding="utf-8")
@@ -72,11 +72,95 @@ class SelectedDiscovery(unittest.TestCase):
                             check(response=self.request + [("Vary", missing)])
                     entry = {"version": VERSION, "spec": "https://example.org/spec"}
                     check(body={"version": VERSION, "supportedVersions": [entry]})
+                    for bad in (dict(entry, version="bad version"),
+                                dict(entry, version="1.2.3", spec="urn:example:spec")):
+                        with self.assertRaises(ValueError):
+                            check(body={"version": VERSION, "supportedVersions": [entry, bad]})
                     for entries in ([entry, entry], [{**entry, "version": "0.2.3"}]):
                         with self.assertRaisesRegex(ValueError, "advertised versions"):
                             check(body={"version": VERSION, "supportedVersions": entries})
                     with self.assertRaises(ValidationError):
                         check(body={"version": VERSION, "links": {"serviceMeta": "sys/capabilities"}})
+
+    def test_default_then_explicit_root(self):
+        previous = "0.2.3-rc.8.1"
+        entries = [{"version": v, "spec": "https://example.org/spec/" + v}
+                   for v in (previous, VERSION)]
+        floor = {"version": previous, "supportedVersions": entries, "priorOnly": True}
+        confirmed = {"version": VERSION, "supportedVersions": entries}
+        for profile, schema in self.schemas.items():
+            for mount in ("/", "/v-bdp/"):
+                with self.subTest(profile=profile, mount=mount):
+                    initial = dict(method="GET", path=mount, request=[("Accept", "application/json")],
+                                   status=200, response=[("BDP-Version", previous),
+                                                         ("Vary", "Accept, BDP-Version")], body=floor)
+                    final = dict(initial, request=initial["request"] + self.request,
+                                 response=self.response, body=confirmed)
+                    bootstrap(schema, mount, [initial, final])
+
+                    def with_extra(row, extra):
+                        body = dict(row["body"], supportedVersions=entries + [extra])
+                        return dict(row, body=body)
+
+                    third = {"version": "0.2.3-rc.9", "spec": "http://example.org/next"}
+                    reordered = dict(confirmed, supportedVersions=[third, *reversed(entries)])
+                    bootstrap(schema, mount, [with_extra(initial, dict(third, priorOnly=True)),
+                                              dict(final, body=reordered)])
+                    for extra in (third, dict(third, version="bad version"),
+                                  dict(third, spec="ftp://example.org/spec"), dict(third, spec="https:/spec")):
+                        for i in (0, 1):
+                            pair = [initial, final]
+                            pair[i] = with_extra(pair[i], extra)
+                            with self.assertRaises(ValueError):
+                                bootstrap(schema, mount, pair)
+                        if extra != third:
+                            with self.assertRaises(ValueError):
+                                bootstrap(schema, mount, [with_extra(row, extra) for row in (initial, final)])
+                    # The same two reads are legal but redundant for a current-only service.
+                    current = dict(final, body={"version": VERSION})
+                    bootstrap(schema, mount, [dict(current, request=[]), current])
+                    for trace in ([initial], [final, initial], [initial, final, final]):
+                        with self.assertRaises(ValueError):
+                            bootstrap(schema, mount, trace)
+                    for i, version, other in ((0, previous, final), (1, VERSION, initial)):
+                        for change in (dict(method="POST"), dict(path=mount + "-/capabilities"),
+                                       dict(path=mount + "task/-/call"), dict(status=503),
+                                       dict(response=[]), dict(response=[("BDP-Version", version)]),
+                                       dict(response=other["response"]),
+                                       dict(request=other["request"]),
+                                       dict(body={"version": version}),
+                                       dict(body={**confirmed, "version": other["body"]["version"]})):
+                            trace = [initial, final]
+                            trace[i] = {**trace[i], **change}
+                            with self.assertRaises(ValueError, msg=(i, change)):
+                                bootstrap(schema, mount, trace)
+                    with self.assertRaises(ValueError):
+                        bootstrap(schema, mount, [dict(initial, request=[("BDP-Version", "")]), final])
+                    with self.assertRaises(ValueError):
+                        bootstrap(schema, mount, [dict(initial, body={}), final])
+                    for inventory in (entries[:1], entries[1:], entries * 2,
+                                      [entries[0], {"version": VERSION}]):
+                        with self.assertRaises((ValueError, ValidationError)):
+                            bootstrap(schema, mount, [dict(initial, body={**floor, "supportedVersions": inventory}),
+                                                      final])
+                    with self.assertRaises(ValidationError):
+                        bootstrap(schema, mount, [initial, dict(final, body={**confirmed, "priorOnly": True})])
+
+    def test_nonempty_malformed_selector(self):
+        problem = dict(type="about:blank", title="Version selection", status=400,
+                       code="invalid-parameter", retry="never")
+        for profile, schema in self.schemas.items():
+            for value in ("bad version", "0.2", "0.2.3-rc.08", VERSION + ", " + VERSION):
+                with self.subTest(profile=profile, value=value):
+                    headers = [("BDP-Version", value)]
+                    selector_refusal(schema, headers, 400, problem)
+                    for change in ({"retry": "after-state-change"}, {"code": "malformed-request"},
+                                   {"status": 406, "code": "unsupported-version"}):
+                        with self.assertRaisesRegex(ValueError, "selector refusal"):
+                            selector_refusal(schema, headers, change.get("status", 400), {**problem, **change})
+            for value in ("0.2.3-rc.8.1", VERSION, "0.2.3-rc.9+build.01"):
+                with self.assertRaises(ValueError):
+                    selector_refusal(schema, [("BDP-Version", value)], 400, problem)
 
     def test_selector_refusals(self):
         unavailable = "0.2.3-rc.999"
