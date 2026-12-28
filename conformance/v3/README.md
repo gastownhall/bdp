@@ -1,13 +1,29 @@
 # V3 conformance
 
-[RC7 provider matrix and discrepancy register](qualification/README.md)
+## Choose the contract first
 
-**Current milestone** · [Issue dependencies in Beads CI](PLAN.md). [Check the pilot](issue/README.md#milestone-checkpoint) from a clean checkout.
+The current [Protocol](../../specs/src/protocol.lumen.md#discovery-version)
+uses `0.2.3-rc.8.1.1`. The manifest profile `rc7-model-experiment`
+identifies a bundle format. Package versions, historical authority prefixes
+and that profile never select a wire version.
 
-**Have a running provider?** [Install `bdp-check` and check its public scope URL](service/GET.md) with anonymous GETs by default. Use `--read-calls` for Core and Stdlib reads.
+| Check | What a pass establishes |
+| --- | --- |
+| [Selected discovery](service/README.md#selected-discovery) | Protocol root and capabilities examples agree with both committed schemas and the selected-version controls. Offline only. |
+| [Set 1](../../scripts/set1/PUBLIC.md) and [combined](COMBINED.md) gates | Source and package consistency, including the nine intrinsic bindings. These checks do not send requests. |
+| [Installed bdp-check](service/GET.md) | Frozen RC6 compatibility, including the optional read Calls. |
+| [Legacy discovery witnesses](service/README.md#legacy-023-discovery) | Earlier `0.2.3` discovery with `links.serviceMeta` and `sys/capabilities`. |
+| [Metadata corpus](metadata/README.md) and [provider matrix](qualification/README.md) | Separate historical RC7 experiments. |
+
+For a service claim, record the actual implementation, scope, selected
+version and capabilities. Exercise the [mandatory reads and advertised
+behavior](../../specs/src/protocol.lumen.md#s7-4) on that service. No
+single check above qualifies a product.
+
+## Other entrypoints
 
 - [Public Set 1](../../scripts/set1/PUBLIC.md) checks the current schema and operation catalog offline.
-- [Combined RC7 draft](COMBINED.md) adds Annotation, Issue and Memory with a compiler-free verification gate.
+- [Combined review build](COMBINED.md) adds Annotation, Issue and Memory with a compiler-free verification gate.
 - [Recovery](recovery/README.md) exercises faithful restore and atomic replay against local SQLite fixtures.
 - [Issue sync](issue-sync/README.md) exercises the experimental four-member contract against offline stores.
 - [Service](service/README.md) owns the independent HTTP runner, specification-derived cases, local fixtures and replay instructions.
@@ -33,6 +49,7 @@ python3.11 -m venv "$tmp/env"
 python -m pip install -r conformance/v3/client/requirements.txt -r conformance/v3/service/requirements.txt ./conformance/v3/service
 python -m pip check
 python -B conformance/v3/set1_gate.py
+python -B conformance/v3/combined_gate.py
 (cd conformance/v3/recovery && python -B run.py --controls && python -B exercise.py > "$tmp/recovery.json" && python -B run.py --grade "$tmp/recovery.json")
 python -B conformance/v3/metadata/retention.py
 python conformance/v3/ci.py client

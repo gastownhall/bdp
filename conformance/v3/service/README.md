@@ -1,6 +1,37 @@
 # Service conformance
 
-**Have a running provider?** [Install `bdp-check` and check its public scope URL](GET.md) with anonymous GETs by default. Add `--read-calls` to sample Core and Stdlib behavior.
+## Selected discovery
+
+For `0.2.3-rc.8.1.1`, run the following from the repository root with
+Python 3.11 and the [service requirements](requirements.txt) installed.
+
+```sh
+python -B conformance/v3/service/witness/test_selected_discovery.py
+```
+
+The V3 service suite runs this check in CI. It reads the published
+[discovery examples](../../../specs/src/protocol.lumen.md#discovery-version)
+and the [capabilities example](../../../specs/src/protocol.lumen.md#s7-3)
+against both generated bundles. The tests compare the root Markdown
+and JSON values, check exact confirmation, and challenge malformed
+or repeated selectors, unavailable versions and incorrect scope traits.
+
+The [offline checks](witness/selected_discovery.py) cover explicit JSON selection
+and a two-GET startup at a stable root. The first GET omits the selector.
+Read only the discovery floor when the default differs. The second GET
+selects RC8.1.1 explicitly and must confirm it in the header and descriptor.
+This optional two-read path gives no evidence of application dispatch.
+Malformed selectors (including nonempty invalid SemVer) require 400
+`invalid-parameter` with retry `never`. A well-formed unavailable version
+requires 406 `unsupported-version`. Supply the trusted mount independently. The
+capabilities path is `/-/capabilities` under that mount and returns
+the record directly. The tests make no network requests. They cannot
+establish actual provider behavior, authentication or route coverage.
+
+## Other service checks
+
+[Install bdp-check](GET.md) only for frozen RC6 compatibility. Its
+optional read Calls use the same frozen profile.
 
 Use this directory to maintain V3 service cases. The default checks run
 against fixtures and a Python loopback server. They need Git, Python 3.11
@@ -47,10 +78,10 @@ A front door without a stable identity omits `scope`. Clients reading older
 descriptors should ignore `base` for routing. Update clients that require
 it before serving the current closed descriptor without it.
 
-### Check discovery formats and service links
+### Legacy discovery formats and service links
 
-Run this opt-in [Protocol §§4.1–4.7](../../../specs/src/protocol.lumen.md#s4-1)
-check from the same directory after installing `requirements.txt`. Use a stable
+The legacy `witness.discovery_media` command also expects `0.2.3` and
+`sys/capabilities`. Run this opt-in check from the same directory after installing `requirements.txt`. Use a stable
 anonymous view. Supply the complete visible IDs from an independent fixture or
 deployment manifest. Keep both arrays even when one or both are empty.
 

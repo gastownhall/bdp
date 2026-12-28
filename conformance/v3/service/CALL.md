@@ -12,6 +12,12 @@ all applicable responses. Other operations can also return a dispatched
 Reply at a failing HTTP status. Keep those alternatives distinct from a
 bare refusal. The RC6 compatibility OpenAPI and its gate remain unchanged.
 
+This grader checks the pinned Set 1 Request, Reply and Problem shapes.
+It does not negotiate the wire version. Independently confirm
+`0.2.3-rc.8.1.1` at the intended mount and carry that version on each
+request. Preserve separate evidence of selection and response headers.
+A historical discovery pass cannot establish this prerequisite.
+
 ## Adapter
 
 Use one fresh isolated store per run. Install a protected operation that
@@ -32,7 +38,9 @@ authenticate the same permitted caller across all three attempts.
 An operation concealed from the denied caller can instead exercise
 `conceal` with 404 resource-not-found. Select this before the run.
 A passing concealment check gives no 403 evidence. Every refusal must
-return a bare `application/problem+json` Problem, never a Reply. Count
+return a bare `application/problem+json` Problem, never a Reply. Require
+`retry: after-state-change` on 401, 403 and 404, and `retry: never` on
+the 400 key mismatch. Count
 zero handler entries and zero effects on each refusal. The two authorized
 successes must each enter the handler once and commit once. The second
 success rules out a rejection based simply on the value 23.
