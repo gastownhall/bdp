@@ -25,10 +25,10 @@ export async function checkSegments() {
   // Capture Requests in memory. Even the deliberately wrong raw paths stay local.
   const seen: string[] = [];
   const options = {
-    headers: { "BDP-Version": "0.2.3-rc.8.1.1", Accept: "application/json" } as const,
+    headers: { "BDP-Version": "0.2.3-rc.8.1.2", Accept: "application/json" } as const,
     fetch: async (input: RequestInfo | URL) => {
       if (!(input instanceof Request) || input.method !== "GET" ||
-          input.headers.get("BDP-Version") !== "0.2.3-rc.8.1.1") throw Error("bad request");
+          input.headers.get("BDP-Version") !== "0.2.3-rc.8.1.2") throw Error("bad request");
       seen.push(input.url);
       return Response.json({});
     },

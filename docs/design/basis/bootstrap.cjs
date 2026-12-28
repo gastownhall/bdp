@@ -3,13 +3,13 @@
 const assert = require("node:assert/strict");
 
 module.exports = (validate, choose) => {
-  for (const previous of ["0.2.3-rc.8", "0.2.3-rc.8.1"]) {
+  for (const previous of ["0.2.3-rc.8", "0.2.3-rc.8.1", "0.2.3-rc.8.1.1"]) {
     checkBootstrap(validate, choose, previous);
   }
 };
 
 function checkBootstrap(validate, choose, previous) {
-  const rc = "0.2.3-rc.8.1.1";
+  const rc = "0.2.3-rc.8.1.2";
   const future = "0.2.4";
   const offers = ["text/markdown", "application/json"];
   const contracts = [rc, future].map((version) => ({

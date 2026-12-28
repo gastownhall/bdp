@@ -287,7 +287,8 @@ See [login discovery](../../protocol.lumen.md#login-discovery).
 ```lumen!
 type Authentication {
   ---jsonschema: { minItems: 1, uniqueItems: true }
-  methods: [ManualBearer | DeviceBearer]
+  methods: [ManualBearer | DeviceBearer],
+  browserLogin?: LoginUrl
 }
 ```
 

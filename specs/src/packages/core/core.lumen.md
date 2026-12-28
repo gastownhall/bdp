@@ -228,7 +228,8 @@ representation. A 304 reuses the matching cached result.
 Installed safe Show also supports ordinary [Call](../../protocol.lumen.md#s5-2).
 For example, with Show installed at `actions/s`, use
 `GET /actions/s/-/call?target=issues%2F42%40r7` for the pin above.
-Send a structured selector by POST Call with a structured target.
+Send a structured selector together with its structured target in
+POST arguments or in the single GET Call `bdp-args` object when eligible.
 Apply the same pin, visibility and selection rules. Whole JSON here
 returns a GET Outcome or a POST Reply. Only the direct resource URL
 returns the bare representation and accepts the special `select` query.
@@ -314,7 +315,8 @@ The reads share no snapshot guarantee.
 Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
 [Protocol List](../../protocol.lumen.md#s4-3) is the mandatory subset.
 Identify Core by authority and member. Keep GET Call for compatible
-arguments such as `limit` and `includeSystem` and POST Call for the whole signature.
+arguments including `where`, `sort` and `select` via
+[structured GET Call](../../protocol.lumen.md#s5-2). Keep POST Call for the whole signature.
 Lower to the intrinsic only under Protocol's equivalence rule.
 
 All five List inputs (`where`, `sort`, `limit`, `select` and `includeSystem`)
@@ -445,10 +447,73 @@ Request.
 {"arguments":{"includeSystem":true,"limit":2}}
 ```
 
-Use one lowercase Boolean on GET and a JSON Boolean in POST arguments.
+Use one lowercase Boolean in ordinary GET parameters and a JSON
+Boolean in `bdp-args` or POST arguments.
 Reject malformed values and duplicate names before dispatch under the
 [Call rules](../../protocol.lumen.md#s5-2). A POST query cannot supply
 an argument.
+
+**Independent ID windows.** Suppose discovery resolves installed Core
+List to `actions/42` at both the root and the `/blog/` mount. Verify
+`compare`, sort and a logical limit of two are supported. Check field
+cost for both uses. Require authorization and the complete request on
+each read. If unavailable, stop without a broader read or fallback.
+This pattern requires no change to intrinsic-only services. Intrinsic
+List still rejects `after`.
+
+Start strictly above the decoded local string `notes/0`. Use
+`["id","id"]` for both comparison and ascending order. The outer `id`
+is a ResourceId record. Compare its inner string, without the scope,
+revision or URL escaping. Do not assume a default ID order. Filter the
+authorized population before sorting and limiting. Request whole JSON
+for each window. Each decoded object below is also the exact value of
+`arguments` for a POST to the same path with `Accept: application/json`.
+Compare the GET Outcome with the POST Reply’s outcome under unchanged
+conditions.
+
+```json
+{"where":[{"kind":"compare","field":["id","id"],"op":"gt","value":"notes/0"}],"sort":[{"field":["id","id"],"direction":"asc"}],"limit":2}
+```
+
+```http
+GET /actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F0%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+
+GET /blog/actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F0%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+```
+
+With visible IDs `notes/0` through `notes/4`, the first window returns
+`notes/1` and `notes/2`. Save the last returned local string per scope.
+Even if `notes/2` is now deleted, resume strictly above that value:
+
+```json
+{"where":[{"kind":"compare","field":["id","id"],"op":"gt","value":"notes/2"}],"sort":[{"field":["id","id"],"direction":"asc"}],"limit":2}
+```
+
+```http
+GET /actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F2%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+
+GET /blog/actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F2%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+```
+
+The second window returns `notes/3` and `notes/4` if nothing else
+changes. These are independent authorized evaluations. Inserts behind
+the boundary can be missed and later membership can change. There is
+no snapshot or completeness guarantee across windows. Where supported,
+save a [Changes](../../protocol.lumen.md#s4-5) checkpoint (epoch and
+ordinal) for the same scope and authorized view before scanning.
+Reconcile subsequent changes including deletions. Establish a new
+baseline if continuity is lost.
+
+Apply [ordinary GET reuse rules](../../protocol.lumen.md#s3-7) subject
+to policy. Shared caching is optional. For protected reads the service
+can send `Cache-Control: private, no-store`. In contrast, every
+[Page](../../protocol.lumen.md#pages) is `no-store`. Follow its supplied
+`next` unchanged within the same result. Reauthorize each read, respect
+the advertised minimum lifetime and retry the same URL without advancing.
 
 #### [core-dynamic-filter] Check the whole predicate before matching rows
 

@@ -113,6 +113,7 @@ module.exports = (schema, root, row, negotiate) => {
   }
   for (const q of [
     "after=A",
+    "bdp-args=%7B%7D",
     "limit=-1",
     "limit=1.2",
     "limit=9",

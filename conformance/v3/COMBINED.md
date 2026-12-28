@@ -5,7 +5,7 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
 The consolidated RC8 successor uses the exact Protocol version
-`0.2.3-rc.8.1.1` and uses the mounted `/-/capabilities` route. Model,
+`0.2.3-rc.8.1.2` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`9ce698ea57428172cb49aa380dd808f33a99519890a9ba0bc73d11ed46718847`.
+`b3772a5aac4862cc467c823e6332a6d4be7bf491aace4cb7d9b088561efe0fa2`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -84,10 +84,11 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-Lumen `27817b71d920fd6740f9f8e9405aa40fe2bb46d6` produced both RC8.1.1
-profiles twice with identical bytes. The original RC8.1 build used
+Lumen `8a57db78cb71cdca800f13dddab0a857b06f669e` produced both RC8.1.2
+profiles twice with identical bytes. The RC8.1.1 build used
+`27817b71d920fd6740f9f8e9405aa40fe2bb46d6`. The original RC8.1 build used
 `e912b1ed51b13911a18925e62bf26e85b9af2837`.
-The [RC8.1.1 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
+The [RC8.1.2 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
 all 23 files in both profiles byte for byte. This snapshot has no release tag.
 
 Regeneration needs Python 3.11, PyYAML 6.0.5, jsonschema 4.25.1 and access to
@@ -99,7 +100,7 @@ An archive needs no Lumen checkout. Maintainers can produce it with
 export LUMEN_ARCHIVE=/tmp/producer.zip
 # Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
 python3.11 scripts/run-lumen.py check
-python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect 9ce698ea57428172cb49aa380dd808f33a99519890a9ba0bc73d11ed46718847
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect b3772a5aac4862cc467c823e6332a6d4be7bf491aace4cb7d9b088561efe0fa2
 diff -qr specs/generated/combined OUT
 ```
 

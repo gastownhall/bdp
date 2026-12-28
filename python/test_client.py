@@ -84,6 +84,7 @@ class Mounted(unittest.TestCase):
                     {"version": "0.2.3-rc.8"},
                     {"version": "0.2.3-rc.8.1"},
                     {"version": "0.2.3-rc.8.1.1"},
+                    {"version": "0.2.3-rc.8.1.2"},
                     {"links": {"serviceMeta": self.url + "/sys/capabilities"}}):
             self.responses["/store/"] = (200, root | bad)
             self.events.clear()

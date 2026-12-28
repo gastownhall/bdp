@@ -24,7 +24,7 @@ The static peer serves one Operation and one BeadType from the public
 combined inventory. Both SDKs read the same data. Each sends four GETs
 using the generated server URL, covering ordinary and inclusive List,
 Operations and Types. The runner checks the exact request sequence,
-RC8.1.1 headers, media, membership and response schemas. The generated
+RC8.1.2 headers, media, membership and response schemas. The generated
 document hashes vary with the port.
 
 For an existing anonymous disposable loopback service, use the combined
@@ -53,6 +53,19 @@ URL construction only.
 
 The negative run rejects a stale manifest, wrong authority, independent
 Invoke endpoint, stale version header, malformed List resource and rebuilt
-SDK with a stale List route. The empty installation map exercises intrinsic
-reads only. Writes, installed Calls, streams, provider qualification and
-the full interoperability matrix remain separate.
+SDK with a stale List route.
+
+## Installed List URL checks
+
+The synthetic binding places Core List at `actions/42`. The [structured
+query probe](structured.ts) captures generated Requests in memory at
+the root and under `/blog`. Hey API 0.99.0 rejects the nested arguments
+before fetch with its default serializer. A per-call serializer reproduces
+the four published window URLs and preserves literal plus and percent
+characters. The separate Protocol example tests form encoding only.
+
+OpenAPI parameters alone cannot enforce alternative query forms. The
+fixture checks for mixed inputs, sensitive values and unsafe numbers
+before building a URL. Its numeric subset is safe integers. It does not
+implement lossless arbitrary JSON numbers or exercise a running Call
+handler. The four loopback reads per profile and mount remain intrinsic.

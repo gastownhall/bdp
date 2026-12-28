@@ -128,8 +128,8 @@ module.exports = (protocol) => {
     ]);
   }
   const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
-  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8.1.1");
-  assert.equal(root.version, "0.2.3-rc.8.1.1");
+  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8.1.2");
+  assert.equal(root.version, "0.2.3-rc.8.1.2");
   assert.ok(
     example("s4-1", "http")
       .split("\n")
