@@ -29,6 +29,15 @@ Use a new output directory for each run. Retain all eight JSON reports.
   The sibling command uses nested arrays, a named query type and a
   collection of records. Its help must include the parameter descriptions
   even if a client cannot yet execute that signature.
+  The 41 observations per mount also require a successful structured search.
+  An ordinary Package supplies the command name without CLI metadata.
+  Invoke `search --text ATL` and repeat with a numeric `--limit 5` and
+  explicit JSON. Each must send one Call with exactly the supplied arguments
+  using POST or an eligible safe GET (form fields or one `bdp-args`).
+  Preserve the whole JSON Reply on POST or Outcome on GET, including
+  nested hits, scores, snippets and the boolean continuation indicator.
+  Help and missing text must send no Call.
+  This peer runs locally and requires no public archive or credentials.
   Conflicting placements for one Operation at the same revision must
   suppress both spellings while independent siblings remain listed and callable.
   Two packages then claim one absolute alias in both discovery orders.
