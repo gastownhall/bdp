@@ -125,8 +125,7 @@ record-embedded sequences, streaming inputs or open-ended feeds.
 
 ## Conformance
 
-Use a full clone with historical BDP commit `334454a4` available. From the
-repository root, after installation, run the same checks as CI.
+After installation run the following from the repository root.
 
 ```sh
 python -m pip install -r conformance/v3/client/requirements.txt
@@ -134,16 +133,7 @@ python -m unittest discover -s python -v
 bash python/check.sh
 ```
 
-The mounted tests cover the current GET discovery profile. Core show
-uses intrinsic GET. Other projected operations use their installed IDs.
-Scopes advertising the earlier `core` capabilities profile use the
-legacy Stdlib reflect Call instead.
-
-The [independent client suite](../conformance/v3/client/README.md) uses
-that frozen legacy profile. The script packages the client as a Python
-zip application so the suite hashes the code it actually runs. The
-`--bdp` adapter selects the reflected CLI syntax. The three jobs exercise
-12 synthetic cases, 357 projection cases and 459 value and HTTP cases.
-The script prints the evidence directory and runs the trace gate even
-after a failed probe. This comparison does not certify a live provider or
-the complete current protocol.
+These jobs check the SDK, command installation and the independent harness.
+The legacy SDK's RC6 evidence remains in Git history. Only a separate
+[one-binary run](../conformance/v3/client/README.md) against a supported
+wire version can qualify a current executable.

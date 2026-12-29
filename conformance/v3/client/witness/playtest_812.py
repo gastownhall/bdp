@@ -246,7 +246,15 @@ def cases(token="opaque+/=.%2F", revision="r7"):
             for i, flags in enumerate([full, ["--select={}"], full + include, include + full]):
                 add(f"removed{i}", verb, target + flags, "select")
             for i, flags in enumerate([include, ["--omit", "/body"], ["--expand", "owner"]]):
-                add(f"disabled{i}", verb, target + flags, "no-select")
+                # ListLimits.selector=false restricts List only. Both Show routes
+                # retain their own selector and expansion support.
+                if target:
+                    choice = [selector, dict(omit=["/body"]), dict(expand=["owner"])][i]
+                    result = [dict(identity, body=body), identity, dict(identity, body=whole)][i]
+                    add(f"independent{i}", verb, target + flags, "no-select",
+                        dict(args, select=choice), result)
+                else:
+                    add(f"disabled{i}", verb, target + flags, "no-select")
                 if not target:
                     add(f"intrinsic-disabled{i}", verb, flags, "intrinsic")
             add("refused", verb, target + include, "select-refusal", dict(args, select=selector),

@@ -106,13 +106,13 @@ jobs:
         run: |
           bdp-python --help
           python -m unittest discover -s python -v
-      - name: Run Python through the frozen reflected CLI suite
+      - name: Check the seeded client harness and export its expected IDs
         run: bash python/check.sh "$RUNNER_TEMP/python-evidence"
-      - name: Preserve the case report and traces
+      - name: Preserve the expected client inventory and control results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: python-client-conformance
+          name: client-harness-controls
           path: ${{ runner.temp }}/python-evidence/run/
           if-no-files-found: error
 

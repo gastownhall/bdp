@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from uuid import uuid4
 
-from .projected import invocation, unique
+from .process import invocation, unique
 
 VERSION = "0.2.3-rc.8.1.2"
 PATHS = "bdp.cli.paths"
@@ -309,11 +309,12 @@ def peer(binding, address, result, version, mount, events):
             pass
 
         def handle_request(self):
-            rows = inventory(binding, address, self.label)
+            from .contract import paired
+            rows = paired(inventory(binding, address, self.label), version)
             points = {r["id"]["id"]: r for r in rows}
             packages = []
             if self.label.startswith("auto-"):
-                packages.append(package(binding, rows, self.label))
+                packages.append(paired(package(binding, rows, self.label), version))
                 points["bindings/local"] = packages[0]
             path = urlsplit(self.path)
             route = path.path.removeprefix(mount) if path.path.startswith(mount) else None
@@ -624,10 +625,11 @@ def grade(case, observation, mount, version, result):
     return problems
 
 
-def run(binary, mount, version=VERSION, invoke=invocation):
-    binding = "survey" + uuid4().hex[:8]
-    address = "actions/" + uuid4().hex
-    result = "measured-" + uuid4().hex
+def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
+    key = hashlib.sha256(str(seed).encode()).hexdigest() if seed is not None else uuid4().hex
+    binding = "survey" + key[:8]
+    address = "actions/" + key[8:20]
+    result = "measured-" + key[20:]
     events, observations = [], {}
     handler = peer(binding, address, result, version, mount, events)
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), handler) as server:
@@ -668,7 +670,8 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         for r in row["requests"]
     ):
         errors.append("missing Operations discovery")
-    return dict(
+    from .contract import paired
+    report = dict(
         base=base,
         version=version,
         binding=binding,
@@ -687,6 +690,10 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         observations=observations,
         failures=errors,
     )
+    for field in ("operations", "search", "automatic", "binding_records", "negative",
+                  "contradictory", "collision", "rebound"):
+        report[field] = paired(report[field], version)
+    return report
 
 
 def provider(base, mount, version=VERSION, expected=None):

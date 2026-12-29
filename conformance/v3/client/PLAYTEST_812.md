@@ -61,7 +61,7 @@ its cases. Never populate missing observations from the expected vectors.
   its body. Normalize the ID envelope to its alias. Select permits both
   local expansion names, absent in this row. Check the expansion array
   on the wire, without inferring successful reference expansion.
-  No-select disables selection. Select-refusal answers 403. Reject
+  No-select disables List selection only. Both Show routes still accept their own selectors. Select-refusal answers 403 forbidden. Reject
   projected --select even alone. Preserve generic JSON Call arguments
   at the fixture's advertised POST paths actions/show and actions/list.
   Use the pinned CLI name=JSON form. Compare {} and {"include":[]}
