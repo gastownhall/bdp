@@ -9,10 +9,22 @@ from urllib.request import Request, build_opener, ProxyHandler
 
 from jsonschema import Draft202012Validator
 
-from .reflected import CAPS, PATHS, VERSION, cases, check_paths, fixture, grade, provider, run
+from .reflected import (
+    CAPS,
+    PATHS,
+    VERSION,
+    cases,
+    check_paths,
+    fixture,
+    grade,
+    package,
+    inventory,
+    provider,
+    run,
+)
 
 
-def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=False):
+def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=False, legacy=False):
     """Minimal fixture consumer. Read the actual paths and follow the actual ID."""
     saved = home / "control"
     opener = build_opener(ProxyHandler({}))
@@ -39,6 +51,11 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
         send("-/capabilities")
         return done()
     rows = send("-/operations")
+    packages = (
+        []
+        if legacy or all(PATHS in r.get("metadata", {}) for r in rows)
+        else send("-/list?includeSystem=true&type=Package")
+    )
     identities = [row["id"] for row in rows]
     paths = {}
     for row in rows:
@@ -46,7 +63,29 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
             if reject_inventory:
                 return done(code=1)
             continue
-        for placement in row["metadata"].get(PATHS, []):
+        metadata = row.get("metadata", {})
+        placements = metadata.get(PATHS, [])
+        if PATHS not in metadata:
+            op = row["body"]
+            for pkg in packages:
+                b = pkg["body"]
+                if (
+                    b["definition"] != op["definition"]
+                    or b["packageAuthority"] != op["packageAuthority"]
+                    or b["members"].get(op["memberName"]) != {"id": row["id"]["id"]}
+                ):
+                    continue
+                hints = metadata.get("extern.cli", {})
+                command = hints.get(
+                    "name",
+                    op["memberName"]
+                    .replace("asOf", "as-of")
+                    .replace("privateMeasure", "private-measure"),
+                )
+                for spelling in [command, *hints.get("aliases", [])]:
+                    prefix = [] if spelling.startswith("/") else [b["name"]]
+                    placements.append(dict(words=prefix + spelling.lstrip("/").split("/")))
+        for placement in placements:
             key = tuple(placement["words"])
             paths[key] = row if key not in paths else None
     paths = {key: row for key, row in paths.items() if row is not None}
@@ -67,7 +106,7 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
                         for k, r in paths.items()
                         if k[: len(prefix)] == prefix
                         and len(k) > len(prefix)
-                        and not r["metadata"].get("extern.cli", {}).get("hidden")
+                        and not r.get("metadata", {}).get("extern.cli", {}).get("hidden")
                     }
                 )
             )
@@ -92,7 +131,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 25)
+            self.assertEqual(len(report["observations"]), 37)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -195,7 +234,7 @@ class Reflection(unittest.TestCase):
 
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=scalar_only)
-            self.assertEqual(report["failures"], ["structured"])
+            self.assertEqual(report["failures"], ["structured", "auto-structured"])
 
     def test_service_paths(self):
         rows = fixture("work", "actions/42")
@@ -235,7 +274,7 @@ class Reflection(unittest.TestCase):
         self.assertEqual(check_paths(wrong, wrong_point)["status"], "BLOCKED")
         with self.assertRaisesRegex(ValueError, "independent installation"):
             check_paths(wrong, wrong_point, plan)
-        with self.assertRaisesRegex(ValueError, "missing bdp.cli.paths"):
+        with self.assertRaisesRegex(ValueError, "no unique visible package"):
             check_paths(rows, by_id.get)
         for bad in ([], [{"words": [], "outside": False}], [{"words": ["x"], "outside": 0}]):
             row = deepcopy(rows[1])
@@ -244,6 +283,57 @@ class Reflection(unittest.TestCase):
                 check_paths([row], by_id.get)
         with self.assertRaisesRegex(ValueError, "disagree"):
             check_paths(rows[1:], lambda _: rows[0])
+
+    def test_client_inference_required(self):
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=lambda *args: control(*args, legacy=True))
+            self.assertEqual(
+                set(report["failures"]),
+                {k for k in report["observations"] if k.startswith("auto-")},
+            )
+            self.assertIn("single bound POST", report["observations"]["auto-default"]["errors"])
+
+    def test_ordinary_provider(self):
+        rows = inventory("work", "actions/42", "auto-tree")
+        pkg = package("work", rows, "auto-default")
+        schema = Path(__file__).resolve().parents[4] / "specs/generated/combined/set1.schema.json"
+        defs = json.loads(schema.read_text())["$defs"]
+        Draft202012Validator({"$defs": defs, "$ref": "#/$defs/model.Package"}).validate(pkg["body"])
+        plan = {
+            r["id"]["id"]: dict(
+                authority=r["body"]["packageAuthority"],
+                member=r["body"]["memberName"],
+                hints=r["metadata"].get("extern.cli", {}),
+                paths=r["metadata"][PATHS],
+            )
+            for r in fixture("worklocal", "actions/42")[1:]
+        }
+        point = {r["id"]["id"]: r for r in rows}.get
+        self.assertEqual(check_paths(rows, point, plan, [pkg])["status"], "PASS")
+        for label in ("auto-wrong-id", "auto-authority", "auto-pin", "auto-rebind"):
+            with self.assertRaises(ValueError):
+                check_paths(rows, point, plan, [package("work", rows, label)])
+        for field in ("id", "rev"):
+            for invalid in (None, "", 1):
+                changed, binding = deepcopy((rows, pkg))
+                for row in [binding, *changed]:
+                    pin = row["body"]["definition"]
+                    if invalid is None:
+                        del pin[field]
+                    else:
+                        pin[field] = invalid
+                lookup = {r["id"]["id"]: r for r in changed}.get
+                with self.assertRaisesRegex(ValueError, "pinned definition"):
+                    check_paths(changed, lookup, plan, [binding])
+        for mount in ("worklocal", "", None, False):
+            binding = dict(pkg, metadata={"extern.cli": {"mount": mount}})
+            with self.assertRaisesRegex(ValueError, "absolute package mount"):
+                check_paths(rows, point, plan, [binding])
+        for invalid in (None, [], False):
+            broken = deepcopy(rows)
+            broken[0]["metadata"] = {PATHS: invalid}
+            with self.assertRaisesRegex(ValueError, "invalid bdp.cli.paths"):
+                check_paths(broken, point, plan, [pkg])
 
     def test_incomplete_coverage(self):
         def fake(binary, argv, home, cwd):
