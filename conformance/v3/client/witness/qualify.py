@@ -483,6 +483,28 @@ def inventory(seed, profile):
     return dict(seed=seed, profile=profile, ids=sorted(ids))
 
 
+def prerequisite(focus, rows):
+    """Check setup again after late discovery and version checks have settled."""
+    needs = ["connect"]
+    if focus.startswith("reflection."):
+        needs.append("reflection.connect")
+    if focus.startswith(("core-", "modifier.", "read.", "write.", "control.")):
+        needs.append("core-connect")
+    if focus.startswith("write."):
+        needs.append("write.edit")
+    if focus.startswith(("connect.invalid", "unchanged")):
+        needs.append("connect.setup" + focus[-1])
+    if focus.startswith("unchanged"):
+        needs.append("connect.invalid" + focus[-1])
+    for key in needs:
+        if key == focus:
+            continue
+        row = rows.get(key, {})
+        if row.get("blocked") or row.get("errors", True) or row.get("exit") is None:
+            return key
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--executable", type=Path)
@@ -560,8 +582,8 @@ def main():
                     out / key / "version-error.json",
                     dict(expected=args.expect_version, actual=version),
                 )
-            if focus and focus in rows and rows["connect"].get("errors") and focus != "connect":
-                rows[focus]["blocked"] = "connect"
+            if focus and (missing := prerequisite(focus, rows)):
+                rows.setdefault(focus, {})["blocked"] = missing
             for label, row in rows.items():
                 if focus and label != focus:
                     continue
