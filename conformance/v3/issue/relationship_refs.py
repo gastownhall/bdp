@@ -29,6 +29,8 @@ def links(node, path):
         for i, arg in enumerate(node.get("arguments", [])):
             yield from links(arg, f"{path}/arguments/{i}")
     elif kind == "record":
+        if "additionalProperties" in node:
+            yield from links(node["additionalProperties"], path + "/additionalProperties")
         for i, prop in enumerate(node["properties"]):
             yield from links(prop["type"], f"{path}/properties/{i}/type")
     elif kind == "union":
@@ -40,7 +42,7 @@ def links(node, path):
                 yield from links(arm["payload"], f"{path}/arms/{i}/payload")
     else:
         need(
-            kind in ("any", "literal", "scalar", "ref", "json-type"),
+            kind in ("any", "literal", "scalar", "ref", "never", "json-type"),
             f"review {kind} at {path}",
         )
 

@@ -215,6 +215,10 @@ class Projection:
             result = {"anyOf": [lower(v) for v in node["anyOf"]]}
         elif "const" in node:
             result = {"const": node["const"]}
+        elif node["type"] == "never":
+            if node.get("arguments") or any(k in node for k in FACETS):
+                raise ValueError(f"invalid never schema in {owner}")
+            return False
         elif node["type"] == "stream":
             # The slot has an item schema but no complete JSON value.
             result = {"not": {}, "x-bdp-stream": True}

@@ -13,13 +13,22 @@ from referencing.jsonschema import DRAFT202012
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def inline(node):
-    """Reflect a standalone schema declaration in the example vocabulary."""
-    if set(node) - {"jsonSchema", "$metadata"}:
-        raise ValueError("mixed schema forms")
-    schema = node["jsonSchema"]
-    Draft202012Validator.check_schema(schema)
-    return {"kind": "json-type", "jsonSchema": {"kind": "inline", "text": json.dumps(schema)}}
+def accepts(node, value):
+    """Independent evaluator for the native example subset."""
+    kind = node["kind"]
+    if kind in ("never", "any"):
+        return kind == "any"
+    if kind == "scalar" and node["of"] == "string":
+        return isinstance(value, str)
+    if kind != "record":
+        raise ValueError(kind)
+    if not isinstance(value, dict):
+        return False
+    fields = {p["name"]: p["type"] for p in node["properties"]}
+    if any(p["required"] and p["name"] not in value for p in node["properties"]):
+        return False
+    rest = node.get("additionalProperties", {"kind": "never"})
+    return all(accepts(fields.get(k, rest), v) for k, v in value.items())
 
 
 def verified_registry(pins, copies):
@@ -39,26 +48,40 @@ class SchemaExamples(unittest.TestCase):
     def test_distribution(self):
         source = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
         example = source.split("#### [package-value-reference]")[1].split("```yaml\n")[1].split("```")[0]
-        # One declaration-only include, then an independent YAML bundle read.
-        root = {"package": "sample", "version": "1.0.0", "includes": ["fields.md"]}
-        documents = {"fields.md": "---\n" + example + "---\n# Example\n"}
-        fragment, = root.pop("includes")
-        header = yaml.safe_load(documents[fragment].split("---\n")[1])
-        node = header["beadSchemas"]["LocalizedPair"]
-        assembled = yaml.safe_load(yaml.safe_dump({**root, **header}, sort_keys=False))
-        reflected = inline(assembled["beadSchemas"]["LocalizedPair"])
-        definitions = json.loads((ROOT / "specs/generated/combined/set1.schema.json").read_text())["$defs"]
-        Draft202012Validator({"$defs": definitions, "$ref": "#/$defs/model.BeadSchema"}).validate(reflected)
-        schema = json.loads(reflected["jsonSchema"]["text"])
-        self.assertEqual(schema, node["jsonSchema"])
-        accepts = Draft202012Validator(schema).is_valid
-        self.assertTrue(accepts(["hello", {"fr": "bonjour"}]))
-        for bad in [["hello", {"fr": 1}], ["hello"], ["hello", {}, 0], [0, {}]]:
-            self.assertFalse(accepts(bad))
-        for native in [{"type": "array"}, {"minItems": 2}, {"properties": {}}]:
-            with self.assertRaisesRegex(ValueError, "mixed"):
-                inline({**node, **native})
-        self.assertEqual(inline({"jsonSchema": False})["jsonSchema"]["text"], "false")
+        declaration = yaml.safe_load(example)["beadSchemas"]["Translations"]
+        self.assertEqual(declaration, {"properties": {}, "additionalProperties": {"type": "string"}})
+        model = (ROOT / "specs/src/packages/model/model.lumen.md").read_text()
+        examples = model.split("#### [bead-schema-native]")[1].split("#### ")[0].split("```json\n")
+        record, translations = [json.loads(block.split("```")[0]) for block in examples[1:]]
+        self.assertNotIn("additionalProperties", record)
+        self.assertEqual(translations["type"], {
+            "kind": "record", "properties": [],
+            "additionalProperties": {"kind": "scalar", "of": "string"}})
+        self.assertEqual(translations["access"], "readonly")
+
+    def test_values(self):
+        text = {"kind": "scalar", "of": "string"}
+        never = {"kind": "never"}
+        dictionary = {"kind": "record", "properties": [], "additionalProperties": text}
+        mixed = {"kind": "record", "properties": [
+            {"name": "fixed", "type": dictionary, "required": True},
+            {"name": "rev", "type": never, "required": False}], "additionalProperties": text}
+        schema = {"type": "object", "properties": {
+            "fixed": {"type": "object", "additionalProperties": {"type": "string"}},
+            "rev": False}, "required": ["fixed"], "additionalProperties": {"type": "string"}}
+        validator = Draft202012Validator(schema)
+        for example, expected in [
+                ({"fixed": {"": "", "module/member": "x"}, "x": "x"}, True),
+                ({"fixed": {"x": 1}}, False), ({"fixed": {}, "x": 2}, False),
+                ({"fixed": {}, "rev": None}, False), ({"fixed": {}, "rev": "r"}, False),
+                ({}, False)]:
+            self.assertEqual(accepts(mixed, example), expected)
+            self.assertEqual(validator.is_valid(example), expected)
+        self.assertFalse(accepts({"kind": "record", "properties": []}, {"x": None}))
+        self.assertTrue(accepts(dict(dictionary, additionalProperties={"kind": "any"}), {"x": None}))
+        mixed["properties"][1]["required"] = True
+        self.assertFalse(accepts(mixed, {"fixed": {}}))
+        self.assertFalse(accepts(mixed, {"fixed": {}, "rev": None}))
 
     def test_transitive_pin(self):
         parent = "https://example.org/parent"
