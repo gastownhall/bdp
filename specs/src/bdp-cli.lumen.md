@@ -28,7 +28,7 @@ The ordinary `bdp` root commands are `connect`, `scope`, `create`, `show`,
 `list`, `update`, `delete`, `revisions`, `changes`, `types`, `operations`,
 `call` (Invoke), `export` and `import`. Give each its own help page.
 Ordinary connected `--help` also lists each visible top-level command
-or branch from installed paths once, including `core` when mounted
+or branch from installed bindings once, including `core` when mounted
 there. Apply the same immediate-child rule at every level (§6.2).
 Document exactly the three
 connection forms above in `bdp connect --help`. Reject `--show` and
@@ -789,8 +789,34 @@ type CliSelector {
 
 #### Installed command paths
 
-By default, the local binding supplies the command prefix. An explicit
-package `mount` replaces that prefix. Only `/` selects the global root.
+Clients MUST automatically mount each visible package binding as a
+top-level command tree. No CLI declaration or service-generated command
+paths are required. Use the local Package's `body.name` as the default
+prefix. An explicit package `mount` replaces that prefix. Only `/`
+selects the global root. An operation with `modeOf` stays on its host.
+
+When the Operation has no `metadata["bdp.cli.paths"]`, both `bdp` and
+`bd` MUST derive placement for help and invocation as follows.
+
+1. Read the caller's visible [Operations](protocol.lumen.md#s4-7) and
+   [Packages](packages/model/model.lumen.md#package-visibility-protect-the-complete-binding-map) at the
+   selected mount. Use ordinary `GET /-/list?includeSystem=true&type=Package`
+   with JSON for the bindings. Complete both inventories, following
+   continuations when paged. This internal read does not change the
+   user's List defaults.
+2. Match the Operation's whole `body.memberName` as one literal key in
+   `Package.body.members`. Its mapped `id` must equal the Operation's
+   `id.id`. Require the same `body.packageAuthority` and the same pinned
+   `body.definition` (both ID and revision) on both descriptors. Require
+   one unambiguous match. Never substitute the envelope authority.
+3. Apply the binding prefix, module and operation words (§6.2) and any
+   authored hints below. Retain the Operation's installed ID as the
+   dispatch target. Recompute placement and collisions on rebinding.
+
+For example, a binding named `corpus` can map `notes/audit/asOf` to
+`actions/42`. With no hints or resolved paths, the command is
+`bdp corpus notes audit as-of`. Renaming the binding to `archive`
+changes the first command word, even if the target stays `actions/42`.
 
 Suppose a package bound as `archive` omits `mount` and declares these
 hints on an operation.
@@ -800,7 +826,7 @@ hints on an operation.
 ---extern.cli.aliases: [save, /store]
 ```
 
-The visible installed Operation carries this metadata fragment:
+The service may supply the resolved paths on the visible Operation:
 
 ```json
 {
@@ -812,15 +838,12 @@ The visible installed Operation carries this metadata fragment:
 }
 ```
 
-The service MUST derive a command for every installed Operation by
-default, even without any authored `extern.cli` hints. The exception
-is an operation with `modeOf`, which stays on its host. For each command the service MUST publish the same nonempty list
-of resolved paths on the visible Operation in the Operations index
-(including later pages) and in whole reads of the same revision.
-Use the literal key `bdp.cli.paths` in the
-Operation's bead metadata. Reserve it for the service. Reject authored
-copies and client attempts to override it. Keep the original hints
-intact. Recompute placement and check collisions on rebinding.
+When present, the literal Operation metadata key `bdp.cli.paths`
+supplies the complete placement, including when the Package is hidden.
+Use these resolved paths without requiring a Package read. Only the
+service may emit this key. Reject authored copies and client overrides.
+Preserve authored hints. The Operations index and whole reads of the
+same revision MUST agree on the presence and value of this key.
 
 Start with the binding name as one word unless the package specifies
 an absolute mount. Split the mount after its leading slash into words
@@ -839,13 +862,12 @@ not a prefix of the spelling, comparing whole words. For example,
 `/archive/save` stays inside `archive`, and `/archives/save` is outside.
 The array contains neither the executable name nor any flags.
 
-The Operation alone MUST suffice for placement, even with a hidden
-Package. Missing, empty, malformed or contradictory placement leaves
-the affected command unresolved. Omit it from listings and refuse that
-projection before dispatch. Never guess from an installed ID, authored
-hints or a catalog, or fall back to a previous binding. Keep other
-independently resolved commands available. An explicit generic Call by
-ID is unaffected.
+Only absence permits derivation. A present but empty, malformed or
+contradictory path list cannot be repaired by inference. If placement
+cannot be resolved, omit the affected command from listings and refuse
+its projection before dispatch. Never guess from an installed ID, a
+catalog, authored hints alone or a previous binding. Keep independently
+resolved commands available. Explicit generic Call by ID is unaffected.
 
 ##### Requirements
 
@@ -883,7 +905,7 @@ The local package binding, relative member name, command words and installed res
 
 Here `issue` is a module. Preserve every module segment in the relative name. Lower camelCase segments to dashed words. A relative `name` replaces those words. For example, `name: gate add-waiter` with an explicit global mount `/` gives `bdp gate add-waiter`.
 
-Use the complete paths published on the Operation (§6.1). A binding can instead map this member to `actions/42`. Dispatch at that ID under the selected mount. Never compute an endpoint from the binding or command spelling. See [Model member resolution](packages/model/model.lumen.md#member-target-resolve-the-installed-address).
+Use the paths resolved under §6.1. A binding can instead map this member to `actions/42`. Dispatch at that ID under the selected mount. Never compute an endpoint from the binding or command spelling. See [Model member resolution](packages/model/model.lumen.md#member-target-resolve-the-installed-address).
 
 Apply built-in precedence first. When independently installed packages claim an unresolved spelling, omit that spelling from ordinary help and refuse it before dispatch. Keep unambiguous qualified commands. Never resolve a collision by discovery order.
 
@@ -959,8 +981,9 @@ can still have visible members. Do not reconstruct its full binding map
 from those members or infer CLI mounts from their resource paths.
 
 Package lifecycle commands remain open. See §6.1 for effective command
-paths. A service need not provide a package inventory to support member
-discovery.
+paths. Member discovery is independent of Package visibility. Deriving
+command words for an Operation without resolved paths requires its
+visible Package binding.
 
 #### [cli-command-round-trips] Dispatch a projected command once
 
