@@ -27,8 +27,10 @@ List each immediate command or tree once with a one-line description.
 The ordinary `bdp` root commands are `connect`, `scope`, `create`, `show`,
 `list`, `update`, `delete`, `revisions`, `changes`, `types`, `operations`,
 `call` (Invoke), `export` and `import`. Give each its own help page.
-List each discovered package once, including `core` when mounted there.
-Show descendants only in subtree help. Document exactly the three
+Ordinary connected `--help` also lists each visible top-level command
+or branch from installed paths once, including `core` when mounted
+there. Apply the same immediate-child rule at every level (§6.2).
+Document exactly the three
 connection forms above in `bdp connect --help`. Reject `--show` and
 mixed or repeated forms before network access or saved-state changes.
 
@@ -635,7 +637,7 @@ and membership may change. Preserve machine results unchanged.
 
 ### 6.1 The `extern.cli` hint vocabulary
 
-These are the CLI hints a package may write, and where each one goes. A client projects its commands from them. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
+These are the CLI hints a package may write, and where each one goes. They customize automatic command projection. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
 
 Packages can declare hints in the following places.
 - the package's own front matter
@@ -810,9 +812,12 @@ The visible installed Operation carries this metadata fragment:
 }
 ```
 
-Installation MUST resolve the complete spellings for each projected
-command and expose them consistently on the installed Operation in
-discovery and whole reads. Use the literal key `bdp.cli.paths` in the
+The service MUST derive a command for every installed Operation by
+default, even without any authored `extern.cli` hints. The exception
+is an operation with `modeOf`, which stays on its host. For each command the service MUST publish the same nonempty list
+of resolved paths on the visible Operation in the Operations index
+(including later pages) and in whole reads of the same revision.
+Use the literal key `bdp.cli.paths` in the
 Operation's bead metadata. Reserve it for the service. Reject authored
 copies and client attempts to override it. Keep the original hints
 intact. Recompute placement and check collisions on rebinding.
@@ -835,9 +840,12 @@ not a prefix of the spelling, comparing whole words. For example,
 The array contains neither the executable name nor any flags.
 
 The Operation alone MUST suffice for placement, even with a hidden
-Package. Never guess a missing placement from an installed ID, an
-authored name or a catalog alone. Do not project
-an unresolved spelling. An explicit generic Call by ID is unaffected.
+Package. Missing, empty, malformed or contradictory placement leaves
+the affected command unresolved. Omit it from listings and refuse that
+projection before dispatch. Never guess from an installed ID, authored
+hints or a catalog, or fall back to a previous binding. Keep other
+independently resolved commands available. An explicit generic Call by
+ID is unaffected.
 
 ##### Requirements
 
@@ -878,6 +886,29 @@ Here `issue` is a module. Preserve every module segment in the relative name. Lo
 Use the complete paths published on the Operation (§6.1). A binding can instead map this member to `actions/42`. Dispatch at that ID under the selected mount. Never compute an endpoint from the binding or command spelling. See [Model member resolution](packages/model/model.lumen.md#member-target-resolve-the-installed-address).
 
 Apply built-in precedence first. When independently installed packages claim an unresolved spelling, omit that spelling from ordinary help and refuse it before dispatch. Keep unambiguous qualified commands. Never resolve a collision by discovery order.
+
+#### Connected command help
+
+With a saved connection, `bdp` and `bd` MUST use the selected mount’s
+current visible Operations (§7) to resolve reflected
+help, even for an unfamiliar first word. Complete discovery across
+pages before deciding a spelling is unknown or unique. A fresh client
+must be able to start with `--help` or any subtree’s help without a
+prior inventory command. Preserve native command precedence (§1).
+
+For each listed path, include its first word at the root. At each
+proper prefix, `--help` MUST list each distinct next word once with
+a short description. Include aliases at their resolved positions.
+Exclude hidden commands from listings and omit branches with no
+listed descendants. At a command, show its own help and parameter
+descriptions (§6.1). Help performs no application request.
+
+For example, with binding `corpus` and no hints, members `duplicates`
+and `notes/audit/asOf` give one root entry `corpus`. Running
+`bdp corpus --help` lists `duplicates` and `notes`. Only under
+`corpus notes` does `audit` appear, and `corpus notes audit --help`
+lists `as-of`. Changing the default binding prefix changes this tree
+even if the IDs stay the same.
 
 #### Requirements
 
