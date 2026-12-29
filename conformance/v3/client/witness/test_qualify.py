@@ -492,5 +492,148 @@ class Review(unittest.TestCase):
                 read_arguments(query)
 
 
+class Replay(unittest.TestCase):
+    def test_source_ledger(self):
+        import hashlib
+        import re
+        from . import evidence
+        from .qualify import inventory
+
+        data = evidence.requirements()
+        source = (evidence.ROOT / evidence.SOURCE).read_bytes()
+        self.assertEqual(
+            data["sourceSHA256"],
+            hashlib.sha256(source).hexdigest(),
+            "Review the requirement inventory against changed CLI prose",
+        )
+        lines = source.decode().splitlines()
+        cursor = 15
+        ids = {x.split("/")[1] for x in inventory(812, "full")["ids"]}
+        unassigned = ids.copy()
+        seen = set()
+        for rule in data["rules"]:
+            self.assertEqual(cursor, rule["start"])
+            self.assertNotIn(rule["id"], seen)
+            seen.add(rule["id"])
+            text = "\n".join(lines[cursor - 1 : rule["end"]])
+            self.assertEqual(re.findall(r"\[(cli-[\w-]+)\]", text), rule["clauses"])
+            self.assertEqual(sorted(set(re.findall(r"--[a-z][\w-]*", text))), rule["flags"])
+            selected = {i for i in ids if evidence.covered(i, rule)}
+            self.assertTrue(selected)
+            unassigned -= selected
+            cursor = rule["end"] + 1
+        self.assertEqual(cursor, len(lines) + 1)
+        self.assertFalse(unassigned)
+
+    def test_replay_uses_only_inventory_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            opts = ["test", "--executable", sys.executable, "--output"]
+            key = "0-mounted/connect"
+            with patch.object(
+                sys, "argv", [*opts, str(dest / "one"), "--seed", "12", "--case", key]
+            ):
+                self.assertEqual(main(), 1)
+            file = next((dest / "one/failures").iterdir())
+            failure = json.loads(file.read_text())
+            self.assertEqual(failure["case"], key)
+            self.assertTrue(failure["details"]["clauses"])
+            failure["details"]["argv"] = ["not", "trusted"]
+            file.write_text(json.dumps(failure))
+            with patch.object(sys, "argv", [*opts, str(dest / "two"), "--replay", str(file)]):
+                self.assertEqual(main(), 1)
+            self.assertFalse((dest / "two/0-root").exists())
+            result = json.loads((dest / "two/report.json").read_text())
+            self.assertEqual(result["results"], {key: "FAIL"})
+            self.assertEqual(result["seed"], 12)
+            row = json.loads((dest / "two/0-mounted/observations.json").read_text())["connect"]
+            self.assertEqual(row["case"]["argv"][0], "connect")
+
+    def test_focused_setup(self):
+        from .qualify import prerequisite
+
+        for focus, parent in [
+            ("write.stale", "write.edit"),
+            ("unchanged0", "connect.invalid0"),
+            ("read.whole", "core-connect"),
+            ("reflection.auto-search", "reflection.connect"),
+        ]:
+            rows = {
+                name: dict(errors=[], exit=0)
+                for name in ("connect", "connect.setup0", "core-connect", parent)
+            }
+            self.assertIsNone(prerequisite(focus, rows))
+            rows[parent]["errors"] = ["missing Operations discovery"]
+            self.assertEqual(prerequisite(focus, rows), parent)
+            del rows[parent]
+            self.assertEqual(prerequisite(focus, rows), parent)
+
+    def test_focus_reflection_requires_bootstrap(self):
+        import subprocess
+        from . import qualify
+        from .test_reflected import control
+
+        original = qualify.reflected.run
+
+        def setup(scope, binary, c, home, work):
+            scope.version = VERSION
+            return dict(errors=[], exit=0, case=vars(c))
+
+        def invoke(binary, argv, home, cwd):
+            if skip and argv[0] == "connect":
+                (home / "control").write_text(argv[1])
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            return control(binary, argv, home, cwd)
+
+        def reflect(*a, **kw):
+            return original(*a, **kw, invoke=invoke)
+
+        with patch.object(qualify, "exercise", setup), patch.object(
+            qualify.reflected, "run", reflect
+        ):
+            for m in ("0-root", "0-mounted"):
+                for skip in (True, False):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        d = Path(tmp) / "run"
+                        key = m + "/reflection.auto-search"
+                        with patch.object(
+                            sys,
+                            "argv",
+                            [
+                                "x",
+                                "--seed",
+                                "812",
+                                "--case",
+                                key,
+                                "--executable",
+                                sys.executable,
+                                "--output",
+                                str(d),
+                            ],
+                        ):
+                            self.assertEqual(main(), 2 if skip else 0)
+                        rows = json.loads((d / m / "observations.json").read_text())
+                        self.assertEqual(
+                            rows["reflection.connect"]["errors"],
+                            ["missing bootstrap"] if skip else [],
+                        )
+                        self.assertFalse(rows["reflection.auto-search"]["errors"])
+                        self.assertEqual(
+                            json.loads((d / "report.json").read_text())["results"],
+                            {key: "BLOCKED" if skip else "PASS"},
+                        )
+
+    def test_focused_control(self):
+        from . import qualify
+        from .test_reflected import control
+        from .reflected import run
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("root", "auto-search", "unresolved"):
+                result = run(None, "/v-bdp/", VERSION, invoke=control, seed=9, only=name)
+                self.assertEqual(set(result["observations"]), {"connect", name})
+                self.assertFalse(result["failures"])
+
+
 if __name__ == "__main__":
     unittest.main()

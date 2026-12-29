@@ -625,7 +625,7 @@ def grade(case, observation, mount, version, result):
     return problems
 
 
-def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
+def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None, only=None):
     key = hashlib.sha256(str(seed).encode()).hexdigest() if seed is not None else uuid4().hex
     binding = "survey" + key[:8]
     address = "actions/" + key[8:20]
@@ -643,6 +643,8 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
         try:
             for case in [("connect", ["connect", base], [], [], None), *cases(binding, address)]:
                 label, argv = case[:2]
+                if only and label not in ("connect", only):
+                    continue
                 handler.label = label
                 start = len(events)
                 try:
@@ -663,7 +665,7 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
     ):
         observations["connect"]["errors"].append("missing bootstrap")
     errors = [key for key, row in observations.items() if row["errors"]]
-    if not any(
+    if only not in ("connect","unresolved") and not any(
         urlsplit(r["path"]).path == mount + "-/operations" and r["method"] == "GET"
         for label, row in observations.items()
         if label != "unresolved"
