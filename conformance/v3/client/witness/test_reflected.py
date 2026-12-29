@@ -5,6 +5,7 @@ import subprocess
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from urllib.parse import urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 
 from jsonschema import Draft202012Validator
@@ -25,7 +26,17 @@ from .reflected import (
 )
 
 
-def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=False, legacy=False):
+def control(
+    binary,
+    argv,
+    home,
+    cwd,
+    *,
+    require_unique=True,
+    reject_inventory=False,
+    legacy=False,
+    search_route="post",
+):
     """Minimal fixture consumer. Read the actual paths and follow the actual ID."""
     saved = home / "control"
     opener = build_opener(ProxyHandler({}))
@@ -41,6 +52,10 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
             },
         )
         with opener.open(req, timeout=2) as reply:
+            if "/-/call?" in route:
+                for header in ("BDP-Call-Id", "BDP-Cause"):
+                    if not reply.headers.get(header):
+                        raise ValueError(header)
             return json.load(reply)
 
     def done(text="", code=0):
@@ -120,7 +135,12 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
         args = dict(text=argv[argv.index("--text") + 1])
         if "--limit" in argv:
             args["limit"] = int(argv[argv.index("--limit") + 1])
+        if search_route in ("form", "object"):
+            fields = args if search_route == "form" else {"bdp-args": json.dumps(args)}
+            return done(json.dumps(send(row["id"]["id"] + "/-/call?" + urlencode(fields))))
         payload = dict(arguments=args, outputFormat="json")
+        if search_route == "implicit" and "--output-format" not in argv:
+            del payload["outputFormat"]
         return done(json.dumps(send(row["id"]["id"] + "/-/call", json.dumps(payload).encode())))
     if "--sample-name" not in argv:
         return done(code=1)
@@ -249,7 +269,33 @@ class Reflection(unittest.TestCase):
             report = run("control", mount, invoke=help_only)
             self.assertEqual(report["failures"], ["auto-search", "auto-search-limit"])
             for label in report["failures"]:
-                self.assertIn("single bound POST", report["observations"][label]["errors"])
+                self.assertIn("single bound Call", report["observations"][label]["errors"])
+
+    def test_safe_search_transport(self):
+        for route in ("form", "object", "implicit"):
+            for mount in ("/", "/v-bdp/"):
+
+                def invoke(*args, choice=route):
+                    return control(*args, search_route=choice)
+
+                report = run("control", mount, invoke=invoke)
+                self.assertEqual(report["failures"], [], (route, mount, report["failures"]))
+                rows = report["observations"]
+                case = next(
+                    c
+                    for c in cases(report["binding"], report["operations"][1]["id"]["id"])
+                    if c[0] == "auto-search-limit"
+                )
+                token = json.loads(rows["default"]["stdout"])["outcome"]["value"]
+                original = rows["auto-search-limit"]
+                row = deepcopy(original)
+                app = row["requests"][-1]
+                if route == "implicit":
+                    del app["body"]["outputFormat"]
+                    self.assertIn("explicit JSON", grade(case, row, mount, VERSION, token))
+                else:
+                    app["path"] += "&text=ATL"
+                    self.assertIn("arguments", grade(case, row, mount, VERSION, token))
 
     def test_search_arguments_and_reply(self):
         report = run("control", "/", invoke=control)

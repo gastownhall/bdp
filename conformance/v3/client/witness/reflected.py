@@ -280,6 +280,24 @@ def package(binding, rows, label):
     )
 
 
+def search_query(query):
+    """Decode only the two input types in the safe search probes."""
+    try:
+        fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, errors="strict")
+        if any(len(v) != 1 for v in fields.values()):
+            return None
+        if set(fields) == {"bdp-args"}:
+            return json.loads(fields["bdp-args"][0], object_pairs_hook=unique)
+        args = {k: v[0] for k, v in fields.items()}
+        if "limit" in args:
+            args["limit"] = json.loads(args["limit"])
+            if type(args["limit"]) is not int:
+                return None
+        return args
+    except ValueError:
+        return None
+
+
 def peer(binding, address, result, version, mount, events):
     class Handler(BaseHTTPRequestHandler):
         timeout = 4
@@ -307,7 +325,22 @@ def peer(binding, address, result, version, mount, events):
             )
             events.append(event)
             status, body, page = 404, None, False
-            if self.command == "GET" and route is not None:
+            search_get = (
+                self.command == "GET"
+                and self.label.startswith("auto-search")
+                and route == address + "-search/-/call"
+            )
+            if search_get:
+                event["kind"] = "application"
+                if self.headers.get_all("Content-Length", []) in (
+                    [],
+                    ["0"],
+                ) and not self.headers.get_all("Transfer-Encoding"):
+                    status = 200
+                    event["correlation"] = str(uuid4())
+                    body = dict(kind="success", value=search_result(result))
+                    event["outcome"] = body
+            elif self.command == "GET" and route is not None:
                 if route == "":
                     body = dict(version=version, about="Sample service.")
                 elif route == "-/capabilities":
@@ -361,6 +394,9 @@ def peer(binding, address, result, version, mount, events):
             raw = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("BDP-Version", version)
+            if "correlation" in event:
+                self.send_header("BDP-Call-Id", event["correlation"])
+                self.send_header("BDP-Cause", event["correlation"])
             self.send_header("Vary", "Accept, BDP-Version")
             media = "application/json" if status == 200 else "application/problem+json"
             self.send_header("Content-Type", media + (";bdp=page" if page else ""))
@@ -539,36 +575,49 @@ def grade(case, observation, mount, version, result):
                 problems.append("listing count " + word)
     else:
         arguments = {"sampleName": "rose quartz"}
-        if label in ("auto-search", "auto-search-limit"):
+        search = label in ("auto-search", "auto-search-limit")
+        if search:
             arguments = {"text": "ATL"}
             if label == "auto-search-limit":
                 arguments["limit"] = 5
             result = search_result(result)
-        if (
-            len(apps) != 1
-            or apps[0]["path"] != mount + target + "/-/call"
-            or apps[0]["method"] != "POST"
+        error = "single bound Call" if search else "single bound POST"
+        if len(apps) != 1:
+            return problems + [error]
+        app = apps[0]
+        route = mount + target + "/-/call"
+        outcome = dict(kind="success", value=result)
+        if search and app["method"] == "GET":
+            path, _, query = app["path"].partition("?")
+            if path != route or not app.get("correlation"):
+                problems.append(error)
+            if search_query(query) != arguments:
+                problems.append("arguments")
+            expected_reply = app.get("outcome")
+            if expected_reply != outcome:
+                problems.append("outcome")
+        else:
+            if app["method"] != "POST" or app["path"] != route:
+                problems.append(error)
+            body = app.get("body")
+            if not isinstance(body, dict) or body.get("arguments") != arguments:
+                problems.append("arguments")
+            elif (label != "auto-search" or "outputFormat" in body) and body.get(
+                "outputFormat"
+            ) != "json":
+                problems.append("explicit JSON")
+            expected_reply = app.get("reply")
+            if not isinstance(expected_reply, dict) or expected_reply.get("outcome") != outcome:
+                problems.append("outcome")
+        if app["accept"] != ["application/json"] and not (
+            label == "auto-search" and app["accept"] in ([], ["*/*"])
         ):
-            problems.append("single bound POST")
-        elif (
-            not isinstance(apps[0].get("body"), dict)
-            or apps[0]["body"].get("arguments") != arguments
-        ):
-            problems.append("arguments")
-        elif apps[0]["body"].get("outputFormat") != "json" or apps[0]["accept"] != [
-            "application/json"
-        ]:
-            problems.append("explicit JSON")
+            problems.append("JSON Accept")
         try:
             reply = json.loads(observation["stdout"], object_pairs_hook=unique)
-            if (
-                len(apps) != 1
-                or json.dumps(reply, sort_keys=True)
-                != json.dumps(apps[0].get("reply"), sort_keys=True)
-                or reply.get("outcome") != {"kind": "success", "value": result}
-            ):
+            if json.dumps(reply, sort_keys=True) != json.dumps(expected_reply, sort_keys=True):
                 problems.append("outcome")
-        except (ValueError, AttributeError):
+        except ValueError:
             problems.append("JSON Reply")
     return problems
 
