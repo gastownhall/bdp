@@ -59,11 +59,14 @@ python conformance/v3/ci.py issue
 python conformance/v3/issue/checkpoint.py
 (cd conformance/v3/service && python -m witness.rc6_reads fixtures/rc6)
 python conformance/v3/ci.py provider
+python conformance/v3/ci.py model-set1
+python conformance/v3/ci.py model-combined
 ```
 
 Each suite runs in a separate process to isolate its imports. Skips fail
 the job. The minimum counts are 135 Issue, 71 client, 104 service and 20 provider
-checker tests. Raise the corresponding minimum in `ci.py` when adding tests.
+checker tests, plus 29 Model tests per profile. See the [PR evidence rules](../quality/README.md#before-merging)
+for mapping changed specs to passing cases. Raise the corresponding minimum in `ci.py` when adding tests.
 
 The parallel [Python client job](../../python/README.md) runs a real
 projected CLI against the frozen client suite. Its evidence is separate

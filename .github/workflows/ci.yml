@@ -8,6 +8,7 @@ on:
   # gets the full workflow regardless of what it targets. `push` below keeps its
   # filter: there the key means the pushed ref, which is a different question.
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main, "release/**", "codex/vickie-*", "codex/bdp-v0.1", "codex/trish-bdp-preview3-baseline-20261023"]
 
@@ -19,6 +20,14 @@ permissions:
   contents: read
 
 jobs:
+  evidence:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    uses: ./.github/workflows/revision-evidence.yml
+
   extensions:
     runs-on: ubuntu-latest
     steps:
@@ -69,6 +78,13 @@ jobs:
         run: python -m witness.rc6_reads fixtures/rc6
       - name: Installed provider checker against loopback fixtures
         run: python conformance/v3/ci.py provider
+      - name: Model controls against both generated profiles
+        run: |
+          python -B conformance/v3/ci.py model-set1
+          python -B conformance/v3/ci.py model-combined
+      - name: Require positive and negative coverage for changed contracts
+        if: github.event_name == 'pull_request'
+        run: python -B conformance/quality/coverage_gate.py
 
   python-client:
     runs-on: ubuntu-latest
@@ -196,12 +212,13 @@ jobs:
 
   verify:
     if: always()
-    needs: [changes, specification, implementation, conformance-v3, python-client]
+    needs: [evidence, changes, specification, implementation, conformance-v3, python-client]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Report the checks required for this change
         env:
+          EVIDENCE_RESULT: ${{ needs.evidence.result }}
           CLIENT_RESULT: ${{ needs.python-client.result }}
           V3_RESULT: ${{ needs.conformance-v3.result }}
           SCOPE_RESULT: ${{ needs.changes.result }}
@@ -209,6 +226,9 @@ jobs:
           SPEC_RESULT: ${{ needs.specification.result }}
           IMPLEMENTATION_RESULT: ${{ needs.implementation.result }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            test "$EVIDENCE_RESULT" = success
+          fi
           test "$CLIENT_RESULT" = success
           test "$V3_RESULT" = success
           test "$SCOPE_RESULT" = success

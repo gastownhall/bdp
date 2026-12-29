@@ -166,7 +166,7 @@ def main():
     counts = Counter(row["evidence"]["verdict"] for row in rows)
     if args.summary:
         with args.summary.open("a") as out:
-            print("### #1329 revision evidence · report only\n", file=out)
+            print("### #1329 revision evidence · required offline checks\n", file=out)
             print("| Layer | Passed | Failed | Blocked |\n|---|---:|---:|---:|", file=out)
             for layer in dict.fromkeys(row["layer"] for row in rows):
                 n = Counter(row["evidence"]["verdict"] for row in rows if row["layer"] == layer)
