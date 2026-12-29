@@ -218,7 +218,11 @@ class Complete(unittest.TestCase):
             if c.name == "saved" or c.name.startswith("unchanged"):
                 stdout = value
             if c.help:
-                stdout = " ".join(c.help)
+                stdout = (
+                    "\n".join(word + "  Summary" for word in c.help)
+                    if len(c.argv) < 4
+                    else " ".join(c.help)
+                )
             if c.exit == 1 or c.fault in (
                 "truncated",
                 "interrupted",

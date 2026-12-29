@@ -112,7 +112,9 @@ def grade(c, obs, mount, version):
         if not set(c.diagnostics) <= set(re.findall(r"--[a-z0-9-]+", err)):
             errors.append("missing conflict names")
     if c.help:
-        if any(word not in out for word in c.help):
+        from .boundaries import check_help
+
+        if not check_help(c, out):
             errors.append("help")
     elif c.name in ("connect", "core-connect") or c.name.startswith("connect.setup"):
         if not any(r["path"] == mount and r["method"] == "GET" for r in requests):

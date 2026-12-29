@@ -75,6 +75,37 @@ class Boundaries(unittest.TestCase):
             for depth in range(len(words) + 1):
                 self.assertIn(tuple(words[:depth]), paths)
 
+    def test_help_entries(self):
+        from .boundaries import check_help
+
+        cases = {c.name: c for c in generate(812, stress=True)[2]}
+        for depth in ("root", "package", "group"):
+            c = cases["sweep-" + depth + ".help"]
+            word = "set" if depth == "group" else c.help[0]
+            lines = ["  * bdp " + " ".join([*c.argv[:-1], x]) + ":  description" for x in c.help]
+            good = "\n".join(lines)
+            self.assertTrue(check_help(c, good))
+            for bad in (
+                good.replace(word + ":", "re" + word + ":"),
+                good + "\n" + word + "  again",
+                word,
+                good.replace(":  description", ""),
+            ):
+                self.assertFalse(check_help(c, bad))
+
+    def test_leaf_descriptions(self):
+        from .boundaries import check_help
+
+        cases = {c.name: c for c in generate(812, stress=True)[2]}
+        for name in ("sweep-mix.help", "sweep-forms.help", "text.help"):
+            c = cases[name]
+            good = "\n".join(c.help)
+            self.assertTrue(check_help(c, good))
+            self.assertFalse(check_help(c, c.argv[-2]))
+            for token in c.help:
+                if token.startswith("-") or " " in token:
+                    self.assertFalse(check_help(c, good.replace(token, token + "suffix")), token)
+
     def test_spec_spellings(self):
         from . import evidence
         from .core_peer import lifecycle

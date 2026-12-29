@@ -1,6 +1,7 @@
 """Additional declaration-driven controls, separate from the frozen CI sample."""
 
 from dataclasses import replace
+import re
 
 from .generated import Case, JSON, TEXT, TYPES, compact, validator
 
@@ -246,9 +247,50 @@ def core(seed):
             )
 
 
+def spellings(param):
+    name = param["name"]
+    hints = param.get("metadata", {}).get("extern.cli", {})
+    flags = []
+    if "flag" in hints or ("positional" not in hints and "source" not in hints):
+        flags.append("--" + hints.get("flag", re.sub(r"([A-Z])", r"-\1", name).lower()))
+    flags.extend("--" + x for x in hints.get("aliases", []))
+    if "short" in hints:
+        flags.append("-" + hints["short"])
+    if "file" in hints.get("source", {}):
+        flags.append("--" + hints["source"]["file"])
+    return flags
+
+
+def check_help(case, text):
+    """Match one anchored entry per child, or the supplied operation and parameter help."""
+    if len(case.argv) < 4:
+        prefix = case.argv[:-1]
+        for word in case.help:
+            path = r"\s+".join(map(re.escape, [*prefix, word]))
+            pattern = re.compile(
+                r"^\s*(?:[-*]\s+)?(?:(?:bdp?|\S+/bdp?)\s+)?(?:"
+                + path
+                + "|"
+                + re.escape(word)
+                + r")(?=\s|$|:)"
+            )
+            entries = [
+                line[m.end() :].strip(" \t:-–—")
+                for line in text.splitlines()
+                if (m := pattern.match(line))
+            ]
+            if len(entries) != 1 or not entries[0]:
+                return False
+        return True
+    normalized = " ".join(text.split())
+    for token in case.help:
+        if not re.search(r"(?<![\w-])" + re.escape(token) + r"(?![\w-])", normalized):
+            return False
+    return True
+
+
 def sweep(operations, cases):
     """Independently walk the public paths and each reachable flag spelling."""
-    import re
     from .reflected import PATHS
 
     binding = operations[0]["metadata"][PATHS][0]["words"][0]
@@ -263,19 +305,19 @@ def sweep(operations, cases):
         words = row["metadata"][PATHS][0]["words"]
         target = row["id"]["id"]
         label = words[-1]
+        expected = [row["body"]["about"], label]
+        for param in row["body"]["signature"]["parameters"]:
+            if not param.get("metadata", {}).get("extern.cli", {}).get("hidden"):
+                expected.extend([param["about"], *spellings(param)])
         if label not in TYPES:
-            yield Case(f"sweep-{label}.help", words + ["--help"], help=(label,))
+            yield Case(
+                f"sweep-{label}.help", words + ["--help"], help=tuple(expected), profile="leaf"
+            )
+        else:
+            next(c for c in cases if c.name == label + ".help").help = tuple(expected)
         for ordinal, param in enumerate(row["body"]["signature"]["parameters"]):
             name = param["name"]
-            hints = param.get("metadata", {}).get("extern.cli", {})
-            flags = []
-            if "flag" in hints or ("positional" not in hints and "source" not in hints):
-                flags.append("--" + hints.get("flag", re.sub(r"([A-Z])", r"-\1", name).lower()))
-            flags.extend("--" + x for x in hints.get("aliases", []))
-            if "short" in hints:
-                flags.append("-" + hints["short"])
-            if "file" in hints.get("source", {}):
-                flags.append("--" + hints["source"]["file"])
+            flags = spellings(param)
             for index, flag in enumerate(flags):
                 # Pick the shortest explicitly projected success, never a generic Call.
                 matches = [
