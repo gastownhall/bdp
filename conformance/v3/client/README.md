@@ -34,6 +34,10 @@ sampling. The shared product gate stays on the original full profile.
 ```
 
 Stress reads each generated operation path and parameter declaration.
+Seed 812 schedules 1,898 observations. The generated peer has 28 operations.
+Command help runs at every depth. A six-parameter operation exercises
+all 16 subsets of its four optional parameters, including explicit false,
+zero, empty text and quoted CSV.
 It enumerates derived long options, explicit names, aliases, short options
 and file sources. For each it schedules a positive control and a malformed
 invocation using the same spelling on that command. A missing positive

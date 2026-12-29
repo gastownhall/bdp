@@ -63,6 +63,46 @@ def extra(add, operations, cases):
         dict(favoriteColor="teal"),
         "teal",
     )
+    # Cross every subset, including the empty and full optional populations.
+    from .generated import scalar
+
+    target, words = add(
+        "mix",
+        [
+            ("subject", TEXT, True),
+            ("depth", scalar("integer"), True),
+            ("active", scalar("bool"), False),
+            ("ratio", scalar("number"), False),
+            ("items", dict(kind="array", element=TEXT), False),
+            ("memo", TEXT, False),
+        ],
+    )
+    mandatory = ["--subject", "item", "--depth", "0"]
+    opts = [
+        ("active", False, ["--active=false"]),
+        ("ratio", -0.125, ["--ratio", "-0.125"]),
+        ("items", ["a,b", "c"], ["--items", '"a,b",c']),
+        ("memo", "", ["--memo="]),
+    ]
+    for mask in range(1 << len(opts)):
+        args = {"subject": "item", "depth": 0}
+        argv = words + mandatory
+        for i, (key, val, flags) in enumerate(opts):
+            if mask & (1 << i):
+                args[key] = val
+                argv += flags
+        argv = argv + JSON if mask % 2 else JSON + argv
+        yield Case(
+            "mix." + ("typed" if not mask else str(mask)),
+            argv,
+            target,
+            args,
+            {"returned": mask, "empty": [], "flag": False},
+        )
+    for i, flags in enumerate(
+        [mandatory[:2], mandatory[2:], mandatory + ["--unknown"], mandatory + ["--ratio", "NaN"]]
+    ):
+        yield Case(f"mix.invalid{i}", JSON + words + flags, exit=1)
     target, words = add(
         "forms",
         [
@@ -103,6 +143,17 @@ def extra(add, operations, cases):
     yield Case(
         "array.invalid-related",
         JSON + [words[0], "check", "related", "--related", '"unfinished'],
+        exit=1,
+    )
+    yield Case(
+        "formsdescription.omit-title",
+        JSON + words + ["--description", args["description"], *tail],
+        exit=1,
+    )
+    yield Case("formsdescription.omit-body", JSON + words + ["--title", "example", *tail], exit=1)
+    yield Case(
+        "formsdescription.omit-labels",
+        JSON + words + ["--title", "example", "--description", args["description"]],
         exit=1,
     )
     for i, old in enumerate(["--output-mode", "--kind"]):
@@ -200,10 +251,20 @@ def sweep(operations, cases):
     import re
     from .reflected import PATHS
 
+    binding = operations[0]["metadata"][PATHS][0]["words"][0]
+    yield Case("sweep-root.help", ["--help"], help=(binding,))
+    yield Case("sweep-package.help", [binding, "--help"], help=("check",))
+    yield Case(
+        "sweep-group.help",
+        [binding, "check", "--help"],
+        help=tuple(o["body"]["memberName"].split("/")[-1] for o in operations),
+    )
     for row in operations:
         words = row["metadata"][PATHS][0]["words"]
         target = row["id"]["id"]
         label = words[-1]
+        if label not in TYPES:
+            yield Case(f"sweep-{label}.help", words + ["--help"], help=(label,))
         for ordinal, param in enumerate(row["body"]["signature"]["parameters"]):
             name = param["name"]
             hints = param.get("metadata", {}).get("extern.cli", {})
@@ -249,5 +310,8 @@ def sweep(operations, cases):
                 if param["type"] == {"kind": "scalar", "of": "bool"}:
                     bad = argv[:pos] + [flag + "=invalid"] + argv[pos + 1 :]
                 else:
-                    bad = argv[:pos] + [flag] + argv[pos + 2 :]
+                    if "=" in argv[pos]:
+                        bad = argv[:pos] + [flag] + argv[pos + 1 :]
+                    else:
+                        bad = argv[:pos] + [flag] + argv[pos + 2 :]
                 yield Case(root + ".invalid", bad, exit=1, site=site)

@@ -416,6 +416,7 @@
         "set.",
         "literal.",
         "any.",
+        "mix.",
         "sweep-"
       ],
       "scope": "Declared flags and types, positional arrays and help. File and stdin sources and mode flags partial."

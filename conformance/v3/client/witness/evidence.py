@@ -89,7 +89,7 @@ def summarize(out, config, summary, problems, write):
                 continue
             case = row.get("case", {})
             argv = case.get("argv", row.get("argv", []))
-            if label.startswith("sweep-"):
+            if case.get("site"):
                 pair, kind = key.rsplit(".", 1)
                 entry = sites.setdefault(pair, {})
                 entry[kind] = dict(id=key, status=summary[key])

@@ -8,7 +8,7 @@ spellings cited by the CLI source. Nine have no permitted positive in the
 tested context. The remaining 45 occur on successful and adverse schedules.
 This lexical check detects omissions. It cannot identify which argument
 caused a failure. For generated operations the independent declaration
-walk pairs 44 option sites per mount with a successful and malformed input
+walk pairs 50 option sites per mount with a successful and malformed input
 and verifies each actual dispatch separately. A partial row requires additional cases before
 claiming the whole clause.
 

@@ -29,8 +29,8 @@ class Boundaries(unittest.TestCase):
         prior = None
         for seed in (811, 812):
             _, ops, cases = generate(seed, stress=True)
-            pairs = {c.name: c for c in cases if c.name.startswith("sweep-")}
-            self.assertEqual(len(pairs), 88)
+            pairs = {c.name: c for c in cases if c.site}
+            self.assertEqual(len(pairs), 100)
             if prior is not None:
                 self.assertEqual(prior, set(pairs))
             prior = set(pairs)
@@ -60,6 +60,20 @@ class Boundaries(unittest.TestCase):
             changed[0]["metadata"][PATHS][0]["words"][-1] = "changed"
             with self.assertRaisesRegex(ValueError, "No positive"):
                 list(sweep(changed, cases))
+
+    def test_optional_inputs_and_depth(self):
+        _, ops, cases = generate(812, stress=True)
+        mixes = [c for c in cases if c.name.startswith("mix.") and not c.exit]
+        self.assertEqual(len(mixes), 16)
+        self.assertEqual(len({frozenset(c.arguments) for c in mixes}), 16)
+        for c in mixes:
+            self.assertEqual(c.arguments["depth"], 0)
+            self.assertEqual(c.arguments["subject"], "item")
+        paths = {tuple(c.argv[:-1]) for c in cases if c.help}
+        for op in ops:
+            words = op["metadata"]["bdp.cli.paths"][0]["words"]
+            for depth in range(len(words) + 1):
+                self.assertIn(tuple(words[:depth]), paths)
 
     def test_spec_spellings(self):
         from . import evidence
