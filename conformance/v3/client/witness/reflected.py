@@ -546,6 +546,11 @@ def provider(base, mount, version=VERSION, expected=None):
 def inferred(row, bindings):
     """Derive paths from ordinary visible Model data in the controlled installation."""
     op = row["body"]
+    pin = op.get("definition")
+    if not isinstance(pin, dict) or any(
+        not isinstance(pin.get(k), str) or not pin[k].strip() for k in ("id", "rev")
+    ):
+        raise ValueError("need pinned definition ID and revision")
     matches = [
         p
         for p in bindings
@@ -558,12 +563,13 @@ def inferred(row, bindings):
     if len(matches) != 1:
         raise ValueError("no unique visible package binding")
     package = matches[0]
-    mount = package.get("metadata", {}).get("extern.cli", {}).get("mount")
-    root = (
-        [package["body"]["name"]]
-        if mount is None
-        else ([] if mount == "/" else mount.removeprefix("/").split("/"))
-    )
+    package_hints = package.get("metadata", {}).get("extern.cli", {})
+    root = [package["body"]["name"]]
+    if "mount" in package_hints:
+        mount = package_hints["mount"]
+        if not isinstance(mount, str) or not mount.startswith("/"):
+            raise ValueError("expected absolute package mount")
+        root = [] if mount == "/" else mount[1:].split("/")
     hints = row.get("metadata", {}).get("extern.cli", {})
     relative = [
         re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", word).lower() for word in op["memberName"].split("/")

@@ -313,6 +313,22 @@ class Reflection(unittest.TestCase):
         for label in ("auto-wrong-id", "auto-authority", "auto-pin", "auto-rebind"):
             with self.assertRaises(ValueError):
                 check_paths(rows, point, plan, [package("work", rows, label)])
+        for field in ("id", "rev"):
+            for invalid in (None, "", 1):
+                changed, binding = deepcopy((rows, pkg))
+                for row in [binding, *changed]:
+                    pin = row["body"]["definition"]
+                    if invalid is None:
+                        del pin[field]
+                    else:
+                        pin[field] = invalid
+                lookup = {r["id"]["id"]: r for r in changed}.get
+                with self.assertRaisesRegex(ValueError, "pinned definition"):
+                    check_paths(changed, lookup, plan, [binding])
+        for mount in ("worklocal", "", None, False):
+            binding = dict(pkg, metadata={"extern.cli": {"mount": mount}})
+            with self.assertRaisesRegex(ValueError, "absolute package mount"):
+                check_paths(rows, point, plan, [binding])
         for invalid in (None, [], False):
             broken = deepcopy(rows)
             broken[0]["metadata"] = {PATHS: invalid}
