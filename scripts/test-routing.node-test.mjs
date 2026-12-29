@@ -69,10 +69,11 @@ test("full command covers every active Node file independently of shadow routing
   assert(workflow.includes("run: pnpm test\n"));
   assert(
     workflow.includes(
-      "needs: [changes, specification, implementation, conformance-v3, python-client]",
+      "needs: [evidence, changes, specification, implementation, conformance-v3, python-client]",
     ),
   );
   for (const [key, job] of [
+    ["EVIDENCE_RESULT", "evidence"],
     ["CLIENT_RESULT", "python-client"],
     ["V3_RESULT", "conformance-v3"],
   ]) {

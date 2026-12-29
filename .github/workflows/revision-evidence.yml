@@ -1,7 +1,6 @@
-name: Revision evidence pilot
+name: Required PR evidence
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
+  workflow_call:
 permissions:
   contents: read
 
@@ -11,7 +10,6 @@ jobs:
   closure-review:
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    continue-on-error: true
     permissions:
       contents: read
       pull-requests: read
@@ -33,7 +31,7 @@ jobs:
               }
             }' --jq '.data.repository.pullRequest' > refs.json
           {
-            echo '### Issue closure review · advisory'
+            echo '### Issue closure review'
             if ! jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
               $event[0].pull_request as $pr |
               .headRefOid == $pr.head.sha and .baseRefOid == $pr.base.sha and
@@ -45,21 +43,24 @@ jobs:
             fi
             jq -r '"Head \(.headRefOid) · base \(.baseRefOid)"' refs.json
             echo "Body SHA-256 $(jq -j .body refs.json | sha256sum | cut -d' ' -f1)"
+            # Each auto-close needs an exact issue URL and a public proof link.
+            jq -e '
+              [.body | split("\n")[] | select(startswith("Closure evidence: "))
+               | (capture("^Closure evidence: (?<issue>https://github.com/[^ /]+/[^ /]+/issues/[0-9]+) https://github.com/[^[:space:]]+\\s*$").issue // error("Invalid closure evidence"))]
+              | sort' refs.json > declared.json
+            if ! jq -e --slurpfile declared declared.json '
+              ([.closingIssuesReferences.nodes[].url] | sort) == $declared[0]
+            ' refs.json >/dev/null; then
+              echo "::error::Closing references disagree with Closure evidence lines. Review each issue or remove automatic closure."
+              exit 1
+            fi
             jq -r '.closingIssuesReferences | "Reported references \(.totalCount)", (.nodes[] | "- " + .url)' refs.json
             echo 'Review scope and any pending retarget manually. This snapshot authorizes no closures.'
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        env:
-          PRIOR_STATUS: ${{ job.status }}
-        run: |
-          if [ "$PRIOR_STATUS" != success ]; then
-            echo '::warning title=Closure review incomplete::Refresh the PR and verify current closing references.'
-          fi
 
   revision-report:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -79,11 +80,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python -B conformance/quality/advisory_test.py
+          python -B conformance/quality/shadow_controls.py
           python -B conformance/quality/advisory.py "$BASE_SHA" "$HEAD_SHA"
       - name: Report actual Core arguments and evidence gaps
         run: |
           python -B conformance/quality/revisions.py --summary "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/revisions.json"
           python -B conformance/quality/revisions.py --verify "$RUNNER_TEMP/revisions.json"
+      - name: Replay all reported cases from Git objects
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python -B conformance/quality/shadow.py "$HEAD_SHA" --report "$RUNNER_TEMP/revisions.json"
       - name: Challenge attribution and masked refusals
         if: always()
         run: python -B conformance/quality/controls.py
@@ -100,21 +106,18 @@ jobs:
       - name: Challenge synthetic HTTP observations
         if: always()
         run: node conformance/rc8-client/revision-wire.mjs > "$RUNNER_TEMP/wire.jsonl"
-      - name: Flag incomplete checks
-        if: always()
-        env:
-          PRIOR_STATUS: ${{ job.status }}
+      - name: Require the complete evidence archive
         run: |
-          if [ "$PRIOR_STATUS" != success ]; then
-            echo '::warning title=Revision checks incomplete::Review failed steps and rerun after correction. This advisory job does not block merging.'
-          fi
+          for file in revisions.json effects.txt fidelity.txt wire.jsonl; do
+            test -s "$RUNNER_TEMP/$file"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
         with:
+          overwrite: true
           name: revision-evidence
           path: |
             ${{ runner.temp }}/revisions.json
             ${{ runner.temp }}/fidelity.txt
             ${{ runner.temp }}/effects.txt
             ${{ runner.temp }}/wire.jsonl
-          if-no-files-found: warn
+          if-no-files-found: error
