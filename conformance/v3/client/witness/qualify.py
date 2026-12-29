@@ -40,19 +40,36 @@ def grade(c,obs,mount,version):
         errors.append("discovery")
     if c.target and apps:
         a=apps[0]
-        route=mount+c.target+("/-/call" if c.method=="POST" else "")
+        from urllib.parse import quote
+        route=mount+quote(c.target,safe="/-")+("/-/call" if c.method=="POST" else "")
         if (a["method"],a["path"].split("?")[0],a["query"])!=(c.method,route,c.query):
             errors.append("binding")
         if c.method=="POST":
             expected=dict(arguments=c.arguments,outputFormat="json",**c.fields)
-            if not same(a.get("body"),expected):errors.append("request")
+            actual=a.get("body")
+            if not same(actual,expected):
+                if c.name.endswith(".before"):
+                    expected["arguments"]={"where":list(reversed(c.arguments["where"]))}
+                if not same(actual,expected):errors.append("request")
+            if any(k.lower()=="if-match" for k,v in a.get("headers",[])):errors.append("HTTP guard")
             if a["accept"]!="application/json":errors.append("accept")
         if a["status"]!=c.status:errors.append("settlement")
     out,err=obs["stdout"],obs["stderr"]
+    if c.diagnostics:
+        import re
+        if not set(c.diagnostics)<=set(re.findall(r"--[a-z0-9-]+",err)):errors.append("missing conflict names")
     if c.help:
         if any(word not in out for word in c.help):errors.append("help")
     elif c.name in ("connect","core-connect"):
         if not any(r["path"]==mount and r["method"]=="GET" for r in requests):errors.append("bootstrap")
+    elif c.name in ("scope","operations","types"):
+        from urllib.parse import urlsplit
+        paths=[urlsplit(r["path"]).path for r in requests if r["method"]=="GET"]
+        required=[mount,mount+"-/capabilities"] if c.name=="scope" else [mount+"-/"+c.name]
+        if any(path not in paths for path in required):errors.append("missing live discovery")
+        try:
+            if not same(parse(out),c.value):errors.append("JSON value")
+        except (ValueError,RecursionError):errors.append("JSON document")
     elif c.name=="saved":
         if requests or out.strip()!=c.value:errors.append("saved target")
     elif c.name=="clear":
@@ -112,6 +129,9 @@ def core_suite(binary,seed,mount,profile,version,folder):
         connected=call(Case("core-connect",["connect",base],profile="writes"))
         if connected["errors"]:return rows
         for c in lifecycle():
+            if c.name.startswith("write.") and c.name!="write.edit" and rows["write.edit"]["errors"]:
+                rows[c.name]=dict(blocked="write.edit",case=asdict(c))
+                continue
             row=call(c)
             if c.name=="write.edit":
                 expected=resource("item",dict(count=0),"r8")
@@ -120,21 +140,21 @@ def core_suite(binary,seed,mount,profile,version,folder):
                 row["errors"].append("retirement")
             if c.name not in ("write.edit","write.commit") and row["before"]!=row["after"]:
                 row["errors"].append("unexpected effect")
-            if c.name.startswith("write.") and c.name!="write.edit" and rows["write.edit"]["errors"]:
-                row["blocked"]="write.edit"
+
         for c in vectors(seed):
             if profile=="quick" and not c.name.endswith((".exact",".number",".sugar",".guard0",".commit",".changed")):continue
             row=call(c)
             verb=c.target.split("/")[-1]
-            if c.exit==1 or c.status!=200 or verb not in ("create","delete") or c.arguments.get("dryRun"):
+            if c.exit==1 or c.status!=200 or verb not in ("create","update","delete") or c.arguments.get("dryRun"):
                 expected=[]
+            elif verb=="update":expected=["item"]
             elif verb=="create":
                 request=c.arguments.get("requestedId",{})
                 expected=[request.get("value","assigned")+("X" if request.get("kind")=="prefix" else "")]
             else:expected=["item","child"]
             if not same(row["effects"],expected):row["errors"].append("effects")
             if not expected and not same(row["before"],row["after"]):row["errors"].append("state drift")
-        positives={row["case"]["profile"] for row in rows.values() if not row["errors"] and row["case"]["target"] and row["exit"]==0}
+        positives={row["case"]["profile"] for row in rows.values() if not row.get("blocked") and not row["errors"] and row["case"]["target"] and row["exit"]==0}
         for label,row in rows.items():
             if label.startswith("core-vector.") and row["case"]["exit"] and row["case"]["profile"] not in positives and not row["errors"]:
                 row["blocked"]="missing fixture positive"
@@ -169,7 +189,7 @@ def run_mount(binary,seed,mount,profile,folder,version):
         if row.get("errors") or row.get("blocked"):continue
         if row["case"]["exit"]==1:
             prefix=key.split(".")[0]
-            control={"argument":"argument.json1","caller":"settlement.success"}.get(prefix,prefix+".typed")
+            control={"argument":"argument.json1","caller":"settlement.success","address":"address.ok0","usage":"usage.literal"}.get(prefix,prefix+".typed")
             if rows.get(control,{}).get("errors",True):row["blocked"]=control
     if scope.version and not connect["errors"]:
         rows.update(core_suite(binary,seed,mount,profile,scope.version,folder))

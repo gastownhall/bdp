@@ -1,8 +1,8 @@
 """Compile a small installed Core from the public schema. No product fixture import."""
 from copy import deepcopy
-from functools import lru_cache
+from .contract import paired
 import json
-import re
+
 
 from .generated import Case, JSON, compact, validator, token
 from .loopback import Scope
@@ -11,13 +11,21 @@ from .rc8_exits import problem
 from .reflected import CORE, MODEL, GENERATED, PATHS
 
 
-from .catalog import catalog,pin
+from .catalog import catalog,pin,record
 
 def resource(key,body,rev="r7",kind="Note"):
     return dict(id=dict(id=key,rev=rev),type=kind,body=body)
 
 
 def vectors(seed):
+    from .modifiers import modifiers
+    yield from modifiers()
+    # Each refusal-only installation has a paired, permitted operation.
+    for profile in ("disabled","not-only","compare-only","type-only","no-compare",
+                    "no-select","compare-refusal","select-refusal","outside-refused"):
+        yield Case("control."+profile,JSON+["core","list"],"sys/packages/core/list",value=[],profile=profile)
+    yield Case("control.membership-changed",JSON+["delete","item"],"sys/packages/core/delete",
+               {"target":{"id":"item"},"dryRun":True},profile="membership-changed")
     opaque="proof+/="+token(seed,"guard")
     for name,row in cases(opaque).items():
         req=(row["requests"] or [{}])[0]
@@ -30,7 +38,7 @@ def vectors(seed):
             target="item" if verb=="show" else "-/list"
             if "select" in args:query["select"]=[compact(args["select"])]
         c=Case("core-vector."+name,JSON+row["argv"],target,args,row["result"],row["exit"],
-               req.get("status",200),method=method,query=query,profile=row["profile"])
+               req.get("status",200),method=method,query=query,profile=row["profile"],diagnostics=row.get("diagnostics",[]))
         yield c
 
 
@@ -49,13 +57,20 @@ def lifecycle():
 
 def types(profile):
     names=["Note"]
-    if profile in ("declared","intrinsic-declared","type-only"):names=["Base","review/Note","Reply","Detail","Text","Bug"]
+    if profile in ("declared","intrinsic-declared","type-only"):names=["Base","review/Note","Reply","Detail","Text","Bug","review/Note/Other","other/opaque/17"]
     rows=[]
     for i,name in enumerate(names):
         props={"Base":{"active":"bool"},"review/Note":{"count":"number","priority":"number","limit":"integer","team-id":"number","teamId":"number"},"Text":{"count":"string"}}.get(name,{})
         body=dict(memberName=name,definition=dict(id="definitions/n",rev="v1"),packageAuthority="urn:example:a",
                   bodySchema=dict(kind="record",open=True,properties=[dict(name=k,type=dict(kind="scalar",of=v),required=False) for k,v in props.items()]),
                   supertypes=[dict(authority="urn:example:a",memberName=n) for n in reversed(names[:i])] if 1<=i<=3 else [])
+        if profile=="hint" and name=="Note":
+            body["bodySchema"]["properties"]=[dict(name="count",required=False,type=dict(kind="scalar",of="number"))]
+        for prop in body["bodySchema"]["properties"]:
+            if prop["name"]=="priority" or profile=="hint":
+                flag,op=("count","eq") if profile=="hint" else ("priority-at-least","ge")
+                prop["metadata"]={"extern.cli":{"filters":[dict(flag=flag,arm="compare",op=op)]}}
+        if body["supertypes"]:body["refines"]=dict(kind="type-ref",id=body["supertypes"][0])
         rows.append(dict(type="BeadType",id=dict(id="opaque/17" if i==1 else "types/"+name,rev="v1"),authority=MODEL,storageClass="intrinsic",body=body))
     return rows
 
@@ -79,11 +94,11 @@ class Core(Scope):
         self.version=self.default
         if profile!="writes":
             self.state={"item":resource("item",dict(title="A",count=43,extra=True))}
+        if profile=="modifiers":self.state["item"]["metadata"]={"a/b":1}
         if profile in ("unguarded","membership-changed","guard"):
             self.state["child"]=resource("child",{})
         if profile.startswith("intrinsic"):
-            from .contract import paired
-            self.types=paired(types(profile),self.default)
+            self.install_types(profile)
             return
         for op in deepcopy(list(catalog(self.default).values())):
             if op["type"] in ("Package","PackageDefinition"):
@@ -97,20 +112,44 @@ class Core(Scope):
             if c.name.startswith("core-vector.call.") and verb in ("show","list"):
                 op["id"]["id"]="actions/"+verb
             b=op["body"]
-            if verb=="list" and profile not in ("writes","allocate","guard","unguarded","membership-changed"):
+            if verb=="list" and profile not in ("writes","modifiers","allocate","guard","unguarded","membership-changed"):
                 conditions={"disabled":[],"no-compare":["has"],"not-only":["not"],"type-only":["is-type"],
                    "compare-only":["compare"]}.get(profile,["compare","not","is-type"])
                 limits=dict(conditions=conditions,sort=False,selector=profile in ("select","select-refusal","ordered"))
                 if profile.startswith("outside"):limits["filterFields"]=[["body","title"]]
                 b.update(limitsFor="0.2.3",limits=limits)
+            if profile=="hint" and verb=="list":
+                where=next(x for x in b["signature"]["parameters"] if x["name"]=="where")
+                where["metadata"]={"extern.cli":{"filters":{"from":"n/Note"}}}
             if verb=="delete":b["limits"]["ifAffected"]=profile in ("guard","membership-changed")
             self.operations.append(pin(op))
-        from .contract import paired
-        self.types.extend(paired(types(profile),self.default))
+        self.install_types(profile)
         for pkg in self.packages:
             if pkg["body"]["name"]=="core":
                 for op in self.operations:
                     pkg["body"]["members"][op["body"]["memberName"]]=dict(id=op["id"]["id"])
+
+                if c.name.startswith("core-vector.call."):
+                    # Provenance is stamped after the revision is computed.
+                    raw={k:v for k,v in pkg.items() if k not in ("createdAt","provenance")}
+                    pin(raw)
+
+    def install_types(self,profile):
+        if profile not in ("declared","intrinsic-declared","type-only","hint"):
+            return
+        entries=types(profile)
+        authority="urn:example:a"
+        members={row["body"]["memberName"]:dict(id=row["id"]["id"]) for row in entries}
+        document=record("definitions/n","PackageDefinition",dict(packageAuthority=authority,
+            document="---\nname: n\nversion: 1.0.0\n---\nFixture declarations.\n"))
+        self.documents.append(paired(document,self.default))
+        for row in entries:
+            row["body"]["definition"]=document["id"]
+            self.types.append(paired(pin(row),self.default))
+        for name in ("n","second"):
+            package=record("bindings/"+name,"Package",dict(name=name,definition=document["id"],
+                      version="1.0.0",imports={},members=members,packageAuthority=authority))
+            self.packages.append(paired(package,self.default))
 
     def route(self,route,event):
         if event["method"]=="GET" and route in ("item","-/list") and "includeSystem" not in event["query"]:
@@ -133,7 +172,15 @@ class Core(Scope):
             current=self.state["item"]["id"]["rev"]
             if args.get("ifRevision",current)!=current:err=(412,"revision-mismatch")
             elif verb=="update":
-                if args.get("body",{}).get("kind")!="replace":err=(400,"invalid-parameter")
+                if c.profile=="modifiers":
+                    from .modifiers import apply
+                    try:
+                        value=apply(self.state["item"],args)
+                        self.state["item"]=value
+                        effects=["item"]
+                    except (AttributeError,ValueError,KeyError,TypeError):
+                        err=(400,"invalid-parameter")
+                elif args.get("body",{}).get("kind")!="replace":err=(400,"invalid-parameter")
                 else:
                     value=resource("item",args["body"]["value"],"r8")
                     self.state["item"]=value
@@ -147,7 +194,7 @@ class Core(Scope):
                     err=(412,"precondition-failed")
                 else:
                     value=dict(dryRun=dry,cascadeRequired=cascade,affected=[dict(id=i) for i in ids])
-                    if dry and c.profile=="guard":value["affectedToken"]=self.opaque
+                    if dry and c.profile in ("guard","membership-changed"):value["affectedToken"]=self.opaque
                     if not dry:
                         for ref in value["affected"]:
                             ref["rev"]="r9-"+ref["id"]
@@ -157,13 +204,22 @@ class Core(Scope):
             requested=args.get("requestedId",{})
             key=requested.get("value","assigned")+("X" if requested.get("kind")=="prefix" else "")
             value=resource(key,args.get("body",{}),"r1")
+            if "metadata" in args:value["metadata"]=args["metadata"]
             self.state[key]=value
             effects=[key]
-        elif c.profile in ("select-refusal","compare-refusal"):err=(403,"permission-denied")
-        elif c.profile=="outside-refused":err=(422,"limit-exceeded")
+        elif not c.name.startswith("control.") and c.profile in ("select-refusal","compare-refusal"):err=(403,"permission-denied")
+        elif not c.name.startswith("control.") and c.profile=="outside-refused":err=(422,"limit-exceeded")
         elif value is None:err=(400,"invalid-parameter")
         else:
             source={x["id"]:x for x in population()}
+            if c.profile in ("declared","intrinsic-declared","type-only"):
+                source={k:dict(id=k,type=t,authority="urn:example:a",body=b) for k,t,b in [
+                    ("note","review/Note",{"count":43,"priority":2,"active":False,"team-id":3,"limit":8}),
+                    ("reply","Reply",{"count":43,"priority":1,"active":True}),
+                    ("detail","Detail",{"count":42,"priority":1,"active":False,"extra":9}),
+                    ("text","Text",{"count":"43"}),("bug","Bug",{})]}
+            if c.profile=="adhoc":
+                source={k:dict(id=k,type=t,body=dict(count=43)) for k,t in (("draft","draft"),("child","draft/sub"),("drafts","drafts"))}
             def project(item):
                 if isinstance(item,str):item=source.get(item,dict(id=item,body={"count":43}))
                 return dict(item,id=dict(id=item["id"],rev="r7"),type=item.get("type","Note"))

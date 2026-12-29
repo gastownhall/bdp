@@ -38,6 +38,7 @@ class Case:
     method: str = "POST"
     query: dict = field(default_factory=dict)
     profile: str = ""
+    diagnostics: list = field(default_factory=list)
 
 
 def scalar(kind):
@@ -92,6 +93,7 @@ def generate(seed, full=True):
         result = value
         options = [flag, value if type(value) is str else compact(value)]
         if label == "bool":options=[flag+"=false"]
+        if label == "reference":options=[flag,"a+ b/%@r+1"]
         if label == "tags":
             options = [flag, '"a,b",c', flag, "d"]
         cases.append(Case(label+".help", words+["--help"],help=(flag,"--enabled")))
@@ -143,4 +145,25 @@ def generate(seed, full=True):
              ["--provenance","{"],["--request-metadata",'{"a":1,"a":2}'],["--principal","bad"],
              ["--actor-roles","bad"],["--principals","bad"],["--request-metadata","[]"]]):
         cases.append(Case(f"caller.invalid{i}",flags+call,exit=1))
+    if full:
+        # Supply references as shorthand only for declared references.
+        for i,(label,element,argv,expected) in enumerate([
+          ("related",REF,["--related","notes/42@r1,local","--related","notes/42@r1"],
+           [dict(id="notes/42",rev="r1"),dict(id="local"),dict(id="notes/42",rev="r1")]),
+          ("rest",TEXT,["a,b","0","λ"],["a,b","0","λ"]),
+        ]):
+            address,cmd=add(label,[(label,dict(kind="array",element=element),True)])
+            param=operations[-1]["body"]["signature"]["parameters"][0]
+            if label=="rest":param["metadata"]={"extern.cli":{"positional":0}}
+            cases.append(Case("array."+label,JSON+cmd+argv,address,{label:expected},expected))
+        for i,part in enumerate(["a%40b","%","%2D","%2d","%61","a","a-b","--"]):
+            address="actions/"+part
+            add("encoded"+str(i),[("text",TEXT,True)])
+            operations[-1]["id"]["id"]=address
+            cases.append(Case("address.ok"+str(i),JSON+["call",address,"--arg","text=x"],address,{"text":"x"},part))
+        for i,part in enumerate(["-","a@b","-/nested"]):
+            cases.append(Case("address.bad"+str(i),JSON+["call","actions/"+part],exit=1))
+        cases.append(Case("usage.format",["--output-format","bogus",*words,"--message","one"],exit=1))
+        cases.append(Case("usage.missing",JSON+words+["--message","--help"],exit=1))
+        cases.append(Case("usage.literal",JSON+words+["--message=--help"],target,{"message":"--help"},"ok"))
     return binding,operations,cases
