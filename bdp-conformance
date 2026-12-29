@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+[ "${1:-}" = client ] || { echo 'usage: bdp-conformance client --executable FILE [options]' >&2; exit 2; }
+shift
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec python3 -B -P -c 'import sys; sys.path.insert(0,sys.argv.pop(1)); from witness.qualify import main; sys.exit(main())' "$root/conformance/v3/client" "$@"

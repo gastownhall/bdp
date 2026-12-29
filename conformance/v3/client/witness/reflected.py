@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 from uuid import uuid4
 
-from .projected import invocation, unique
+from .process import invocation, unique
 
 VERSION = "0.2.3-rc.8.1.2"
 PATHS = "bdp.cli.paths"
@@ -431,10 +431,11 @@ def grade(case, observation, mount, version, result):
     return problems
 
 
-def run(binary, mount, version=VERSION, invoke=invocation):
-    binding = "survey" + uuid4().hex[:8]
-    address = "actions/" + uuid4().hex
-    result = "measured-" + uuid4().hex
+def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
+    key = hashlib.sha256(str(seed).encode()).hexdigest() if seed is not None else uuid4().hex
+    binding = "survey" + key[:8]
+    address = "actions/" + key[8:20]
+    result = "measured-" + key[20:]
     events, observations = [], {}
     handler = peer(binding, address, result, version, mount, events)
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), handler) as server:

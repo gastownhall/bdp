@@ -1,0 +1,228 @@
+"""Black-box executable qualification. No product provider or existing client state."""
+import argparse
+import hashlib
+import json
+import secrets
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+
+from . import reflected
+from .contract import revision, VERSION
+from .generated import Case, JSON, generate, token
+from .loopback import Scope, parse, serve
+from .process import invocation
+from .rc8_exits import diagnostic
+
+
+def same(a,b):
+    if type(a) is not type(b):
+        return False
+    if isinstance(a,dict):
+        return a.keys()==b.keys() and all(same(a[k],b[k]) for k in a)
+    if isinstance(a,list):
+        return len(a)==len(b) and all(same(x,y) for x,y in zip(a,b))
+    return a==b
+
+
+def grade(c,obs,mount,version):
+    errors=[]
+    requests=obs["requests"]
+    apps=[r for r in requests if r["application"]]
+    if obs["exit"]!=c.exit:errors.append("exit")
+    if any(r.get("invalid") or r["version"]!=[version] and not (r["path"]==mount and not r["version"]) for r in requests):
+        errors.append("contract")
+    if len(apps)!=int(bool(c.target)):errors.append("application count")
+    if any(not r["application"] and r["status"]!=200 for r in requests):
+        errors.append("discovery")
+    if c.target and apps:
+        a=apps[0]
+        route=mount+c.target+("/-/call" if c.method=="POST" else "")
+        if (a["method"],a["path"].split("?")[0],a["query"])!=(c.method,route,c.query):
+            errors.append("binding")
+        if c.method=="POST":
+            expected=dict(arguments=c.arguments,outputFormat="json",**c.fields)
+            if not same(a.get("body"),expected):errors.append("request")
+            if a["accept"]!="application/json":errors.append("accept")
+        if a["status"]!=c.status:errors.append("settlement")
+    out,err=obs["stdout"],obs["stderr"]
+    if c.help:
+        if any(word not in out for word in c.help):errors.append("help")
+    elif c.name=="connect":
+        if not any(r["path"]==mount and r["method"]=="GET" for r in requests):errors.append("bootstrap")
+    elif c.name=="saved":
+        if requests or out.strip()!=c.value:errors.append("saved target")
+    elif c.name=="clear":
+        if requests:errors.append("local clear")
+    elif c.exit==1 or c.fault in ("interrupted","malformed","duplicate","truncated"):
+        if not diagnostic(out.encode()) or not diagnostic(err.encode()):errors.append("unexpected settlement")
+    else:
+        expected=apps[0]["response"] if apps else c.value
+        try:
+            actual=parse(out)
+            if not same(actual,expected):errors.append("JSON value")
+        except (ValueError,RecursionError):
+            errors.append("JSON document")
+        if c.exit==0 and err:errors.append("stderr")
+    return errors
+
+
+def exercise(scope,binary,c,home,work):
+    scope.case=c
+    start=len(scope.events)
+    try:
+        p=invocation(binary,c.argv,home,work)
+        obs=dict(exit=p.returncode,stdout=p.stdout,stderr=p.stderr)
+    except (OSError,subprocess.TimeoutExpired,UnicodeError) as exc:
+        obs=dict(exit=None,stdout="",stderr=str(exc))
+    if scope.error:raise RuntimeError(scope.error)
+    obs.update(requests=scope.events[start:],case=asdict(c))
+    obs["errors"]=grade(c,obs,scope.mount,scope.version)
+    return obs
+
+
+def write(path,obj):
+    with path.open("x") as out:
+        json.dump(obj,out,indent=2,allow_nan=False)
+        out.write("\n")
+
+
+def core_suite(binary,seed,mount,profile,version,folder):
+    from .core_peer import Core,vectors,lifecycle,resource
+    from .catalog import catalog
+    scope=Core(mount,version,seed)
+    rows={}
+    write(folder/"core.json",catalog())
+    with tempfile.TemporaryDirectory() as tmp,serve(scope) as base:
+        home=Path(tmp)/"home";work=Path(tmp)/"work"
+        home.mkdir();work.mkdir()
+        def call(c):
+            scope.prepare(c)
+            before=scope.state.copy()
+            start=len(scope.effects)
+            row=exercise(scope,binary,c,home,work)
+            effects=scope.effects[start:]
+            row.update(before=before,after=scope.state.copy(),effects=effects)
+            rows[c.name]=row
+            scope.events.clear()
+            return row
+        connected=call(Case("core-connect",["connect",base],profile="writes"))
+        if connected["errors"]:return rows
+        for c in lifecycle():
+            row=call(c)
+            if c.name=="write.edit":
+                expected=resource("item",dict(count=0),"r8")
+                if not same(row["after"],{"item":expected}):row["errors"].append("edit")
+            if c.name=="write.commit" and not row["after"]["item"].get("retired"):
+                row["errors"].append("retirement")
+            if c.name not in ("write.edit","write.commit") and row["before"]!=row["after"]:
+                row["errors"].append("unexpected effect")
+            if c.name.startswith("write.") and c.name!="write.edit" and rows["write.edit"]["errors"]:
+                row["blocked"]="write.edit"
+        for c in vectors(seed):
+            if profile=="quick" and not c.name.endswith((".exact",".number",".sugar",".guard0",".commit",".changed")):continue
+            row=call(c)
+            verb=c.target.split("/")[-1]
+            if c.exit==1 or c.status!=200 or verb not in ("create","delete") or c.arguments.get("dryRun"):
+                expected=[]
+            elif verb=="create":
+                request=c.arguments.get("requestedId",{})
+                expected=[request.get("value","assigned")+("X" if request.get("kind")=="prefix" else "")]
+            else:expected=["item","child"]
+            if not same(row["effects"],expected):row["errors"].append("effects")
+            if not expected and not same(row["before"],row["after"]):row["errors"].append("state drift")
+        positives={row["case"]["profile"] for row in rows.values() if not row["errors"] and row["case"]["target"] and row["exit"]==0}
+        for label,row in rows.items():
+            if label.startswith("core-vector.") and row["case"]["exit"] and row["case"]["profile"] not in positives and not row["errors"]:
+                row["blocked"]="missing fixture positive"
+    return rows
+
+
+def run_mount(binary,seed,mount,profile,folder,version):
+    binding,ops,cases=generate(seed,profile!="quick")
+    scope=Scope(binding,ops,mount,version)
+    rows={}
+    folder.mkdir()
+    with tempfile.TemporaryDirectory() as tmp,serve(scope) as base:
+        home=Path(tmp)/"home";work=Path(tmp)/"work"
+        home.mkdir();work.mkdir()
+        def run(c):
+            if c.name in rows:raise ValueError(c.name)
+            row=exercise(scope,binary,c,home,work)
+            rows[c.name]=row
+            return row
+        connect=run(Case("connect",["connect",base]))
+        if not connect["errors"]:
+            run(Case("saved",["connect"],value=base))
+            run(Case("scope",JSON+["scope"],value=dict(service=dict(version=scope.version,about="Client test scope."),capabilities=scope.capabilities)))
+            run(Case("operations",JSON+["operations"],value=ops))
+            run(Case("types",JSON+["types"],value=[]))
+            for c in cases:run(c)
+            run(Case("clear",["connect","--clear"]))
+        else:
+            for c in cases:rows[c.name]=dict(blocked="connect",case=asdict(c))
+    write(folder/"catalog.json",dict(operations=ops,packages=scope.packages,version=scope.version))
+    for key,row in rows.items():
+        if row.get("errors") or row.get("blocked"):continue
+        if row["case"]["exit"]==1:
+            prefix=key.split(".")[0]
+            control={"argument":"argument.json1","caller":"settlement.success"}.get(prefix,prefix+".typed")
+            if rows.get(control,{}).get("errors",True):row["blocked"]=control
+    if scope.version and not connect["errors"]:
+        rows.update(core_suite(binary,seed,mount,profile,scope.version,folder))
+        report=reflected.run(binary,mount,scope.version,seed=seed)
+        write(folder/"reflection.json",report)
+        for label,row in report["observations"].items():
+            rows["reflection."+label]=row
+        for label in report["failures"]:
+            rows.setdefault("reflection."+label,dict(errors=[label]))
+    write(folder/"observations.json",rows)
+    return scope.version,rows
+
+
+def digest(path):
+    with path.open("rb") as file:return hashlib.file_digest(file,"sha256").hexdigest()
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--executable",type=Path,required=True)
+    p.add_argument("--seed",type=int,default=secrets.randbits(48))
+    p.add_argument("--profile",choices=["quick","full","exhaustive"],default="full")
+    p.add_argument("--output",type=Path)
+    p.add_argument("--replay",type=Path)
+    p.add_argument("--default-version",default=VERSION)
+    args=p.parse_args()
+    binary=args.executable.resolve(strict=True)
+    sha=digest(binary)
+    if args.replay:
+        prior=parse(args.replay.read_text())
+        args.seed,args.profile,args.default_version=prior["seed"],prior["profile"],prior["default"]
+    revision(args.default_version)
+    out=args.output or Path("results-"+secrets.token_hex(5))
+    out.mkdir(parents=True,mode=0o700)
+    config=dict(seed=args.seed,profile=args.profile,default=args.default_version,binary=str(binary),sha256=sha)
+    write(out/"replay.json",config)
+    print(out.resolve(),config,flush=True)
+    summary={}
+    versions={}
+    for round_no in range(3 if args.profile=="exhaustive" else 1):
+        for name,mount in [("root","/"),("mounted","/v-bdp/")]:
+            key=f"{round_no}-{name}"
+            version,rows=run_mount(binary,args.seed+round_no,mount,args.profile,out/key,args.default_version)
+            versions[key]=version
+            for label,row in rows.items():
+                status="BLOCKED" if row.get("blocked") or row.get("exit",0) is None else "FAIL" if row["errors"] else "PASS"
+                summary[key+"/"+label]=status
+            print(key,version,Counter(summary.values()),flush=True)
+    if digest(binary)!=sha:raise RuntimeError("executable changed")
+    counts=Counter(summary.values())
+    write(out/"report.json",dict(config,versions=versions,counts=counts,results=summary))
+    return 1 if counts["FAIL"] else 2 if counts["BLOCKED"] or not counts["PASS"] else 0
+
+
+if __name__=="__main__":
+    sys.exit(main())
