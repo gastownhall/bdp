@@ -53,9 +53,17 @@ def control(
         )
         with opener.open(req, timeout=2) as reply:
             if "/-/call?" in route:
+                correlation = []
                 for header in ("BDP-Call-Id", "BDP-Cause"):
-                    if not reply.headers.get(header):
+                    values = reply.headers.get_all(header, [])
+                    if len(values) != 1 or not values[0].isascii():
                         raise ValueError(header)
+                    decoded = json.loads(values[0])
+                    if not isinstance(decoded, str) or not decoded:
+                        raise ValueError(header)
+                    correlation.append(decoded)
+                if correlation[0] != correlation[1]:
+                    raise ValueError("unexpected cause for direct search")
             return json.load(reply)
 
     def done(text="", code=0):
@@ -137,6 +145,8 @@ def control(
             args["limit"] = int(argv[argv.index("--limit") + 1])
         if search_route in ("form", "object"):
             fields = args if search_route == "form" else {"bdp-args": json.dumps(args)}
+            if "--limit" in argv:
+                fields["bdp-format"] = "json"
             return done(json.dumps(send(row["id"]["id"] + "/-/call?" + urlencode(fields))))
         payload = dict(arguments=args, outputFormat="json")
         if search_route == "implicit" and "--output-format" not in argv:
@@ -294,8 +304,17 @@ class Reflection(unittest.TestCase):
                     del app["body"]["outputFormat"]
                     self.assertIn("explicit JSON", grade(case, row, mount, VERSION, token))
                 else:
-                    app["path"] += "&text=ATL"
-                    self.assertIn("arguments", grade(case, row, mount, VERSION, token))
+                    path = app["path"]
+                    for invalid in (
+                        path + "&text=ATL",
+                        path + "&bdp-format=json",
+                        path.replace("bdp-format=json", "bdp-format=page"),
+                        path.replace("bdp-format=json", "bdp-format="),
+                    ):
+                        app["path"] = invalid
+                        self.assertIn("arguments", grade(case, row, mount, VERSION, token))
+                    app["path"] = path.replace("&bdp-format=json", "")
+                    self.assertEqual(grade(case, row, mount, VERSION, token), [])
 
     def test_search_arguments_and_reply(self):
         report = run("control", "/", invoke=control)

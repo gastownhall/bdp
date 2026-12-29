@@ -286,6 +286,8 @@ def search_query(query):
         fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, errors="strict")
         if any(len(v) != 1 for v in fields.values()):
             return None
+        if fields.pop("bdp-format", ["json"]) != ["json"]:
+            return None
         if set(fields) == {"bdp-args"}:
             return json.loads(fields["bdp-args"][0], object_pairs_hook=unique)
         args = {k: v[0] for k, v in fields.items()}
@@ -395,8 +397,8 @@ def peer(binding, address, result, version, mount, events):
             self.send_response(status)
             self.send_header("BDP-Version", version)
             if "correlation" in event:
-                self.send_header("BDP-Call-Id", event["correlation"])
-                self.send_header("BDP-Cause", event["correlation"])
+                self.send_header("BDP-Call-Id", json.dumps(event["correlation"]))
+                self.send_header("BDP-Cause", json.dumps(event["correlation"]))
             self.send_header("Vary", "Accept, BDP-Version")
             media = "application/json" if status == 200 else "application/problem+json"
             self.send_header("Content-Type", media + (";bdp=page" if page else ""))
