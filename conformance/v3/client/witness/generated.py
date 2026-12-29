@@ -77,7 +77,7 @@ TYPES = {
 EDGE = ["", "0", "true", "null", "[]", "--help", " a b ", "a'b", '"', "x\ny", "λ🚀é", "a+b /%2F@"]
 
 
-def generate(seed, full=True):
+def generate(seed, full=True, *, stress=False):
     binding = "probe" + token(seed, "package")
     operations, cases = [], []
 
@@ -293,4 +293,7 @@ def generate(seed, full=True):
                 "ok",
             )
         )
+    if stress:
+        from .boundaries import extra
+        cases.extend(extra(add, operations, cases))
     return binding, operations, cases

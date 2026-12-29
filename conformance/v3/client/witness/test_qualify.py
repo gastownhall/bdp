@@ -180,6 +180,12 @@ class Complete(unittest.TestCase):
                     accept="application/json",
                     body=body,
                 )
+                if route == "-/import":
+                    event.update(
+                        raw=c.arguments["upload"], headers=[("Content-Type", "application/jsonl")]
+                    )
+                if route == "-/export":
+                    event["accept"] = "application/jsonl"
                 status, value = scope.route(route, event)
                 event.update(status=status, response=value)
                 requests.append(event)
@@ -194,7 +200,9 @@ class Complete(unittest.TestCase):
                 send("-/" + c.name)
             value = c.value
             if c.target:
-                if c.method == "GET":
+                if c.profile == "transfer":
+                    value = send(c.target, c.method)
+                elif c.method == "GET":
                     value = send(c.target)
                 else:
                     value = send(
@@ -202,12 +210,22 @@ class Complete(unittest.TestCase):
                         "POST",
                         dict(arguments=c.arguments, outputFormat="json", **c.fields),
                     )
-            stdout = compact(value)
+            stdout = (
+                "".join(compact(x) + "\n" for x in value)
+                if c.target == "-/export"
+                else compact(value)
+            )
             if c.name == "saved" or c.name.startswith("unchanged"):
                 stdout = value
             if c.help:
                 stdout = " ".join(c.help)
-            if c.exit == 1 or c.fault in ("truncated", "interrupted", "duplicate", "malformed"):
+            if c.exit == 1 or c.fault in (
+                "truncated",
+                "interrupted",
+                "duplicate",
+                "malformed",
+                "unterminated",
+            ):
                 stdout = ""
             result = dict(
                 exit=c.exit,
@@ -227,9 +245,9 @@ class Complete(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             qualify, "exercise", simulate
         ), patch.object(qualify.reflected, "run", fake):
-            expected = qualify.inventory(812, "full")["ids"]
+            expected = qualify.inventory(812, "stress")["ids"]
             for key, mount in (("0-root", "/"), ("0-mounted", "/v-bdp/")):
-                _, rows = qualify.run_mount(None, 812, mount, "full", Path(tmp) / key, VERSION)
+                _, rows = qualify.run_mount(None, 812, mount, "stress", Path(tmp) / key, VERSION)
                 self.assertEqual(
                     sorted(key + "/" + k for k in rows),
                     [n for n in expected if n.startswith(key + "/")],
@@ -508,7 +526,7 @@ class Replay(unittest.TestCase):
         )
         lines = source.decode().splitlines()
         cursor = 15
-        ids = {x.split("/")[1] for x in inventory(812, "full")["ids"]}
+        ids = {x.split("/")[1] for x in inventory(812, "stress")["ids"]}
         unassigned = ids.copy()
         seen = set()
         for rule in data["rules"]:

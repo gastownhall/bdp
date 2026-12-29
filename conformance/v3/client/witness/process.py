@@ -9,7 +9,7 @@ def unique(pairs):
     return dict(pairs)
 
 
-def invocation(binary, argv, home, cwd):
+def invocation(binary, argv, home, cwd, *, stdin_text=None):
     env = dict(
         PATH="/usr/bin:/bin", HOME=str(home), BD_DISABLE_METRICS="1", BD_DISABLE_EVENT_FLUSH="1"
     )
@@ -18,7 +18,8 @@ def invocation(binary, argv, home, cwd):
         cwd=cwd,
         env=env,
         timeout=12,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL if stdin_text is None else None,
+        input=stdin_text,
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -25,8 +25,23 @@ Set CLIENT to an absolute path to bd or bdp. Each output path must be fresh.
 Omit the seed for a new sample. Replay repeats both mounts and setup,
 including prior stateful commands. Ports, temporary paths and correlation
 IDs vary. Compare by case ID. The default full profile uses one seed.
-`--profile quick` is diagnostic and `--profile exhaustive` repeats full with
-three consecutive seeds. This is bounded sampling.
+`--profile quick` is diagnostic. The `stress` profile adds boundary cases and
+`exhaustive` repeats stress with three consecutive seeds. This is bounded
+sampling. The shared product gate stays on the original full profile.
+
+```sh
+./bdp-conformance client --seed 812 --profile stress --executable "$CLIENT" --output pressure
+```
+
+Stress includes typed input and returned value boundaries, positional and
+named inputs, aliases, CSV and file sources, explicit targets, duplicate
+guards, conflicting preview switches and repeated patch operands. For
+single-valued controls the safety expectation is refusal before application
+traffic. Repeated cascade in particular is a conservative stress expectation.
+The data-only cases use an empty data set and a deliberately noncanonical
+JSONL file via file and stdin, including a missing trailer. They compare original upload bytes, query parameters, media,
+export records and zero-count reports. The 8.1.1 Core signature has no
+dataOnly operand, so these cases are explicitly blocked there.
 
 The first selected BDP-Version chooses the wire token for the peer.
 The minimum is `0.2.3-rc.8.1.1`. A request without an initial selection

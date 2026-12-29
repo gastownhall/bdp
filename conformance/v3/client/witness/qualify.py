@@ -14,8 +14,8 @@ from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
-from . import reflected, evidence
-from .contract import revision, VERSION
+from . import reflected, evidence, transfer
+from .contract import FLOOR, revision, VERSION
 from .generated import Case, JSON, generate
 from .loopback import Scope, parse, serve, empty_get, read_arguments, json_query
 from .process import invocation
@@ -54,7 +54,9 @@ def grade(c, obs, mount, version):
         errors.append("discovery")
     if c.target and apps:
         a = apps[0]
-        route = mount + quote(c.target, safe="/-") + ("/-/call" if c.method == "POST" else "")
+        call = c.method == "POST" and c.profile != "transfer"
+        export = c.target == "-/export"
+        route = mount + quote(c.target, safe="/-") + ("/-/call" if call else "")
         safe_get = (
             a["method"] == "GET"
             and c.method == "POST"
@@ -63,7 +65,12 @@ def grade(c, obs, mount, version):
             in ("sys/packages/core/show", "sys/packages/core/list", "actions/show", "actions/list")
         )
         try:
-            query = json_query(a["query"]) if a["method"] == "GET" else a["query"]
+            if export:
+                query = dict(a["query"])
+                if query.pop("bdp-format", ["jsonl"]) != ["jsonl"]:
+                    raise ValueError("export format")
+            else:
+                query = json_query(a["query"]) if a["method"] == "GET" else a["query"]
         except ValueError:
             query = None
         if a["path"].split("?")[0] != route or (
@@ -71,9 +78,16 @@ def grade(c, obs, mount, version):
         ):
             errors.append("binding")
         accepts = [v for k, v in a.get("headers", []) if k.lower() == "accept"]
-        if a["accept"] != "application/json" or len(accepts) > 1:
+        if (
+            a["accept"] != ("application/jsonl" if export else "application/json")
+            or len(accepts) > 1
+        ):
             errors.append("accept")
-        if c.method == "POST":
+        if c.target == "-/import":
+            media = [v for k, v in a["headers"] if k.lower() == "content-type"]
+            if media != ["application/jsonl"] or a.get("raw") != c.arguments["upload"]:
+                errors.append("request")
+        if call:
             expected = dict(arguments=c.arguments, outputFormat="json", **c.fields)
             if safe_get:
                 if not a.get("correlation"):
@@ -123,10 +137,26 @@ def grade(c, obs, mount, version):
     elif c.name.startswith("connect.invalid"):
         if requests or not diagnostic(out.encode()) or not diagnostic(err.encode()):
             errors.append("invalid connection form")
+    elif c.target == "-/export" and apps:
+        try:
+            if not out.endswith("\n") or not same(
+                [parse(line, exact=True) for line in out[:-1].split("\n")], apps[0]["response"]
+            ):
+                errors.append("JSON value")
+        except (ValueError, RecursionError):
+            errors.append("JSON document")
+        if err:
+            errors.append("stderr")
     elif c.name == "clear":
         if requests:
             errors.append("local clear")
-    elif c.exit == 1 or c.fault in ("interrupted", "malformed", "duplicate", "truncated"):
+    elif c.exit == 1 or c.fault in (
+        "interrupted",
+        "malformed",
+        "duplicate",
+        "truncated",
+        "unterminated",
+    ):
         if not diagnostic(out.encode()) or not diagnostic(err.encode()):
             errors.append("unexpected settlement")
     else:
@@ -146,7 +176,10 @@ def exercise(scope, binary, c, home, work):
     scope.case = c
     start = len(scope.events)
     try:
-        p = invocation(binary, c.argv, home, work)
+        if c.profile == "transfer" and c.name.endswith((".stdin", ".unterminated")):
+            p = invocation(binary, c.argv, home, work, stdin_text=c.arguments["upload"])
+        else:
+            p = invocation(binary, c.argv, home, work)
         obs = dict(exit=p.returncode, stdout=p.stdout, stderr=p.stderr)
     except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
         obs = dict(exit=None, stdout="", stderr=str(exc))
@@ -163,8 +196,19 @@ def write(path, obj):
         out.write("\n")
 
 
+def core_cases(seed, profile):
+    from .core_peer import vectors
+
+    yield from vectors(seed)
+    if profile in ("stress", "exhaustive"):
+        from .boundaries import core
+
+        yield from core(seed)
+        yield from transfer.vectors()
+
+
 def core_suite(binary, seed, mount, profile, version, folder, focus=None):
-    from .core_peer import Core, vectors, lifecycle, resource
+    from .core_peer import Core, lifecycle, resource
     from .catalog import catalog
 
     scope = Core(mount, version, seed)
@@ -176,7 +220,21 @@ def core_suite(binary, seed, mount, profile, version, folder, focus=None):
         home.mkdir()
         work.mkdir()
 
+        if profile in ("stress", "exhaustive") and version != FLOOR:
+            scope.origin = base
+            scope.capabilities["intrinsics"].update(
+                {
+                    "export": dict(history=True, dataOnly=True),
+                    "import": dict(history=True, dataOnly=True, atomic=True),
+                }
+            )
+            (work / transfer.BACKUP).write_bytes(transfer.data(base).encode())
+
         def call(c):
+            if c.target == "-/import":
+                c.arguments = {"upload": transfer.data(base)}
+            if c.fault == "unterminated":
+                c.arguments = {"upload": transfer.data(base).partition("\n")[0] + "\n"}
             scope.prepare(c)
             before = scope.state.copy()
             start = len(scope.effects)
@@ -214,7 +272,7 @@ def core_suite(binary, seed, mount, profile, version, folder, focus=None):
             if c.name not in ("write.edit", "write.commit") and row["before"] != row["after"]:
                 row["errors"].append("unexpected effect")
 
-        sequence = list(vectors(seed))
+        sequence = list(core_cases(seed, profile))
         goal = next((c for c in sequence if c.name == focus), None)
         for c in sequence:
             if focus and c.name != focus:
@@ -229,6 +287,9 @@ def core_suite(binary, seed, mount, profile, version, folder, focus=None):
             if profile == "quick" and not c.name.endswith(
                 (".exact", ".number", ".sugar", ".guard0", ".commit", ".changed")
             ):
+                continue
+            if c.profile == "transfer" and version == FLOOR:
+                rows[c.name] = dict(blocked="no dataOnly parameter on 8.1.1", case=asdict(c))
                 continue
             row = call(c)
             verb = c.target.split("/")[-1]
@@ -271,7 +332,8 @@ def bind_controls(rows):
     }
     for label, row in rows.items():
         if (
-            not label.startswith(("core-vector.", "modifier."))
+            not label.startswith(("core-vector.", "modifier.", "transfer."))
+            or row.get("blocked")
             or row["errors"]
             or not row["case"]["exit"]
         ):
@@ -283,6 +345,17 @@ def bind_controls(rows):
             valid = ("intrinsic", "list") in positives and ("select", "core", "list") in positives
         else:
             valid = key in positives
+        if valid and label.startswith("transfer."):
+            site = "file" if "--file" in row["case"]["argv"] else "default"
+            valid = any(
+                not r.get("blocked")
+                and not r["errors"]
+                and r["exit"] == 0
+                and r["case"]["target"]
+                and route_key(r["case"]) == key
+                and ("file" if "--file" in r["case"]["argv"] else "default") == site
+                for r in rows.values()
+            )
         if valid and label.startswith("modifier."):
             # Flags invalid for Create by definition have no same-verb positive.
             forbidden = (
@@ -291,7 +364,7 @@ def bind_controls(rows):
                 else set()
             )
             needed = set(row["case"]["argv"][2:]) - forbidden
-            flags = {word for word in needed if word.startswith("--")}
+            flags = {word.partition("=")[0] for word in needed if word.startswith("--")}
             for other in rows.values():
                 if (
                     not other.get("blocked")
@@ -300,7 +373,9 @@ def bind_controls(rows):
                     and other["case"]["target"]
                     and route_key(other["case"]) == key
                 ):
-                    flags.difference_update(other["case"]["argv"][2:])
+                    flags.difference_update(
+                        word.partition("=")[0] for word in other["case"]["argv"][2:]
+                    )
             if flags:
                 row["blocked"] = "missing positive for " + ", ".join(sorted(flags))
         if not valid:
@@ -311,6 +386,7 @@ def positive(label):
     family = label.partition(".")[0]
     return {
         "argument": "argument.json1",
+        "array": "array.related",
         "caller": "settlement.success",
         "address": "address.ok0",
         "usage": "usage.literal",
@@ -318,7 +394,9 @@ def positive(label):
 
 
 def run_mount(binary, seed, mount, profile, folder, version, focus=None):
-    binding, ops, cases = generate(seed, profile != "quick")
+    binding, ops, cases = generate(
+        seed, profile != "quick", stress=profile in ("stress", "exhaustive")
+    )
     scope = Scope(binding, ops, mount, version)
     rows = {}
     folder.mkdir()
@@ -328,6 +406,8 @@ def run_mount(binary, seed, mount, profile, folder, version, focus=None):
         home.mkdir()
         work.mkdir()
 
+        if profile in ("stress", "exhaustive"):
+            (work / "body fixture.txt").write_bytes("white space λ".encode())
         selected = {focus, "connect"}
         if focus:
             if any(c.name == focus and c.exit == 1 for c in cases):
@@ -396,7 +476,9 @@ def run_mount(binary, seed, mount, profile, folder, version, focus=None):
             if rows.get(control, {}).get("errors", True):
                 row["blocked"] = control
     if scope.version and not connect["errors"]:
-        if not focus or focus.startswith(("read.", "write.", "core-", "control.", "modifier.")):
+        if not focus or focus.startswith(
+            ("read.", "write.", "core-", "transfer.", "control.", "modifier.")
+        ):
             rows.update(core_suite(binary, seed, mount, profile, scope.version, folder, focus))
     if scope.version and not connect["errors"] and (not focus or focus.startswith("reflection.")):
         report = reflected.run(
@@ -429,7 +511,7 @@ def connection_cases(base):
 
 
 def inventory(seed, profile):
-    from .core_peer import lifecycle, vectors
+    from .core_peer import lifecycle
 
     ids = []
     for index in range(3 if profile == "exhaustive" else 1):
@@ -446,11 +528,16 @@ def inventory(seed, profile):
         ]
         for i, c in enumerate(connection_cases("base")):
             names.extend([c.name, f"connect.setup{i}", f"unchanged{i}"])
-        names.extend(c.name for c in generate(current, profile != "quick")[2])
+        names.extend(
+            c.name
+            for c in generate(
+                current, profile != "quick", stress=profile in ("stress", "exhaustive")
+            )[2]
+        )
         names.extend(c.name for c in lifecycle())
         names.extend(
             c.name
-            for c in vectors(current)
+            for c in core_cases(current, profile)
             if profile != "quick"
             or c.name.endswith((".exact", ".number", ".sugar", ".guard0", ".commit", ".changed"))
         )
@@ -468,7 +555,7 @@ def prerequisite(focus, rows):
     needs = ["connect"]
     if focus.startswith("reflection."):
         needs.append("reflection.connect")
-    if focus.startswith(("core-", "modifier.", "read.", "write.", "control.")):
+    if focus.startswith(("core-", "transfer.", "modifier.", "read.", "write.", "control.")):
         needs.append("core-connect")
     if focus.startswith("write."):
         needs.append("write.edit")
@@ -489,7 +576,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--executable", type=Path)
     p.add_argument("--seed", type=int, default=secrets.randbits(48))
-    p.add_argument("--profile", choices=["quick", "full", "exhaustive"], default="full")
+    p.add_argument("--profile", choices=["quick", "full", "stress", "exhaustive"], default="full")
     p.add_argument("--output", type=Path)
     p.add_argument("--replay", type=Path)
     p.add_argument("--default-version", default=VERSION)
@@ -506,7 +593,7 @@ def main():
         )
         args.expect_version = args.expect_version or prior.get("expected")
         args.case = args.case or prior.get("case")
-        if type(args.seed) != int or args.profile not in ("quick", "full", "exhaustive"):
+        if type(args.seed) != int or args.profile not in ("quick", "full", "stress", "exhaustive"):
             p.error("invalid replay")
     revision(args.default_version)
     if args.expect_version:
