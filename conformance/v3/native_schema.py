@@ -1,4 +1,4 @@
-"""Check RC9 bundle projections. Pass generated Set 1 and combined directories."""
+"""Check native bundle projections. Pass generated Set 1 and combined directories."""
 import json
 from pathlib import Path
 import sys
@@ -18,6 +18,15 @@ def check(folder):
     for value in [dict(record, open=False), dict(record, additionalProperties=True),
                   {"kind": "json-type", "jsonSchema": {"kind": "inline", "text": "{}"}}]:
         assert not schema.is_valid(value), value
+    scalar = {"kind": "scalar", "of": "string"}
+    root.evolve(schema=defs["model.Type"]).validate({"memberName": "Text", "bodySchema": scalar})
+    for kind in ("GraphType", "BeadType", "RelationshipType"):
+        validator = root.evolve(schema=defs["model." + kind])
+        for abstract in (True, False):
+            body = {"memberName": "Node", "abstract": abstract, "supertypes": [], "bodySchema": record}
+            validator.validate(body)
+            for invalid in (scalar, {"kind": "any"}, {"kind": "record"}, dict(record, surprise=True)):
+                assert not validator.is_valid(dict(body, bodySchema=invalid)), (kind, invalid)
     members = root.evolve(schema=defs["model.Package"]["properties"]["members"])
     members.validate({"module/member": {"id": "other/42"}})
     assert not members.is_valid({"module/member": {"id": 42}})

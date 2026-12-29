@@ -255,6 +255,7 @@ The shared descriptor for bead and relationship declarations.
 
 ```lumen!
 abstract type GraphType is Type {
+    bodySchema: { kind: "record", ...: any }
   abstract?: bool
   computed supertypes: [ MemberId ]
 }
@@ -336,7 +337,7 @@ A descriptor MUST carry the declared BeadSchema arm, including constraints, elem
 
 #### [bead-schema-native] Prefer native schema arms
 
-Published RC9 schemas MUST use this vocabulary throughout. Preserve
+Published schemas MUST use this vocabulary throughout. Preserve
 constraints, declaration order, requiredness, access and descriptions.
 Reject unsupported input at its source location before activation.
 Never widen a constraint to Any or require an external schema interpreter
@@ -597,6 +598,13 @@ unable to interpret a legacy schema MUST report the limitation.
 Never retrieve external schema content implicitly.
 
 #### [type-refinement] Resolve the effective record
+
+Every GraphType descriptor, including abstract BeadType and RelationshipType
+descriptors, MUST publish the Record arm of BeadSchema as its bodySchema.
+The refinement selects the discriminator and preserves all inherited
+constraints. The open remainder in the selector admits the other fields
+of that arm only. It does not open the described body or the arm itself.
+Other Type descriptors may describe non-record values.
 
 A concrete bead body MUST be a record. Inheritance follows declared
 parents. Matching a record's fields alone establishes no ancestry.

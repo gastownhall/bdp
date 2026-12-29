@@ -144,6 +144,18 @@ class Projection:
         self.active.remove(target)
         return key
 
+    def selects_arm(self, inherited, field):
+        """Recognize a required literal discriminator over a named tagged union."""
+        if not isinstance(inherited, dict) or "$ref" not in inherited:
+            return False
+        tag = field.get("properties", {}).get("kind", {}).get("const")
+        if not isinstance(tag, str) or field != {
+            "properties": {"kind": {"const": tag}}, "additionalProperties": {"type": "any"}
+        }:
+            return False
+        key = inherited["$ref"].removeprefix("#/$defs/")
+        return tag in self.types.get(key, {}).get("arms", {})
+
     def parent(self, key):
         seen = set()
         while key not in seen:
@@ -174,7 +186,8 @@ class Projection:
                 excluded.extend(parent.get("propertyNames", {}).get("not", {}).get("enum", []))
             for name, field in node["properties"].items():
                 if (name in props or name in excluded) and not (
-                        owner.startswith(("core.pinned__", "core.unpinned__")) and name == "rev"):
+                        (owner.startswith(("core.pinned__", "core.unpinned__")) and name == "rev")
+                        or (name not in excluded and self.selects_arm(props.get(name), field))):
                     raise ValueError(f"unsupported refinement {owner}.{name}")
                 managed = self._access is not None and "access" in field
                 if managed:
