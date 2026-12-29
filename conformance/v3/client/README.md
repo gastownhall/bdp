@@ -22,6 +22,9 @@ Use a new output directory for each run. Retain all eight JSON reports.
 * Each binary connects to a disposable peer on each mount. A randomized
   package tests help at each depth, a default nested command, an override,
   aliases, hidden commands, missing arguments and missing placement.
+  Two packages then claim one absolute alias in both discovery orders.
+  The ambiguous spelling must disappear while the qualified command works.
+  The peer then changes the binding and installed ID without reconnecting.
   A successful command must reach the advertised Operation ID exactly once.
 * Each live provider must expose a visible non-Core operation. The check
   compares published placements in the index and whole reads. This does

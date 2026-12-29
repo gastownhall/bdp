@@ -79,18 +79,37 @@ def fixture(binding, address):
     ]
 
 
-def peer(binding, address, result, version, mount, events):
-    rows = fixture(binding, address)[1:]
-    points = {r["id"]["id"]: r for r in rows}
+def inventory(binding, address, label):
+    """Change placement between processes while keeping the saved service."""
+    if label.startswith("rebound"):
+        return fixture(binding + "new", address + "new")[1:]
+    rows = fixture(binding, address)
+    if label == "unresolved":
+        return rows
+    if label.startswith("collision"):
+        rival = fixture(binding + "rival", "unused")[3]
+        rival["body"].update(
+            packageAuthority="urn:example:rival:1",
+            definition=dict(id="definitions/rival", rev="v1"),
+        )
+        rival["id"]["id"] = "actions/rival"
+        rows.append(rival)
+        if label == "collision-reversed":
+            return rows[:0:-1]
+    return rows[1:]
 
+
+def peer(binding, address, result, version, mount, events):
     class Handler(BaseHTTPRequestHandler):
         timeout = 4
-        negative = False
+        label = "connect"
 
         def log_message(self, *args):
             pass
 
         def handle_request(self):
+            rows = inventory(binding, address, self.label)
+            points = {r["id"]["id"]: r for r in rows}
             path = urlsplit(self.path)
             route = path.path.removeprefix(mount) if path.path.startswith(mount) else None
             event = dict(
@@ -109,18 +128,12 @@ def peer(binding, address, result, version, mount, events):
                 elif route == "-/capabilities":
                     body = CAPS
                 elif route in ("-/types", "-/operations"):
-                    items = (
-                        (fixture(binding, address) if self.negative else rows)
-                        if route == "-/operations"
-                        else []
-                    )
+                    items = rows if route == "-/operations" else []
                     page = (
                         "bdp=page" in self.headers.get("Accept", "")
                         or "bdp-format=page" in path.query
                     )
                     body = dict(items=items) if page else items
-                elif self.negative and route == "sys/packages/" + binding + "/orphan":
-                    body = fixture(binding, address)[0]
                 elif route in points:
                     body = points[route]
                 elif route == "-/list" and "includeSystem=true" in path.query:
@@ -195,13 +208,23 @@ def cases(binding, address):
         )
 
     yield "unresolved", [binding, "orphan", "--sample-name", "rose quartz"], [], [], None
+    flags = ["--output-format", "json"]
+    sample = ["--sample-name", "rose quartz"]
+    yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
+    for label in ("collision", "collision-reversed"):
+        yield label, flags + ["weigh-sample"] + sample, [], [], None
+    yield "collision-qualified", flags + [binding, "size"] + sample, [], [], "actions/measure"
+    yield "rebound-help", ["--help"], [binding + "new"], [binding], None
+    yield "rebound-old", flags + leaf + sample, [], [], None
+    yield "rebound", flags + [binding + "new", *leaf[1:]] + sample, [], [], address + "new"
 
 
 def grade(case, observation, mount, version, result):
     label, _, expected, absent, target = case
     problems = []
     requests = observation["requests"]
-    allowed = {"unresolved": (1, 3, 5), "missing": (1,)}.get(label, (0,))
+    refusals = {"unresolved", "collision", "collision-reversed", "rebound-old"}
+    allowed = (1, 3, 5) if label in refusals else (1,) if label == "missing" else (0,)
     if observation["exit"] not in allowed:
         problems.append("exit")
     apps = [r for r in requests if r["kind"] == "application"]
@@ -269,7 +292,7 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         try:
             for case in [("connect", ["connect", base], [], [], None), *cases(binding, address)]:
                 label, argv = case[:2]
-                handler.negative = label == "unresolved"
+                handler.label = label
                 start = len(events)
                 try:
                     proc = invoke(str(binary), argv, home, work)
@@ -302,6 +325,8 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         binding=binding,
         operations=fixture(binding, address)[1:],
         negative=fixture(binding, address)[0],
+        collision=inventory(binding, address, "collision"),
+        rebound=inventory(binding, address, "rebound"),
         observations=observations,
         failures=errors,
     )

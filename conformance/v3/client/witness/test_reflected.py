@@ -39,7 +39,12 @@ def control(binary, argv, home, cwd):
         send("-/capabilities")
         return done()
     rows = send("-/operations")
-    paths = {tuple(p["words"]): row for row in rows for p in row["metadata"].get(PATHS, [])}
+    paths = {}
+    for row in rows:
+        for placement in row["metadata"].get(PATHS, []):
+            key = tuple(placement["words"])
+            paths[key] = row if key not in paths else None
+    paths = {key: row for key, row in paths.items() if row is not None}
     if argv[-1] == "--help":
         prefix = tuple(argv[:-1])
         if prefix in paths:
@@ -78,11 +83,24 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 12)
+            self.assertEqual(len(report["observations"]), 19)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
             )
+
+            self.assertEqual(
+                report["observations"]["rebound"]["requests"][-1]["path"],
+                mount + report["rebound"][1]["id"]["id"] + "/-/call",
+            )
+
+    def test_collision_and_rebinding(self):
+        report = run("control", "/", invoke=control)
+        lookup = {c[0]: c for c in cases(report["binding"], report["operations"][1]["id"]["id"])}
+        for key in ("collision", "collision-reversed", "rebound-old", "rebound"):
+            self.assertTrue(grade(lookup[key], report["observations"]["default"], "/", VERSION, ""))
+        for key in ("collision-help", "rebound-help"):
+            self.assertTrue(grade(lookup[key], report["observations"]["root"], "/", VERSION, ""))
 
     def test_schema(self):
         schema = Path(__file__).resolve().parents[4] / "specs/generated/combined/set1.schema.json"
