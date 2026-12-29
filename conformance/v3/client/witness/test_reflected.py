@@ -39,8 +39,11 @@ def control(binary, argv, home, cwd):
         send("-/capabilities")
         return done()
     rows = send("-/operations")
+    identities = [row["id"] for row in rows]
     paths = {}
     for row in rows:
+        if identities.count(row["id"]) != 1:
+            continue
         for placement in row["metadata"].get(PATHS, []):
             key = tuple(placement["words"])
             paths[key] = row if key not in paths else None
@@ -83,7 +86,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 19)
+            self.assertEqual(len(report["observations"]), 22)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -116,12 +119,19 @@ class Reflection(unittest.TestCase):
         for label, text in [
             ("root", "work work weigh-sample"),
             ("branch", "duplicates"),
+            ("branch", "duplicates\nnotes\nsize\nweigh\nduplicates"),
+            ("module", "audit\nwork notes audit"),
             ("branch", "notes duplicates size weigh private-measure"),
             ("leaf", "usage --sample-name"),
         ]:
             self.assertTrue(
                 grade(lookup[label], dict(exit=0, stdout=text, requests=[]), "/", VERSION, "")
             )
+
+        text = "Usage: work duplicates\nduplicates  Find duplicates\nnotes\nsize\nweigh"
+        self.assertFalse(
+            grade(lookup["branch"], dict(exit=0, stdout=text, requests=[]), "/", VERSION, "")
+        )
 
     def test_traffic(self):
         report = run("control", "/", invoke=control)
@@ -151,7 +161,40 @@ class Reflection(unittest.TestCase):
         rows = fixture("work", "actions/42")
         self.assertEqual(check_paths([], None)["status"], "BLOCKED")
         by_id = {r["id"]["id"]: r for r in rows}
-        self.assertEqual(check_paths(rows[1:], by_id.get)["status"], "PASS")
+        self.assertEqual(check_paths(rows[1:], by_id.get)["status"], "BLOCKED")
+
+        def member(key, *spellings, **hints):
+            return dict(
+                authority="urn:example:survey:1",
+                member=key,
+                hints=hints,
+                paths=[
+                    dict(words=words.split(), outside=not words.startswith("work "))
+                    for words in spellings
+                ],
+            )
+
+        plan = {
+            "actions/check": member("duplicates", "work duplicates"),
+            "actions/42": member("notes/audit/asOf", "work notes audit as-of"),
+            "actions/measure": member(
+                "measure",
+                "work size",
+                "work weigh",
+                "weigh-sample",
+                name="size",
+                aliases=["weigh", "/weigh-sample"],
+            ),
+            "actions/private": member("privateMeasure", "work private-measure", hidden=True),
+        }
+        self.assertEqual(check_paths(rows[1:], by_id.get, plan)["status"], "PASS")
+        wrong = deepcopy(rows[1:])
+        for row in wrong:
+            row["metadata"][PATHS] = [dict(words=["wrong"], outside=True)]
+        wrong_point = {row["id"]["id"]: row for row in wrong}.get
+        self.assertEqual(check_paths(wrong, wrong_point)["status"], "BLOCKED")
+        with self.assertRaisesRegex(ValueError, "independent installation"):
+            check_paths(wrong, wrong_point, plan)
         with self.assertRaisesRegex(ValueError, "missing bdp.cli.paths"):
             check_paths(rows, by_id.get)
         for bad in ([], [{"words": [], "outside": False}], [{"words": ["x"], "outside": 0}]):

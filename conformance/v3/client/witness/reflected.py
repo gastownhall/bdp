@@ -84,8 +84,15 @@ def inventory(binding, address, label):
     if label.startswith("rebound"):
         return fixture(binding + "new", address + "new")[1:]
     rows = fixture(binding, address)
-    if label == "unresolved":
+    if label.startswith("unresolved"):
         return rows
+    if label.startswith("contradiction"):
+        # An unchanged installed identity is advertised at two different paths.
+        rows[1]["id"]["rev"] = "r1"
+        conflicting = fixture(binding, address)[1]
+        conflicting["id"]["rev"] = "r1"
+        conflicting["metadata"][PATHS][0]["words"][-1] = "conflict"
+        rows.append(conflicting)
     if label.startswith("collision"):
         rival = fixture(binding + "rival", "unused")[3]
         rival["body"].update(
@@ -210,6 +217,9 @@ def cases(binding, address):
     yield "unresolved", [binding, "orphan", "--sample-name", "rose quartz"], [], [], None
     flags = ["--output-format", "json"]
     sample = ["--sample-name", "rose quartz"]
+    yield "unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None
+    yield "contradiction", flags + [binding, "duplicates"] + sample, [], [], None
+    yield "contradiction-alt", flags + [binding, "conflict"] + sample, [], [], None
     yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
     for label in ("collision", "collision-reversed"):
         yield label, flags + ["weigh-sample"] + sample, [], [], None
@@ -223,7 +233,14 @@ def grade(case, observation, mount, version, result):
     label, _, expected, absent, target = case
     problems = []
     requests = observation["requests"]
-    refusals = {"unresolved", "collision", "collision-reversed", "rebound-old"}
+    refusals = {
+        "unresolved",
+        "contradiction",
+        "contradiction-alt",
+        "collision",
+        "collision-reversed",
+        "rebound-old",
+    }
     allowed = (1, 3, 5) if label in refusals else (1,) if label == "missing" else (0,)
     if observation["exit"] not in allowed:
         problems.append("exit")
@@ -241,12 +258,24 @@ def grade(case, observation, mount, version, result):
             "Measure a sample." not in text or "Sample to measure." not in text
         ):
             problems.append("operation and parameter help")
+        # Count entries rather than mentions in examples, descriptions or usage.
+        prefix = case[1][:-1]
         for word in expected + absent:
-            hits = re.findall(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", text)
-            if (word in expected and not hits) or (word in absent and hits):
-                problems.append("help " + word)
-            if label == "root" and word in expected and len(hits) != 1:
-                problems.append("root count " + word)
+            if label == "leaf":
+                if word not in text:
+                    problems.append("help " + word)
+                continue
+            path = r"\s+".join(map(re.escape, [*prefix, word]))
+            pattern = (
+                r"^\s*(?:[-*]\s+)?(?:(?:bdp?|\S+/bdp?)\s+)?(?:"
+                + path
+                + "|"
+                + re.escape(word)
+                + r")(?=\s|$|:)"
+            )
+            count = sum(bool(re.match(pattern, line)) for line in text.splitlines())
+            if count != int(word in expected):
+                problems.append("listing count " + word)
     else:
         if (
             len(apps) != 1
@@ -325,6 +354,7 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         binding=binding,
         operations=fixture(binding, address)[1:],
         negative=fixture(binding, address)[0],
+        contradictory=inventory(binding, address, "contradiction"),
         collision=inventory(binding, address, "collision"),
         rebound=inventory(binding, address, "rebound"),
         observations=observations,
@@ -332,7 +362,7 @@ def run(binary, mount, version=VERSION, invoke=invocation):
     )
 
 
-def provider(base, mount, version=VERSION):
+def provider(base, mount, version=VERSION, expected=None):
     """Inspect the controlled playtest services, never an arbitrary public URL."""
     url = urlsplit(base)
     if not url.port or base != f"http://127.0.0.1:{url.port}{mount}":
@@ -370,17 +400,17 @@ def provider(base, mount, version=VERSION):
 
     outcome = dict(base=base, requests=checks)
     try:
-        outcome.update(check_paths(read("-/operations"), point))
+        outcome.update(check_paths(read("-/operations"), point, expected))
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
         outcome.update(status="FAIL", detail=str(err))
     return outcome
 
 
-def check_paths(rows, point):
+def check_paths(rows, point, expected=None):
     """A domain fixture is needed to qualify a provider beyond Core."""
     if not isinstance(rows, list):
         raise ValueError("expected Operations array")
-    seen, domains = set(), []
+    seen, domains, installed = set(), [], {}
     for row in rows:
         identifier = row["id"]["id"]
         if not identifier or identifier in seen or row["type"] != "Operation":
@@ -409,19 +439,28 @@ def check_paths(rows, point):
         if json.dumps(whole, sort_keys=True) != json.dumps(row, sort_keys=True):
             raise ValueError(f"{identifier}: index and whole disagree")
         authority = row["body"].get("packageAuthority")
-        if (
-            isinstance(authority, str)
-            and authority
-            and authority != CORE
-            and row["body"].get("memberName")
-            and not hints.get("hidden")
-        ):
-            domains.append(identifier)
+        if isinstance(authority, str) and authority and authority != CORE:
+            installed[identifier] = dict(
+                authority=authority, member=row["body"]["memberName"], hints=hints, paths=paths
+            )
+            if not hints.get("hidden"):
+                domains.append(identifier)
+    if expected is not None and json.dumps(installed, sort_keys=True) != json.dumps(
+        expected, sort_keys=True
+    ):
+        raise ValueError("domain placement differs from independent installation plan")
+    reason = ""
+    if not domains:
+        reason = "no visible domain command installed"
+    elif not expected:
+        reason = "no independent domain installation plan"
     return dict(
-        status="PASS" if domains else "BLOCKED",
+        status="BLOCKED" if reason else "PASS",
+        installed=installed,
+        expected=expected,
         domains=domains,
         count=len(seen),
-        detail="" if domains else "no visible domain command installed",
+        detail=reason,
     )
 
 
@@ -432,7 +471,9 @@ def main():
     parser.add_argument(
         "--ready", type=Path, required=True, help="live PG, PG_M, DOLT, DOLT_M loopback addresses"
     )
+    parser.add_argument("--expect", type=Path, help="independent domain installation plans by role")
     args = parser.parse_args()
+    plans = json.loads(args.expect.read_text(), object_pairs_hook=unique) if args.expect else {}
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
     failed = False
     for name in ("bd", "bdp"):
@@ -453,7 +494,9 @@ def main():
         parser.error("expected four distinct service targets")
     blocked = False
     for role in ("PG", "PG_M", "DOLT", "DOLT_M"):
-        report = provider(services[role], "/v-bdp/" if role.endswith("_M") else "/")
+        report = provider(
+            services[role], "/v-bdp/" if role.endswith("_M") else "/", expected=plans.get(role)
+        )
         (args.out / f"{role}.json").write_text(json.dumps(report, indent=2))
         print(role, report["status"], report["detail"])
         failed |= report["status"] == "FAIL"

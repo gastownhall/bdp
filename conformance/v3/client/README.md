@@ -12,7 +12,7 @@ each candidate pair. Run from this directory with Python 3.11 and
 
 ```sh
 python3.11 -B -m witness.reflected --bd "$KIT/bin/bd" --bdp "$KIT/bin/bdp" \
-  --ready "$SESSION/ready.1" --out "$SESSION/reflected"
+  --expect "$KIT/domain-plan.json" --ready "$SESSION/ready.1" --out "$SESSION/reflected"
 ```
 
 The ready file maps `PG`, `PG_M`, `DOLT` and `DOLT_M` to distinct
@@ -29,6 +29,25 @@ Use a new output directory for each run. Retain all eight JSON reports.
 * Each live provider must expose a visible non-Core operation. The check
   compares published placements in the index and whole reads. This does
   not prove an end-to-end domain Call against that provider.
+
+Supply an independently prepared installation plan, never a copy of the
+service response. Under each ready-file role key, map every domain command
+Operation ID (including hidden commands) to its authority, member, original
+hints and ordered placements. For example, one such entry is
+
+```json
+{
+  "actions/42": {
+    "authority": "urn:example:survey:1",
+    "member": "notes/audit/asOf",
+    "hints": {},
+    "paths": [{"words": ["survey", "notes", "audit", "as-of"], "outside": false}]
+  }
+}
+```
+
+Omitting `--expect` still runs client checks and provider diagnostics.
+A provider without an independent plan cannot pass.
 
 Exit 1 means failure. Exit 2 means incomplete coverage when no failure
 was detected. Only zero passes. Core-only stores block qualification.
