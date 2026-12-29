@@ -671,7 +671,7 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
     ):
         errors.append("missing Operations discovery")
     from .contract import paired
-    return paired(dict(
+    report = dict(
         base=base,
         version=version,
         binding=binding,
@@ -689,7 +689,11 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
         rebound=inventory(binding, address, "rebound"),
         observations=observations,
         failures=errors,
-    ), version)
+    )
+    for field in ("operations", "search", "automatic", "binding_records", "negative",
+                  "contradictory", "collision", "rebound"):
+        report[field] = paired(report[field], version)
+    return report
 
 
 def provider(base, mount, version=VERSION, expected=None):

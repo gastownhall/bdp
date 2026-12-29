@@ -1,4 +1,5 @@
 """Observation mutations and a real isolated child talking to the loopback peer."""
+
 import json
 import sys
 import tempfile
@@ -6,87 +7,139 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-if __name__=="__main__" and not __package__:
-    import sys
-    from pathlib import Path
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    __package__="witness"
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "witness"
 
 from .contract import VERSION
-from .generated import Case,generate
-from .loopback import Scope,parse,serve
-from .qualify import grade,exercise,main,same
+from .generated import Case, generate
+from .loopback import Scope, parse, serve
+from .qualify import grade, exercise, main, same
 from .rc8_exits import diagnostic
 
 
 class Witness(unittest.TestCase):
     def test_same(self):
-        for a,b in [(True,1),(False,0),({"x":None},{}),([1,2],[2,1]),("42",42)]:
-            self.assertFalse(same(a,b))
+        for a, b in [(True, 1), (False, 0), ({"x": None}, {}), ([1, 2], [2, 1]), ("42", 42)]:
+            self.assertFalse(same(a, b))
+
+    def test_wrong_branch_is_not_an_operand_check(self):
+        from .qualify import bind_controls
+
+        def result(route, exit, profile):
+            return dict(
+                errors=[],
+                exit=exit,
+                case=dict(
+                    argv=["--output-format", "json", *route],
+                    profile=profile,
+                    target="" if exit else "actions/create",
+                    exit=exit,
+                ),
+            )
+
+        for key in ["modifier.core.create.bad0", "core-vector.core.create.invalid3"]:
+            for same_profile in [True, False]:
+                positive = result(
+                    ["create"] if same_profile else ["core", "create"],
+                    0,
+                    "x" if same_profile else "y",
+                )
+                refusal = result(["core", "create"], 1, "x")
+                bind_controls({"positive": positive, key: refusal})
+                self.assertIn("blocked", refusal)
+
+    def test_precise_decimal(self):
+        self.assertFalse(same(parse("1.00000000000000001", exact=True), 1.0))
 
     def test_duplicate(self):
-        for doc in ['{"k":1,"k":1}','NaN','true false']:
-            with self.assertRaises(ValueError):parse(doc)
+        for doc in ['{"k":1,"k":1}', "NaN", "true false"]:
+            with self.assertRaises(ValueError):
+                parse(doc)
 
     def test_diagnostic(self):
         self.assertTrue(diagnostic(b'Error: bad input "[[],[]]"'))
         self.assertFalse(diagnostic(b'Error: {"problem":{"status":400}}'))
 
     def setUp(self):
-        self.case=Case("read",[],"x",{"v":False})
-        self.req=dict(path="/x/-/call",method="POST",accept="application/json",query={},version=[VERSION],application=True,status=200,body=dict(arguments={"v":False},outputFormat="json"),response={"value":0})
-        self.obs=dict(exit=0,stdout='{"value":0}',stderr="",requests=[self.req])
+        self.case = Case("read", [], "x", {"v": False})
+        self.req = dict(
+            path="/x/-/call",
+            method="POST",
+            accept="application/json",
+            query={},
+            version=[VERSION],
+            application=True,
+            status=200,
+            body=dict(arguments={"v": False}, outputFormat="json"),
+            response={"value": 0},
+        )
+        self.obs = dict(exit=0, stdout='{"value":0}', stderr="", requests=[self.req])
 
     def check(self):
-        return grade(self.case,self.obs,"/",VERSION)
+        return grade(self.case, self.obs, "/", VERSION)
 
     def test_positive(self):
-        self.assertEqual(self.check(),[])
+        self.assertEqual(self.check(), [])
 
     def test_attempts(self):
-        for n in [0,2]:
-            self.obs["requests"]=[self.req]*n
-            self.assertIn("application count",self.check())
+        for n in [0, 2]:
+            self.obs["requests"] = [self.req] * n
+            self.assertIn("application count", self.check())
 
     def test_type(self):
-        self.req["body"]["arguments"]["v"]=0
-        self.assertIn("request",self.check())
+        self.req["body"]["arguments"]["v"] = 0
+        self.assertIn("request", self.check())
 
     def test_binding(self):
-        self.req["path"]="/y/-/call"
-        self.assertIn("binding",self.check())
+        self.req["path"] = "/y/-/call"
+        self.assertIn("binding", self.check())
 
     def test_version(self):
-        self.req["version"]=[]
-        self.assertIn("contract",self.check())
+        self.req["version"] = []
+        self.assertIn("contract", self.check())
 
     def test_render(self):
-        self.obs["stdout"]='{"value":false}'
-        self.assertIn("JSON value",self.check())
+        self.obs["stdout"] = '{"value":false}'
+        self.assertIn("JSON value", self.check())
 
     def test_no_dispatch(self):
-        self.case=Case("local",[],exit=1)
-        self.obs.update(exit=1,stdout="",stderr="invalid flag")
-        self.assertIn("application count",self.check())
-        self.obs["requests"]=[]
-        self.assertEqual(self.check(),[])
+        self.case = Case("local", [], exit=1)
+        self.obs.update(exit=1, stdout="", stderr="invalid flag")
+        self.assertIn("application count", self.check())
+        self.obs["requests"] = []
+        self.assertEqual(self.check(), [])
 
     def test_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(sys,"argv",["test","--seed","2","--profile","quick","--executable",sys.executable,"--output",tmp+"/results"]):
-                self.assertEqual(main(),1)
-            data=json.loads(Path(tmp,"results/report.json").read_text())
-            self.assertEqual(data["counts"]["FAIL"],2)
-            self.assertNotIn("PASS",data["counts"])
+            with patch.object(
+                sys,
+                "argv",
+                [
+                    "test",
+                    "--seed",
+                    "2",
+                    "--profile",
+                    "quick",
+                    "--executable",
+                    sys.executable,
+                    "--output",
+                    tmp + "/results",
+                ],
+            ):
+                self.assertEqual(main(), 1)
+            data = json.loads(Path(tmp, "results/report.json").read_text())
+            self.assertEqual(data["counts"]["FAIL"], 2)
+            self.assertNotIn("PASS", data["counts"])
 
     def test_http(self):
-        binding,ops,cs=generate(7)
-        for mount in ("/","/v-bdp/"):
-            peer=Scope(binding,ops,mount)
-            with tempfile.TemporaryDirectory() as tmp,serve(peer) as base:
-                c=next(x for x in cs if x.name=="text.typed")
+        binding, ops, cs = generate(7)
+        for mount in ("/", "/v-bdp/"):
+            peer = Scope(binding, ops, mount)
+            with tempfile.TemporaryDirectory() as tmp, serve(peer) as base:
+                c = next(x for x in cs if x.name == "text.typed")
                 # This child discovers the input name and destination from the peer.
-                code="""
+                code = """
 import json,sys,urllib.request as http
 url,version,value=sys.argv[1:]
 def visit(path,data=None):
@@ -96,9 +149,168 @@ op=visit("-/operations")[0]
 param=op["body"]["signature"]["parameters"][0]["name"]
 print(json.dumps(visit(op["id"]["id"]+"/-/call",json.dumps(dict(arguments={param:value},outputFormat="json")).encode())))
 """
-                for value,errors in [("false",[]),("true",["request"])]:
-                    c.argv=["-I","-c",code,base,VERSION,value]
-                    row=exercise(peer,sys.executable,c,Path(tmp),Path(tmp))
-                    self.assertEqual(row["errors"],errors,row["stderr"])
+                for value, errors in [("false", []), ("true", ["request"])]:
+                    c.argv = ["-I", "-c", code, base, VERSION, value]
+                    row = exercise(peer, sys.executable, c, Path(tmp), Path(tmp))
+                    self.assertEqual(row["errors"], errors, row["stderr"])
 
-if __name__=="__main__":unittest.main()
+
+class Complete(unittest.TestCase):
+    """Check that the oracle can reach PASS, separate from executable evidence."""
+
+    def test_all_profiles_have_a_passing_path(self):
+        from . import qualify
+        from .test_reflected import control
+        from .generated import compact
+
+        def simulate(scope, binary, c, home, work):
+            scope.case = c
+            scope.version = VERSION
+            requests = []
+
+            def send(route, method="GET", body=None):
+                from urllib.parse import quote
+
+                event = dict(
+                    method=method,
+                    path=scope.mount + quote(route),
+                    query=c.query,
+                    version=[VERSION],
+                    application=False,
+                    accept="application/json",
+                    body=body,
+                )
+                status, value = scope.route(route, event)
+                event.update(status=status, response=value)
+                requests.append(event)
+                return value
+
+            if c.name in ("connect", "core-connect") or c.name.startswith("connect.setup"):
+                send("")
+            if c.name == "scope":
+                send("")
+                send("-/capabilities")
+            if c.name in ("types", "operations"):
+                send("-/" + c.name)
+            value = c.value
+            if c.target:
+                if c.method == "GET":
+                    value = send(c.target)
+                else:
+                    value = send(
+                        c.target + "/-/call",
+                        "POST",
+                        dict(arguments=c.arguments, outputFormat="json", **c.fields),
+                    )
+            stdout = compact(value)
+            if c.name == "saved" or c.name.startswith("unchanged"):
+                stdout = value
+            if c.help:
+                stdout = " ".join(c.help)
+            if c.exit == 1 or c.fault in ("truncated", "interrupted", "duplicate", "malformed"):
+                stdout = ""
+            result = dict(
+                exit=c.exit,
+                stdout=stdout,
+                stderr=" ".join(c.diagnostics),
+                requests=requests,
+                case=vars(c),
+            )
+            result["errors"] = grade(c, result, scope.mount, VERSION)
+            return result
+
+        reflect = qualify.reflected.run
+
+        def fake(binary, mount, version, seed):
+            return reflect(binary, mount, version, invoke=control, seed=seed)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            qualify, "exercise", simulate
+        ), patch.object(qualify.reflected, "run", fake):
+            expected = qualify.inventory(812, "full")["ids"]
+            for key, mount in (("0-root", "/"), ("0-mounted", "/v-bdp/")):
+                _, rows = qualify.run_mount(None, 812, mount, "full", Path(tmp) / key, VERSION)
+                self.assertEqual(
+                    sorted(key + "/" + k for k in rows),
+                    [n for n in expected if n.startswith(key + "/")],
+                )
+                self.assertEqual(
+                    [
+                        (k, r.get("errors"), r.get("blocked"))
+                        for k, r in rows.items()
+                        if r.get("errors") or r.get("blocked")
+                    ],
+                    [],
+                )
+
+
+class ProductGate(unittest.TestCase):
+    def test_complete_evidence_and_missing_or_invalid_rows(self):
+        import product_ci as gate
+        from .qualify import inventory
+
+        data = inventory(812, "full")
+        ids = gate.inventory(json.dumps(data))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            binary = Path(sys.executable)
+            sha = gate.digest(binary)
+            report = dict(
+                profile="full",
+                seed=812,
+                versions=dict.fromkeys(gate.MOUNTS, VERSION),
+                binary=str(binary),
+                sha256=sha,
+                results=dict.fromkeys(ids, "PASS"),
+                counts={"PASS": len(ids)},
+            )
+
+            def save():
+                (folder / "report.json").write_text(json.dumps(report))
+
+            save()
+            for name in gate.MOUNTS:
+                (folder / name).mkdir()
+                path = folder / name / "observations.json"
+                rows = {
+                    k.split("/", 1)[1]: dict(errors=[], exit=0)
+                    for k in ids
+                    if k.startswith(name + "/")
+                }
+                path.write_text(json.dumps(rows))
+
+            def verify():
+                gate.verify(folder, binary, sha, ids)
+
+            verify()
+            for key, value in [
+                ("sha256", ""),
+                ("versions", {}),
+                ("results", {}),
+                ("seed", True),
+                ("counts", {}),
+            ]:
+                old = report[key]
+                report[key] = value
+                save()
+                with self.assertRaises(ValueError):
+                    verify()
+                report[key] = old
+            save()
+            for mutation in [dict(blocked=True), dict(errors=["wrong binding"]), dict(exit=False)]:
+                changed = rows.copy()
+                changed["reflection.auto-search"] = {
+                    **changed["reflection.auto-search"],
+                    **mutation,
+                }
+                path.write_text(json.dumps(changed))
+                with self.assertRaises(ValueError):
+                    verify()
+            rows.pop("connect")
+            path.write_text(json.dumps(rows))
+            with self.assertRaises(ValueError):
+                verify()
+
+
+if __name__ == "__main__":
+    unittest.main()

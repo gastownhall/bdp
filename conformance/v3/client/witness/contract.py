@@ -1,4 +1,5 @@
 """Version floor is policy. Every selected wire exchange still uses an exact token."""
+
 import re
 
 from .reflected import VERSION
@@ -18,6 +19,7 @@ def select(headers, default=VERSION):
     revision(value)
     return value
 
+
 FLOOR = "0.2.3-rc.8.1.1"
 AUTHORITY_811 = "d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c"
 
@@ -27,10 +29,11 @@ def paired(value, version):
     if version != FLOOR:
         return value
     from .reflected import MODEL, CORE
-    if isinstance(value,dict):
-        return {k:paired(v,version) for k,v in value.items()}
-    if isinstance(value,list):
-        return [paired(v,version) for v in value]
+
+    if isinstance(value, dict):
+        return {k: paired(v, version) for k, v in value.items()}
+    if isinstance(value, list):
+        return [paired(v, version) for v in value]
     if value in (MODEL, CORE):
         return f"urn:bdp:rc7:{AUTHORITY_811}:" + value.split(":")[-1]
     return value

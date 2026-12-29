@@ -1,4 +1,5 @@
 """Black-box executable qualification. No product provider or existing client state."""
+
 import argparse
 import hashlib
 import json
@@ -6,272 +7,474 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import re
+from decimal import Decimal
+from urllib.parse import quote
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
 from . import reflected
 from .contract import revision, VERSION
-from .generated import Case, JSON, generate, token
+from .generated import Case, JSON, generate
 from .loopback import Scope, parse, serve
 from .process import invocation
 from .rc8_exits import diagnostic
 
 
-def same(a,b):
+def same(a, b):
+    if isinstance(a, (float, Decimal)) and isinstance(b, (float, Decimal)):
+        return Decimal(str(a)) == Decimal(str(b))
     if type(a) is not type(b):
         return False
-    if isinstance(a,dict):
-        return a.keys()==b.keys() and all(same(a[k],b[k]) for k in a)
-    if isinstance(a,list):
-        return len(a)==len(b) and all(same(x,y) for x,y in zip(a,b))
-    return a==b
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    return a == b
 
 
-def grade(c,obs,mount,version):
-    errors=[]
-    requests=obs["requests"]
-    apps=[r for r in requests if r["application"]]
-    if obs["exit"]!=c.exit:errors.append("exit")
-    if any(r.get("invalid") or r["version"]!=[version] and not (r["path"]==mount and not r["version"]) for r in requests):
+def grade(c, obs, mount, version):
+    errors = []
+    requests = obs["requests"]
+    apps = [r for r in requests if r["application"]]
+    if obs["exit"] != c.exit:
+        errors.append("exit")
+    if any(
+        r.get("invalid")
+        or r["version"] != [version]
+        and not (r["path"] == mount and not r["version"])
+        for r in requests
+    ):
         errors.append("contract")
-    if len(apps)!=int(bool(c.target)):errors.append("application count")
-    if any(not r["application"] and r["status"]!=200 for r in requests):
+    if len(apps) != int(bool(c.target)):
+        errors.append("application count")
+    if any(not r["application"] and r["status"] != 200 for r in requests):
         errors.append("discovery")
     if c.target and apps:
-        a=apps[0]
-        from urllib.parse import quote
-        route=mount+quote(c.target,safe="/-")+("/-/call" if c.method=="POST" else "")
-        if (a["method"],a["path"].split("?")[0],a["query"])!=(c.method,route,c.query):
+        a = apps[0]
+        route = mount + quote(c.target, safe="/-") + ("/-/call" if c.method == "POST" else "")
+        if (a["method"], a["path"].split("?")[0], a["query"]) != (c.method, route, c.query):
             errors.append("binding")
-        if c.method=="POST":
-            expected=dict(arguments=c.arguments,outputFormat="json",**c.fields)
-            actual=a.get("body")
-            if not same(actual,expected):
+        if c.method == "POST":
+            expected = dict(arguments=c.arguments, outputFormat="json", **c.fields)
+            actual = parse(a["raw"], exact=True) if "raw" in a else a.get("body")
+            if not same(actual, expected):
                 if c.name.endswith(".before"):
-                    expected["arguments"]={"where":list(reversed(c.arguments["where"]))}
-                if not same(actual,expected):errors.append("request")
-            if any(k.lower()=="if-match" for k,v in a.get("headers",[])):errors.append("HTTP guard")
-            if a["accept"]!="application/json":errors.append("accept")
-        if a["status"]!=c.status:errors.append("settlement")
-    out,err=obs["stdout"],obs["stderr"]
+                    expected["arguments"] = {"where": list(reversed(c.arguments["where"]))}
+                if not same(actual, expected):
+                    errors.append("request")
+            if any(k.lower() == "if-match" for k, v in a.get("headers", [])):
+                errors.append("HTTP guard")
+            if a["accept"] != "application/json":
+                errors.append("accept")
+        if a["status"] != c.status:
+            errors.append("settlement")
+    out, err = obs["stdout"], obs["stderr"]
     if c.diagnostics:
-        import re
-        if not set(c.diagnostics)<=set(re.findall(r"--[a-z0-9-]+",err)):errors.append("missing conflict names")
+        if not set(c.diagnostics) <= set(re.findall(r"--[a-z0-9-]+", err)):
+            errors.append("missing conflict names")
     if c.help:
-        if any(word not in out for word in c.help):errors.append("help")
-    elif c.name in ("connect","core-connect"):
-        if not any(r["path"]==mount and r["method"]=="GET" for r in requests):errors.append("bootstrap")
-    elif c.name in ("scope","operations","types"):
+        if any(word not in out for word in c.help):
+            errors.append("help")
+    elif c.name in ("connect", "core-connect") or c.name.startswith("connect.setup"):
+        if not any(r["path"] == mount and r["method"] == "GET" for r in requests):
+            errors.append("bootstrap")
+    elif c.name in ("scope", "operations", "types"):
         from urllib.parse import urlsplit
-        paths=[urlsplit(r["path"]).path for r in requests if r["method"]=="GET"]
-        required=[mount,mount+"-/capabilities"] if c.name=="scope" else [mount+"-/"+c.name]
-        if any(path not in paths for path in required):errors.append("missing live discovery")
+
+        paths = [urlsplit(r["path"]).path for r in requests if r["method"] == "GET"]
+        required = (
+            [mount, mount + "-/capabilities"] if c.name == "scope" else [mount + "-/" + c.name]
+        )
+        if any(path not in paths for path in required):
+            errors.append("missing live discovery")
         try:
-            if not same(parse(out),c.value):errors.append("JSON value")
-        except (ValueError,RecursionError):errors.append("JSON document")
-    elif c.name=="saved":
-        if requests or out.strip()!=c.value:errors.append("saved target")
-    elif c.name=="clear":
-        if requests:errors.append("local clear")
-    elif c.exit==1 or c.fault in ("interrupted","malformed","duplicate","truncated"):
-        if not diagnostic(out.encode()) or not diagnostic(err.encode()):errors.append("unexpected settlement")
-    else:
-        expected=apps[0]["response"] if apps else c.value
-        try:
-            actual=parse(out)
-            if not same(actual,expected):errors.append("JSON value")
-        except (ValueError,RecursionError):
+            if not same(parse(out, exact=True), c.value):
+                errors.append("JSON value")
+        except (ValueError, RecursionError):
             errors.append("JSON document")
-        if c.exit==0 and err:errors.append("stderr")
+    elif c.name == "saved" or c.name.startswith("unchanged"):
+        if requests or out.strip() != c.value:
+            errors.append("saved target")
+    elif c.name.startswith("connect.invalid"):
+        if requests or not diagnostic(out.encode()) or not diagnostic(err.encode()):
+            errors.append("invalid connection form")
+    elif c.name == "clear":
+        if requests:
+            errors.append("local clear")
+    elif c.exit == 1 or c.fault in ("interrupted", "malformed", "duplicate", "truncated"):
+        if not diagnostic(out.encode()) or not diagnostic(err.encode()):
+            errors.append("unexpected settlement")
+    else:
+        expected = apps[0]["response"] if apps else c.value
+        try:
+            actual = parse(out, exact=True)
+            if not same(actual, expected):
+                errors.append("JSON value")
+        except (ValueError, RecursionError):
+            errors.append("JSON document")
+        if c.exit == 0 and err:
+            errors.append("stderr")
     return errors
 
 
-def exercise(scope,binary,c,home,work):
-    scope.case=c
-    start=len(scope.events)
+def exercise(scope, binary, c, home, work):
+    scope.case = c
+    start = len(scope.events)
     try:
-        p=invocation(binary,c.argv,home,work)
-        obs=dict(exit=p.returncode,stdout=p.stdout,stderr=p.stderr)
-    except (OSError,subprocess.TimeoutExpired,UnicodeError) as exc:
-        obs=dict(exit=None,stdout="",stderr=str(exc))
-    if scope.error:raise RuntimeError(scope.error)
-    obs.update(requests=scope.events[start:],case=asdict(c))
-    obs["errors"]=grade(c,obs,scope.mount,scope.version)
+        p = invocation(binary, c.argv, home, work)
+        obs = dict(exit=p.returncode, stdout=p.stdout, stderr=p.stderr)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+        obs = dict(exit=None, stdout="", stderr=str(exc))
+    if scope.error:
+        raise RuntimeError(scope.error)
+    obs.update(requests=scope.events[start:], case=asdict(c))
+    obs["errors"] = grade(c, obs, scope.mount, scope.version)
     return obs
 
 
-def write(path,obj):
+def write(path, obj):
     with path.open("x") as out:
-        json.dump(obj,out,indent=2,allow_nan=False)
+        json.dump(obj, out, indent=2, allow_nan=False)
         out.write("\n")
 
 
-def core_suite(binary,seed,mount,profile,version,folder):
-    from .core_peer import Core,vectors,lifecycle,resource
+def core_suite(binary, seed, mount, profile, version, folder):
+    from .core_peer import Core, vectors, lifecycle, resource
     from .catalog import catalog
-    scope=Core(mount,version,seed)
-    rows={}
-    write(folder/"core.json",catalog(version))
-    with tempfile.TemporaryDirectory() as tmp,serve(scope) as base:
-        home=Path(tmp)/"home";work=Path(tmp)/"work"
-        home.mkdir();work.mkdir()
+
+    scope = Core(mount, version, seed)
+    rows = {}
+    write(folder / "core.json", catalog(version))
+    with tempfile.TemporaryDirectory() as tmp, serve(scope) as base:
+        home = Path(tmp) / "home"
+        work = Path(tmp) / "work"
+        home.mkdir()
+        work.mkdir()
+
         def call(c):
             scope.prepare(c)
-            before=scope.state.copy()
-            start=len(scope.effects)
-            row=exercise(scope,binary,c,home,work)
-            effects=scope.effects[start:]
-            row.update(before=before,after=scope.state.copy(),effects=effects)
-            rows[c.name]=row
+            before = scope.state.copy()
+            start = len(scope.effects)
+            row = exercise(scope, binary, c, home, work)
+            effects = scope.effects[start:]
+            row.update(before=before, after=scope.state.copy(), effects=effects)
+            rows[c.name] = row
             scope.events.clear()
             return row
-        connected=call(Case("core-connect",["connect",base],profile="writes"))
-        if connected["errors"]:return rows
+
+        connected = call(Case("core-connect", ["connect", base], profile="writes"))
+        if connected["errors"]:
+            return rows
         for c in lifecycle():
-            if c.name.startswith("write.") and c.name!="write.edit" and rows["write.edit"]["errors"]:
-                rows[c.name]=dict(blocked="write.edit",case=asdict(c))
+            if (
+                c.name.startswith("write.")
+                and c.name != "write.edit"
+                and rows["write.edit"]["errors"]
+            ):
+                rows[c.name] = dict(blocked="write.edit", case=asdict(c))
                 continue
-            row=call(c)
-            if c.name=="write.edit":
-                expected=resource("item",dict(count=0),"r8")
-                if not same(row["after"],{"item":expected}):row["errors"].append("edit")
-            if c.name=="write.commit" and not row["after"]["item"].get("retired"):
+            row = call(c)
+            if c.name == "write.edit":
+                expected = resource("item", dict(count=0), "r8")
+                if not same(row["after"], {"item": expected}):
+                    row["errors"].append("edit")
+            if c.name == "write.commit" and not row["after"]["item"].get("retired"):
                 row["errors"].append("retirement")
-            if c.name not in ("write.edit","write.commit") and row["before"]!=row["after"]:
+            if c.name not in ("write.edit", "write.commit") and row["before"] != row["after"]:
                 row["errors"].append("unexpected effect")
 
         for c in vectors(seed):
-            if profile=="quick" and not c.name.endswith((".exact",".number",".sugar",".guard0",".commit",".changed")):continue
-            row=call(c)
-            verb=c.target.split("/")[-1]
-            if c.exit==1 or c.status!=200 or verb not in ("create","update","delete") or c.arguments.get("dryRun"):
-                expected=[]
-            elif verb=="update":expected=["item"]
-            elif verb=="create":
-                request=c.arguments.get("requestedId",{})
-                expected=[request.get("value","assigned")+("X" if request.get("kind")=="prefix" else "")]
-            else:expected=["item","child"]
-            if not same(row["effects"],expected):row["errors"].append("effects")
-            if not expected and not same(row["before"],row["after"]):row["errors"].append("state drift")
-        positives={row["case"]["profile"] for row in rows.values() if not row.get("blocked") and not row["errors"] and row["case"]["target"] and row["exit"]==0}
-        for label,row in rows.items():
-            if label.startswith("core-vector.") and row["case"]["exit"] and row["case"]["profile"] not in positives and not row["errors"]:
-                row["blocked"]="missing fixture positive"
+            if profile == "quick" and not c.name.endswith(
+                (".exact", ".number", ".sugar", ".guard0", ".commit", ".changed")
+            ):
+                continue
+            row = call(c)
+            verb = c.target.split("/")[-1]
+            if (
+                c.exit == 1
+                or c.status != 200
+                or verb not in ("create", "update", "delete")
+                or c.arguments.get("dryRun")
+            ):
+                expected = []
+            elif verb == "update":
+                expected = ["item"]
+            elif verb == "create":
+                request = c.arguments.get("requestedId", {})
+                expected = [
+                    request.get("value", "assigned")
+                    + ("X" if request.get("kind") == "prefix" else "")
+                ]
+            else:
+                expected = ["item", "child"]
+            if not same(row["effects"], expected):
+                row["errors"].append("effects")
+            if not expected and not same(row["before"], row["after"]):
+                row["errors"].append("state drift")
+        bind_controls(rows)
     return rows
 
 
-def run_mount(binary,seed,mount,profile,folder,version):
-    binding,ops,cases=generate(seed,profile!="quick")
-    scope=Scope(binding,ops,mount,version)
-    rows={}
-    folder.mkdir()
-    with tempfile.TemporaryDirectory() as tmp,serve(scope) as base:
-        home=Path(tmp)/"home";work=Path(tmp)/"work"
-        home.mkdir();work.mkdir()
-        def run(c):
-            if c.name in rows:raise ValueError(c.name)
-            row=exercise(scope,binary,c,home,work)
-            rows[c.name]=row
-            return row
-        connect=run(Case("connect",["connect",base]))
-        if not connect["errors"]:
-            run(Case("saved",["connect"],value=base))
-            run(Case("scope",JSON+["scope"],value=dict(service=dict(version=scope.version,about="Client test scope."),capabilities=scope.capabilities)))
-            run(Case("operations",JSON+["operations"],value=scope.operations))
-            run(Case("types",JSON+["types"],value=[]))
-            for c in cases:run(c)
-            run(Case("clear",["connect","--clear"]))
+def route_key(case):
+    words = case["argv"][2:]
+    return (case["profile"], *words[: 2 if words[0] == "core" else 1])
+
+
+def bind_controls(rows):
+    """An unrelated unknown-command error must never prove an operand check."""
+    positives = {
+        route_key(r["case"])
+        for r in rows.values()
+        if not r.get("blocked") and not r["errors"] and r["case"]["target"] and r["exit"] == 0
+    }
+    for label, row in rows.items():
+        if (
+            not label.startswith(("core-vector.", "modifier."))
+            or row["errors"]
+            or not row["case"]["exit"]
+        ):
+            continue
+        key = route_key(row["case"])
+        # Explicit Core List must be unavailable on the intrinsic-only peer.
+        # Pair it with Core List elsewhere and intrinsic List on that peer.
+        if key == ("intrinsic", "core", "list"):
+            valid = ("intrinsic", "list") in positives and ("select", "core", "list") in positives
         else:
-            for c in cases:rows[c.name]=dict(blocked="connect",case=asdict(c))
-    write(folder/"catalog.json",dict(operations=scope.operations,packages=scope.packages,version=scope.version))
-    for key,row in rows.items():
-        if row.get("errors") or row.get("blocked"):continue
-        if row["case"]["exit"]==1:
-            prefix=key.split(".")[0]
-            control={"argument":"argument.json1","caller":"settlement.success","address":"address.ok0","usage":"usage.literal"}.get(prefix,prefix+".typed")
-            if rows.get(control,{}).get("errors",True):row["blocked"]=control
+            valid = key in positives
+        if not valid:
+            row["blocked"] = "missing positive for " + "/".join(key)
+
+
+def run_mount(binary, seed, mount, profile, folder, version):
+    binding, ops, cases = generate(seed, profile != "quick")
+    scope = Scope(binding, ops, mount, version)
+    rows = {}
+    folder.mkdir()
+    with tempfile.TemporaryDirectory() as tmp, serve(scope) as base:
+        home = Path(tmp) / "home"
+        work = Path(tmp) / "work"
+        home.mkdir()
+        work.mkdir()
+
+        def run(c):
+            if c.name in rows:
+                raise ValueError(c.name)
+            row = exercise(scope, binary, c, home, work)
+            rows[c.name] = row
+            return row
+
+        connect = run(Case("connect", ["connect", base]))
+        if not connect["errors"]:
+            run(Case("saved", ["connect"], value=base))
+            run(
+                Case(
+                    "scope",
+                    JSON + ["scope"],
+                    value=dict(
+                        service=dict(version=scope.version, about="Client test scope."),
+                        capabilities=scope.capabilities,
+                    ),
+                )
+            )
+            run(Case("operations", JSON + ["operations"], value=scope.operations))
+            run(Case("types", JSON + ["types"], value=[]))
+            for c in cases:
+                run(c)
+            run(Case("clear", ["connect", "--clear"]))
+            # An invalid connect may damage the save. Isolate each attempted
+            # replacement from every other command and check it immediately.
+            for i, case in enumerate(connection_cases(base)):
+                with tempfile.TemporaryDirectory() as fresh:
+                    home = Path(fresh) / "home"
+                    work = Path(fresh) / "work"
+                    home.mkdir()
+                    work.mkdir()
+                    ready = run(Case(f"connect.setup{i}", ["connect", base]))
+                    if ready["errors"]:
+                        continue
+                    run(case)
+                    run(Case(f"unchanged{i}", ["connect"], value=base))
+        else:
+            for c in cases:
+                rows[c.name] = dict(blocked="connect", case=asdict(c))
+    write(
+        folder / "catalog.json",
+        dict(operations=scope.operations, packages=scope.packages, version=scope.version),
+    )
+    for key, row in rows.items():
+        if row.get("errors") or row.get("blocked"):
+            continue
+        if key.startswith("connect."):
+            continue
+        if row["case"]["exit"] == 1:
+            prefix = key.split(".")[0]
+            control = {
+                "argument": "argument.json1",
+                "caller": "settlement.success",
+                "address": "address.ok0",
+                "usage": "usage.literal",
+            }.get(prefix, prefix + ".typed")
+            if rows.get(control, {}).get("errors", True):
+                row["blocked"] = control
     if scope.version and not connect["errors"]:
-        rows.update(core_suite(binary,seed,mount,profile,scope.version,folder))
-        report=reflected.run(binary,mount,scope.version,seed=seed)
-        write(folder/"reflection.json",report)
-        for label,row in report["observations"].items():
-            rows["reflection."+label]=row
+        rows.update(core_suite(binary, seed, mount, profile, scope.version, folder))
+        report = reflected.run(binary, mount, scope.version, seed=seed)
+        write(folder / "reflection.json", report)
+        for label, row in report["observations"].items():
+            rows["reflection." + label] = row
         for label in report["failures"]:
-            if label not in report["observations"]:rows["reflection.connect"]["errors"].append(label)
-    write(folder/"observations.json",rows)
-    return scope.version,rows
+            if label not in report["observations"]:
+                rows["reflection.connect"]["errors"].append(label)
+    write(folder / "observations.json", rows)
+    return scope.version, rows
 
 
 def digest(path):
-    with path.open("rb") as file:return hashlib.file_digest(file,"sha256").hexdigest()
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def inventory(seed,profile):
-    from .core_peer import lifecycle,vectors
-    ids=[]
-    for index in range(3 if profile=="exhaustive" else 1):
-        current=seed+index
-        names=["connect","saved","scope","operations","types","clear","core-connect","reflection.connect"]
-        names.extend(c.name for c in generate(current,profile!="quick")[2])
+def connection_cases(base):
+    for i, suffix in enumerate(
+        [["--show"], ["--clear", "--clear"], [base, "--clear"], [base, base]]
+    ):
+        yield Case("connect.invalid" + str(i), ["connect", *suffix], exit=1)
+
+
+def inventory(seed, profile):
+    from .core_peer import lifecycle, vectors
+
+    ids = []
+    for index in range(3 if profile == "exhaustive" else 1):
+        current = seed + index
+        names = [
+            "connect",
+            "saved",
+            "scope",
+            "operations",
+            "types",
+            "clear",
+            "core-connect",
+            "reflection.connect",
+        ]
+        for i, c in enumerate(connection_cases("base")):
+            names.extend([c.name, f"connect.setup{i}", f"unchanged{i}"])
+        names.extend(c.name for c in generate(current, profile != "quick")[2])
         names.extend(c.name for c in lifecycle())
-        names.extend(c.name for c in vectors(current) if profile!="quick" or c.name.endswith((".exact",".number",".sugar",".guard0",".commit",".changed")))
-        names.extend("reflection."+case[0] for case in reflected.cases("survey","actions/address"))
-        if len(set(names))!=len(names):raise ValueError("duplicate case ID")
-        ids.extend(f"{index}-{mount}/{name}" for mount in ("root","mounted") for name in names)
-    return dict(seed=seed,profile=profile,ids=sorted(ids))
+        names.extend(
+            c.name
+            for c in vectors(current)
+            if profile != "quick"
+            or c.name.endswith((".exact", ".number", ".sugar", ".guard0", ".commit", ".changed"))
+        )
+        names.extend(
+            "reflection." + case[0] for case in reflected.cases("survey", "actions/address")
+        )
+        if len(set(names)) != len(names):
+            raise ValueError("duplicate case ID")
+        ids.extend(f"{index}-{mount}/{name}" for mount in ("root", "mounted") for name in names)
+    return dict(seed=seed, profile=profile, ids=sorted(ids))
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--executable",type=Path)
-    p.add_argument("--seed",type=int,default=secrets.randbits(48))
-    p.add_argument("--profile",choices=["quick","full","exhaustive"],default="full")
-    p.add_argument("--output",type=Path)
-    p.add_argument("--replay",type=Path)
-    p.add_argument("--default-version",default=VERSION)
-    p.add_argument("--inventory",action="store_true")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--executable", type=Path)
+    p.add_argument("--seed", type=int, default=secrets.randbits(48))
+    p.add_argument("--profile", choices=["quick", "full", "exhaustive"], default="full")
+    p.add_argument("--output", type=Path)
+    p.add_argument("--replay", type=Path)
+    p.add_argument("--default-version", default=VERSION)
+    p.add_argument("--inventory", action="store_true")
     p.add_argument("--expect-version")
-    args=p.parse_args()
+    args = p.parse_args()
     if args.replay:
-        prior=parse(args.replay.read_text())
-        args.seed,args.profile,args.default_version=prior["seed"],prior["profile"],prior["default"]
+        prior = parse(args.replay.read_text())
+        args.seed, args.profile, args.default_version = (
+            prior["seed"],
+            prior["profile"],
+            prior["default"],
+        )
+        args.expect_version = args.expect_version or prior.get("expected")
+        if type(args.seed) != int or args.profile not in ("quick", "full", "exhaustive"):
+            p.error("invalid replay")
     revision(args.default_version)
-    if args.expect_version: revision(args.expect_version)
-    manifest=inventory(args.seed,args.profile)
+    if args.expect_version:
+        revision(args.expect_version)
+    manifest = inventory(args.seed, args.profile)
     if args.inventory:
         print(json.dumps(manifest))
         return 0
-    if not args.executable:p.error("missing --executable")
-    binary=args.executable.resolve(strict=True)
-    sha=digest(binary)
-    out=args.output or Path("results-"+secrets.token_hex(5))
-    out.mkdir(parents=True,mode=0o700)
-    config=dict(seed=args.seed,profile=args.profile,default=args.default_version,binary=str(binary),sha256=sha)
-    write(out/"inventory.json",manifest)
-    write(out/"replay.json",config)
-    print(out.resolve(),config,flush=True)
-    summary={}
-    versions={}
-    for round_no in range(3 if args.profile=="exhaustive" else 1):
-        for name,mount in [("root","/"),("mounted","/v-bdp/")]:
-            key=f"{round_no}-{name}"
-            version,rows=run_mount(binary,args.seed+round_no,mount,args.profile,out/key,args.default_version)
-            versions[key]=version
-            if args.expect_version and version!=args.expect_version:
+    if not args.executable:
+        p.error("missing --executable")
+    binary = args.executable.resolve(strict=True)
+    sha = digest(binary)
+    out = args.output or Path("results-" + secrets.token_hex(5))
+    out.mkdir(parents=True, mode=0o700)
+    config = dict(
+        expected=args.expect_version,
+        seed=args.seed,
+        profile=args.profile,
+        default=args.default_version,
+        binary=str(binary),
+        sha256=sha,
+    )
+    write(out / "inventory.json", manifest)
+    write(out / "replay.json", config)
+    print(out.resolve(), config, flush=True)
+    summary = {}
+    problems = {}
+    versions = {}
+    for round_no in range(3 if args.profile == "exhaustive" else 1):
+        for name, mount in [("root", "/"), ("mounted", "/v-bdp/")]:
+            key = f"{round_no}-{name}"
+            version, rows = run_mount(
+                binary, args.seed + round_no, mount, args.profile, out / key, args.default_version
+            )
+            versions[key] = version
+            if args.expect_version and version != args.expect_version:
                 rows["connect"]["errors"].append("unexpected wire version")
-                write(out/key/"version-error.json",dict(expected=args.expect_version,actual=version))
-            for label,row in rows.items():
-                status="BLOCKED" if row.get("blocked") or row.get("exit",0) is None else "FAIL" if row["errors"] else "PASS"
-                summary[key+"/"+label]=status
-            print(key,version,Counter(summary.values()),flush=True)
-    if digest(binary)!=sha:raise RuntimeError("executable changed")
-    if set(summary)-set(manifest["ids"]): raise ValueError("unscheduled result")
-    for name in manifest["ids"]: summary.setdefault(name,"BLOCKED")
-    counts=Counter(summary.values())
-    write(out/"report.json",dict(config,versions=versions,counts=counts,results=summary))
+                write(
+                    out / key / "version-error.json",
+                    dict(expected=args.expect_version, actual=version),
+                )
+            for label, row in rows.items():
+                status = (
+                    "BLOCKED"
+                    if row.get("blocked") or row.get("exit", 0) is None
+                    else "FAIL" if row["errors"] else "PASS"
+                )
+                summary[key + "/" + label] = status
+                if status != "PASS":
+                    problems[key + "/" + label] = dict(
+                        status=status,
+                        reason=row.get("blocked") or row.get("errors") or ["no process exit"],
+                        argv=row.get("argv", row.get("case", {}).get("argv")),
+                        evidence=key + "/observations.json",
+                    )
+            print(key, version, Counter(summary.values()), flush=True)
+    if digest(binary) != sha:
+        raise RuntimeError("executable changed")
+    if set(summary) - set(manifest["ids"]):
+        raise ValueError("unscheduled result")
+    for name in manifest["ids"]:
+        if name not in summary:
+            problems[name] = dict(status="BLOCKED", reason="prerequisite failed")
+            summary[name] = "BLOCKED"
+    write(out / "discrepancies.json", problems)
+    counts = Counter(summary.values())
+    write(out / "report.json", dict(config, versions=versions, counts=counts, results=summary))
     return 1 if counts["FAIL"] else 2 if counts["BLOCKED"] or not counts["PASS"] else 0
 
 
-if __name__=="__main__":
-    sys.exit(main())
+def cli():
+    try:
+        return main()
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+        print("Incomplete run:", exc, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(cli())
