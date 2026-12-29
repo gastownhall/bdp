@@ -122,9 +122,10 @@
       "cases": [
         "core-vector.",
         "modifier.",
-        "reflection."
+        "reflection.",
+        "transfer."
       ],
-      "scope": "Core command selection, unavailable and changed bindings. Journals and transfer require separate checks."
+      "scope": "Core command selection, unavailable and changed bindings. Stress covers empty data-only transfers. Journals and segmented transfers remain separate."
     },
     {
       "id": "cli.call",
@@ -507,9 +508,10 @@
         "usage.",
         "argument.",
         "core-vector.",
-        "modifier."
+        "modifier.",
+        "transfer."
       ],
-      "scope": "Errors, Outcomes, no-dispatch and interrupted settlement. ImportReport and live streams separate."
+      "scope": "Errors, Outcomes, no-dispatch and interrupted settlement. Stress covers zero-count ImportReport. Nonempty import and live streams separate."
     }
   ]
 }

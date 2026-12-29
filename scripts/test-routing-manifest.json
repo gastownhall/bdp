@@ -298,6 +298,12 @@
       "reason": "Offline revision notices distinguish new, inherited and unavailable evidence."
     },
     {
+      "path": "conformance/v3/client/witness/test_boundaries.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Synthetic CLI transfer framing, option and typed value boundaries."
+    },
+    {
       "path": "conformance/v3/client/witness/test_generated.py",
       "runner": "python",
       "lane": "artifact",

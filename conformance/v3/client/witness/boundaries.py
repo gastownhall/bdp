@@ -83,7 +83,7 @@ def extra(add, operations, cases):
         yield Case("text.retired" + str(i), c.argv + [old, "json"], exit=1)
 
 
-def core():
+def core(seed):
     from .modifiers import modifiers
     from .core_peer import lifecycle
 
@@ -129,3 +129,40 @@ def core():
             exit=1,
             profile="declared",
         )
+        for flag, bad in [("--priority-at-least", "NaN"), ("--active", "perhaps")]:
+            yield Case(
+                name + "list.invalid-" + flag[2:],
+                JSON + prefix + ["list", "--type", "Note", flag, bad],
+                exit=1,
+                profile="declared",
+            )
+        for field in ("properties", "metadata"):
+            flag = "--patch-" + field
+            patch = '[{"op":"add","path":"/k","value":0}]'
+            yield Case(
+                name + "update.repeat-" + field,
+                JSON + prefix + ["update", "item", flag, patch, flag, patch],
+                exit=1,
+                profile="modifiers",
+            )
+        # Both hostile inputs end with a potential commit. Seed each with
+        # real working guards so an accidental last-wins parser can mutate.
+        from .core_peer import vectors
+
+        commit = next(
+            c
+            for c in vectors(seed)
+            if c.name == "core-vector." + ("core." if explicit else "") + "delete.commit"
+        )
+        for suffix, flags in [
+            ("repeat-dry", ["--dry-run=true", "--dry-run=false"]),
+            ("numeric", ["--dry-run=0"]),
+            ("repeat-cascade", ["--dry-run=false", "--cascade=true"]),
+        ]:
+            pos = commit.argv.index("--dry-run=false")
+            yield Case(
+                name + "delete." + suffix,
+                commit.argv[:pos] + flags + commit.argv[pos + 1 :],
+                exit=1,
+                profile="guard",
+            )

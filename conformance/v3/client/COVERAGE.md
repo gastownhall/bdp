@@ -15,13 +15,13 @@ claiming the whole clause.
 | cli-flag-clash, cli-universal-bind | Partial. Conflicting options, aliases and caller controls are exercised. Arbitrary custom service flag collisions and binding to built-in options remain open. |
 | cli-path-from-modules, cli-identifier-round-trip, cli-command-derived | reflection cases cover module paths, placement, name derivation and conflicting identities. |
 | cli-mode-no-command | Additional mode fixtures required. |
-| cli-positional-rest, cli-array-spelling | array.rest, array.related, tags, grid and reflected structured help. File, stdin and full alias combinations remain open. |
+| cli-positional-rest, cli-array-spelling | array.rest, array.related, tags, grid and reflected structured help. Stress adds file and alias controls and import stdin. Full alias combinations remain open. |
 | cli-own-flags | Generated typed help and argument controls, Core filters, selectors and requested IDs. Partial for source flags and conditional commands. |
 | cli-scope-discovery, cli-member-discovery | scope, types, operations and reflection. Partial for challenged discovery, alternate defaults and nonempty paginated indexes. |
 | cli-member-address, cli-command-round-trips | address, reflection and per-operation typed and literal dispatch. Repeated dispatch fails. |
-| §§1–3 | Saved connection forms, machine format, metadata, principals and routes. Further work covers rejected replacement by another host, credential isolation, backup endpoints and service-defined controls. |
+| §§1–3 | Saved connection forms, machine format, metadata, principals and routes. Further work covers rejected replacement by another host, credential isolation, nonempty backups and service-defined controls. |
 | §§5–6 | Projection, type and property flags, Create, body and metadata edits, revision guards, preview and commit. Additional coverage needed for all sort combinations, dynamic hints and multi-page delivery. |
-| §8 | settlement, projected, transport and invalid operand families. Buffered JSON only. Transfer reports and interrupted streaming require separate cases. |
+| §8 | settlement, projected, transport and invalid operand families. Stress also checks data-only JSONL and zero-count reports. Interrupted streaming requires separate cases. |
 
 ## Reproduce the 8.1.1 fixture
 

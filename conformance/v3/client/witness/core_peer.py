@@ -231,6 +231,8 @@ class Core(Scope):
         self.version = self.default
         if profile != "writes":
             self.state = {"item": resource("item", dict(title="A", count=43, extra=True))}
+        if profile == "transfer":
+            self.state = {}
         if profile == "modifiers":
             self.state["item"]["metadata"] = {"a/b": 1}
         if profile in ("unguarded", "membership-changed", "guard"):
@@ -332,6 +334,15 @@ class Core(Scope):
             self.packages.append(paired(package, self.default))
 
     def route(self, route, event):
+        if self.case.profile == "transfer" and route in ("-/export", "-/import"):
+            from .transfer import REPORT, data
+            from .loopback import parse
+
+            event["application"] = True
+            if route == "-/export":
+                event["jsonl"] = True
+                return 200, [parse(line) for line in data(self.origin).splitlines()]
+            return 200, REPORT
         if (
             event["method"] == "GET"
             and route in ("item", "-/list")

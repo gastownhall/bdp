@@ -136,7 +136,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0 < length <= 1048576:
                     raise ValueError("missing or large body")
                 event["raw"] = self.rfile.read(length).decode("utf-8")
-                event["body"] = parse(event["raw"])
+                if url.path != scope.mount + "-/import":
+                    event["body"] = parse(event["raw"])
             status, body = scope.route(unquote(url.path[len(scope.mount) :]), event)
         except (UnicodeError, ValueError, RecursionError) as exc:
             event["invalid"] = str(exc)
@@ -153,7 +154,9 @@ class Handler(BaseHTTPRequestHandler):
             event["digest"] = sha256(compact(body).encode()).hexdigest()
         if not status:
             return
-        data = compact(body).encode()
+        data = (
+            "".join(compact(line) + "\n" for line in body) if event.get("jsonl") else compact(body)
+        ).encode()
         if event["application"]:
             kind = scope.case.fault
             if kind == "malformed":
@@ -172,6 +175,8 @@ class Handler(BaseHTTPRequestHandler):
             if status >= 400 and "outcome" not in body and not event.get("correlation")
             else "application/json"
         )
+        if event.get("jsonl"):
+            media = "application/jsonl"
         self.send_header("Content-Type", media + (";bdp=page" if event.get("page") else ""))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
