@@ -52,9 +52,11 @@ def control(binary, argv, home, cwd):
         prefix = tuple(argv[:-1])
         if prefix in paths:
             body = paths[prefix]["body"]
-            return done(
-                body["about"] + "\n--sample-name " + body["signature"]["parameters"][0]["about"]
-            )
+            lines = [body["about"]]
+            for parameter in body["signature"]["parameters"]:
+                name = parameter["name"].replace("sampleName", "sample-name")
+                lines.append("--" + name + " " + parameter["about"])
+            return done("\n".join(lines))
         return done(
             "\n".join(
                 sorted(
@@ -86,7 +88,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 22)
+            self.assertEqual(len(report["observations"]), 23)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -152,10 +154,21 @@ class Reflection(unittest.TestCase):
             row = deepcopy(original)
             mutate(row["requests"])
             self.assertTrue(grade(cases_by_label["default"], row, "/", VERSION, result))
-        for label in ("leaf", "missing", "unresolved"):
+        for label in ("leaf", "structured", "missing", "unresolved"):
             row = deepcopy(report["observations"][label])
             row["requests"].append(original["requests"][-1])
             self.assertTrue(grade(cases_by_label[label], row, "/", VERSION, result))
+
+    def test_structured_help(self):
+        def scalar_only(binary, argv, home, cwd):
+            result = control(binary, argv, home, cwd)
+            if argv[1:] == ["duplicates", "--help"]:
+                result.stdout = "Usage: duplicates --fields --where"
+            return result
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=scalar_only)
+            self.assertEqual(report["failures"], ["structured"])
 
     def test_service_paths(self):
         rows = fixture("work", "actions/42")
