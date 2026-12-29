@@ -21,6 +21,7 @@ from .reflected import (
     inventory,
     provider,
     run,
+    search_operation,
 )
 
 
@@ -111,6 +112,16 @@ def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=Fa
                 )
             )
         )
+    if "search" in argv:
+        i = argv.index("search")
+        row = paths.get(tuple(argv[2 if argv[0] == "--output-format" else 0 : i + 1]))
+        if not row or "--text" not in argv:
+            return done(code=1)
+        args = dict(text=argv[argv.index("--text") + 1])
+        if "--limit" in argv:
+            args["limit"] = int(argv[argv.index("--limit") + 1])
+        payload = dict(arguments=args, outputFormat="json")
+        return done(json.dumps(send(row["id"]["id"] + "/-/call", json.dumps(payload).encode())))
     if "--sample-name" not in argv:
         return done(code=1)
     row = paths.get(tuple(argv[2:-2]))
@@ -131,7 +142,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 37)
+            self.assertEqual(len(report["observations"]), 41)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -154,6 +165,7 @@ class Reflection(unittest.TestCase):
         schema = Path(__file__).resolve().parents[4] / "specs/generated/combined/set1.schema.json"
         defs = json.loads(schema.read_text())["$defs"]
         for name, value in [
+            ("core.rep__model.Operation", search_operation("work", "actions/42")),
             ("core.Capabilities", CAPS),
             ("core.ServiceDescriptor", {"version": VERSION}),
         ] + [("core.rep__model.Operation", r) for r in fixture("work", "actions/42")]:
@@ -224,6 +236,37 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=rejects_all)
             self.assertEqual(report["failures"], ["contradiction-others", "contradiction-kept"])
+
+    def test_help_only_search_fails(self):
+        def help_only(binary, argv, home, cwd):
+            if "search" in argv and "--text" in argv:
+                return subprocess.CompletedProcess(
+                    argv, 1, "", "unsupported installed command signature"
+                )
+            return control(binary, argv, home, cwd)
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=help_only)
+            self.assertEqual(report["failures"], ["auto-search", "auto-search-limit"])
+            for label in report["failures"]:
+                self.assertIn("single bound POST", report["observations"][label]["errors"])
+
+    def test_search_arguments_and_reply(self):
+        report = run("control", "/", invoke=control)
+        lookup = {c[0]: c for c in cases(report["binding"], report["operations"][1]["id"]["id"])}
+        token = json.loads(report["observations"]["default"]["stdout"])["outcome"]["value"]
+        for label in ("auto-search", "auto-search-limit"):
+            original = report["observations"][label]
+            for change in (dict(text="other"), dict(limit="5"), dict(where=None)):
+                row = deepcopy(original)
+                row["requests"][-1]["body"]["arguments"].update(change)
+                self.assertIn("arguments", grade(lookup[label], row, "/", VERSION, token))
+            for change in (dict(hits=[]), dict(more=1)):
+                row = deepcopy(original)
+                reply = json.loads(row["stdout"])
+                reply["outcome"]["value"].update(change)
+                row["stdout"] = json.dumps(reply)
+                self.assertIn("outcome", grade(lookup[label], row, "/", VERSION, token))
 
     def test_structured_help(self):
         def scalar_only(binary, argv, home, cwd):

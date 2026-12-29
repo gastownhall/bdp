@@ -120,8 +120,106 @@ def fixture(binding, address):
     ]
 
 
+def search_operation(binding, address):
+    """An unannotated safe search with optional inputs and structured results."""
+    row = fixture(binding, address)[1]
+    row.pop("metadata")
+    row["id"] = dict(id=address + "-search")
+    string = dict(kind="scalar", of="string")
+    hit = dict(
+        kind="record",
+        open=False,
+        properties=[
+            dict(
+                name="resource",
+                type=dict(
+                    kind="union",
+                    options=[
+                        dict(kind="ref"),
+                        dict(kind="record", properties=[], open=True),
+                    ],
+                ),
+                required=True,
+            ),
+            dict(name="score", type=dict(kind="scalar", of="number"), required=True),
+            dict(name="snippet", type=string, required=False),
+        ],
+    )
+    row["body"].update(
+        memberName="search",
+        safe=True,
+        about="Search the passages.",
+        signature=dict(
+            parameters=[
+                dict(name="text", type=string, required=True, about="Words to find."),
+                dict(
+                    name="where",
+                    type=dict(
+                        kind="type-ref",
+                        id=dict(authority=AUTHORITIES["stdlib"], memberName="QueryExpr"),
+                    ),
+                    required=False,
+                    about="Choose passages.",
+                ),
+                dict(
+                    name="mode",
+                    type=dict(
+                        kind="union",
+                        options=[dict(kind="literal", value=m) for m in ("lexical", "semantic")],
+                    ),
+                    required=False,
+                    default="lexical",
+                    about="Ranking mode.",
+                ),
+                dict(
+                    name="select",
+                    type=dict(kind="type-ref", id=dict(authority=CORE, memberName="selector")),
+                    required=False,
+                    about="Choose resource fields.",
+                ),
+                dict(
+                    name="sort",
+                    type=dict(
+                        kind="array",
+                        element=dict(
+                            kind="json-type",
+                            jsonSchema=dict(kind="inline", text='{"$ref":"#/$defs/core.SortKey"}'),
+                        ),
+                    ),
+                    required=False,
+                    about="Order the results.",
+                ),
+                dict(
+                    name="limit",
+                    type=dict(kind="scalar", of="integer"),
+                    required=False,
+                    about="Maximum hits.",
+                ),
+            ],
+            success=dict(
+                kind="record",
+                open=False,
+                properties=[
+                    dict(name="hits", type=dict(kind="array", element=hit), required=True),
+                    dict(name="more", type=dict(kind="scalar", of="bool"), required=True),
+                ],
+            ),
+        ),
+    )
+    return row
+
+
+def search_result(token):
+    return dict(
+        hits=[dict(resource=dict(id="passages/" + token), score=0.75, snippet="ATL")],
+        more=True,
+    )
+
+
 def inventory(binding, address, label):
     """Change placement between processes while keeping the saved service."""
+    if label.startswith("auto-search"):
+        return [search_operation(binding, address)]
     if label.startswith("auto-"):
         # No service CLI metadata. Neither the binding nor the caller's address
         # can be recovered by splitting an installed ID.
@@ -242,7 +340,14 @@ def peer(binding, address, result, version, mount, events):
                 if route and route.removesuffix("/-/call") in points and route.endswith("/-/call"):
                     call = str(uuid4())
                     status = 200
-                    body = dict(callId=call, cause=call, outcome=dict(kind="success", value=result))
+                    value = (
+                        search_result(result) if self.label.startswith("auto-search") else result
+                    )
+                    body = dict(
+                        callId=call,
+                        cause=call,
+                        outcome=dict(kind="success", value=value),
+                    )
                     event["reply"] = body
             if status != 200:
                 body = dict(
@@ -311,7 +416,30 @@ def cases(binding, address):
         None,
     )
     yield "auto-module", auto[:-1] + ["--help"], ["as-of"], [], None
-    yield ("auto-structured", [local, "duplicates", "--help"], ["--fields", "--where"], [], None)
+    yield (
+        "auto-structured",
+        [local, "duplicates", "--help"],
+        ["--fields", "--where"],
+        [],
+        None,
+    )
+    search = [local, "search"]
+    yield (
+        "auto-search-help",
+        search + ["--help"],
+        ["--text", "--where", "--limit"],
+        [],
+        None,
+    )
+    yield "auto-search-missing", search, [], [], None
+    yield "auto-search", search + ["--text", "ATL"], [], [], address + "-search"
+    yield (
+        "auto-search-limit",
+        flags + search + ["--text", "ATL", "--limit", "5"],
+        [],
+        [],
+        address + "-search",
+    )
     yield "auto-default", flags + auto + sample, [], [], address
     yield "auto-alias", flags + [local, "weigh"] + sample, [], [], "actions/measure"
     yield ("auto-rebind", flags + [binding + "changed", *leaf[1:]] + sample, [], [], address)
@@ -354,7 +482,13 @@ def grade(case, observation, mount, version, result):
         "collision-reversed",
         "rebound-old",
     }
-    allowed = (1, 3, 5) if label in refusals else (1,) if label == "missing" else (0,)
+    allowed = (
+        (1, 3, 5)
+        if label in refusals
+        else (1,)
+        if label in ("missing", "auto-search-missing")
+        else (0,)
+    )
     if label.startswith("auto-"):
         discovery = [urlsplit(r["path"]) for r in requests if r["method"] == "GET"]
         if not any(u.path == mount + "-/operations" for u in discovery) or not any(
@@ -388,7 +522,7 @@ def grade(case, observation, mount, version, result):
         # Count entries rather than mentions in examples, descriptions or usage.
         prefix = case[1][:-1]
         for word in expected + absent:
-            if label in ("leaf", "structured", "auto-structured"):
+            if label in ("leaf", "structured", "auto-structured", "auto-search-help"):
                 if word not in text:
                     problems.append("help " + word)
                 continue
@@ -404,15 +538,22 @@ def grade(case, observation, mount, version, result):
             if count != int(word in expected):
                 problems.append("listing count " + word)
     else:
+        arguments = {"sampleName": "rose quartz"}
+        if label in ("auto-search", "auto-search-limit"):
+            arguments = {"text": "ATL"}
+            if label == "auto-search-limit":
+                arguments["limit"] = 5
+            result = search_result(result)
         if (
             len(apps) != 1
             or apps[0]["path"] != mount + target + "/-/call"
             or apps[0]["method"] != "POST"
         ):
             problems.append("single bound POST")
-        elif not isinstance(apps[0].get("body"), dict) or apps[0]["body"].get("arguments") != {
-            "sampleName": "rose quartz"
-        }:
+        elif (
+            not isinstance(apps[0].get("body"), dict)
+            or apps[0]["body"].get("arguments") != arguments
+        ):
             problems.append("arguments")
         elif apps[0]["body"].get("outputFormat") != "json" or apps[0]["accept"] != [
             "application/json"
@@ -422,7 +563,8 @@ def grade(case, observation, mount, version, result):
             reply = json.loads(observation["stdout"], object_pairs_hook=unique)
             if (
                 len(apps) != 1
-                or reply != apps[0].get("reply")
+                or json.dumps(reply, sort_keys=True)
+                != json.dumps(apps[0].get("reply"), sort_keys=True)
                 or reply.get("outcome") != {"kind": "success", "value": result}
             ):
                 problems.append("outcome")
@@ -480,6 +622,7 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         version=version,
         binding=binding,
         operations=fixture(binding, address)[1:],
+        search=search_operation(binding, address),
         automatic=inventory(binding, address, "auto-tree"),
         binding_records={
             label: package(binding, inventory(binding, address, label), label)
