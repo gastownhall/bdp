@@ -262,6 +262,14 @@ def cases(binding, address):
     yield "unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None
     yield "contradiction", flags + leaf + sample, [], [], None
     yield "contradiction-alt", flags + leaf[:-1] + ["conflict"] + sample, [], [], None
+    yield (
+        "contradiction-others",
+        [binding, "--help"],
+        ["duplicates", "size", "weigh"],
+        ["notes"],
+        None,
+    )
+    yield "contradiction-kept", flags + [binding, "size"] + sample, [], [], "actions/measure"
     yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
     for label in ("collision", "collision-reversed"):
         yield label, flags + ["weigh-sample"] + sample, [], [], None
