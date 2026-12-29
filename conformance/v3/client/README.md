@@ -22,6 +22,9 @@ Use a new output directory for each run. Retain all eight JSON reports.
 * Each binary connects to a disposable peer on each mount. A randomized
   package tests help at each depth, a default nested command, an override,
   aliases, hidden commands, missing arguments and missing placement.
+  The sibling command uses nested arrays, a named query type and a
+  collection of records. Its help must include the parameter descriptions
+  even if a client cannot yet execute that signature.
   Two packages then claim one absolute alias in both discovery orders.
   The ambiguous spelling must disappear while the qualified command works.
   The peer then changes the binding and installed ID without reconnecting.

@@ -63,9 +63,50 @@ def fixture(binding, address):
 
     unresolved = operation("orphan", "sys/packages/" + binding + "/orphan", [[binding, "orphan"]])
     del unresolved["metadata"][PATHS]
+    # Help must not depend on a scalar-only argument or return-value codec.
+    duplicates = operation("duplicates", "actions/check", [[binding, "duplicates"]])
+    duplicates["body"].update(
+        about="Find repeated samples.",
+        signature=dict(
+            parameters=[
+                dict(
+                    name="fields",
+                    required=True,
+                    about="Field paths to compare.",
+                    type=dict(
+                        kind="array",
+                        element=dict(kind="array", element=dict(kind="scalar", of="string")),
+                    ),
+                ),
+                dict(
+                    name="where",
+                    required=False,
+                    about="Choose samples.",
+                    type=dict(
+                        kind="type-ref",
+                        id=dict(authority=AUTHORITIES["stdlib"], memberName="QueryExpr"),
+                    ),
+                ),
+            ],
+            success=dict(
+                kind="array",
+                element=dict(
+                    kind="record",
+                    open=False,
+                    properties=[
+                        dict(
+                            name="members",
+                            required=True,
+                            type=dict(kind="array", element=dict(kind="ref")),
+                        )
+                    ],
+                ),
+            ),
+        ),
+    )
     return [
         unresolved,
-        operation("duplicates", "actions/check", [[binding, "duplicates"]]),
+        duplicates,
         operation("notes/audit/asOf", address, [[binding, "notes", "audit", "as-of"]]),
         operation(
             "measure",
@@ -88,8 +129,8 @@ def inventory(binding, address, label):
         return rows
     if label.startswith("contradiction"):
         # An unchanged installed identity is advertised at two different paths.
-        rows[1]["id"]["rev"] = "r1"
-        conflicting = fixture(binding, address)[1]
+        rows[2]["id"]["rev"] = "r1"
+        conflicting = fixture(binding, address)[2]
         conflicting["id"]["rev"] = "r1"
         conflicting["metadata"][PATHS][0]["words"][-1] = "conflict"
         rows.append(conflicting)
@@ -199,6 +240,7 @@ def cases(binding, address):
     yield "module", [binding, "notes", "--help"], ["audit"], ["as-of"], None
     yield "nested", leaf[:-1] + ["--help"], ["as-of"], [], None
     yield "leaf", leaf + ["--help"], ["--sample-name"], [], None
+    yield "structured", [binding, "duplicates", "--help"], ["--fields", "--where"], [], None
     yield "missing", leaf, [], [], None
     for label, words, target in [
         ("default", leaf, address),
@@ -218,8 +260,8 @@ def cases(binding, address):
     flags = ["--output-format", "json"]
     sample = ["--sample-name", "rose quartz"]
     yield "unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None
-    yield "contradiction", flags + [binding, "duplicates"] + sample, [], [], None
-    yield "contradiction-alt", flags + [binding, "conflict"] + sample, [], [], None
+    yield "contradiction", flags + leaf + sample, [], [], None
+    yield "contradiction-alt", flags + leaf[:-1] + ["conflict"] + sample, [], [], None
     yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
     for label in ("collision", "collision-reversed"):
         yield label, flags + ["weigh-sample"] + sample, [], [], None
@@ -258,10 +300,15 @@ def grade(case, observation, mount, version, result):
             "Measure a sample." not in text or "Sample to measure." not in text
         ):
             problems.append("operation and parameter help")
+        if label == "structured" and any(
+            phrase not in text
+            for phrase in ("Find repeated samples.", "Field paths to compare.", "Choose samples.")
+        ):
+            problems.append("structured operation and parameter help")
         # Count entries rather than mentions in examples, descriptions or usage.
         prefix = case[1][:-1]
         for word in expected + absent:
-            if label == "leaf":
+            if label in ("leaf", "structured"):
                 if word not in text:
                     problems.append("help " + word)
                 continue

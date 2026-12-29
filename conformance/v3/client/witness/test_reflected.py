@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from .reflected import CAPS, PATHS, VERSION, cases, check_paths, fixture, grade, provider, run
 
 
-def control(binary, argv, home, cwd):
+def control(binary, argv, home, cwd, *, require_unique=True):
     """Minimal fixture consumer. Read the actual paths and follow the actual ID."""
     saved = home / "control"
     opener = build_opener(ProxyHandler({}))
@@ -42,7 +42,7 @@ def control(binary, argv, home, cwd):
     identities = [row["id"] for row in rows]
     paths = {}
     for row in rows:
-        if identities.count(row["id"]) != 1:
+        if require_unique and identities.count(row["id"]) != 1:
             continue
         for placement in row["metadata"].get(PATHS, []):
             key = tuple(placement["words"])
@@ -52,9 +52,11 @@ def control(binary, argv, home, cwd):
         prefix = tuple(argv[:-1])
         if prefix in paths:
             body = paths[prefix]["body"]
-            return done(
-                body["about"] + "\n--sample-name " + body["signature"]["parameters"][0]["about"]
-            )
+            lines = [body["about"]]
+            for parameter in body["signature"]["parameters"]:
+                name = parameter["name"].replace("sampleName", "sample-name")
+                lines.append("--" + name + " " + parameter["about"])
+            return done("\n".join(lines))
         return done(
             "\n".join(
                 sorted(
@@ -71,7 +73,9 @@ def control(binary, argv, home, cwd):
     if "--sample-name" not in argv:
         return done(code=1)
     row = paths.get(tuple(argv[2:-2]))
-    if not row:
+    if not row or not any(
+        p["name"] == "sampleName" for p in row["body"]["signature"]["parameters"]
+    ):
         return done(code=1)
     payload = dict(arguments=dict(sampleName=argv[-1]), outputFormat="json")
     return done(json.dumps(send(row["id"]["id"] + "/-/call", json.dumps(payload).encode())))
@@ -86,7 +90,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 22)
+            self.assertEqual(len(report["observations"]), 23)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -152,10 +156,34 @@ class Reflection(unittest.TestCase):
             row = deepcopy(original)
             mutate(row["requests"])
             self.assertTrue(grade(cases_by_label["default"], row, "/", VERSION, result))
-        for label in ("leaf", "missing", "unresolved"):
+        for label in ("leaf", "structured", "missing", "unresolved"):
             row = deepcopy(report["observations"][label])
             row["requests"].append(original["requests"][-1])
             self.assertTrue(grade(cases_by_label[label], row, "/", VERSION, result))
+
+    def test_conflicting_identity_with_valid_arguments(self):
+        def ignores_conflict(*args):
+            return control(*args, require_unique=False)
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=ignores_conflict)
+            self.assertEqual(report["failures"], ["contradiction", "contradiction-alt"])
+            for name in report["failures"]:
+                self.assertIn(
+                    "application traffic during help or refusal",
+                    report["observations"][name]["errors"],
+                )
+
+    def test_structured_help(self):
+        def scalar_only(binary, argv, home, cwd):
+            result = control(binary, argv, home, cwd)
+            if argv[1:] == ["duplicates", "--help"]:
+                result.stdout = "Usage: duplicates --fields --where"
+            return result
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=scalar_only)
+            self.assertEqual(report["failures"], ["structured"])
 
     def test_service_paths(self):
         rows = fixture("work", "actions/42")
