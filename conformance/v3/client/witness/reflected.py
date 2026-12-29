@@ -1,0 +1,440 @@
+"""Run ordinary saved clients against a disposable current-protocol peer."""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import tempfile
+import threading
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+from uuid import uuid4
+
+from .projected import invocation, unique
+
+VERSION = "0.2.3-rc.8.1.2"
+PATHS = "bdp.cli.paths"
+GENERATED = Path(__file__).resolve().parents[4] / "specs/generated/combined"
+AUTHORITIES = json.loads((GENERATED / "manifest.json").read_text())["authorities"]
+MODEL = AUTHORITIES["model"]
+CORE = AUTHORITIES["core"]
+CAPS = dict(
+    scope=dict(
+        storageClasses=["durable"], revisionModel="versioned", idModel="permanent", provenance=True
+    ),
+    intrinsics=dict(show={}, list={}, types={}, operations={}, call={}),
+    pages=dict(maxPageSize=100, minLifetimeSeconds=60),
+)
+
+
+def fixture(binding, address):
+    """Independent expected words. No authored CLI hints on the primary case."""
+
+    def operation(member, target, words, hints=None):
+        scalar = dict(kind="scalar", of="string")
+        body = dict(
+            memberName=member,
+            packageAuthority="urn:example:survey:1",
+            definition=dict(id="definitions/survey", rev="v1"),
+            safe=False,
+            idempotent=True,
+            about="Measure a sample.",
+            signature=dict(
+                parameters=[
+                    dict(name="sampleName", type=scalar, required=True, about="Sample to measure.")
+                ],
+                success=scalar,
+            ),
+        )
+        metadata = {PATHS: [dict(words=path, outside=path[0] != binding) for path in words]}
+        if hints:
+            metadata["extern.cli"] = hints
+        return dict(
+            type="Operation",
+            authority=MODEL,
+            storageClass="intrinsic",
+            id=dict(id=target),
+            body=body,
+            metadata=metadata,
+        )
+
+    unresolved = operation("orphan", "sys/packages/" + binding + "/orphan", [[binding, "orphan"]])
+    del unresolved["metadata"][PATHS]
+    return [
+        unresolved,
+        operation("duplicates", "actions/check", [[binding, "duplicates"]]),
+        operation("notes/audit/asOf", address, [[binding, "notes", "audit", "as-of"]]),
+        operation(
+            "measure",
+            "actions/measure",
+            [[binding, "size"], [binding, "weigh"], ["weigh-sample"]],
+            dict(name="size", aliases=["weigh", "/weigh-sample"]),
+        ),
+        operation(
+            "privateMeasure", "actions/private", [[binding, "private-measure"]], dict(hidden=True)
+        ),
+    ]
+
+
+def peer(binding, address, result, version, mount, events):
+    rows = fixture(binding, address)[1:]
+    points = {r["id"]["id"]: r for r in rows}
+
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 4
+        negative = False
+
+        def log_message(self, *args):
+            pass
+
+        def handle_request(self):
+            path = urlsplit(self.path)
+            route = path.path.removeprefix(mount) if path.path.startswith(mount) else None
+            event = dict(
+                method=self.command,
+                path=self.path,
+                accept=self.headers.get_all("Accept", []),
+                version=self.headers.get_all("BDP-Version", []),
+                status=404,
+                kind="unexpected",
+            )
+            events.append(event)
+            status, body, page = 404, None, False
+            if self.command == "GET" and route is not None:
+                if route == "":
+                    body = dict(version=version, about="Sample service.")
+                elif route == "-/capabilities":
+                    body = CAPS
+                elif route in ("-/types", "-/operations"):
+                    items = (
+                        (fixture(binding, address) if self.negative else rows)
+                        if route == "-/operations"
+                        else []
+                    )
+                    page = (
+                        "bdp=page" in self.headers.get("Accept", "")
+                        or "bdp-format=page" in path.query
+                    )
+                    body = dict(items=items) if page else items
+                elif self.negative and route == "sys/packages/" + binding + "/orphan":
+                    body = fixture(binding, address)[0]
+                elif route in points:
+                    body = points[route]
+                elif route == "-/list" and "includeSystem=true" in path.query:
+                    body = []  # Package and definition bodies are hidden.
+                if body is not None:
+                    status, event["kind"] = 200, "discovery"
+            elif self.command == "POST":
+                event["kind"] = "application"
+                try:
+                    length = int(self.headers.get("Content-Length", "-1"))
+                    if 0 < length <= 65536:
+                        event["body"] = json.loads(
+                            self.rfile.read(length), object_pairs_hook=unique
+                        )
+                except (ValueError, UnicodeError):
+                    pass
+                if route and route.removesuffix("/-/call") in points and route.endswith("/-/call"):
+                    call = str(uuid4())
+                    status = 200
+                    body = dict(callId=call, cause=call, outcome=dict(kind="success", value=result))
+                    event["reply"] = body
+            if status != 200:
+                body = dict(
+                    type="tag:bdp.dev,2026:problem/not-found",
+                    title="Not found",
+                    code="not-found",
+                    status=status,
+                    retry="never",
+                )
+            event["status"] = status
+            raw = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("BDP-Version", version)
+            self.send_header("Vary", "Accept, BDP-Version")
+            media = "application/json" if status == 200 else "application/problem+json"
+            self.send_header("Content-Type", media + (";bdp=page" if page else ""))
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_request
+
+    return Handler
+
+
+def cases(binding, address):
+    leaf = [binding, "notes", "audit", "as-of"]
+    yield "root", ["--help"], [binding, "weigh-sample"], ["as-of", "duplicates"], None
+    yield (
+        "branch",
+        [binding, "--help"],
+        ["duplicates", "notes", "size", "weigh"],
+        ["private-measure", "as-of", "orphan"],
+        None,
+    )
+    yield "module", [binding, "notes", "--help"], ["audit"], ["as-of"], None
+    yield "nested", leaf[:-1] + ["--help"], ["as-of"], [], None
+    yield "leaf", leaf + ["--help"], ["--sample-name"], [], None
+    yield "missing", leaf, [], [], None
+    for label, words, target in [
+        ("default", leaf, address),
+        ("override", [binding, "size"], "actions/measure"),
+        ("alias", [binding, "weigh"], "actions/measure"),
+        ("absolute", ["weigh-sample"], "actions/measure"),
+    ]:
+        yield (
+            label,
+            ["--output-format", "json", *words, "--sample-name", "rose quartz"],
+            [],
+            [],
+            target,
+        )
+
+    yield "unresolved", [binding, "orphan", "--sample-name", "rose quartz"], [], [], None
+
+
+def grade(case, observation, mount, version, result):
+    label, _, expected, absent, target = case
+    problems = []
+    requests = observation["requests"]
+    allowed = {"unresolved": (1, 3, 5), "missing": (1,)}.get(label, (0,))
+    if observation["exit"] not in allowed:
+        problems.append("exit")
+    apps = [r for r in requests if r["kind"] == "application"]
+    for req in requests:
+        if req["kind"] == "unexpected" or req["status"] != 200:
+            problems.append("unexpected request")
+        if req["version"] != [version] and not (req["path"] == mount and not req["version"]):
+            problems.append("version")
+    if not target:
+        if apps:
+            problems.append("application traffic during help or refusal")
+        text = observation["stdout"]
+        if label == "leaf" and (
+            "Measure a sample." not in text or "Sample to measure." not in text
+        ):
+            problems.append("operation and parameter help")
+        for word in expected + absent:
+            hits = re.findall(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", text)
+            if (word in expected and not hits) or (word in absent and hits):
+                problems.append("help " + word)
+            if label == "root" and word in expected and len(hits) != 1:
+                problems.append("root count " + word)
+    else:
+        if (
+            len(apps) != 1
+            or apps[0]["path"] != mount + target + "/-/call"
+            or apps[0]["method"] != "POST"
+        ):
+            problems.append("single bound POST")
+        elif not isinstance(apps[0].get("body"), dict) or apps[0]["body"].get("arguments") != {
+            "sampleName": "rose quartz"
+        }:
+            problems.append("arguments")
+        elif apps[0]["body"].get("outputFormat") != "json" or apps[0]["accept"] != [
+            "application/json"
+        ]:
+            problems.append("explicit JSON")
+        try:
+            reply = json.loads(observation["stdout"], object_pairs_hook=unique)
+            if (
+                len(apps) != 1
+                or reply != apps[0].get("reply")
+                or reply.get("outcome") != {"kind": "success", "value": result}
+            ):
+                problems.append("outcome")
+        except (ValueError, AttributeError):
+            problems.append("JSON Reply")
+    return problems
+
+
+def run(binary, mount, version=VERSION, invoke=invocation):
+    binding = "survey" + uuid4().hex[:8]
+    address = "actions/" + uuid4().hex
+    result = "measured-" + uuid4().hex
+    events, observations = [], {}
+    handler = peer(binding, address, result, version, mount, events)
+    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), handler) as server:
+        base = f"http://127.0.0.1:{server.server_port}{mount}"
+        home = Path(tmp) / "home"
+        work = Path(tmp) / "work"
+        home.mkdir()
+        work.mkdir()
+        worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        worker.start()
+        try:
+            for case in [("connect", ["connect", base], [], [], None), *cases(binding, address)]:
+                label, argv = case[:2]
+                handler.negative = label == "unresolved"
+                start = len(events)
+                try:
+                    proc = invoke(str(binary), argv, home, work)
+                    row = dict(exit=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
+                except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+                    row = dict(exit=None, stdout="", stderr=str(exc))
+                row.update(argv=argv, requests=events[start:])
+                row["errors"] = grade(case, row, mount, version, result)
+                observations[label] = row
+                if label == "connect" and row["errors"]:
+                    break
+        finally:
+            server.shutdown()
+            worker.join()
+    if not any(
+        r["path"] == mount and r["method"] == "GET" for r in observations["connect"]["requests"]
+    ):
+        observations["connect"]["errors"].append("missing bootstrap")
+    errors = [key for key, row in observations.items() if row["errors"]]
+    if not any(
+        urlsplit(r["path"]).path == mount + "-/operations" and r["method"] == "GET"
+        for label, row in observations.items()
+        if label != "unresolved"
+        for r in row["requests"]
+    ):
+        errors.append("missing Operations discovery")
+    return dict(
+        base=base,
+        version=version,
+        binding=binding,
+        operations=fixture(binding, address)[1:],
+        negative=fixture(binding, address)[0],
+        observations=observations,
+        failures=errors,
+    )
+
+
+def provider(base, mount, version=VERSION):
+    """Inspect the controlled playtest services, never an arbitrary public URL."""
+    url = urlsplit(base)
+    if not url.port or base != f"http://127.0.0.1:{url.port}{mount}":
+        raise ValueError("expected an exact loopback playtest URL")
+    checks = []
+
+    def read(route):
+        connection = HTTPConnection("127.0.0.1", url.port, timeout=10)
+        try:
+            connection.request(
+                "GET", mount + route, headers={"Accept": "application/json", "BDP-Version": version}
+            )
+            response = connection.getresponse()
+            raw = response.read(8_388_609)
+            checks.append(
+                dict(route=route, status=response.status, sha256=hashlib.sha256(raw).hexdigest())
+            )
+            if (
+                response.status != 200
+                or len(raw) > 8_388_608
+                or response.headers.get_all("BDP-Version") != [version]
+                or response.headers.get_content_type() != "application/json"
+                or response.headers.get_param("bdp") is not None
+            ):
+                raise ValueError("invalid discovery response")
+            return json.loads(raw, object_pairs_hook=unique)
+        finally:
+            connection.close()
+
+    def point(identifier):
+        segments = identifier.split("/")
+        if any(s in ("", ".", "..", "-") for s in segments):
+            raise ValueError("invalid installed ID")
+        return read("/".join(quote(s, safe="") for s in segments))
+
+    outcome = dict(base=base, requests=checks)
+    try:
+        outcome.update(check_paths(read("-/operations"), point))
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
+        outcome.update(status="FAIL", detail=str(err))
+    return outcome
+
+
+def check_paths(rows, point):
+    """A domain fixture is needed to qualify a provider beyond Core."""
+    if not isinstance(rows, list):
+        raise ValueError("expected Operations array")
+    seen, domains = set(), []
+    for row in rows:
+        identifier = row["id"]["id"]
+        if not identifier or identifier in seen or row["type"] != "Operation":
+            raise ValueError("invalid or repeated operation")
+        seen.add(identifier)
+        hints = row.get("metadata", {}).get("extern.cli", {})
+        if "modeOf" in hints:
+            continue
+        paths = row.get("metadata", {}).get(PATHS)
+        if not isinstance(paths, list) or not paths:
+            raise ValueError(f"{identifier}: missing {PATHS}")
+        for placement in paths:
+            words = placement["words"]
+            if (
+                set(placement) != {"words", "outside"}
+                or type(placement["outside"]) is not bool
+                or not isinstance(words, list)
+                or not words
+                or any(
+                    not isinstance(w, str) or not w or w == "-" or re.search(r"[\s/]", w)
+                    for w in words
+                )
+            ):
+                raise ValueError(f"{identifier}: malformed placement")
+        whole = point(identifier)
+        if json.dumps(whole, sort_keys=True) != json.dumps(row, sort_keys=True):
+            raise ValueError(f"{identifier}: index and whole disagree")
+        authority = row["body"].get("packageAuthority")
+        if (
+            isinstance(authority, str)
+            and authority
+            and authority != CORE
+            and row["body"].get("memberName")
+            and not hints.get("hidden")
+        ):
+            domains.append(identifier)
+    return dict(
+        status="PASS" if domains else "BLOCKED",
+        domains=domains,
+        count=len(seen),
+        detail="" if domains else "no visible domain command installed",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("bd", "bdp", "out"):
+        parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument(
+        "--ready", type=Path, required=True, help="live PG, PG_M, DOLT, DOLT_M loopback addresses"
+    )
+    args = parser.parse_args()
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    failed = False
+    for name in ("bd", "bdp"):
+        binary = getattr(args, name).resolve(strict=True)
+        with binary.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        for scope, mount in (("root", "/"), ("mounted", "/v-bdp/")):
+            report = run(binary, mount)
+            with binary.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise ValueError("candidate binary changed during testing")
+            report.update(binary=str(binary), sha256=digest)
+            (args.out / f"{name}-{scope}.json").write_text(json.dumps(report, indent=2))
+            failed |= bool(report["failures"])
+            print(name, mount, report["failures"] or "PASS")
+    services = json.loads(args.ready.read_text(), object_pairs_hook=unique)
+    if set(services) != {"PG", "PG_M", "DOLT", "DOLT_M"} or len(set(services.values())) != 4:
+        parser.error("expected four distinct service targets")
+    blocked = False
+    for role in ("PG", "PG_M", "DOLT", "DOLT_M"):
+        report = provider(services[role], "/v-bdp/" if role.endswith("_M") else "/")
+        (args.out / f"{role}.json").write_text(json.dumps(report, indent=2))
+        print(role, report["status"], report["detail"])
+        failed |= report["status"] == "FAIL"
+        blocked |= report["status"] == "BLOCKED"
+    return 1 if failed else 2 if blocked else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

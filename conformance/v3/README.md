@@ -9,6 +9,7 @@ and that profile never select a wire version.
 
 | Check | What a pass establishes |
 | --- | --- |
+| [Reflected CLI product gate](client/README.md#reflected-cli-product-gate) | Required from RC8.1.2 onward. Both client binaries must discover and run domain commands. Check installed paths separately on both services and mounts. |
 | [Selected discovery](service/README.md#selected-discovery) | Protocol root and capabilities examples agree with both committed schemas and the selected-version controls. Offline only. |
 | [Set 1](../../scripts/set1/PUBLIC.md) and [combined](COMBINED.md) gates | Source and package consistency, including the nine intrinsic bindings. These checks do not send requests. |
 | [Installed bdp-check](service/GET.md) | Frozen RC6 compatibility, including the optional read Calls. |
@@ -61,7 +62,7 @@ python conformance/v3/ci.py provider
 ```
 
 Each suite runs in a separate process to isolate its imports. Skips fail
-the job. The minimum counts are 25 Issue, 20 client, 91 service and 20 provider
+the job. The minimum counts are 135 Issue, 67 client, 104 service and 20 provider
 checker tests. Raise the corresponding minimum in `ci.py` when adding tests.
 
 The parallel [Python client job](../../python/README.md) runs a real
