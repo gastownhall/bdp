@@ -21,6 +21,143 @@ from .loopback import serve
 
 
 class Boundaries(unittest.TestCase):
+    def test_spelling_pairs(self):
+        from .boundaries import sweep
+        from .reflected import PATHS
+        from copy import deepcopy
+
+        prior = None
+        for seed in (811, 812):
+            _, ops, cases = generate(seed, stress=True)
+            pairs = {c.name: c for c in cases if c.site}
+            self.assertEqual(len(pairs), 100)
+            if prior is not None:
+                self.assertEqual(prior, set(pairs))
+            prior = set(pairs)
+            tested = set()
+            for c in pairs.values():
+                if c.exit:
+                    continue
+                refusal = pairs[c.name.replace(".typed", ".invalid")]
+                self.assertEqual((refusal.exit, refusal.target), (1, ""))
+                self.assertEqual(c.site, refusal.site)
+                self.assertEqual(c.target, c.site["target"])
+                self.assertIn(c.site["parameter"], c.arguments)
+                for row in [c, refusal]:
+                    self.assertIn(c.site["flag"], [a.partition("=")[0] for a in row.argv])
+                    self.assertEqual(row.argv[2:5], c.site["words"])
+                tested.add(c.target)
+            self.assertEqual(
+                tested, {o["id"]["id"] for o in ops if o["body"]["memberName"] != "check/rest"}
+            )
+            changed = deepcopy(ops)
+            changed[-1]["body"]["signature"]["parameters"][1]["metadata"]["extern.cli"][
+                "aliases"
+            ].append("uncovered")
+            with self.assertRaisesRegex(ValueError, "No positive"):
+                list(sweep(changed, cases))
+            changed = deepcopy(ops)
+            changed[0]["metadata"][PATHS][0]["words"][-1] = "changed"
+            with self.assertRaisesRegex(ValueError, "No positive"):
+                list(sweep(changed, cases))
+
+    def test_optional_inputs_and_depth(self):
+        _, ops, cases = generate(812, stress=True)
+        mixes = [c for c in cases if c.name.startswith("mix.") and not c.exit]
+        self.assertEqual(len(mixes), 16)
+        self.assertEqual(len({frozenset(c.arguments) for c in mixes}), 16)
+        for c in mixes:
+            self.assertEqual(c.arguments["depth"], 0)
+            self.assertEqual(c.arguments["subject"], "item")
+        paths = {tuple(c.argv[:-1]) for c in cases if c.help}
+        for op in ops:
+            words = op["metadata"]["bdp.cli.paths"][0]["words"]
+            for depth in range(len(words) + 1):
+                self.assertIn(tuple(words[:depth]), paths)
+
+    def test_help_entries(self):
+        from .boundaries import check_help
+
+        cases = {c.name: c for c in generate(812, stress=True)[2]}
+        for depth in ("root", "package", "group"):
+            c = cases["sweep-" + depth + ".help"]
+            word = "set" if depth == "group" else c.help[0]
+            lines = ["  * bdp " + " ".join([*c.argv[:-1], x]) + ":  description" for x in c.help]
+            good = "\n".join(lines)
+            self.assertTrue(check_help(c, good))
+            for bad in (
+                good.replace(word + ":", "re" + word + ":"),
+                good + "\n" + word + "  again",
+                word,
+                good.replace(":  description", ""),
+            ):
+                self.assertFalse(check_help(c, bad))
+
+    def test_leaf_descriptions(self):
+        from .boundaries import check_help
+
+        cases = {c.name: c for c in generate(812, stress=True)[2]}
+        for name in ("sweep-mix.help", "sweep-forms.help", "text.help"):
+            c = cases[name]
+            good = "\n".join(c.help)
+            self.assertTrue(check_help(c, good))
+            self.assertFalse(check_help(c, c.argv[-2]))
+            for token in c.help:
+                if token.startswith("-") or " " in token:
+                    self.assertFalse(check_help(c, good.replace(token, token + "suffix")), token)
+
+    def test_spec_spellings(self):
+        from . import evidence
+        from .core_peer import lifecycle
+        from .generated import Case
+
+        inventory = evidence.requirements()
+        cited = {flag for rule in inventory["rules"] for flag in rule["flags"]}
+        cases = (
+            generate(812, stress=True)[2]
+            + list(qualify.core_cases(812, "stress"))
+            + list(lifecycle())
+            + list(qualify.connection_cases("base"))
+            + [Case("clear", ["connect", "--clear"])]
+        )
+        # A spelling occurrence is weaker than proof of the rejection reason.
+        flags = {
+            success: {
+                word.partition("=")[0]
+                for case in cases
+                if (case.exit == 0) == success
+                for word in case.argv
+                if word.startswith("--")
+            }
+            for success in (False, True)
+        }
+        self.assertEqual(cited - flags[True], set(inventory["refusalOnly"]))
+        self.assertFalse(cited - flags[False])
+        self.assertFalse(flags[True] - flags[False])
+
+    def test_site_controls(self):
+        from . import evidence
+        from dataclasses import asdict
+
+        _, _, cases = generate(812, stress=True)
+        root = "sweep-forms-1-3"
+        rows = {
+            c.name: dict(case=asdict(c), errors=[]) for c in cases if c.name.startswith(root + ".")
+        }
+        self.assertEqual(len(rows), 2)
+        for row in rows.values():
+            self.assertEqual(row["case"]["site"]["flag"], "--body-file")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            (out / "0-root").mkdir()
+            qualify.write(out / "0-root" / "observations.json", rows)
+            summary = {"0-root/" + k: "PASS" for k in rows}
+            evidence.summarize(out, dict(seed=812, sha256="sample"), summary, {}, qualify.write)
+            site = json.loads((out / "flags.json").read_text())["sites"]["0-root/" + root]
+            self.assertEqual(site["flag"], "--body-file")
+            for kind in ("typed", "invalid"):
+                self.assertEqual(site[kind]["id"], "0-root/" + root + "." + kind)
+
     def test_type_matrix(self):
         for seed in [0, 812]:
             _, ops, cases = generate(seed, stress=True)

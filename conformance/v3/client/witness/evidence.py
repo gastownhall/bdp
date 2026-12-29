@@ -66,7 +66,8 @@ def covered(label, rule):
 
 
 def summarize(out, config, summary, problems, write):
-    rules = requirements()["rules"]
+    ledger = requirements()
+    rules = ledger["rules"]
     by_clause = {}
     grouped = defaultdict(Counter)
     for name, status in summary.items():
@@ -78,6 +79,7 @@ def summarize(out, config, summary, problems, write):
             rule, observations=ids, counts=Counter(summary[k] for k in ids)
         )
     write(out / "coverage.json", dict(source=SOURCE, requirements=by_clause))
+    sites = {}
     flags = defaultdict(lambda: defaultdict(list))
     for group in sorted({name.split("/")[0] for name in summary}):
         rows = json.loads((out / group / "observations.json").read_text())
@@ -87,7 +89,12 @@ def summarize(out, config, summary, problems, write):
                 continue
             case = row.get("case", {})
             argv = case.get("argv", row.get("argv", []))
-            names = {a.split("=", 1)[0] for a in argv if a.startswith("--")}
+            if case.get("site"):
+                pair, kind = key.rsplit(".", 1)
+                entry = sites.setdefault(pair, {})
+                entry[kind] = dict(id=key, status=summary[key])
+                entry.update(case["site"])
+            names = {a.split("=", 1)[0] for a in argv if a.startswith("--") or a == "-d"}
             # Unknown/malformed usage and wire refusals are separate from success.
             bucket = "refusal" if case.get("exit") else "success"
             if not case:
@@ -95,7 +102,15 @@ def summarize(out, config, summary, problems, write):
             for flag in names:
                 flags[flag][bucket].append([key, summary[key]])
     cited = {flag for rule in rules for flag in rule["flags"]}
-    write(out / "flags.json", dict(occurrences=flags, absent=sorted(cited - set(flags))))
+    write(
+        out / "flags.json",
+        dict(
+            occurrences=flags,
+            sites=sites,
+            refusalOnly=ledger["refusalOnly"],
+            absent=sorted(cited - set(flags)),
+        ),
+    )
     failures = out / "failures"
     failures.mkdir()
     lines = [

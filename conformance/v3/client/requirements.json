@@ -307,8 +307,7 @@
       "clauses": [],
       "flags": [
         "--body",
-        "--description",
-        "--jsonschema"
+        "--description"
       ],
       "cases": [
         "reflection.",
@@ -323,9 +322,7 @@
       "end": 871,
       "kind": "conditional",
       "clauses": [],
-      "flags": [
-        "--extern"
-      ],
+      "flags": [],
       "cases": [
         "reflection."
       ],
@@ -418,7 +415,9 @@
         "reference.",
         "set.",
         "literal.",
-        "any."
+        "any.",
+        "mix.",
+        "sweep-"
       ],
       "scope": "Declared flags and types, positional arrays and help. File and stdin sources and mode flags partial."
     },
@@ -513,5 +512,16 @@
       ],
       "scope": "Errors, Outcomes, no-dispatch and interrupted settlement. Stress covers zero-count ImportReport. Nonempty import and live streams separate."
     }
-  ]
+  ],
+  "refusalOnly": {
+    "--actor-roles": "Forbidden actor alias",
+    "--id-root": "Retired projected ID input",
+    "--kind": "No top-level type alias",
+    "--output-mode": "Retired format spelling",
+    "--principal": "Forbidden actor alias",
+    "--principals": "Forbidden actor alias",
+    "--requested-id": "No projected constructor spelling",
+    "--select": "Projected option retired. Generic Call still uses select as an argument.",
+    "--show": "Local connect has no such switch"
+  }
 }

@@ -218,7 +218,11 @@ class Complete(unittest.TestCase):
             if c.name == "saved" or c.name.startswith("unchanged"):
                 stdout = value
             if c.help:
-                stdout = " ".join(c.help)
+                stdout = (
+                    "\n".join(word + "  Summary" for word in c.help)
+                    if len(c.argv) < 4
+                    else " ".join(c.help)
+                )
             if c.exit == 1 or c.fault in (
                 "truncated",
                 "interrupted",
@@ -535,7 +539,7 @@ class Replay(unittest.TestCase):
             seen.add(rule["id"])
             text = "\n".join(lines[cursor - 1 : rule["end"]])
             self.assertEqual(re.findall(r"\[(cli-[\w-]+)\]", text), rule["clauses"])
-            self.assertEqual(sorted(set(re.findall(r"--[a-z][\w-]*", text))), rule["flags"])
+            self.assertEqual(sorted(set(re.findall(r"(?<!-)--[a-z][\w-]*", text))), rule["flags"])
             selected = {i for i in ids if evidence.covered(i, rule)}
             self.assertTrue(selected)
             unassigned -= selected

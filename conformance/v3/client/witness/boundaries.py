@@ -1,6 +1,7 @@
 """Additional declaration-driven controls, separate from the frozen CI sample."""
 
 from dataclasses import replace
+import re
 
 from .generated import Case, JSON, TEXT, TYPES, compact, validator
 
@@ -36,6 +37,73 @@ def extra(add, operations, cases):
                 arguments={key: value},
                 value=value,
             )
+    for row in operations:
+        label = row["body"]["memberName"].split("/")[-1]
+        words = row["metadata"]["bdp.cli.paths"][0]["words"]
+        if label.startswith("encoded"):
+            yield Case(
+                "address." + label,
+                JSON + words + ["--text", "λ"],
+                row["id"]["id"],
+                {"text": "λ"},
+                label,
+            )
+        elif label == "convert":
+            yield Case(
+                "argument.convert",
+                JSON + words + ["--payload", '{"typed":true}'],
+                row["id"]["id"],
+                dict(payload=dict(typed=True)),
+                {"ok": True},
+            )
+    address, cmd = add("swatch", [("favoriteColor", TEXT, True)], TEXT)
+    yield Case(
+        "text.swatch",
+        JSON + cmd + ["--favorite-color", "teal"],
+        address,
+        dict(favoriteColor="teal"),
+        "teal",
+    )
+    # Cross every subset, including the empty and full optional populations.
+    from .generated import scalar
+
+    target, words = add(
+        "mix",
+        [
+            ("subject", TEXT, True),
+            ("depth", scalar("integer"), True),
+            ("active", scalar("bool"), False),
+            ("ratio", scalar("number"), False),
+            ("items", dict(kind="array", element=TEXT), False),
+            ("memo", TEXT, False),
+        ],
+    )
+    mandatory = ["--subject", "item", "--depth", "0"]
+    opts = [
+        ("active", False, ["--active=false"]),
+        ("ratio", -0.125, ["--ratio", "-0.125"]),
+        ("items", ["a,b", "c"], ["--items", '"a,b",c']),
+        ("memo", "", ["--memo="]),
+    ]
+    for mask in range(1 << len(opts)):
+        args = {"subject": "item", "depth": 0}
+        argv = words + mandatory
+        for i, (key, val, flags) in enumerate(opts):
+            if mask & (1 << i):
+                args[key] = val
+                argv += flags
+        argv = argv + JSON if mask % 2 else JSON + argv
+        yield Case(
+            "mix." + ("typed" if not mask else str(mask)),
+            argv,
+            target,
+            args,
+            {"returned": mask, "empty": [], "flag": False},
+        )
+    for i, flags in enumerate(
+        [mandatory[:2], mandatory[2:], mandatory + ["--unknown"], mandatory + ["--ratio", "NaN"]]
+    ):
+        yield Case(f"mix.invalid{i}", JSON + words + flags, exit=1)
     target, words = add(
         "forms",
         [
@@ -76,6 +144,17 @@ def extra(add, operations, cases):
     yield Case(
         "array.invalid-related",
         JSON + [words[0], "check", "related", "--related", '"unfinished'],
+        exit=1,
+    )
+    yield Case(
+        "formsdescription.omit-title",
+        JSON + words + ["--description", args["description"], *tail],
+        exit=1,
+    )
+    yield Case("formsdescription.omit-body", JSON + words + ["--title", "example", *tail], exit=1)
+    yield Case(
+        "formsdescription.omit-labels",
+        JSON + words + ["--title", "example", "--description", args["description"]],
         exit=1,
     )
     for i, old in enumerate(["--output-mode", "--kind"]):
@@ -166,3 +245,115 @@ def core(seed):
                 exit=1,
                 profile="guard",
             )
+
+
+def spellings(param):
+    name = param["name"]
+    hints = param.get("metadata", {}).get("extern.cli", {})
+    flags = []
+    if "flag" in hints or ("positional" not in hints and "source" not in hints):
+        flags.append("--" + hints.get("flag", re.sub(r"([A-Z])", r"-\1", name).lower()))
+    flags.extend("--" + x for x in hints.get("aliases", []))
+    if "short" in hints:
+        flags.append("-" + hints["short"])
+    if "file" in hints.get("source", {}):
+        flags.append("--" + hints["source"]["file"])
+    return flags
+
+
+def check_help(case, text):
+    """Match one anchored entry per child, or the supplied operation and parameter help."""
+    if len(case.argv) < 4:
+        prefix = case.argv[:-1]
+        for word in case.help:
+            path = r"\s+".join(map(re.escape, [*prefix, word]))
+            pattern = re.compile(
+                r"^\s*(?:[-*]\s+)?(?:(?:bdp?|\S+/bdp?)\s+)?(?:"
+                + path
+                + "|"
+                + re.escape(word)
+                + r")(?=\s|$|:)"
+            )
+            entries = [
+                line[m.end() :].strip(" \t:-–—")
+                for line in text.splitlines()
+                if (m := pattern.match(line))
+            ]
+            if len(entries) != 1 or not entries[0]:
+                return False
+        return True
+    normalized = " ".join(text.split())
+    for token in case.help:
+        if not re.search(r"(?<![\w-])" + re.escape(token) + r"(?![\w-])", normalized):
+            return False
+    return True
+
+
+def sweep(operations, cases):
+    """Independently walk the public paths and each reachable flag spelling."""
+    from .reflected import PATHS
+
+    binding = operations[0]["metadata"][PATHS][0]["words"][0]
+    yield Case("sweep-root.help", ["--help"], help=(binding,))
+    yield Case("sweep-package.help", [binding, "--help"], help=("check",))
+    yield Case(
+        "sweep-group.help",
+        [binding, "check", "--help"],
+        help=tuple(o["body"]["memberName"].split("/")[-1] for o in operations),
+    )
+    for row in operations:
+        words = row["metadata"][PATHS][0]["words"]
+        target = row["id"]["id"]
+        label = words[-1]
+        expected = [row["body"]["about"], label]
+        for param in row["body"]["signature"]["parameters"]:
+            if not param.get("metadata", {}).get("extern.cli", {}).get("hidden"):
+                expected.extend([param["about"], *spellings(param)])
+        if label not in TYPES:
+            yield Case(
+                f"sweep-{label}.help", words + ["--help"], help=tuple(expected), profile="leaf"
+            )
+        else:
+            next(c for c in cases if c.name == label + ".help").help = tuple(expected)
+        for ordinal, param in enumerate(row["body"]["signature"]["parameters"]):
+            name = param["name"]
+            flags = spellings(param)
+            for index, flag in enumerate(flags):
+                # Pick the shortest explicitly projected success, never a generic Call.
+                matches = [
+                    c
+                    for c in cases
+                    if c.target == target
+                    and c.argv[: 2 + len(words)] == JSON + words
+                    and c.exit == 0
+                    and any(t.partition("=")[0] == flag for t in c.argv)
+                ]
+                if not matches:
+                    matches = [
+                        c
+                        for c in cases
+                        if c.target == target
+                        and c.argv[: len(words)] == words
+                        and c.exit == 0
+                        and any(t.partition("=")[0] == flag for t in c.argv)
+                    ]
+                if not matches:
+                    raise ValueError(f"No positive for {label} {flag}")
+                choice = min(matches, key=lambda c: len(c.argv))
+                root = f"sweep-{label}-{ordinal}-{index}"
+                argv = choice.argv
+                if argv[-2:] == JSON:
+                    argv = JSON + argv[:-2]
+                site = dict(target=target, flag=flag, parameter=name, words=words)
+                yield replace(choice, name=root + ".typed", argv=argv, site=site)
+                # A separate recognized flag cannot supply an operand. Boolean
+                # flags instead get an explicitly invalid value.
+                pos = next(i for i, a in enumerate(argv) if a.partition("=")[0] == flag)
+                if param["type"] == {"kind": "scalar", "of": "bool"}:
+                    bad = argv[:pos] + [flag + "=invalid"] + argv[pos + 1 :]
+                else:
+                    if "=" in argv[pos]:
+                        bad = argv[:pos] + [flag] + argv[pos + 1 :]
+                    else:
+                        bad = argv[:pos] + [flag] + argv[pos + 2 :]
+                yield Case(root + ".invalid", bad, exit=1, site=site)
