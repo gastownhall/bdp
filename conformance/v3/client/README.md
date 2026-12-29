@@ -21,7 +21,11 @@ Use a new output directory for each run. Retain all eight JSON reports.
 
 * Each binary connects to a disposable peer on each mount. A randomized
   package tests help at each depth, a default nested command, an override,
-  aliases, hidden commands, missing arguments and missing placement.
+  aliases, hidden commands, missing arguments and an unresolved command.
+  A second inventory omits all resolved paths. The client must discover
+  ordinary Package records, follow a renamed binding to the same opaque
+  target, and reject mismatched authority, definition pin or member ID.
+  No authored hints are needed on the nested operation or its package.
   The sibling command uses nested arrays, a named query type and a
   collection of records. Its help must include the parameter descriptions
   even if a client cannot yet execute that signature.
@@ -32,7 +36,9 @@ Use a new output directory for each run. Retain all eight JSON reports.
   The peer then changes the binding and installed ID without reconnecting.
   A successful command must reach the advertised Operation ID exactly once.
 * Each live provider must expose a visible non-Core operation. The check
-  compares published placements in the index and whole reads. This does
+  compares the index with whole reads and the independent plan. When
+  resolved paths are absent it derives them from the ordinary Package
+  binding, relative member name and any authored hints. This does
   not prove an end-to-end domain Call against that provider.
 
 Supply an independently prepared installation plan, never a copy of the

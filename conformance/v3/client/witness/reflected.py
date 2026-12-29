@@ -10,7 +10,7 @@ import threading
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 from uuid import uuid4
 
 from .projected import invocation, unique
@@ -122,6 +122,19 @@ def fixture(binding, address):
 
 def inventory(binding, address, label):
     """Change placement between processes while keeping the saved service."""
+    if label.startswith("auto-"):
+        # No service CLI metadata. Neither the binding nor the caller's address
+        # can be recovered by splitting an installed ID.
+        rows = fixture(binding, address)[1:]
+        for row in rows:
+            del row["metadata"][PATHS]
+            if not row["metadata"]:
+                del row["metadata"]
+        if label == "auto-default":
+            return rows[:2]  # Neither Operation nor Package has any CLI metadata.
+        if label == "auto-empty":
+            rows[1]["metadata"] = {PATHS: []}
+        return rows
     if label.startswith("rebound"):
         return fixture(binding + "new", address + "new")[1:]
     rows = fixture(binding, address)
@@ -147,6 +160,28 @@ def inventory(binding, address, label):
     return rows[1:]
 
 
+def package(binding, rows, label):
+    members = {r["body"]["memberName"]: dict(id=r["id"]["id"]) for r in rows}
+    if label == "auto-wrong-id":
+        members["notes/audit/asOf"]["id"] = "actions/other"
+    return dict(
+        id=dict(id="bindings/local"),
+        authority=MODEL,
+        type="Package",
+        storageClass="intrinsic",
+        body=dict(
+            name=binding + ("changed" if label.startswith("auto-rebind") else "local"),
+            definition=dict(id="definitions/survey", rev="v0" if label == "auto-pin" else "v1"),
+            version="1.0.0",
+            imports={},
+            members=members,
+            packageAuthority="urn:example:unrelated"
+            if label == "auto-authority"
+            else "urn:example:survey:1",
+        ),
+    )
+
+
 def peer(binding, address, result, version, mount, events):
     class Handler(BaseHTTPRequestHandler):
         timeout = 4
@@ -158,6 +193,10 @@ def peer(binding, address, result, version, mount, events):
         def handle_request(self):
             rows = inventory(binding, address, self.label)
             points = {r["id"]["id"]: r for r in rows}
+            packages = []
+            if self.label.startswith("auto-"):
+                packages.append(package(binding, rows, self.label))
+                points["bindings/local"] = packages[0]
             path = urlsplit(self.path)
             route = path.path.removeprefix(mount) if path.path.startswith(mount) else None
             event = dict(
@@ -175,8 +214,12 @@ def peer(binding, address, result, version, mount, events):
                     body = dict(version=version, about="Sample service.")
                 elif route == "-/capabilities":
                     body = CAPS
-                elif route in ("-/types", "-/operations"):
+                elif route in ("-/types", "-/operations") or (
+                    route == "-/list" and parse_qs(path.query).get("includeSystem") == ["true"]
+                ):
                     items = rows if route == "-/operations" else []
+                    if route == "-/list" and parse_qs(path.query).get("type") == ["Package"]:
+                        items = packages
                     page = (
                         "bdp=page" in self.headers.get("Accept", "")
                         or "bdp-format=page" in path.query
@@ -184,8 +227,6 @@ def peer(binding, address, result, version, mount, events):
                     body = dict(items=items) if page else items
                 elif route in points:
                     body = points[route]
-                elif route == "-/list" and "includeSystem=true" in path.query:
-                    body = []  # Package and definition bodies are hidden.
                 if body is not None:
                     status, event["kind"] = 200, "discovery"
             elif self.command == "POST":
@@ -240,7 +281,7 @@ def cases(binding, address):
     yield "module", [binding, "notes", "--help"], ["audit"], ["as-of"], None
     yield "nested", leaf[:-1] + ["--help"], ["as-of"], [], None
     yield "leaf", leaf + ["--help"], ["--sample-name"], [], None
-    yield "structured", [binding, "duplicates", "--help"], ["--fields", "--where"], [], None
+    yield ("structured", [binding, "duplicates", "--help"], ["--fields", "--where"], [], None)
     yield "missing", leaf, [], [], None
     for label, words, target in [
         ("default", leaf, address),
@@ -256,10 +297,27 @@ def cases(binding, address):
             target,
         )
 
-    yield "unresolved", [binding, "orphan", "--sample-name", "rose quartz"], [], [], None
+    yield ("unresolved", [binding, "orphan", "--sample-name", "rose quartz"], [], [], None)
     flags = ["--output-format", "json"]
     sample = ["--sample-name", "rose quartz"]
-    yield "unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None
+    local = binding + "local"
+    auto = [local, *leaf[1:]]
+    yield "auto-root", ["--help"], [local, "weigh-sample"], [binding, "as-of"], None
+    yield (
+        "auto-tree",
+        [local, "--help"],
+        ["notes", "duplicates", "size", "weigh"],
+        ["measure", "private-measure", "as-of"],
+        None,
+    )
+    yield "auto-module", auto[:-1] + ["--help"], ["as-of"], [], None
+    yield ("auto-structured", [local, "duplicates", "--help"], ["--fields", "--where"], [], None)
+    yield "auto-default", flags + auto + sample, [], [], address
+    yield "auto-alias", flags + [local, "weigh"] + sample, [], [], "actions/measure"
+    yield ("auto-rebind", flags + [binding + "changed", *leaf[1:]] + sample, [], [], address)
+    for label in ("auto-empty", "auto-rebind-old", "auto-pin", "auto-authority", "auto-wrong-id"):
+        yield label, flags + auto + sample, [], [], None
+    yield ("unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None)
     yield "contradiction", flags + leaf + sample, [], [], None
     yield "contradiction-alt", flags + leaf[:-1] + ["conflict"] + sample, [], [], None
     yield (
@@ -269,14 +327,14 @@ def cases(binding, address):
         ["notes"],
         None,
     )
-    yield "contradiction-kept", flags + [binding, "size"] + sample, [], [], "actions/measure"
-    yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
+    yield ("contradiction-kept", flags + [binding, "size"] + sample, [], [], "actions/measure")
+    yield ("collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None)
     for label in ("collision", "collision-reversed"):
         yield label, flags + ["weigh-sample"] + sample, [], [], None
-    yield "collision-qualified", flags + [binding, "size"] + sample, [], [], "actions/measure"
+    yield ("collision-qualified", flags + [binding, "size"] + sample, [], [], "actions/measure")
     yield "rebound-help", ["--help"], [binding + "new"], [binding], None
     yield "rebound-old", flags + leaf + sample, [], [], None
-    yield "rebound", flags + [binding + "new", *leaf[1:]] + sample, [], [], address + "new"
+    yield ("rebound", flags + [binding + "new", *leaf[1:]] + sample, [], [], address + "new")
 
 
 def grade(case, observation, mount, version, result):
@@ -284,6 +342,11 @@ def grade(case, observation, mount, version, result):
     problems = []
     requests = observation["requests"]
     refusals = {
+        "auto-empty",
+        "auto-pin",
+        "auto-authority",
+        "auto-wrong-id",
+        "auto-rebind-old",
         "unresolved",
         "contradiction",
         "contradiction-alt",
@@ -292,6 +355,15 @@ def grade(case, observation, mount, version, result):
         "rebound-old",
     }
     allowed = (1, 3, 5) if label in refusals else (1,) if label == "missing" else (0,)
+    if label.startswith("auto-"):
+        discovery = [urlsplit(r["path"]) for r in requests if r["method"] == "GET"]
+        if not any(u.path == mount + "-/operations" for u in discovery) or not any(
+            u.path == mount + "-/list"
+            and parse_qs(u.query).get("type") == ["Package"]
+            and parse_qs(u.query).get("includeSystem") == ["true"]
+            for u in discovery
+        ):
+            problems.append("missing binding discovery")
     if observation["exit"] not in allowed:
         problems.append("exit")
     apps = [r for r in requests if r["kind"] == "application"]
@@ -308,7 +380,7 @@ def grade(case, observation, mount, version, result):
             "Measure a sample." not in text or "Sample to measure." not in text
         ):
             problems.append("operation and parameter help")
-        if label == "structured" and any(
+        if label in ("structured", "auto-structured") and any(
             phrase not in text
             for phrase in ("Find repeated samples.", "Field paths to compare.", "Choose samples.")
         ):
@@ -316,7 +388,7 @@ def grade(case, observation, mount, version, result):
         # Count entries rather than mentions in examples, descriptions or usage.
         prefix = case[1][:-1]
         for word in expected + absent:
-            if label in ("leaf", "structured"):
+            if label in ("leaf", "structured", "auto-structured"):
                 if word not in text:
                     problems.append("help " + word)
                 continue
@@ -408,6 +480,12 @@ def run(binary, mount, version=VERSION, invoke=invocation):
         version=version,
         binding=binding,
         operations=fixture(binding, address)[1:],
+        automatic=inventory(binding, address, "auto-tree"),
+        binding_records={
+            label: package(binding, inventory(binding, address, label), label)
+            for label in observations
+            if label.startswith("auto-")
+        },
         negative=fixture(binding, address)[0],
         contradictory=inventory(binding, address, "contradiction"),
         collision=inventory(binding, address, "collision"),
@@ -455,28 +533,78 @@ def provider(base, mount, version=VERSION, expected=None):
 
     outcome = dict(base=base, requests=checks)
     try:
-        outcome.update(check_paths(read("-/operations"), point, expected))
+        rows = read("-/operations")
+        bindings = []
+        if any(PATHS not in r.get("metadata", {}) for r in rows):
+            bindings = read("-/list?includeSystem=true&type=Package")
+        outcome.update(check_paths(rows, point, expected, bindings))
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as err:
         outcome.update(status="FAIL", detail=str(err))
     return outcome
 
 
-def check_paths(rows, point, expected=None):
+def inferred(row, bindings):
+    """Derive paths from ordinary visible Model data in the controlled installation."""
+    op = row["body"]
+    pin = op.get("definition")
+    if not isinstance(pin, dict) or any(
+        not isinstance(pin.get(k), str) or not pin[k].strip() for k in ("id", "rev")
+    ):
+        raise ValueError("need pinned definition ID and revision")
+    matches = [
+        p
+        for p in bindings
+        if p["type"] == "Package"
+        and p["authority"] == MODEL
+        and p["body"]["packageAuthority"] == op["packageAuthority"]
+        and p["body"]["definition"] == op["definition"]
+        and p["body"]["members"].get(op["memberName"], {}).get("id") == row["id"]["id"]
+    ]
+    if len(matches) != 1:
+        raise ValueError("no unique visible package binding")
+    package = matches[0]
+    package_hints = package.get("metadata", {}).get("extern.cli", {})
+    root = [package["body"]["name"]]
+    if "mount" in package_hints:
+        mount = package_hints["mount"]
+        if not isinstance(mount, str) or not mount.startswith("/"):
+            raise ValueError("expected absolute package mount")
+        root = [] if mount == "/" else mount[1:].split("/")
+    hints = row.get("metadata", {}).get("extern.cli", {})
+    relative = [
+        re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", word).lower() for word in op["memberName"].split("/")
+    ]
+    primary = hints["name"].split(" ") if "name" in hints else relative
+    spellings = [root + primary]
+    for alias in hints.get("aliases", []):
+        spellings.append(
+            ([] if alias.startswith("/") else root) + alias.removeprefix("/").split("/")
+        )
+    return [dict(words=words, outside=words[: len(root)] != root) for words in spellings]
+
+
+def check_paths(rows, point, expected=None, bindings=()):
     """A domain fixture is needed to qualify a provider beyond Core."""
     if not isinstance(rows, list):
         raise ValueError("expected Operations array")
     seen, domains, installed = set(), [], {}
     for row in rows:
         identifier = row["id"]["id"]
-        if not identifier or identifier in seen or row["type"] != "Operation":
+        if (
+            not identifier
+            or identifier in seen
+            or row["type"] != "Operation"
+            or row["authority"] != MODEL
+        ):
             raise ValueError("invalid or repeated operation")
         seen.add(identifier)
         hints = row.get("metadata", {}).get("extern.cli", {})
         if "modeOf" in hints:
             continue
-        paths = row.get("metadata", {}).get(PATHS)
+        metadata = row.get("metadata", {})
+        paths = metadata[PATHS] if PATHS in metadata else inferred(row, bindings)
         if not isinstance(paths, list) or not paths:
-            raise ValueError(f"{identifier}: missing {PATHS}")
+            raise ValueError(f"{identifier}: invalid {PATHS}")
         for placement in paths:
             words = placement["words"]
             if (
