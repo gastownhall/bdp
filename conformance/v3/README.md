@@ -1,5 +1,7 @@
 # V3 conformance
 
+Use the [seeded client harness](client/README.md) to check a single shipping executable without a provider.
+
 ## Choose the contract first
 
 The current [Protocol](../../specs/src/protocol.lumen.md#discovery-version)
@@ -64,10 +66,10 @@ python conformance/v3/ci.py model-combined
 ```
 
 Each suite runs in a separate process to isolate its imports. Skips fail
-the job. The minimum counts are 135 Issue, 76 client, 104 service and 20 provider
+the job. The minimum counts are 135 Issue, 86 client, 104 service and 20 provider
 checker tests, plus 29 Model tests per profile. See the [PR evidence rules](../quality/README.md#before-merging)
 for mapping changed specs to passing cases. Raise the corresponding minimum in `ci.py` when adding tests.
 
-The parallel [Python client job](../../python/README.md) runs a real
-projected CLI against the frozen client suite. Its evidence is separate
-from the harness self-tests and live provider qualification.
+The parallel [Python client job](../../python/README.md) checks the installed
+SDK, runs the current harness controls and exports the full expected inventory.
+Real product verdicts require invoking the suite on each candidate separately.

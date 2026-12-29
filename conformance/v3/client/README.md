@@ -1,4 +1,99 @@
-# Projected CLI conformance
+# Black-box CLI conformance
+
+Give the harness one trusted executable. It starts disposable loopback HTTP
+peers, creates temporary homes and working directories, invokes ordinary CLI
+commands and checks their traffic and JSON. No product service, database,
+repository history, login, shell evaluation or permanent configuration is
+required. Use a disposable runner. A private environment is not a sandbox
+for an untrusted executable.
+
+## Run from the repository root
+
+Use Python 3.11 or later. Make sure that the virtual environment provides
+`python3` on PATH.
+
+```sh
+python3.11 -m venv /tmp/cli-witness
+. /tmp/cli-witness/bin/activate
+python -m pip install -r conformance/v3/client/requirements.txt
+./bdp-conformance client --seed 812 --inventory > expected.json
+./bdp-conformance client --seed 812 --executable "$CLIENT" --output run
+./bdp-conformance client --executable "$CLIENT" --replay run/replay.json --output rerun
+```
+
+Set CLIENT to an absolute path to bd or bdp. Each output path must be fresh.
+Omit the seed for a new sample. Replay repeats both mounts and setup,
+including prior stateful commands. Ports, temporary paths and correlation
+IDs vary. Compare by case ID. The default full profile uses one seed.
+`--profile quick` is diagnostic and `--profile exhaustive` repeats full with
+three consecutive seeds. This is bounded sampling.
+
+The first selected BDP-Version chooses the wire token for the peer.
+The minimum is `0.2.3-rc.8.1.1`. A request without an initial selection
+gets the default (`--default-version`, initially `0.2.3-rc.8.1.2`).
+The peer confirms the selected version consistently. The suite does not
+inspect the executable's release number. It measures current CLI behavior
+even on an older compatible wire, so newer CLI features can fail there.
+8.1.1 uses its own public Model and Core authorities and 26 point records.
+Later numeric RC triples use the current generated fixture. A pass covers
+only the tested contracts, never future additions. Only use
+`--expect-version` to demand a specific wire token in a pinned job.
+
+## Product CI
+
+```sh
+python conformance/v3/client/product_ci.py --executable "$CLIENT" --output run-ci
+```
+
+The shared adoption job deliberately requires the current 8.1.2 wire and
+seed 812. It independently asks for the expected IDs before the run,
+checks both versions, the executable digest before and after, exact
+results and per-command observations. Archive the entire output directory
+even on failure. The general runner above keeps the version floor.
+
+The run returns 0 for all scheduled cases passing, 1 for discrepancies
+and 2 for incomplete or invalid evidence without an observed failure.
+Treat any other exit, absent report or missing ID as a failed gate.
+`inventory.json` identifies the expected cases. `report.json` contains the
+binary digest, selected versions, seed, profile, counts and result map.
+`discrepancies.json` indexes failures and blockers. Each mount contains
+observations with argv, requests, exit, stdout, stderr and errors. Core
+commands also record before, after and effect IDs. Missing prerequisite
+evidence is blocked. A passing harness control establishes no product grade.
+
+## Full profile contract
+
+The seed determines the transient argument lists, installed names, operation
+addresses, argument names, preview token and expected data. Each invocation
+runs without a shell. The peer serves Operations, Types, Packages, point
+reads and application routes. The oracle builds its expected cases before
+observing the client. It compares request counts, mount, verb, target,
+operands, typed JSON, status, process exit and rendered result. Read
+responses are programmed examples. The peer applies the tested edits and
+guards to disposable state. The product supplies no expected answers.
+
+| [CLI contract](../../../specs/src/bdp-cli.lumen.md) | Cases per mount | Observations |
+| --- | ---: | --- |
+| §§1, 7 | 19 | Connect, local status, malformed forms in separate workspaces, preservation, scope, indexes, clear and Core bootstrap |
+| §§2–4, 6, 8 | 229 | Generated operations, flags, help, references, repeated CSV, nested values, literal addresses, caller controls, invalid input, faults, cancellation and damaged responses |
+| §§3, 5, 6 | 375 | Seven ordered reads and guarded writes, 274 playtest cases, 70 modifier cases and 24 matched controls |
+| §§3, 6, 7 | 41 | Reflected paths, aliases, rebinding, collisions, structured search, GET and POST |
+| Total | 664 | Root and /v-bdp/ give 1,328 scheduled IDs |
+
+An unavailable explicit Core List on an intrinsic-only peer uses both a
+working intrinsic List there and an installed Core List elsewhere as
+controls. Disabled List selection leaves Show independent. Refusal checks
+reject application traffic, missing conflicting names where required and
+structured settlements on usage errors. A failed prerequisite edit blocks
+its dependent writes.
+
+The scope is synthetic executable behavior. Service persistence, authorized
+data visibility, browser behavior, presentation layout, Markdown and live
+feeds need separate evidence. The suite does not yet exhaust every hint,
+service-defined flag, stream or transfer mode. See [scope and gaps](COVERAGE.md).
+The former frozen RC6 client gate, adapters and lock are retired. They
+remain reproducible from BDP commit `01e9dd4fc` with its historical checkout.
+Service-side compatibility suites and archived scores remain separate.
 
 For RC8 use the [CLI exit matrix](EXITS.md) and the [Core capture check](#offline-core-cli-observations).
 For RC8.1.2 see the [CLI vectors](PLAYTEST_812.md) and
@@ -74,86 +169,6 @@ was detected. Only zero passes. Core-only stores block qualification.
 Repository CI runs harness controls without candidate products. Keep the
 protocol pin test current when advancing the peer to a new wire version.
 
-## RC6 profile
-
-This opt-in test harness runs public CLI binaries against disposable HTTP peers on loopback. It tests the frozen named Call profile at BDP commit `334454a4fbece71f7b3c6ec14532acecd91de4b7`. It reads that commit with `git show`. The working tree can be at another revision. A shallow clone must include the pinned commit.
-
-## Run
-
-Use Python 3.11, Git and a trusted executable for either client. Run from this directory. In a standalone copy, export `V3_BDP_REPO` with the absolute path of a BDP checkout that contains the commit.
-
-```sh
-tmp=$(mktemp -d)
-python3.11 -m venv "$tmp/env"
-. "$tmp/env/bin/activate"
-python -m pip install -r requirements.txt
-python -m unittest discover
-```
-
-The frozen suite’s two unit test files are also registered in the repository’s artifact shadow route. With the same virtual environment active, run them from the repository root using the pinned Node version.
-
-```sh
-node scripts/run-test-route.mjs artifact conformance/v3/client/witness/test_cli_package.py conformance/v3/client/witness/test_client_suite.py
-```
-
-Set `BD` and `BDP` to absolute paths of the executables to check. Omit either option to run just one client. Use a new output path for every run.
-
-```sh
-python -m witness.client_suite --bd "$BD" --bdp "$BDP" --out "$tmp/run"
-python -m witness.client_gate "$tmp/run"
-```
-
-Each command gets a fresh client directory, home, loopback peer and event file. The Go client connects before each command. Allow several minutes for the full run. Peer diagnostics go to the job log separately from HTTP events.
-
-The suite saves a JSON trace and a log per job, then writes `report.json`. It continues independent jobs after a failure. The gate checks trace hashes, case IDs, binary consistency and recorded verdicts against the same suite. Run it even if the suite reports failures.
-
-Both commands use exit 0 for a passing run, 1 for observed discrepancies, and 2 for invalid or incomplete evidence. Treat other abnormal termination as infrastructure failure. Preserve the full output directory. To compare builds with the same suite and profile, add `--compare "$tmp/run/report.json"` to a new suite invocation. Each selected job must have the same inventory as its baseline. Compare verdicts by case ID, since diagnostics can include ephemeral ports.
-
-## Coverage
-
-| Surface | Unfamiliar packages | Projection | JSON values and HTTP | Total |
-| --- | ---: | ---: | ---: | ---: |
-| bd package | 12 | 349 | 459 | 820 |
-| bd reflected | — | 357 | 459 | 816 |
-| bdp reflected | 12 | 357 | 459 | 828 |
-
-The 2,464 checks overlap. One defaulting bug can fail several cases. A run does not establish that a provider implements these operations.
-
-* **Unfamiliar packages** exercise discovery, help, missing arguments and omitted versus explicit booleans on two synthetic declarations.
-* **Projection** checks the exact Call target and named arguments, help, unknown flags, missing required inputs, root aliases, sources, scope encodings, ordered IDs and preview defaults. Each Go surface uses a disposable home and `bd connect`. Only `bd reflected` enables `BD_EXPERIMENTAL_PROPOSED`. The clients never contact a product server during these tests.
-* **JSON values** cover 90 generated successes and 356 optional-input cases. The latter exercise 276 individual optional parameters, with both values of 80 booleans. These examples check structural behavior. They do not model application state.
-* **HTTP** includes 13 cases for declared failure, fault, cancellation, unknown outcome, gateway and transport failures, pre-dispatch refusal and malformed envelopes. For settled calls the runner checks exit status and the Problem or Outcome body under section 10 of the pinned CLI specification. The JSON profile accepts a complete document on either output channel, including a Reply wrapping the Outcome. It checks for extra dispatches and changed retry keys.
-
-## Contract boundary
-
-The lock covers the public callable index, source, OpenAPI document and six offline schema bundles. The runner checks their hashes, resolves references locally, and verifies the type binding digest. It reconstructs normalized descriptors for projection, simplifying generic references and scalar constraints. The harness does not import a client or service implementation. The pinned profile retains required local scope as explicit null.
-
-A well-formed success envelope carrying a value outside its declared type is outside the verdict. This change leaves open whether clients should reject, preserve or otherwise handle that response. It adds no runtime schema fetching. Streaming, authentication, native application commands, production descriptor generation and live provider interoperability are separate concerns.
-
-## Focused usage checks
-
-From this directory run each applicable command with a trusted absolute executable path.
-These Python 3.11 checks use the standard library and run separately from frozen scoring.
-
-```sh
-python -m witness.usage bd-package "$BD"
-python -m witness.usage bd-asbuilt "$BD"
-python -m witness.usage bdp-reflected "$BDP"
-python -m witness.usage bdp-asbuilt "$BDP"
-python -m witness.usage bdp-direct "$BDP"
-```
-
-Each profile uses a disposable home and loopback fixture. The two asbuilt profiles
-serve legacy reflection. Use the package and reflected profiles for HTTP discovery.
-The peer grants a synthetic integer operation and returns a distinctive result.
-The first invocation must succeed and call it exactly once. A failed control
-blocks the profile. Each unknown command, unknown flag, missing value, extra
-argument and invalid value must then exit 1 with zero invocations and no JSON
-Problem. The direct profile also checks malformed filters, selectors and Call
-arguments. The report separates discovery traffic (including legacy reflection)
-from attempted operations and excludes initial Go connection setup. It checks
-usage behavior only, independent of provider authorization and argument encoding.
-
 ## Offline Core CLI observations
 
 Use this separate, opt-in check for [revision guards](https://github.com/gastownhall/bdp/issues/1146),
@@ -205,7 +220,7 @@ evidence. Neither the example nor a passing file establishes coverage.
 
 This narrow fixture leaves other routes, remote names, array conversion,
 cascade consent, direct Call defaults and full response validation outside
-the check. It leaves the frozen suite and its scores unchanged.
+the check. Historical scores stay unchanged.
 
 ### Offline RC8 delivery contrasts
 
@@ -238,4 +253,4 @@ to bd on its BDP route and bdp. Neither implementation earns credit here.
   can [settle as a JSON failure](../../../specs/src/protocol.lumen.md#call-format-selection).
   Do not synthesize frames from the request. Missing trace access blocks
   that comparison. Retired option usage produces no application traffic.
-  These examples do not grade native presentation or the frozen suite.
+  These examples do not grade native presentation or historical compatibility.
