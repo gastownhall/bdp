@@ -39,6 +39,30 @@ Later numeric RC triples use the current generated fixture. A pass covers
 only the tested contracts, never future additions. Only use
 `--expect-version` to demand a specific wire token in a pinned job.
 
+## Diagnose one observation
+
+```sh
+./bdp-conformance client --seed 812 --case 0-mounted/reflection.auto-search --executable "$CLIENT"
+./bdp-conformance client --executable "$CLIENT" --replay run/failures/0-mounted-reflection.auto-search.json
+```
+
+Use a scheduled ID from the inventory. The runner rebuilds the fixture and
+required setup or positive controls in fresh directories. The report grades
+the requested ID only. The supplied executable is always explicit. Recorded
+argv, binary paths and shell snippets in evidence never execute on replay.
+Keep the complete original run for failures dependent on earlier commands.
+
+* `summary.txt` groups outcomes by family and lists individual retest commands.
+* `requirements.json` tracks CLI source ranges, named clauses, options and
+  limitations. Source changes require review of this ledger.
+* `coverage.json` links related observations to each range. A passing example
+  alone cannot establish the entire range. See [coverage limits](COVERAGE.md).
+* `flags.json` indexes long option spellings in recorded argument vectors and
+  lists cited spellings absent from those vectors. Operands can look like flags.
+  Blocked rows may describe planned arguments only.
+* `failures/` and `discrepancies.json` retain the seed, evidence references
+  where observed, applicable source ranges and reasons for investigation.
+
 ## Product CI
 
 ```sh

@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
-from . import reflected
+from . import reflected, evidence
 from .contract import revision, VERSION
 from .generated import Case, JSON, generate
 from .loopback import Scope, parse, serve, empty_get, read_arguments, json_query
@@ -163,7 +163,7 @@ def write(path, obj):
         out.write("\n")
 
 
-def core_suite(binary, seed, mount, profile, version, folder):
+def core_suite(binary, seed, mount, profile, version, folder, focus=None):
     from .core_peer import Core, vectors, lifecycle, resource
     from .catalog import catalog
 
@@ -192,6 +192,12 @@ def core_suite(binary, seed, mount, profile, version, folder):
             return rows
         for c in lifecycle():
             if (
+                focus
+                and c.name != focus
+                and not (focus.startswith("write.") and c.name == "write.edit")
+            ):
+                continue
+            if (
                 c.name.startswith("write.")
                 and c.name != "write.edit"
                 and rows["write.edit"]["errors"]
@@ -208,7 +214,18 @@ def core_suite(binary, seed, mount, profile, version, folder):
             if c.name not in ("write.edit", "write.commit") and row["before"] != row["after"]:
                 row["errors"].append("unexpected effect")
 
-        for c in vectors(seed):
+        sequence = list(vectors(seed))
+        goal = next((c for c in sequence if c.name == focus), None)
+        for c in sequence:
+            if focus and c.name != focus:
+                if not goal or not goal.exit or c.exit:
+                    continue
+                key = route_key(vars(goal))
+                controls = {key}
+                if key == ("intrinsic", "core", "list"):
+                    controls.update([("intrinsic", "list"), ("select", "core", "list")])
+                if route_key(vars(c)) not in controls:
+                    continue
             if profile == "quick" and not c.name.endswith(
                 (".exact", ".number", ".sugar", ".guard0", ".commit", ".changed")
             ):
@@ -290,7 +307,17 @@ def bind_controls(rows):
             row["blocked"] = "missing positive for " + "/".join(key)
 
 
-def run_mount(binary, seed, mount, profile, folder, version):
+def positive(label):
+    family = label.partition(".")[0]
+    return {
+        "argument": "argument.json1",
+        "caller": "settlement.success",
+        "address": "address.ok0",
+        "usage": "usage.literal",
+    }.get(family, family + ".typed")
+
+
+def run_mount(binary, seed, mount, profile, folder, version, focus=None):
     binding, ops, cases = generate(seed, profile != "quick")
     scope = Scope(binding, ops, mount, version)
     rows = {}
@@ -301,7 +328,16 @@ def run_mount(binary, seed, mount, profile, folder, version):
         home.mkdir()
         work.mkdir()
 
+        selected = {focus, "connect"}
+        if focus:
+            if any(c.name == focus and c.exit == 1 for c in cases):
+                selected.add(positive(focus))
+            if focus.startswith(("connect.invalid", "unchanged")):
+                selected.update(["connect.setup" + focus[-1], "connect.invalid" + focus[-1]])
+
         def run(c):
+            if focus and c.name not in selected:
+                return None
             if c.name in rows:
                 raise ValueError(c.name)
             row = exercise(scope, binary, c, home, work)
@@ -329,6 +365,8 @@ def run_mount(binary, seed, mount, profile, folder, version):
             # An invalid connect may damage the save. Isolate each attempted
             # replacement from every other command and check it immediately.
             for i, case in enumerate(connection_cases(base)):
+                if focus and f"connect.setup{i}" not in selected:
+                    continue
                 with tempfile.TemporaryDirectory() as fresh:
                     home = Path(fresh) / "home"
                     work = Path(fresh) / "work"
@@ -341,6 +379,8 @@ def run_mount(binary, seed, mount, profile, folder, version):
                     run(Case(f"unchanged{i}", ["connect"], value=base))
         else:
             for c in cases:
+                if focus and c.name not in selected:
+                    continue
                 rows[c.name] = dict(blocked="connect", case=asdict(c))
     write(
         folder / "catalog.json",
@@ -352,18 +392,20 @@ def run_mount(binary, seed, mount, profile, folder, version):
         if key.startswith("connect."):
             continue
         if row["case"]["exit"] == 1:
-            prefix = key.split(".")[0]
-            control = {
-                "argument": "argument.json1",
-                "caller": "settlement.success",
-                "address": "address.ok0",
-                "usage": "usage.literal",
-            }.get(prefix, prefix + ".typed")
+            control = positive(key)
             if rows.get(control, {}).get("errors", True):
                 row["blocked"] = control
     if scope.version and not connect["errors"]:
-        rows.update(core_suite(binary, seed, mount, profile, scope.version, folder))
-        report = reflected.run(binary, mount, scope.version, seed=seed)
+        if not focus or focus.startswith(("read.", "write.", "core-", "control.", "modifier.")):
+            rows.update(core_suite(binary, seed, mount, profile, scope.version, folder, focus))
+    if scope.version and not connect["errors"] and (not focus or focus.startswith("reflection.")):
+        report = reflected.run(
+            binary,
+            mount,
+            scope.version,
+            seed=seed,
+            **({"only": focus.partition(".")[2]} if focus else {}),
+        )
         write(folder / "reflection.json", report)
         for label, row in report["observations"].items():
             rows["reflection." + label] = row
@@ -430,6 +472,7 @@ def main():
     p.add_argument("--replay", type=Path)
     p.add_argument("--default-version", default=VERSION)
     p.add_argument("--inventory", action="store_true")
+    p.add_argument("--case", help="one scheduled case ID and its setup controls")
     p.add_argument("--expect-version")
     args = p.parse_args()
     if args.replay:
@@ -440,12 +483,17 @@ def main():
             prior["default"],
         )
         args.expect_version = args.expect_version or prior.get("expected")
+        args.case = args.case or prior.get("case")
         if type(args.seed) != int or args.profile not in ("quick", "full", "exhaustive"):
             p.error("invalid replay")
     revision(args.default_version)
     if args.expect_version:
         revision(args.expect_version)
     manifest = inventory(args.seed, args.profile)
+    if args.case:
+        if args.case not in manifest["ids"]:
+            p.error("case outside inventory")
+        manifest["ids"] = [args.case]
     if args.inventory:
         print(json.dumps(manifest))
         return 0
@@ -456,6 +504,7 @@ def main():
     out = args.output or Path("results-" + secrets.token_hex(5))
     out.mkdir(parents=True, mode=0o700)
     config = dict(
+        case=args.case,
         expected=args.expect_version,
         seed=args.seed,
         profile=args.profile,
@@ -472,8 +521,17 @@ def main():
     for round_no in range(3 if args.profile == "exhaustive" else 1):
         for name, mount in [("root", "/"), ("mounted", "/v-bdp/")]:
             key = f"{round_no}-{name}"
+            if args.case and not args.case.startswith(key + "/"):
+                continue
+            focus = args.case.split("/", 1)[1] if args.case else None
             version, rows = run_mount(
-                binary, args.seed + round_no, mount, args.profile, out / key, args.default_version
+                binary,
+                args.seed + round_no,
+                mount,
+                args.profile,
+                out / key,
+                args.default_version,
+                focus,
             )
             versions[key] = version
             if args.expect_version and version != args.expect_version:
@@ -482,7 +540,11 @@ def main():
                     out / key / "version-error.json",
                     dict(expected=args.expect_version, actual=version),
                 )
+            if focus and focus in rows and rows["connect"].get("errors") and focus != "connect":
+                rows[focus]["blocked"] = "connect"
             for label, row in rows.items():
+                if focus and label != focus:
+                    continue
                 status = (
                     "BLOCKED"
                     if row.get("blocked") or row.get("exit", 0) is None
@@ -492,6 +554,7 @@ def main():
                 if status != "PASS":
                     problems[key + "/" + label] = dict(
                         status=status,
+                        dimensions=evidence.dimensions(row),
                         reason=row.get("blocked") or row.get("errors") or ["no process exit"],
                         argv=row.get("argv", row.get("case", {}).get("argv")),
                         evidence=key + "/observations.json",
@@ -505,6 +568,7 @@ def main():
         if name not in summary:
             problems[name] = dict(status="BLOCKED", reason="prerequisite failed")
             summary[name] = "BLOCKED"
+    evidence.summarize(out, config, summary, problems, write)
     write(out / "discrepancies.json", problems)
     counts = Counter(summary.values())
     write(out / "report.json", dict(config, versions=versions, counts=counts, results=summary))
