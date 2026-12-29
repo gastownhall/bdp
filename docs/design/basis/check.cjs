@@ -361,6 +361,10 @@ try {
   for (const name of ["PackageMember", "BeadType", "Operation"]) {
     original[name].properties.definition = { $ref: "#/$defs/ResourceRef" };
   }
+  // The original contract retains the escape hatch for historical replay.
+  assert.ok(Object.hasOwn(original, "JsonSchemaSource"));
+  assert.ok(!Object.hasOwn(split, "JsonSchemaSource"));
+  delete original.JsonSchemaSource;
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -393,7 +397,7 @@ try {
   const graphChild = (refines) =>
     validate("BeadType")({
       memberName: "Leaf",
-      bodySchema: { kind: "record", properties: [], open: false },
+      bodySchema: { kind: "record", properties: [] },
       refines,
     }) && refines.kind === "type-ref";
   assert.ok(graphChild(named));
