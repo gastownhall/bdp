@@ -511,5 +511,16 @@
       ],
       "scope": "Errors, Outcomes, no-dispatch and interrupted settlement. Stress covers zero-count ImportReport. Nonempty import and live streams separate."
     }
-  ]
+  ],
+  "refusalOnly": {
+    "--actor-roles": "Forbidden actor alias",
+    "--id-root": "Retired projected ID input",
+    "--kind": "No top-level type alias",
+    "--output-mode": "Retired format spelling",
+    "--principal": "Forbidden actor alias",
+    "--principals": "Forbidden actor alias",
+    "--requested-id": "No projected constructor spelling",
+    "--select": "Projected option retired. Generic Call still uses select as an argument.",
+    "--show": "Local connect has no such switch"
+  }
 }

@@ -242,7 +242,7 @@ def sweep(operations, cases):
                 if argv[-2:] == JSON:
                     argv = JSON + argv[:-2]
                 site = dict(target=target, flag=flag, parameter=name, words=words)
-                yield replace(choice, name=root + ".typed", argv=argv,site=site)
+                yield replace(choice, name=root + ".typed", argv=argv, site=site)
                 # A separate recognized flag cannot supply an operand. Boolean
                 # flags instead get an explicitly invalid value.
                 pos = next(i for i, a in enumerate(argv) if a.partition("=")[0] == flag)
@@ -250,4 +250,4 @@ def sweep(operations, cases):
                     bad = argv[:pos] + [flag + "=invalid"] + argv[pos + 1 :]
                 else:
                     bad = argv[:pos] + [flag] + argv[pos + 2 :]
-                yield Case(root + ".invalid", bad, exit=1,site=site)
+                yield Case(root + ".invalid", bad, exit=1, site=site)

@@ -33,6 +33,13 @@ sampling. The shared product gate stays on the original full profile.
 ./bdp-conformance client --seed 812 --profile stress --executable "$CLIENT" --output pressure
 ```
 
+Stress reads each generated operation path and parameter declaration.
+It enumerates derived long options, explicit names, aliases, short options
+and file sources. For each it schedules a positive control and a malformed
+invocation using the same spelling on that command. A missing positive
+fixture stops generation. An unsuccessful positive blocks credit for a
+refusal. The final positional rest parameter has no option.
+
 Stress includes typed input and returned value boundaries, positional and
 named inputs, aliases, CSV and file sources, explicit targets, duplicate
 guards, conflicting preview switches and repeated patch operands. For
@@ -74,7 +81,9 @@ Keep the complete original run for failures dependent on earlier commands.
   alone cannot establish the entire range. See [coverage limits](COVERAGE.md).
 * `flags.json` indexes long option spellings in recorded argument vectors and
   lists cited spellings absent from those vectors. Operands can look like flags.
-  Blocked rows may describe planned arguments only.
+  Blocked rows may describe planned arguments only. `sites` pairs the
+  generated operand checks by command, target, parameter and spelling.
+  `refusalOnly` explains forbidden projected or retired options.
 * `failures/` and `discrepancies.json` retain the seed, evidence references
   where observed, applicable source ranges and reasons for investigation.
 

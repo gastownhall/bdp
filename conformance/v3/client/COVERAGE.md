@@ -3,7 +3,13 @@
 Use the [runner](README.md) and retain the inventory for the actual seed.
 The following maps the named requirements of the [CLI specification](../../../specs/src/bdp-cli.lumen.md)
 to evidence. A family name identifies a test surface. Check each result
-before claiming coverage. A partial row requires additional cases before
+before claiming coverage. The stress inventory covers the 54 long option
+spellings cited by the CLI source. Nine have no permitted positive in the
+tested context. The remaining 45 occur on successful and adverse schedules.
+This lexical check detects omissions. It cannot identify which argument
+caused a failure. For generated operations the independent declaration
+walk pairs 44 option sites per mount with a successful and malformed input
+and verifies each actual dispatch separately. A partial row requires additional cases before
 claiming the whole clause.
 
 | Clause | Evidence and limits |

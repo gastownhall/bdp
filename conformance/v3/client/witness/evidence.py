@@ -66,7 +66,8 @@ def covered(label, rule):
 
 
 def summarize(out, config, summary, problems, write):
-    rules = requirements()["rules"]
+    ledger = requirements()
+    rules = ledger["rules"]
     by_clause = {}
     grouped = defaultdict(Counter)
     for name, status in summary.items():
@@ -102,7 +103,13 @@ def summarize(out, config, summary, problems, write):
                 flags[flag][bucket].append([key, summary[key]])
     cited = {flag for rule in rules for flag in rule["flags"]}
     write(
-        out / "flags.json", dict(occurrences=flags, sites=sites, absent=sorted(cited - set(flags)))
+        out / "flags.json",
+        dict(
+            occurrences=flags,
+            sites=sites,
+            refusalOnly=ledger["refusalOnly"],
+            absent=sorted(cited - set(flags)),
+        ),
     )
     failures = out / "failures"
     failures.mkdir()
