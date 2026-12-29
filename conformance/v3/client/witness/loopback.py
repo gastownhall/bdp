@@ -111,6 +111,13 @@ class Handler(BaseHTTPRequestHandler):
         )
         scope.events.append(event)
         try:
+            if self.command == "GET":
+                if not empty_get(event):
+                    raise ValueError("GET body framing")
+                if event["path"].split("?")[0].endswith("/-/call"):
+                    event["query"] = parse_qs(
+                        url.query, keep_blank_values=True, strict_parsing=True, errors="strict"
+                    )
             selected = select(version, scope.version or scope.default)
             if scope.version and selected != scope.version or not url.path.startswith(scope.mount):
                 raise ValueError("version or mount drift")
@@ -152,10 +159,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if scope.version:
             self.send_header("BDP-Version", scope.version)
+        if event.get("correlation"):
+            for field in ("BDP-Call-Id", "BDP-Cause"):
+                self.send_header(field, compact(event["correlation"]))
         self.send_header("Vary", "Accept, BDP-Version")
         media = (
             "application/problem+json"
-            if status >= 400 and "outcome" not in body
+            if status >= 400 and "outcome" not in body and not event.get("correlation")
             else "application/json"
         )
         self.send_header("Content-Type", media + (";bdp=page" if event.get("page") else ""))
@@ -180,3 +190,41 @@ def serve(scope):
         finally:
             server.shutdown()
             worker.join()
+
+
+def empty_get(event):
+    headers = event.get("headers", [])
+    lengths = [v for k, v in headers if k.lower() == "content-length"]
+    return (
+        lengths in ([], ["0"])
+        and not any(k.lower() == "transfer-encoding" for k, v in headers)
+        and event.get("body") is None
+        and not event.get("raw")
+    )
+
+
+def read_arguments(query):
+    """Bind only query-expressible parameters of the installed Show and List."""
+    if any(len(values) != 1 for values in query.values()):
+        raise ValueError("duplicate read control or operand")
+    if "bdp-args" in query:
+        if set(query) != {"bdp-args"}:
+            raise ValueError("mixed argument encoding")
+        args = parse(query["bdp-args"][0], exact=True)
+        if not isinstance(args, dict):
+            raise ValueError("expected arguments object")
+        return args
+    args = {}
+    for key, (value,) in query.items():
+        if key == "target":
+            name, at, rev = value.partition("@")
+            args[key] = {"id": name}
+            if at:
+                args[key]["rev"] = rev
+        elif key in ("limit", "includeSystem"):
+            args[key] = parse(value)
+            if type(args[key]) != (int if key == "limit" else bool):
+                raise ValueError("invalid typed query")
+        else:
+            raise ValueError("unsupported ordinary read argument")
+    return args

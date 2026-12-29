@@ -312,5 +312,139 @@ class ProductGate(unittest.TestCase):
                 verify()
 
 
+class Review(unittest.TestCase):
+    def test_independent_inventory(self):
+        import product_ci as gate
+        from .qualify import inventory
+
+        manifest = inventory(812, "full")
+        for replacement in ("", "reflection.fabricated"):
+            ids = [i for i in manifest["ids"] if not i.endswith("/reflection.auto-search-missing")]
+            if replacement:
+                ids.extend(m + "/" + replacement for m in gate.MOUNTS)
+            with self.assertRaisesRegex(ValueError, "required case IDs"):
+                gate.inventory(json.dumps(dict(manifest, ids=sorted(ids))))
+
+    def test_modifier_controls(self):
+        from .qualify import bind_controls
+        from .modifiers import modifiers
+
+        for prefix in ("modifier.update.", "modifier.core.update."):
+            for flag in (
+                "--replace-properties",
+                "--set-property",
+                "--unset-property",
+                "--patch-properties",
+                "--replace-metadata",
+                "--unset-metadata",
+            ):
+                rows = {
+                    c.name: dict(
+                        case=vars(c),
+                        exit=c.exit,
+                        errors=["unknown"] if not c.exit and flag in c.argv else [],
+                    )
+                    for c in modifiers()
+                }
+                bind_controls(rows)
+                affected = [
+                    r
+                    for k, r in rows.items()
+                    if k.startswith(prefix) and r["exit"] == 1 and flag in r["case"]["argv"]
+                ]
+                self.assertTrue(affected)
+                for r in affected:
+                    self.assertIn(flag, r["blocked"])
+
+    def test_bodyless_read(self):
+        from .core_peer import lifecycle, Core
+        from http.client import HTTPConnection
+        from contextlib import closing
+        from urllib.parse import urlsplit
+
+        for mount in ("/", "/v-bdp/"):
+            c = next(lifecycle())
+            peer = Core(mount, VERSION, 812)
+            peer.prepare(c)
+            peer.case = c
+            with serve(peer) as base:
+                for data, accept in [
+                    (None, "application/json"),
+                    (b"{}", "application/json"),
+                    (None, "text/markdown"),
+                ]:
+                    with closing(HTTPConnection(urlsplit(base).netloc, timeout=3)) as conn:
+                        conn.request(
+                            "GET",
+                            mount + "item",
+                            body=data,
+                            headers={"Accept": accept, "BDP-Version": VERSION},
+                        )
+                        response = conn.getresponse()
+                        body = response.read()
+                        self.assertEqual(response.status, 400 if data else 200)
+                    obs = dict(requests=peer.events[-1:], exit=0, stdout=body.decode(), stderr="")
+                    self.assertEqual(
+                        bool(grade(c, obs, mount, VERSION)),
+                        bool(data or accept != "application/json"),
+                    )
+
+    def test_safe_read(self):
+        from .core_peer import lifecycle, Core, vectors
+        from .loopback import read_arguments
+        from urllib.request import Request, urlopen
+        from urllib.parse import urlencode
+
+        for mount in ("/", "/v-bdp/"):
+            for c in [
+                list(lifecycle())[1],
+                next(x for x in vectors(812) if x.name == "core-vector.core.show.sugar"),
+            ]:
+                peer = Core(mount, VERSION, 812)
+                peer.prepare(c)
+                peer.case = c
+                with serve(peer) as base:
+                    url = (
+                        base
+                        + c.target
+                        + "/-/call?"
+                        + urlencode({"bdp-args": json.dumps(c.arguments)})
+                    )
+                    with urlopen(
+                        Request(
+                            url, headers={"Accept": "application/json", "BDP-Version": VERSION}
+                        ),
+                        timeout=4,
+                    ) as reply:
+                        self.assertEqual(
+                            json.loads(reply.headers["BDP-Cause"]),
+                            json.loads(reply.headers["BDP-Call-Id"]),
+                        )
+                        obs = dict(
+                            requests=peer.events, exit=0, stdout=reply.read().decode(), stderr=""
+                        )
+                    self.assertEqual(grade(c, obs, mount, VERSION), [])
+                    event = peer.events[0]
+                    event.pop("correlation")
+                    self.assertIn("correlation", grade(c, obs, mount, VERSION))
+                    event["query"]["limit"] = ["1"]
+                    self.assertIn("request", grade(c, obs, mount, VERSION))
+        self.assertEqual(
+            read_arguments({"limit": ["1"], "includeSystem": ["false"]}),
+            {"limit": 1, "includeSystem": False},
+        )
+        self.assertEqual(
+            read_arguments({"target": ["item@r@1"]}), {"target": {"id": "item", "rev": "r@1"}}
+        )
+        for query in (
+            {"limit": ["false"]},
+            {"limit": ["1", "2"]},
+            {"bdp-args": ["[]"]},
+            {"bdp-format": ["json"]},
+        ):
+            with self.assertRaises(ValueError):
+                read_arguments(query)
+
+
 if __name__ == "__main__":
     unittest.main()

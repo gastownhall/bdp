@@ -66,7 +66,7 @@ python conformance/v3/ci.py model-combined
 ```
 
 Each suite runs in a separate process to isolate its imports. Skips fail
-the job. The minimum counts are 135 Issue, 86 client, 104 service and 20 provider
+the job. The minimum counts are 135 Issue, 90 client, 104 service and 20 provider
 checker tests, plus 29 Model tests per profile. See the [PR evidence rules](../quality/README.md#before-merging)
 for mapping changed specs to passing cases. Raise the corresponding minimum in `ci.py` when adding tests.
 

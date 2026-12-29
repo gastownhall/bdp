@@ -5,7 +5,7 @@ from .contract import paired
 
 
 from .generated import Case, JSON, compact, token
-from .loopback import Scope
+from .loopback import Scope, read_arguments
 from .playtest_812 import cases, population
 from .rc8_exits import problem
 from .reflected import MODEL
@@ -55,9 +55,16 @@ def vectors(seed):
         for profile in ("membership-changed", "modifiers"):
             yield Case(
                 "control." + ".".join(prefix + [profile]),
-                JSON + prefix + ["delete", "item"],
+                JSON
+                + prefix
+                + ["delete", "item"]
+                + (["--if-revision", "r7"] if profile == "modifiers" else []),
                 "sys/packages/core/delete",
-                {"target": {"id": "item"}, "dryRun": True},
+                {
+                    "target": {"id": "item"},
+                    "dryRun": True,
+                    **({"ifRevision": "r7"} if profile == "modifiers" else {}),
+                },
                 profile=profile,
             )
     opaque = "proof+/=" + token(seed, "guard")
@@ -331,6 +338,19 @@ class Core(Scope):
         ):
             event["application"] = True
             return self.answer("show" if route == "item" else "list", {}, True)
+        if event["method"] == "GET" and route.endswith("/-/call"):
+            event["application"] = True
+            for op in self.operations:
+                if route != op["id"]["id"] + "/-/call":
+                    continue
+                name = op["body"]["memberName"]
+                if not op["body"].get("safe") or name not in ("show", "list"):
+                    raise ValueError("unsafe GET")
+                args = read_arguments(event["query"])
+                status, reply = self.answer(name, args, False)
+                event["correlation"] = reply["callId"]
+                return status, reply["outcome"]
+            raise ValueError("unknown read")
         if event["method"] == "POST" and route.endswith("/-/call"):
             event["application"] = True
             for op in self.operations:

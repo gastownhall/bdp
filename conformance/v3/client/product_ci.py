@@ -60,6 +60,10 @@ def inventory(raw):
         "reflection.auto-search-limit",
     ):
         require(name in by_mount["0-root"], "missing mandatory case " + name)
+    expected = "7d4ce527d8565cf05960606987d699f2de7aa5aede0152a3e148ead344ea1965"
+    require(
+        hashlib.sha256("\n".join(ids).encode()).hexdigest() == expected, "required case IDs changed"
+    )
     return ids
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import reflected
 from .contract import revision, VERSION
 from .generated import Case, JSON, generate
-from .loopback import Scope, parse, serve
+from .loopback import Scope, parse, serve, empty_get, read_arguments
 from .process import invocation
 from .rc8_exits import diagnostic
 
@@ -41,7 +41,8 @@ def grade(c, obs, mount, version):
     if obs["exit"] != c.exit:
         errors.append("exit")
     if any(
-        r.get("invalid")
+        (r["method"] == "GET" and not empty_get(r))
+        or r.get("invalid")
         or r["version"] != [version]
         and not (r["path"] == mount and not r["version"])
         for r in requests
@@ -54,11 +55,31 @@ def grade(c, obs, mount, version):
     if c.target and apps:
         a = apps[0]
         route = mount + quote(c.target, safe="/-") + ("/-/call" if c.method == "POST" else "")
-        if (a["method"], a["path"].split("?")[0], a["query"]) != (c.method, route, c.query):
+        safe_get = (
+            a["method"] == "GET"
+            and c.method == "POST"
+            and not c.fields
+            and c.target
+            in ("sys/packages/core/show", "sys/packages/core/list", "actions/show", "actions/list")
+        )
+        if a["path"].split("?")[0] != route or (
+            not safe_get and (a["method"] != c.method or a["query"] != c.query)
+        ):
             errors.append("binding")
+        accepts = [v for k, v in a.get("headers", []) if k.lower() == "accept"]
+        if a["accept"] != "application/json" or len(accepts) > 1:
+            errors.append("accept")
         if c.method == "POST":
             expected = dict(arguments=c.arguments, outputFormat="json", **c.fields)
-            actual = parse(a["raw"], exact=True) if "raw" in a else a.get("body")
+            if safe_get:
+                if not a.get("correlation"):
+                    errors.append("correlation")
+                try:
+                    actual = dict(arguments=read_arguments(a["query"]), outputFormat="json")
+                except ValueError:
+                    actual = None
+            else:
+                actual = parse(a["raw"], exact=True) if "raw" in a else a.get("body")
             if not same(actual, expected):
                 if c.name.endswith(".before"):
                     expected["arguments"] = {"where": list(reversed(c.arguments["where"]))}
@@ -66,8 +87,6 @@ def grade(c, obs, mount, version):
                     errors.append("request")
             if any(k.lower() == "if-match" for k, v in a.get("headers", [])):
                 errors.append("HTTP guard")
-            if a["accept"] != "application/json":
-                errors.append("accept")
         if a["status"] != c.status:
             errors.append("settlement")
     out, err = obs["stdout"], obs["stderr"]
@@ -243,6 +262,26 @@ def bind_controls(rows):
             valid = ("intrinsic", "list") in positives and ("select", "core", "list") in positives
         else:
             valid = key in positives
+        if valid and label.startswith("modifier."):
+            # Flags invalid for Create by definition have no same-verb positive.
+            forbidden = (
+                {"--replace-properties", "--patch-metadata", "--unset-property", "--include"}
+                if key[-1] == "create"
+                else set()
+            )
+            needed = set(row["case"]["argv"][2:]) - forbidden
+            flags = {word for word in needed if word.startswith("--")}
+            for other in rows.values():
+                if (
+                    not other.get("blocked")
+                    and not other["errors"]
+                    and not other["exit"]
+                    and other["case"]["target"]
+                    and route_key(other["case"]) == key
+                ):
+                    flags.difference_update(other["case"]["argv"][2:])
+            if flags:
+                row["blocked"] = "missing positive for " + ", ".join(sorted(flags))
         if not valid:
             row["blocked"] = "missing positive for " + "/".join(key)
 
