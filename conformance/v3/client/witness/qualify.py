@@ -163,6 +163,16 @@ def write(path, obj):
         out.write("\n")
 
 
+def core_cases(seed, profile):
+    from .core_peer import vectors
+
+    yield from vectors(seed)
+    if profile in ("stress", "exhaustive"):
+        from .boundaries import core
+
+        yield from core()
+
+
 def core_suite(binary, seed, mount, profile, version, folder, focus=None):
     from .core_peer import Core, vectors, lifecycle, resource
     from .catalog import catalog
@@ -214,7 +224,7 @@ def core_suite(binary, seed, mount, profile, version, folder, focus=None):
             if c.name not in ("write.edit", "write.commit") and row["before"] != row["after"]:
                 row["errors"].append("unexpected effect")
 
-        sequence = list(vectors(seed))
+        sequence = list(core_cases(seed, profile))
         goal = next((c for c in sequence if c.name == focus), None)
         for c in sequence:
             if focus and c.name != focus:
@@ -311,6 +321,7 @@ def positive(label):
     family = label.partition(".")[0]
     return {
         "argument": "argument.json1",
+        "array": "array.related",
         "caller": "settlement.success",
         "address": "address.ok0",
         "usage": "usage.literal",
@@ -318,7 +329,9 @@ def positive(label):
 
 
 def run_mount(binary, seed, mount, profile, folder, version, focus=None):
-    binding, ops, cases = generate(seed, profile != "quick")
+    binding, ops, cases = generate(
+        seed, profile != "quick", stress=profile in ("stress", "exhaustive")
+    )
     scope = Scope(binding, ops, mount, version)
     rows = {}
     folder.mkdir()
@@ -328,6 +341,8 @@ def run_mount(binary, seed, mount, profile, folder, version, focus=None):
         home.mkdir()
         work.mkdir()
 
+        if profile in ("stress", "exhaustive"):
+            (work / "body fixture.txt").write_bytes("white space λ".encode())
         selected = {focus, "connect"}
         if focus:
             if any(c.name == focus and c.exit == 1 for c in cases):
@@ -446,11 +461,16 @@ def inventory(seed, profile):
         ]
         for i, c in enumerate(connection_cases("base")):
             names.extend([c.name, f"connect.setup{i}", f"unchanged{i}"])
-        names.extend(c.name for c in generate(current, profile != "quick")[2])
+        names.extend(
+            c.name
+            for c in generate(
+                current, profile != "quick", stress=profile in ("stress", "exhaustive")
+            )[2]
+        )
         names.extend(c.name for c in lifecycle())
         names.extend(
             c.name
-            for c in vectors(current)
+            for c in core_cases(current, profile)
             if profile != "quick"
             or c.name.endswith((".exact", ".number", ".sugar", ".guard0", ".commit", ".changed"))
         )
@@ -484,7 +504,7 @@ def main():
         )
         args.expect_version = args.expect_version or prior.get("expected")
         args.case = args.case or prior.get("case")
-        if type(args.seed) != int or args.profile not in ("quick", "full", "exhaustive"):
+        if type(args.seed) != int or args.profile not in ("quick", "full", "stress", "exhaustive"):
             p.error("invalid replay")
     revision(args.default_version)
     if args.expect_version:

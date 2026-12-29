@@ -227,9 +227,9 @@ class Complete(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
             qualify, "exercise", simulate
         ), patch.object(qualify.reflected, "run", fake):
-            expected = qualify.inventory(812, "full")["ids"]
+            expected = qualify.inventory(812, "stress")["ids"]
             for key, mount in (("0-root", "/"), ("0-mounted", "/v-bdp/")):
-                _, rows = qualify.run_mount(None, 812, mount, "full", Path(tmp) / key, VERSION)
+                _, rows = qualify.run_mount(None, 812, mount, "stress", Path(tmp) / key, VERSION)
                 self.assertEqual(
                     sorted(key + "/" + k for k in rows),
                     [n for n in expected if n.startswith(key + "/")],

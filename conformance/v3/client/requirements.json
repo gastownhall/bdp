@@ -404,6 +404,7 @@
       "cases": [
         "reflection.",
         "array.",
+        "forms",
         "text.",
         "integer.",
         "number.",
@@ -478,6 +479,7 @@
       "cases": [
         "reflection.",
         "array.",
+        "forms",
         "text.",
         "read.",
         "write.",
