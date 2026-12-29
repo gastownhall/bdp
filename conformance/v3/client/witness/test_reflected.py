@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from .reflected import CAPS, PATHS, VERSION, cases, check_paths, fixture, grade, provider, run
 
 
-def control(binary, argv, home, cwd, *, require_unique=True):
+def control(binary, argv, home, cwd, *, require_unique=True, reject_inventory=False):
     """Minimal fixture consumer. Read the actual paths and follow the actual ID."""
     saved = home / "control"
     opener = build_opener(ProxyHandler({}))
@@ -43,6 +43,8 @@ def control(binary, argv, home, cwd, *, require_unique=True):
     paths = {}
     for row in rows:
         if require_unique and identities.count(row["id"]) != 1:
+            if reject_inventory:
+                return done(code=1)
             continue
         for placement in row["metadata"].get(PATHS, []):
             key = tuple(placement["words"])
@@ -90,7 +92,7 @@ class Reflection(unittest.TestCase):
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=control)
             self.assertEqual(report["failures"], [], report)
-            self.assertEqual(len(report["observations"]), 23)
+            self.assertEqual(len(report["observations"]), 25)
             self.assertEqual(
                 report["observations"]["default"]["requests"][-1]["path"],
                 mount + report["operations"][1]["id"]["id"] + "/-/call",
@@ -167,12 +169,22 @@ class Reflection(unittest.TestCase):
 
         for mount in ("/", "/v-bdp/"):
             report = run("control", mount, invoke=ignores_conflict)
-            self.assertEqual(report["failures"], ["contradiction", "contradiction-alt"])
-            for name in report["failures"]:
+            self.assertEqual(
+                report["failures"], ["contradiction", "contradiction-alt", "contradiction-others"]
+            )
+            for name in ("contradiction", "contradiction-alt"):
                 self.assertIn(
                     "application traffic during help or refusal",
                     report["observations"][name]["errors"],
                 )
+
+    def test_unrelated_commands_survive_a_conflict(self):
+        def rejects_all(*args):
+            return control(*args, reject_inventory=True)
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=rejects_all)
+            self.assertEqual(report["failures"], ["contradiction-others", "contradiction-kept"])
 
     def test_structured_help(self):
         def scalar_only(binary, argv, home, cwd):
