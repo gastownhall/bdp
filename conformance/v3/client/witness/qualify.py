@@ -17,7 +17,7 @@ from pathlib import Path
 from . import reflected
 from .contract import revision, VERSION
 from .generated import Case, JSON, generate
-from .loopback import Scope, parse, serve, empty_get, read_arguments
+from .loopback import Scope, parse, serve, empty_get, read_arguments, json_query
 from .process import invocation
 from .rc8_exits import diagnostic
 
@@ -62,8 +62,12 @@ def grade(c, obs, mount, version):
             and c.target
             in ("sys/packages/core/show", "sys/packages/core/list", "actions/show", "actions/list")
         )
+        try:
+            query = json_query(a["query"]) if a["method"] == "GET" else a["query"]
+        except ValueError:
+            query = None
         if a["path"].split("?")[0] != route or (
-            not safe_get and (a["method"] != c.method or a["query"] != c.query)
+            not safe_get and (a["method"] != c.method or query != c.query)
         ):
             errors.append("binding")
         accepts = [v for k, v in a.get("headers", []) if k.lower() == "accept"]

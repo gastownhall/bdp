@@ -7,6 +7,7 @@ from threading import Thread
 from urllib.parse import urlsplit, parse_qs, unquote
 
 from decimal import Decimal
+from uuid import uuid4
 from .contract import select, VERSION
 from .generated import compact
 from .process import unique
@@ -84,8 +85,11 @@ class Scope:
         ):
             if case.fault:
                 return case.status, case.value
+            correlation = str(uuid4())
             return 200, dict(
-                callId="job-1", cause="job-1", outcome=dict(kind="success", value=case.value)
+                callId=correlation,
+                cause=correlation,
+                outcome=dict(kind="success", value=case.value),
             )
         return 404, problem(404, "resource-not-found", "after-state-change")
 
@@ -203,8 +207,16 @@ def empty_get(event):
     )
 
 
+def json_query(query):
+    args = dict(query)
+    if args.pop("bdp-format", ["json"]) != ["json"]:
+        raise ValueError("expected one json format control")
+    return args
+
+
 def read_arguments(query):
     """Bind only query-expressible parameters of the installed Show and List."""
+    query = json_query(query)
     if any(len(values) != 1 for values in query.values()):
         raise ValueError("duplicate read control or operand")
     if "bdp-args" in query:

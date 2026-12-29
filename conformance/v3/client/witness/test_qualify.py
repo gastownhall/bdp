@@ -389,6 +389,50 @@ class Review(unittest.TestCase):
                         bool(data or accept != "application/json"),
                     )
 
+    def test_format_independent_of_arguments(self):
+        from .core_peer import Core, lifecycle
+        from urllib.request import Request, urlopen
+        from urllib.error import HTTPError
+
+        for mount in ("/", "/v-bdp/"):
+            peer = Core(mount, VERSION, 812)
+            with serve(peer) as base:
+                correlations = set()
+                for c in list(lifecycle())[:2]:
+                    peer.prepare(c)
+                    peer.case = c
+                    direct = c.method == "GET"
+                    route = "item" if direct else c.target + "/-/call"
+                    headers = {"Accept": "application/json", "BDP-Version": VERSION}
+                    for extra in ([""] if direct else ["", "bdp-args=%7B%7D&"]):
+                        with urlopen(
+                            Request(
+                                base + route + "?" + extra + "bdp-format=json", headers=headers
+                            ),
+                            timeout=4,
+                        ) as reply:
+                            obs = dict(
+                                requests=peer.events[-1:],
+                                exit=0,
+                                stdout=reply.read().decode(),
+                                stderr="",
+                            )
+                            self.assertEqual(grade(c, obs, mount, VERSION), [])
+                            if not direct:
+                                correlations.add(reply.headers["BDP-Call-Id"])
+                    for query in (
+                        "bdp-format=",
+                        "bdp-format=json&bdp-format=json",
+                        "bdp-format=markdown",
+                    ):
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(Request(base + route + "?" + query, headers=headers), timeout=4)
+                        error.exception.close()
+                        self.assertTrue(
+                            grade(c, dict(obs, requests=peer.events[-1:]), mount, VERSION)
+                        )
+                self.assertEqual(len(correlations), 2)
+
     def test_safe_read(self):
         from .core_peer import lifecycle, Core, vectors
         from .loopback import read_arguments
@@ -440,7 +484,9 @@ class Review(unittest.TestCase):
             {"limit": ["false"]},
             {"limit": ["1", "2"]},
             {"bdp-args": ["[]"]},
-            {"bdp-format": ["json"]},
+            {"bdp-format": ["json", "json"]},
+            {"bdp-format": [""]},
+            {"bdp-format": ["page"]},
         ):
             with self.assertRaises(ValueError):
                 read_arguments(query)

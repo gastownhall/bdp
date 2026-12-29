@@ -1,11 +1,12 @@
 """Compile a small installed Core from the public schema. No product fixture import."""
 
 from copy import deepcopy
+from uuid import uuid4
 from .contract import paired
 
 
 from .generated import Case, JSON, compact, token
-from .loopback import Scope, read_arguments
+from .loopback import Scope, read_arguments, json_query
 from .playtest_812 import cases, population
 from .rc8_exits import problem
 from .reflected import MODEL
@@ -337,6 +338,7 @@ class Core(Scope):
             and "includeSystem" not in event["query"]
         ):
             event["application"] = True
+            json_query(event["query"])
             return self.answer("show" if route == "item" else "list", {}, True)
         if event["method"] == "GET" and route.endswith("/-/call"):
             event["application"] = True
@@ -472,7 +474,8 @@ class Core(Scope):
             if direct:
                 return 200, value
             outcome = dict(kind="success", value=value)
-        reply = dict(callId="core-1", cause="core-1", outcome=outcome)
+        correlation = str(uuid4())
+        reply = dict(callId=correlation, cause=correlation, outcome=outcome)
         if effects:
             self.effects.extend(effects)
             reply["transaction"] = "tx" + str(len(self.effects))
