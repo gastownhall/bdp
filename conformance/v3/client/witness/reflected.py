@@ -129,8 +129,8 @@ def inventory(binding, address, label):
         return rows
     if label.startswith("contradiction"):
         # An unchanged installed identity is advertised at two different paths.
-        rows[1]["id"]["rev"] = "r1"
-        conflicting = fixture(binding, address)[1]
+        rows[2]["id"]["rev"] = "r1"
+        conflicting = fixture(binding, address)[2]
         conflicting["id"]["rev"] = "r1"
         conflicting["metadata"][PATHS][0]["words"][-1] = "conflict"
         rows.append(conflicting)
@@ -260,8 +260,8 @@ def cases(binding, address):
     flags = ["--output-format", "json"]
     sample = ["--sample-name", "rose quartz"]
     yield "unresolved-help", [binding, "--help"], ["duplicates", "notes"], ["orphan"], None
-    yield "contradiction", flags + [binding, "duplicates"] + sample, [], [], None
-    yield "contradiction-alt", flags + [binding, "conflict"] + sample, [], [], None
+    yield "contradiction", flags + leaf + sample, [], [], None
+    yield "contradiction-alt", flags + leaf[:-1] + ["conflict"] + sample, [], [], None
     yield "collision-help", ["--help"], [binding, binding + "rival"], ["weigh-sample"], None
     for label in ("collision", "collision-reversed"):
         yield label, flags + ["weigh-sample"] + sample, [], [], None

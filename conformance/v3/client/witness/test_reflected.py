@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from .reflected import CAPS, PATHS, VERSION, cases, check_paths, fixture, grade, provider, run
 
 
-def control(binary, argv, home, cwd):
+def control(binary, argv, home, cwd, *, require_unique=True):
     """Minimal fixture consumer. Read the actual paths and follow the actual ID."""
     saved = home / "control"
     opener = build_opener(ProxyHandler({}))
@@ -42,7 +42,7 @@ def control(binary, argv, home, cwd):
     identities = [row["id"] for row in rows]
     paths = {}
     for row in rows:
-        if identities.count(row["id"]) != 1:
+        if require_unique and identities.count(row["id"]) != 1:
             continue
         for placement in row["metadata"].get(PATHS, []):
             key = tuple(placement["words"])
@@ -73,7 +73,9 @@ def control(binary, argv, home, cwd):
     if "--sample-name" not in argv:
         return done(code=1)
     row = paths.get(tuple(argv[2:-2]))
-    if not row:
+    if not row or not any(
+        p["name"] == "sampleName" for p in row["body"]["signature"]["parameters"]
+    ):
         return done(code=1)
     payload = dict(arguments=dict(sampleName=argv[-1]), outputFormat="json")
     return done(json.dumps(send(row["id"]["id"] + "/-/call", json.dumps(payload).encode())))
@@ -158,6 +160,19 @@ class Reflection(unittest.TestCase):
             row = deepcopy(report["observations"][label])
             row["requests"].append(original["requests"][-1])
             self.assertTrue(grade(cases_by_label[label], row, "/", VERSION, result))
+
+    def test_conflicting_identity_with_valid_arguments(self):
+        def ignores_conflict(*args):
+            return control(*args, require_unique=False)
+
+        for mount in ("/", "/v-bdp/"):
+            report = run("control", mount, invoke=ignores_conflict)
+            self.assertEqual(report["failures"], ["contradiction", "contradiction-alt"])
+            for name in report["failures"]:
+                self.assertIn(
+                    "application traffic during help or refusal",
+                    report["observations"][name]["errors"],
+                )
 
     def test_structured_help(self):
         def scalar_only(binary, argv, home, cwd):

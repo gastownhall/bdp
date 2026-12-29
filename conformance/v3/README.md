@@ -62,7 +62,7 @@ python conformance/v3/ci.py provider
 ```
 
 Each suite runs in a separate process to isolate its imports. Skips fail
-the job. The minimum counts are 135 Issue, 69 client, 104 service and 20 provider
+the job. The minimum counts are 135 Issue, 70 client, 104 service and 20 provider
 checker tests. Raise the corresponding minimum in `ci.py` when adding tests.
 
 The parallel [Python client job](../../python/README.md) runs a real
