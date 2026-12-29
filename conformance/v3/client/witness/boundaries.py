@@ -36,6 +36,33 @@ def extra(add, operations, cases):
                 arguments={key: value},
                 value=value,
             )
+    for row in operations:
+        label = row["body"]["memberName"].split("/")[-1]
+        words = row["metadata"]["bdp.cli.paths"][0]["words"]
+        if label.startswith("encoded"):
+            yield Case(
+                "address." + label,
+                JSON + words + ["--text", "λ"],
+                row["id"]["id"],
+                {"text": "λ"},
+                label,
+            )
+        elif label == "convert":
+            yield Case(
+                "argument.convert",
+                JSON + words + ["--payload", '{"typed":true}'],
+                row["id"]["id"],
+                dict(payload=dict(typed=True)),
+                {"ok": True},
+            )
+    address, cmd = add("swatch", [("favoriteColor", TEXT, True)], TEXT)
+    yield Case(
+        "text.swatch",
+        JSON + cmd + ["--favorite-color", "teal"],
+        address,
+        dict(favoriteColor="teal"),
+        "teal",
+    )
     target, words = add(
         "forms",
         [
@@ -166,3 +193,61 @@ def core(seed):
                 exit=1,
                 profile="guard",
             )
+
+
+def sweep(operations, cases):
+    """Independently walk the public paths and each reachable flag spelling."""
+    import re
+    from .reflected import PATHS
+
+    for row in operations:
+        words = row["metadata"][PATHS][0]["words"]
+        target = row["id"]["id"]
+        label = words[-1]
+        for ordinal, param in enumerate(row["body"]["signature"]["parameters"]):
+            name = param["name"]
+            hints = param.get("metadata", {}).get("extern.cli", {})
+            flags = []
+            if "flag" in hints or ("positional" not in hints and "source" not in hints):
+                flags.append("--" + hints.get("flag", re.sub(r"([A-Z])", r"-\1", name).lower()))
+            flags.extend("--" + x for x in hints.get("aliases", []))
+            if "short" in hints:
+                flags.append("-" + hints["short"])
+            if "file" in hints.get("source", {}):
+                flags.append("--" + hints["source"]["file"])
+            for index, flag in enumerate(flags):
+                # Pick the shortest explicitly projected success, never a generic Call.
+                matches = [
+                    c
+                    for c in cases
+                    if c.target == target
+                    and c.argv[: 2 + len(words)] == JSON + words
+                    and c.exit == 0
+                    and any(t.partition("=")[0] == flag for t in c.argv)
+                ]
+                if not matches:
+                    matches = [
+                        c
+                        for c in cases
+                        if c.target == target
+                        and c.argv[: len(words)] == words
+                        and c.exit == 0
+                        and any(t.partition("=")[0] == flag for t in c.argv)
+                    ]
+                if not matches:
+                    raise ValueError(f"No positive for {label} {flag}")
+                choice = min(matches, key=lambda c: len(c.argv))
+                root = f"sweep-{label}-{ordinal}-{index}"
+                argv = choice.argv
+                if argv[-2:] == JSON:
+                    argv = JSON + argv[:-2]
+                site = dict(target=target, flag=flag, parameter=name, words=words)
+                yield replace(choice, name=root + ".typed", argv=argv,site=site)
+                # A separate recognized flag cannot supply an operand. Boolean
+                # flags instead get an explicitly invalid value.
+                pos = next(i for i, a in enumerate(argv) if a.partition("=")[0] == flag)
+                if param["type"] == {"kind": "scalar", "of": "bool"}:
+                    bad = argv[:pos] + [flag + "=invalid"] + argv[pos + 1 :]
+                else:
+                    bad = argv[:pos] + [flag] + argv[pos + 2 :]
+                yield Case(root + ".invalid", bad, exit=1,site=site)

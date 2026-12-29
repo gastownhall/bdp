@@ -40,6 +40,7 @@ class Case:
     query: dict = field(default_factory=dict)
     profile: str = ""
     diagnostics: list = field(default_factory=list)
+    site: dict = field(default_factory=dict)
 
 
 def scalar(kind):
@@ -294,6 +295,8 @@ def generate(seed, full=True, *, stress=False):
             )
         )
     if stress:
-        from .boundaries import extra
+        from .boundaries import extra, sweep
+
         cases.extend(extra(add, operations, cases))
+        cases.extend(sweep(operations, tuple(cases)))
     return binding, operations, cases

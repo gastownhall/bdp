@@ -535,7 +535,7 @@ class Replay(unittest.TestCase):
             seen.add(rule["id"])
             text = "\n".join(lines[cursor - 1 : rule["end"]])
             self.assertEqual(re.findall(r"\[(cli-[\w-]+)\]", text), rule["clauses"])
-            self.assertEqual(sorted(set(re.findall(r"--[a-z][\w-]*", text))), rule["flags"])
+            self.assertEqual(sorted(set(re.findall(r"(?<!-)--[a-z][\w-]*", text))), rule["flags"])
             selected = {i for i in ids if evidence.covered(i, rule)}
             self.assertTrue(selected)
             unassigned -= selected

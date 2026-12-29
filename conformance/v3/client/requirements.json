@@ -307,8 +307,7 @@
       "clauses": [],
       "flags": [
         "--body",
-        "--description",
-        "--jsonschema"
+        "--description"
       ],
       "cases": [
         "reflection.",
@@ -323,9 +322,7 @@
       "end": 871,
       "kind": "conditional",
       "clauses": [],
-      "flags": [
-        "--extern"
-      ],
+      "flags": [],
       "cases": [
         "reflection."
       ],
@@ -418,7 +415,8 @@
         "reference.",
         "set.",
         "literal.",
-        "any."
+        "any.",
+        "sweep-"
       ],
       "scope": "Declared flags and types, positional arrays and help. File and stdin sources and mode flags partial."
     },
