@@ -309,11 +309,12 @@ def peer(binding, address, result, version, mount, events):
             pass
 
         def handle_request(self):
-            rows = inventory(binding, address, self.label)
+            from .contract import paired
+            rows = paired(inventory(binding, address, self.label), version)
             points = {r["id"]["id"]: r for r in rows}
             packages = []
             if self.label.startswith("auto-"):
-                packages.append(package(binding, rows, self.label))
+                packages.append(paired(package(binding, rows, self.label), version))
                 points["bindings/local"] = packages[0]
             path = urlsplit(self.path)
             route = path.path.removeprefix(mount) if path.path.startswith(mount) else None
@@ -669,7 +670,8 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
         for r in row["requests"]
     ):
         errors.append("missing Operations discovery")
-    return dict(
+    from .contract import paired
+    return paired(dict(
         base=base,
         version=version,
         binding=binding,
@@ -687,7 +689,7 @@ def run(binary, mount, version=VERSION, invoke=invocation, *, seed=None):
         rebound=inventory(binding, address, "rebound"),
         observations=observations,
         failures=errors,
-    )
+    ), version)
 
 
 def provider(base, mount, version=VERSION, expected=None):

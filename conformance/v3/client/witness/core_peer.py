@@ -76,14 +76,16 @@ class Core(Scope):
         self.operations=[]
         self.packages=[]
         self.documents=[]
+        self.version=self.default
         if profile!="writes":
             self.state={"item":resource("item",dict(title="A",count=43,extra=True))}
         if profile in ("unguarded","membership-changed","guard"):
             self.state["child"]=resource("child",{})
         if profile.startswith("intrinsic"):
-            self.types=types(profile)
+            from .contract import paired
+            self.types=paired(types(profile),self.default)
             return
-        for op in deepcopy(list(catalog().values())):
+        for op in deepcopy(list(catalog(self.default).values())):
             if op["type"] in ("Package","PackageDefinition"):
                 op.update(createdAt="2026-01-01T00:00:00Z",provenance=dict(committedAt="2026-01-01T00:00:00Z",principals=[],inception="create",creation=dict(committedAt="2026-01-01T00:00:00Z",principals=[])))
                 (self.packages if op["type"]=="Package" else self.documents).append(op)
@@ -103,7 +105,8 @@ class Core(Scope):
                 b.update(limitsFor="0.2.3",limits=limits)
             if verb=="delete":b["limits"]["ifAffected"]=profile in ("guard","membership-changed")
             self.operations.append(pin(op))
-        self.types.extend(types(profile))
+        from .contract import paired
+        self.types.extend(paired(types(profile),self.default))
         for pkg in self.packages:
             if pkg["body"]["name"]=="core":
                 for op in self.operations:

@@ -96,7 +96,16 @@ def diagnostic(raw):
     """Allow plain diagnostics but no second structured result or embedded object."""
     text = raw.decode(errors="replace")
     decoder = json.JSONDecoder()
+    end = 0
     for i, char in enumerate(text):
+        if i < end:
+            continue
+        if char == '"':
+            try:
+                _, end = decoder.raw_decode(text, i)
+            except ValueError:
+                pass
+            continue
         if char in "{[":
             try:
                 decoder.raw_decode(text, i)

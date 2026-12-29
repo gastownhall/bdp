@@ -51,7 +51,7 @@ def grade(c,obs,mount,version):
     out,err=obs["stdout"],obs["stderr"]
     if c.help:
         if any(word not in out for word in c.help):errors.append("help")
-    elif c.name=="connect":
+    elif c.name in ("connect","core-connect"):
         if not any(r["path"]==mount and r["method"]=="GET" for r in requests):errors.append("bootstrap")
     elif c.name=="saved":
         if requests or out.strip()!=c.value:errors.append("saved target")
@@ -95,7 +95,7 @@ def core_suite(binary,seed,mount,profile,version,folder):
     from .catalog import catalog
     scope=Core(mount,version,seed)
     rows={}
-    write(folder/"core.json",catalog())
+    write(folder/"core.json",catalog(version))
     with tempfile.TemporaryDirectory() as tmp,serve(scope) as base:
         home=Path(tmp)/"home";work=Path(tmp)/"work"
         home.mkdir();work.mkdir()
@@ -158,13 +158,13 @@ def run_mount(binary,seed,mount,profile,folder,version):
         if not connect["errors"]:
             run(Case("saved",["connect"],value=base))
             run(Case("scope",JSON+["scope"],value=dict(service=dict(version=scope.version,about="Client test scope."),capabilities=scope.capabilities)))
-            run(Case("operations",JSON+["operations"],value=ops))
+            run(Case("operations",JSON+["operations"],value=scope.operations))
             run(Case("types",JSON+["types"],value=[]))
             for c in cases:run(c)
             run(Case("clear",["connect","--clear"]))
         else:
             for c in cases:rows[c.name]=dict(blocked="connect",case=asdict(c))
-    write(folder/"catalog.json",dict(operations=ops,packages=scope.packages,version=scope.version))
+    write(folder/"catalog.json",dict(operations=scope.operations,packages=scope.packages,version=scope.version))
     for key,row in rows.items():
         if row.get("errors") or row.get("blocked"):continue
         if row["case"]["exit"]==1:
@@ -178,7 +178,7 @@ def run_mount(binary,seed,mount,profile,folder,version):
         for label,row in report["observations"].items():
             rows["reflection."+label]=row
         for label in report["failures"]:
-            rows.setdefault("reflection."+label,dict(errors=[label]))
+            if label not in report["observations"]:rows["reflection.connect"]["errors"].append(label)
     write(folder/"observations.json",rows)
     return scope.version,rows
 
@@ -187,24 +187,48 @@ def digest(path):
     with path.open("rb") as file:return hashlib.file_digest(file,"sha256").hexdigest()
 
 
+def inventory(seed,profile):
+    from .core_peer import lifecycle,vectors
+    ids=[]
+    for index in range(3 if profile=="exhaustive" else 1):
+        current=seed+index
+        names=["connect","saved","scope","operations","types","clear","core-connect","reflection.connect"]
+        names.extend(c.name for c in generate(current,profile!="quick")[2])
+        names.extend(c.name for c in lifecycle())
+        names.extend(c.name for c in vectors(current) if profile!="quick" or c.name.endswith((".exact",".number",".sugar",".guard0",".commit",".changed")))
+        names.extend("reflection."+case[0] for case in reflected.cases("survey","actions/address"))
+        if len(set(names))!=len(names):raise ValueError("duplicate case ID")
+        ids.extend(f"{index}-{mount}/{name}" for mount in ("root","mounted") for name in names)
+    return dict(seed=seed,profile=profile,ids=sorted(ids))
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--executable",type=Path,required=True)
+    p.add_argument("--executable",type=Path)
     p.add_argument("--seed",type=int,default=secrets.randbits(48))
     p.add_argument("--profile",choices=["quick","full","exhaustive"],default="full")
     p.add_argument("--output",type=Path)
     p.add_argument("--replay",type=Path)
     p.add_argument("--default-version",default=VERSION)
+    p.add_argument("--inventory",action="store_true")
+    p.add_argument("--expect-version")
     args=p.parse_args()
-    binary=args.executable.resolve(strict=True)
-    sha=digest(binary)
     if args.replay:
         prior=parse(args.replay.read_text())
         args.seed,args.profile,args.default_version=prior["seed"],prior["profile"],prior["default"]
     revision(args.default_version)
+    if args.expect_version: revision(args.expect_version)
+    manifest=inventory(args.seed,args.profile)
+    if args.inventory:
+        print(json.dumps(manifest))
+        return 0
+    if not args.executable:p.error("missing --executable")
+    binary=args.executable.resolve(strict=True)
+    sha=digest(binary)
     out=args.output or Path("results-"+secrets.token_hex(5))
     out.mkdir(parents=True,mode=0o700)
     config=dict(seed=args.seed,profile=args.profile,default=args.default_version,binary=str(binary),sha256=sha)
+    write(out/"inventory.json",manifest)
     write(out/"replay.json",config)
     print(out.resolve(),config,flush=True)
     summary={}
@@ -214,11 +238,16 @@ def main():
             key=f"{round_no}-{name}"
             version,rows=run_mount(binary,args.seed+round_no,mount,args.profile,out/key,args.default_version)
             versions[key]=version
+            if args.expect_version and version!=args.expect_version:
+                rows["connect"]["errors"].append("unexpected wire version")
+                write(out/key/"version-error.json",dict(expected=args.expect_version,actual=version))
             for label,row in rows.items():
                 status="BLOCKED" if row.get("blocked") or row.get("exit",0) is None else "FAIL" if row["errors"] else "PASS"
                 summary[key+"/"+label]=status
             print(key,version,Counter(summary.values()),flush=True)
     if digest(binary)!=sha:raise RuntimeError("executable changed")
+    if set(summary)-set(manifest["ids"]): raise ValueError("unscheduled result")
+    for name in manifest["ids"]: summary.setdefault(name,"BLOCKED")
     counts=Counter(summary.values())
     write(out/"report.json",dict(config,versions=versions,counts=counts,results=summary))
     return 1 if counts["FAIL"] else 2 if counts["BLOCKED"] or not counts["PASS"] else 0

@@ -83,6 +83,10 @@ class Handler(BaseHTTPRequestHandler):
             selected=select(version,scope.version or scope.default)
             if scope.version and selected!=scope.version or not url.path.startswith(scope.mount):
                 raise ValueError("version or mount drift")
+            if not scope.version:
+                from .contract import paired
+                scope.operations=paired(scope.operations,selected)
+                scope.packages=paired(scope.packages,selected)
             scope.version=selected
             if self.command=="POST":
                 length=int(self.headers.get("Content-Length","0"))

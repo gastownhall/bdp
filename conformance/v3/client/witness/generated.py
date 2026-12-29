@@ -105,7 +105,7 @@ def generate(seed, full=True):
             cases.append(Case(label+"."+str(b),words+options+["--enabled="+compact(b)]+JSON,
                               target,{key:value,"enabled":b},result))
         for suffix,extra in [("unknown",["--not-a-flag"]),("extra",["unbound"]),
-                             ("bool",["--enabled=maybe"]),("absent",[flag,"--enabled"])]:
+                             ("bool",["--enabled=maybe"]),("absent",[flag])]:
             cases.append(Case(label+".invalid-"+suffix,JSON+words+options+extra,exit=1))
         if label == "text":
             for i,x in enumerate(EDGE):

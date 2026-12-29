@@ -78,7 +78,15 @@ def operation(name,source,ref):
 
 
 @lru_cache
-def catalog():
+def catalog(version=None):
+    from .contract import FLOOR
+    if version == FLOOR:
+        import gzip
+        from pathlib import Path
+        raw=gzip.decompress(Path(__file__).with_name("catalog811.json.gz").read_bytes())
+        if sha256(raw).hexdigest()!="04fa363456e19d6d4e59c0f2ea904a26be99c3383db374830f0ba66b7841f600":
+            raise ValueError("8.1.1 catalog digest")
+        return json.loads(raw)
     rows={}
     for name,authority,parts in [("model",MODEL,["model","values","expressions","distribution"]),("core",CORE,["core","wire"])]:
         text=(GENERATED/(name+".yaml")).read_text()
