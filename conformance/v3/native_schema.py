@@ -20,12 +20,13 @@ def check(folder):
         assert not schema.is_valid(value), value
     scalar = {"kind": "scalar", "of": "string"}
     root.evolve(schema=defs["model.Type"]).validate({"memberName": "Text", "bodySchema": scalar})
+    invalid_bodies = (scalar, {"kind": "any"}, {"kind": "record"}, dict(record, surprise=True))
     for kind in ("GraphType", "BeadType", "RelationshipType"):
         validator = root.evolve(schema=defs["model." + kind])
         for abstract in (True, False):
             body = {"memberName": "Node", "abstract": abstract, "supertypes": [], "bodySchema": record}
             validator.validate(body)
-            for invalid in (scalar, {"kind": "any"}, {"kind": "record"}, dict(record, surprise=True)):
+            for invalid in invalid_bodies:
                 assert not validator.is_valid(dict(body, bodySchema=invalid)), (kind, invalid)
     members = root.evolve(schema=defs["model.Package"]["properties"]["members"])
     members.validate({"module/member": {"id": "other/42"}})
@@ -38,7 +39,8 @@ def check(folder):
             assert not target.is_valid({"id": "A", "rev": rev})
     root.evolve(schema=defs["core.show.arguments"]["properties"]["target"]).validate(
         {"id": "A", "rev": "r1"})
-    count = 0
+    count = refusals = 0
+    graph_types = set()
     for file in sorted(folder.glob("*.members.json")):
         for row in json.loads(file.read_bytes()):
             contract = root.evolve(schema=defs["model." + row["type"]])
@@ -46,11 +48,17 @@ def check(folder):
             if error:
                 raise ValueError(f"{file.name} {row['id']} {error.json_path}: {error.message[:150]}")
             count += 1
+            if row["type"] in ("BeadType", "RelationshipType"):
+                graph_types.add(row["type"])
+                for invalid in invalid_bodies:
+                    mutated = dict(row["body"], bodySchema=invalid)
+                    assert not contract.is_valid(mutated), (file.name, row["id"], invalid)
+                    refusals += 1
     if "issue.Issue" in defs:
         assert all((folder / f"{name}.members.json").is_file()
                    for name in ("issue", "memory", "annotation"))
-        assert count
-    print(folder.name, count, "installed bodies checked")
+        assert graph_types == {"BeadType", "RelationshipType"}, graph_types
+    print(folder.name, count, "installed bodies checked,", refusals, "invalid graph bodies rejected")
 
 
 if __name__ == "__main__":

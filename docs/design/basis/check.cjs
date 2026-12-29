@@ -384,8 +384,13 @@ try {
   for (const type of ["GraphType", "BeadType", "RelationshipType"]) {
     const accepts = (bodySchema) => validate(type)({ memberName: "Node", bodySchema });
     assert.ok(accepts({ kind: "record", properties: [] }), type);
-    for (const invalid of [scalar, { kind: "any" }, named, { kind: "record" },
-      { kind: "record", properties: [], surprise: true }]) {
+    for (const invalid of [
+      scalar,
+      { kind: "any" },
+      named,
+      { kind: "record" },
+      { kind: "record", properties: [], surprise: true },
+    ]) {
       assert.ok(!accepts(invalid), type);
     }
   }
