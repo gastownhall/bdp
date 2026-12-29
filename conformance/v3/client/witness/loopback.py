@@ -1,6 +1,7 @@
 """Single-flight disposable peer. Request observations and expected operands stay separate."""
 
 import json
+import re
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
@@ -94,6 +95,61 @@ class Scope:
         return 404, problem(404, "resource-not-found", "after-state-change")
 
 
+def read_post(headers, stream, limit=1048576):
+    """Read one complete bounded request body before exposing it to the peer."""
+    lengths = headers.get_all("Content-Length", [])
+    codings = [v.lower().strip() for v in headers.get_all("Transfer-Encoding", [])]
+    if not codings:
+        if len(lengths) != 1 or not re.fullmatch("[0-9]+", lengths[0]):
+            raise ValueError("missing or invalid length")
+        size = int(lengths[0])
+        if not 0 < size <= limit:
+            raise ValueError("missing or large body")
+        data = stream.read(size)
+        if len(data) != size:
+            raise ValueError("short body")
+        return data
+    if lengths or codings != ["chunked"]:
+        raise ValueError("ambiguous or unsupported framing")
+    budget = 6 * limit + 8192
+
+    def line():
+        nonlocal budget
+        raw = stream.readline(8193)
+        budget -= len(raw)
+        if budget < 0 or len(raw) > 8192 or not raw.endswith(b"\r\n"):
+            raise ValueError("incomplete or excessive chunk framing")
+        return raw[:-2]
+
+    data = bytearray()
+    while True:
+        size = line().partition(b";")[0].rstrip(b" \t")
+        if not re.fullmatch(b"[0-9a-fA-F]+", size):
+            raise ValueError("invalid chunk size")
+        count = int(size, 16)
+        if count == 0:
+            trailers = 0
+            while trailer := line():
+                trailers += len(trailer) + 2
+                key, sep, _ = trailer.partition(b":")
+                if (
+                    not sep
+                    or not key
+                    or trailers > 8192
+                    or key.lower() in (b"content-length", b"transfer-encoding")
+                ):
+                    raise ValueError("invalid chunk trailer")
+            if not data:
+                raise ValueError("missing body")
+            return bytes(data)
+        if len(data) + count > limit:
+            raise ValueError("large body")
+        part = stream.read(count)
+        if len(part) != count or stream.read(2) != b"\r\n":
+            raise ValueError("incomplete chunk")
+        data.extend(part)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 3
 
@@ -132,14 +188,11 @@ class Handler(BaseHTTPRequestHandler):
                 scope.packages = paired(scope.packages, selected)
             scope.version = selected
             if self.command == "POST":
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 1048576:
-                    raise ValueError("missing or large body")
-                event["raw"] = self.rfile.read(length).decode("utf-8")
+                event["raw"] = read_post(self.headers, self.rfile).decode("utf-8")
                 if url.path != scope.mount + "-/import":
                     event["body"] = parse(event["raw"])
             status, body = scope.route(unquote(url.path[len(scope.mount) :]), event)
-        except (UnicodeError, ValueError, RecursionError) as exc:
+        except (UnicodeError, ValueError, RecursionError, TimeoutError) as exc:
             event["invalid"] = str(exc)
             status, body = 400, problem(400, "invalid-parameter", "never")
         except Exception as exc:

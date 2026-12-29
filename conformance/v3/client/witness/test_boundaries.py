@@ -62,6 +62,79 @@ class Boundaries(unittest.TestCase):
             rows = qualify.core_suite(None, 812, "/", "stress", FLOOR, Path(d), key)
             self.assertIn("8.1.1", rows[key]["blocked"])
 
+    def test_framing(self):
+        from io import BytesIO
+        from http.client import HTTPMessage
+        from .loopback import read_post
+
+        headers = HTTPMessage()
+        headers["Transfer-Encoding"] = "chunked"
+        self.assertEqual(
+            read_post(headers, BytesIO(b"2;ext=yes\r\nab\r\n0\r\nX-End: done\r\n\r\n"), 2), b"ab"
+        )
+        for raw in [
+            b"2\r\na",
+            b"2\r\nab\r\n",
+            b"1\r\naXX0\r\n\r\n",
+            b"3\r\nabc\r\n0\r\n\r\n",
+            b"-1\r\n",
+            b"0\r\n\r\n",
+            b"1\r\na\r\n0\r\n",
+            b"1\r\na\r\n0\r\ninvalid\r\n\r\n",
+        ]:
+            with self.assertRaises(ValueError):
+                read_post(headers, BytesIO(raw), 2)
+        headers["Content-Length"] = "1"
+        with self.assertRaises(ValueError):
+            read_post(headers, BytesIO(b"1\r\na\r\n0\r\n\r\n"))
+        del headers["Transfer-Encoding"]
+        with self.assertRaises(ValueError):
+            read_post(headers, BytesIO(b""))
+
+    def test_chunked(self):
+        from http.client import HTTPConnection
+        from urllib.parse import urlsplit, urlencode
+
+        for mount in ["/", "/v-bdp/"]:
+            peer = Core(mount, VERSION, 812)
+            with serve(peer) as base:
+                peer.origin = base
+                for c in transfer.vectors():
+                    if not c.name.endswith(("import.stdin", "import.failtrue")):
+                        continue
+                    peer.case = c
+                    peer.prepare(c)
+                    raw = transfer.data(base)
+                    c.arguments = {"upload": raw}
+                    for chunked in [False, True]:
+                        client = HTTPConnection(urlsplit(base).netloc, timeout=3)
+                        body = iter(raw.encode().splitlines(True)) if chunked else raw.encode()
+                        client.request(
+                            "POST",
+                            mount + c.target + "?" + urlencode(c.query, doseq=True),
+                            body=body,
+                            headers={
+                                "BDP-Version": VERSION,
+                                "Accept": "application/json",
+                                "Content-Type": "application/jsonl",
+                            },
+                            encode_chunked=chunked,
+                        )
+                        response = client.getresponse()
+                        out = response.read().decode()
+                        client.close()
+                        self.assertEqual(response.status, 200)
+                        event = peer.events[-1]
+                        self.assertEqual(event["raw"], raw)
+                        self.assertFalse(
+                            qualify.grade(
+                                c,
+                                dict(requests=[event], exit=0, stdout=out, stderr=""),
+                                mount,
+                                VERSION,
+                            )
+                        )
+
     def test_transfer(self):
         for mount in ["/", "/v-bdp/"]:
             peer = Core(mount, VERSION, 812)
