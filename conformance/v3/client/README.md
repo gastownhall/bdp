@@ -3,7 +3,56 @@
 For RC8 use the [CLI exit matrix](EXITS.md) and the [Core capture check](#offline-core-cli-observations).
 For RC8.1.2 see the [CLI vectors](PLAYTEST_812.md) and
 [human Delete preview checks](DELETE_PREVIEW.md).
-The following instructions cover the historical profile.
+
+## Reflected CLI product gate
+
+For RC8.1.2 and later, require this check alongside the Core matrix for
+each candidate pair. Run from this directory with Python 3.11 and
+`requirements.txt` installed. Keep the four disposable services running.
+
+```sh
+python3.11 -B -m witness.reflected --bd "$KIT/bin/bd" --bdp "$KIT/bin/bdp" \
+  --expect "$KIT/domain-plan.json" --ready "$SESSION/ready.1" --out "$SESSION/reflected"
+```
+
+The ready file maps `PG`, `PG_M`, `DOLT` and `DOLT_M` to distinct
+`http://127.0.0.1:PORT/` URLs. The two `_M` URLs end in `/v-bdp/`.
+Use a new output directory for each run. Retain all eight JSON reports.
+
+* Each binary connects to a disposable peer on each mount. A randomized
+  package tests help at each depth, a default nested command, an override,
+  aliases, hidden commands, missing arguments and missing placement.
+  Two packages then claim one absolute alias in both discovery orders.
+  The ambiguous spelling must disappear while the qualified command works.
+  The peer then changes the binding and installed ID without reconnecting.
+  A successful command must reach the advertised Operation ID exactly once.
+* Each live provider must expose a visible non-Core operation. The check
+  compares published placements in the index and whole reads. This does
+  not prove an end-to-end domain Call against that provider.
+
+Supply an independently prepared installation plan, never a copy of the
+service response. Under each ready-file role key, map every domain command
+Operation ID (including hidden commands) to its authority, member, original
+hints and ordered placements. For example, one such entry is
+
+```json
+{
+  "actions/42": {
+    "authority": "urn:example:survey:1",
+    "member": "notes/audit/asOf",
+    "hints": {},
+    "paths": [{"words": ["survey", "notes", "audit", "as-of"], "outside": false}]
+  }
+}
+```
+
+Omitting `--expect` still runs client checks and provider diagnostics.
+A provider without an independent plan cannot pass.
+
+Exit 1 means failure. Exit 2 means incomplete coverage when no failure
+was detected. Only zero passes. Core-only stores block qualification.
+Repository CI runs harness controls without candidate products. Keep the
+protocol pin test current when advancing the peer to a new wire version.
 
 ## RC6 profile
 

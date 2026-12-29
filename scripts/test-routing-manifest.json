@@ -352,6 +352,12 @@
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
     },
     {
+      "path": "conformance/v3/client/witness/test_reflected.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current reflected CLI product gate and loopback harness controls."
+    },
+    {
       "path": "conformance/v3/test_publication_rehearsal.py",
       "runner": "python",
       "lane": "artifact",
