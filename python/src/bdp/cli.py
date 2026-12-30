@@ -23,9 +23,10 @@ RC8_SET1 = "urn:bdp:rc7:8b539b9fc4a09d8e2653c323fa15f09ceae09a6a39bde720339cb5e7
 RC811_SET1 = "urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c"
 RC812_SET1 = "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39"
 NATIVE_SET1 = "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4"
+RC813_SET1 = "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4"
 STANDARD = {
     f"{pin}:{name}": name
-    for pin in (SET1, CURRENT_SET1, GROUPED_SET1, PREFIX_SET1, PAGED_SET1, EXPORT_SET1, RC8_SET1, RC811_SET1, RC812_SET1, NATIVE_SET1)
+    for pin in (SET1, CURRENT_SET1, GROUPED_SET1, PREFIX_SET1, PAGED_SET1, EXPORT_SET1, RC8_SET1, RC811_SET1, RC812_SET1, NATIVE_SET1, RC813_SET1)
     for name in ("core", "stdlib")
 }
 LEGACY = {
@@ -400,7 +401,7 @@ def project(client, tokens, *, reflected=False, machine=False):
         member = body["memberName"]
         # These Core declarations have no Call suffix. Keep direct commands
         # separate from both root and reflected operation projection.
-        if body.get("packageAuthority") in (RC811_SET1 + ":core", RC812_SET1 + ":core", NATIVE_SET1 + ":core") and member in (
+        if body.get("packageAuthority") in (RC811_SET1 + ":core", RC812_SET1 + ":core", NATIVE_SET1 + ":core", RC813_SET1 + ":core") and member in (
             "types", "operations", "revisions", "changes", "export", "import", "invoke"
         ):
             continue
