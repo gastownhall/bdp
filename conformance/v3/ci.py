@@ -12,8 +12,8 @@ SUITES = {
     "model-set1": (".", "model_*_examples.py", 33),
     "model-combined": (".", "model_*_examples.py", 33),
     "issue": ("issue", "test_*.py", 135),
-    "client": ("client", "witness/test*.py", 108),
-    "service": ("service", "witness/test*.py", 104),
+    "client": ("client", "witness/test*.py", 112),
+    "service": ("service", "witness/test*.py", 138),
     "provider": ("service", "test_provider.py", 20),
 }
 

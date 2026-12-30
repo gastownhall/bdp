@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BDP Call refusal fixture",
-    "version": "0.2.3-rc.8.1.2",
+    "version": "0.2.3-rc.8.1.3",
     "description": "Current Set 1 provider checks for a protected keyed write. Describes only the observed fixture outcomes. A provider substitutes its installed operation path and declares all applicable execution and refusal alternatives."
   },
   "paths": {

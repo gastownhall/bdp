@@ -401,7 +401,7 @@ type SortKey {
 
 ### ListLimits
 
-The installed operation can restrict predicates, sorting, projection and explicit positive limit arguments.
+The installed operation can restrict predicates, sorting, projection and logical result size.
 
 ```lumen!
 type ListLimits {
@@ -413,8 +413,8 @@ type ListLimits {
   conditions?: [ConditionKind],
   sort?: bool,
   selector?: bool,
-  ---jsonschema: { minimum: 0 }
-  maxLimit?: integer
+  ---jsonschema: { minimum: 1 }
+  maxResultSize?: integer
 }
 ```
 
@@ -468,8 +468,8 @@ List to `actions/42` at both the root and the `/blog/` mount. Verify
 `compare`, sort and a logical limit of two are supported. Check field
 cost for both uses. Require authorization and the complete request on
 each read. If unavailable, stop without a broader read or fallback.
-This pattern requires no change to intrinsic-only services. Intrinsic
-List still rejects `after`.
+For an explicit intrinsic request use [Protocol ID windows](../../protocol.lumen.md#s4-3).
+Both bindings reject `after`.
 
 Start strictly above the decoded local string `notes/0`. Use
 `["id","id"]` for both comparison and ascending order. The outer `id`
@@ -628,12 +628,12 @@ The limits on Protocol List do not apply. When present, `conditions`
 lists the allowed wire kinds, including those nested under `not`.
 An empty array allows no conditions. False `sort` or `selector`
 disables the corresponding argument. Reject unsupported arguments,
-negative limits and positive requests above `maxLimit` with
-`invalid-parameter`. Enforce these checks even on an empty collection.
+negative limits and positive requests above the optional positive
+`maxResultSize` with 400 `invalid-parameter`, even on an empty collection.
 
-`maxLimit` bounds only explicit positive inputs. Zero as a maximum
-rules out those inputs. All matches remain reachable when requesting
-all. Use `bdp-page-size` for bounded delivery of the same stable result.
+When zero or omission requests all matches and their count exceeds
+`maxResultSize`, return 422 `limit-exceeded` before delivering any item
+or Page. Use `bdp-page-size` for bounded delivery of the same stable result.
 Follow only Page `next` links. Refuse `after` as an unknown argument.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
@@ -869,7 +869,7 @@ every `precondition` clause to match. Mismatches give `revision-mismatch`
 and `precondition-failed` respectively.
 
 When either guard is supplied, return `resource-not-found` for a missing
-ID and `resource-erased` for a retired ID before comparison, with one
+ID and `resource-retired` for a retired ID before comparison, with one
 exception. A versioned upsert with only a revision guard can compare the
 current tombstone revision. A predicate always requires a live target.
 The guards apply only to the requested target.
@@ -882,9 +882,17 @@ available. Never use these distinctions to reveal a concealed resource.
 | Operation | Available ID | Live ID | Retired permanent ID |
 |---|---|---|---|
 | Create with exact ID | Create | 409 `identity-taken` | 409 `identity-taken` |
-| Update without upsert | 404 `resource-not-found` | Edit | 410 `resource-erased` |
+| Update without upsert | 404 `resource-not-found` | Edit | 410 `resource-retired` |
 | Update with upsert | Create | Edit | Revive |
-| Delete | 404 `resource-not-found` | Retire | 410 `resource-erased` |
+| Delete | 404 `resource-not-found` | Retire | 410 `resource-retired` |
+
+A namespace MAY prohibit caller-selected IDs independently of occupancy.
+Check this permission before disclosing availability. For an otherwise
+valid authorized exact-ID Create, return the same neutral 409
+`identity-taken` for visible, concealed and permanently retired occupants.
+Reveal no occupant facts, including its type, revision or retirement.
+This limited disclosure under [§3.8](../../protocol.lumen.md#s3-8)
+does not authorize reading the occupant.
 
 Follow [Call framing](../../protocol.lumen.md#s5-2). A refusal before
 dispatch is a bare Problem. When the executing operation discovers one
@@ -1328,6 +1336,15 @@ the final affected set for both preview and commit. Managed links
 support only restriction. They never add dependents by themselves.
 A surviving restricted link blocks the entire operation even with
 cascade consent.
+
+For an authorized target, a surviving restriction gives the same neutral
+409 `referential-integrity` for visible, concealed or mixed restricting
+links. Do not identify blockers or imply that any are hidden. This holds
+even with consent. For a cascade, if any member cannot be disclosed or
+deleted, return a generic access refusal before revealing the affected
+set, its size, a consent hint or a token. Repeat both permission checks
+at commit, even after a successful preview with a matching token.
+Apply [§3.8](../../protocol.lumen.md#s3-8) to headers and replay as well.
 
 For both preview and commit, `affected` MUST start with the requested
 target, followed by each dependent exactly once in unspecified order.

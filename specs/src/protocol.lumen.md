@@ -21,7 +21,7 @@ Paths are relative to the scope base. The first format is the default when
 | [`GET /-/capabilities`](#s7-1) | — | Features and limits or Capabilities | Markdown, JSON |
 | [`GET /{id}`](#s4-2) | `revision`, `select` | rep&lt;T&gt; or projection | [Depends on resource](#s4-2) |
 | [`GET /-/pages/{token}`](#pages) | Supplied next link | Page | JSON, Markdown |
-| [`GET /-/list`](#s4-3) | `includeSystem`, `limit`, predicates, `bdp-page-size` | Current representations | Markdown Page, JSON, JSONL, Page |
+| [`GET /-/list`](#s4-3) | `includeSystem`, `orderById`, `afterId`, `limit`, predicates, `bdp-page-size` | Current representations | Markdown Page, JSON, JSONL, Page |
 | [`GET /{id}/-/revisions`](#s4-4) | `after`, `limit` | Array of retained representations | JSON, JSONL |
 | [`GET /-/changes`](#s4-5) | `epoch`, `after`, `limit` | ChangeEvent records | JSONL, optional SSE |
 | [`GET /-/types`](#s4-6) | — | Index or installed type representations | Markdown, JSON, JSONL |
@@ -272,7 +272,9 @@ a different condition.
 
 A versioned scope has permanent IDs. Deletion creates a tombstone
 with `retired: true` and `body: null`. An unpinned read of the retired ID
-returns 410. A pin to the tombstone reads that untyped revision. A pin
+returns 410 `resource-retired` where disclosure permits. Retirement does
+not imply loss of retained revisions or propagation of erasure.
+A pin to the tombstone reads that untyped revision. A pin
 to an earlier retained state continues to work. Revival, where permitted, continues the same identity. A different resource cannot
 inherit the ID. An unknown ID or unavailable revision returns 404.
 
@@ -355,7 +357,7 @@ resource IDs. For example, `GET /bdp/notes` uses Show. Services MAY
 continue to advertise existing artifact URLs through discovery.
 An intrinsic has no resource ID, writable body or independent revision history.
 
-Reject unknown actions with 404. An unsupported method on a known target returns 405 with `Allow`. Decode a query parameter exactly once. Reject malformed or repeated scalar controls with 400.
+Reject unknown actions with 404. An unsupported method on an existing endpoint returns 405 with an accurate, nonempty `Allow`. Decode a query parameter exactly once. Reject malformed or repeated scalar controls with 400.
 
 On intrinsic reads split the raw query at `&` and each pair at its first
 `=` before percent-decoding both components as UTF-8. A raw `+` is a
@@ -727,7 +729,7 @@ the stable code. The retry hint does not override invocation safety.
 
 A service MUST use the status and retry hint for the Problem code
 below. The sole alternative hint is `after-delay` for protected
-pending recovery under [§5.8](#s5-8). Include `Allow` on 405.
+pending recovery under [§5.8](#s5-8). On 405, list the supported methods in a nonempty `Allow` field.
 
 | Problem.code | HTTP | retry | Condition |
 |---|---:|---|---|
@@ -736,13 +738,13 @@ pending recovery under [§5.8](#s5-8). Include `Allow` on 405.
 | validation-failed | 400 | never | The proposed value violates its contract |
 | unauthenticated | 401 | after-state-change | Required credentials absent or invalid. Include a challenge |
 | forbidden | 403 | after-state-change | Access refused where disclosure is allowed |
-| resource-not-found | 404 | after-state-change | Unknown or concealed resource, unavailable pin or unknown action |
-| method-not-allowed | 405 | never | Known target, wrong HTTP method. Include Allow |
+| resource-not-found | 404 | after-state-change | Unknown or concealed resource, unavailable pin, unknown action or absent Call endpoint |
+| method-not-allowed | 405 | never | Existing endpoint, wrong HTTP method. Include nonempty Allow |
 | not-acceptable | 406 | never | No acceptable offered response format |
 | unsupported-version | 406 | never | The requested BDP version is unavailable |
 | identity-taken | 409 | after-state-change | Identity already occupied |
 | referential-integrity | 409 | after-state-change | Retained relationships prevent the change |
-| resource-erased | 410 | after-state-change | Current state is retired. Only an explicit revival could restore it |
+| resource-retired | 410 | after-state-change | Permanent ID retired. Revival may be permitted |
 | cursor-expired | 410 | never | The supplied continuation cannot be resumed. Reestablish a baseline |
 | revision-mismatch | 412 | after-state-change | Observed revision no longer matches. Reread before deciding |
 | precondition-failed | 412 | after-state-change | Another supplied guard failed |
@@ -888,6 +890,22 @@ A caller allowed to read only published posts can list those posts
 but MUST be refused an export when drafts are hidden from that caller.
 This applies equally to anonymous and authenticated callers.
 
+For otherwise equivalent requests, a difference in concealed state MUST
+NOT change the caller's observable result except for the following
+limited disclosures. Apply the same limits to status, headers, redirects,
+response bodies, stream records and replay. Reauthorize before returning
+a saved result. An access refusal under these rules MUST NOT change
+resources, revisions or the resource change log.
+
+- Changes positions may be sparse ([§4.5](#s4-5)). Never
+  disclose hidden events or report a hidden count.
+- Permission to request an exact ID allows the caller to learn whether
+  it is available for allocation. A collision reveals nothing else.
+- A restriction may prevent deletion. Report the same conflict whether
+  the restricting relationship is visible or concealed. Never indicate
+  that a blocker is hidden. A cascade that cannot be fully disclosed and
+  performed requires a generic access refusal before any set information.
+
 ### 3.9  Cross-origin access <a id="s3-9"></a>
 
 For cross-origin clients, explicitly allow the request headers a supported
@@ -988,8 +1006,8 @@ Keep local references local. Invocation still uses the addressed URL.
 
 ###### [discovery-version] Identify the wire contract before use <a id="discovery-version"></a>
 
-For RC8.1.2 the root `ServiceDescriptor.version` MUST be
-`0.2.3-rc.8.1.2`. Each incompatible candidate MUST use a distinct SemVer
+For RC8.1.3 the root `ServiceDescriptor.version` MUST be
+`0.2.3-rc.8.1.3`. Each incompatible candidate MUST use a distinct SemVer
 prerelease. This value identifies the Protocol contract independently
 of declaration versions, operation limits and implementation builds.
 The earlier `rc8-kernel` and `rc8-core` snapshots retain
@@ -1129,14 +1147,14 @@ last link ends at its closing parenthesis with no trailing LF.
 ```http
 HTTP/1.1 200 OK
 Content-Type: text/markdown; charset=utf-8
-BDP-Version: 0.2.3-rc.8.1.2
+BDP-Version: 0.2.3-rc.8.1.3
 Vary: Origin, Accept, BDP-Version
 ```
 
 ```markdown
 ---
 {
-  "version": "0.2.3-rc.8.1.2",
+  "version": "0.2.3-rc.8.1.3",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "$bdp": {
     "bodyProperty": "about"
@@ -1156,7 +1174,7 @@ The same request with `Accept: application/json` returns
 
 ```json
 {
-  "version": "0.2.3-rc.8.1.2",
+  "version": "0.2.3-rc.8.1.3",
   "scope": "urn:uuid:67c6ab74-805d-46fc-9bbe-1b94de927765",
   "about": "# Gas Town\n\nIssue tracking and project coordination.\n\n- [Capabilities](https://example.org/stores/a/-/capabilities)\n- [Types](https://example.org/stores/a/-/types)\n- [Operations](https://example.org/stores/a/-/operations)"
 }
@@ -1269,7 +1287,7 @@ The representation in [§1.2](#s1-2) can be retrieved again with `GET /issues/42
 ### 4.3  List · `GET /-/list` <a id="s4-3"></a>
 
 List is the mandatory subset of [Core List](packages/core/core.lumen.md#list).
-For an explicit sort, richer filtering or projection use the installed
+For other sort keys, richer filtering or projection use the installed
 operation. Interpret Markdown here as a [Page](#pages).
 
 ##### Requirements
@@ -1289,7 +1307,7 @@ type nor the requested representation changes this choice.
 Apply [predicates](#list-predicates) to whole authorized representations
 in that population. Order all matches together, each once, before the
 logical limit, page boundaries and any projection. Use an
-implementation-defined deterministic total order. Resolve ties
+implementation-defined deterministic total order by default. Resolve ties
 deterministically even with explicit Core sort keys. This selection
 applies only to List. Direct Show, discovery indexes, Export and Changes
 retain their own scope.
@@ -1304,7 +1322,7 @@ or switch routes on refusal.
 On `GET /-/list` accept at most one `includeSystem` with decoded value
 `true` or `false`. Reject any other spelling, empty value or repeated
 control with 400 `invalid-parameter`. The only other query inputs are
-`limit`, `type`, `body.FIELD`, `bdp-format` and `bdp-page-size`.
+`orderById`, `afterId`, `limit`, `type`, `body.FIELD`, `bdp-format` and `bdp-page-size`.
 
 | Browser request | Markdown Page |
 |---|---|
@@ -1318,10 +1336,34 @@ control with 400 `invalid-parameter`. The only other query inputs are
 Apply `limit` after ordering and before any Core projection. Omission or
 zero requests all matches. A positive integer requests the first that many
 or all if fewer match. Reject `after`, malformed or repeated limits,
-negative values and positive requests above an advertised `maxLimit` with
-400 `invalid-parameter`. This maximum constrains explicit positive inputs
-only. Keep all matches reachable through Pages even above that maximum.
-Never silently truncate. If the requested delivery exceeds work or retention
+negative values and positive requests above this binding's advertised
+`maxResultSize` with 400 `invalid-parameter`, even on an empty collection.
+This optional positive integer bounds the logical result. If all matches
+are requested and exceed it, return 422 `limit-exceeded` before sending
+any items or the first Page. Never silently truncate. Read
+`intrinsics.list.maxResultSize` for this GET and the installed operation's
+own limits for Core List. Neither implies the other. `pages.maxPageSize`
+bounds delivery independently.
+
+Every intrinsic List MUST accept `orderById=true` to order by ascending
+decoded scope-relative ID string, as in [Core's ID windows](packages/core/core.lumen.md#list).
+With this order, an optional `afterId` keeps only IDs strictly greater
+than its decoded value before applying the limit. Validate a local ID
+without looking it up. Reject a malformed ID, a repeated control, any
+other value of `orderById` or `afterId` without this order with
+400 `invalid-parameter`. No Core installation is required.
+
+For example, request `GET /blog/-/list?orderById=true&limit=2&bdp-format=page`.
+Follow only the supplied Page links to finish this stable window. If its
+last ID was `notes/2`, start the next window with
+`GET /blog/-/list?orderById=true&afterId=notes%2F2&limit=2&bdp-format=page`.
+The boundary need never have existed and still works after deletion.
+Repeat until an empty or short window. With unchanged data and permissions
+this reaches every matching ID once. Each new window is independently
+authorized and evaluated. Changes between windows can cause omissions.
+There is no shared snapshot. See the Core example for reconciliation.
+
+If the requested delivery exceeds work or retention
 resources, return 422 `limit-exceeded`. Services may bound concurrent
 walks and rate-limit new requests (429). A service cannot use a fixed
 total count cap to make a tail permanently unreachable.
@@ -1424,6 +1466,13 @@ for the complete history of the log. If retention prevents the requested
 continuation, refuse with 410 `cursor-expired` before delivery. An
 expired reader needs a new baseline to recover without a gap.
 
+An ordinal is a position, never a count. Do not infer an event count
+from a gap or emit placeholders for concealed events. Within a retained
+epoch, resume strictly beyond the supplied position even when no visible
+event occupies it. Apply current authorization on every resume, including
+SSE reconnects. Loss of access to a resource prevents disclosure of its
+events. Restoring access does not rewind the requested position.
+
 Persist the epoch with each checkpoint, within the same source scope and
 authorized view. A positive `after` requires `epoch`. Validate a supplied
 epoch even for zero or omitted `after`. After access checks, refuse malformed
@@ -1467,7 +1516,10 @@ When a write revives a retired permanent ID, publish a single
 `created` resource event with the full fresh representation. Retain
 the identity and any original `createdAt`. Do not inherit the retired
 body, metadata or type. Where provenance is supported, record fresh
-creation evidence with `inception: "revive"`. In a versioned scope
+creation evidence with `inception: "revive"` for ordinary Update with
+upsert. For current-state Import with `replace`, the more specific
+[Import rule](#import-inception) takes precedence. Record
+`inception: "import"` instead. In a versioned scope
 `previousRevision` names the tombstone. An edit to a live resource
 produces `updated` even when it uses upsert. A new allocation at a
 reusable ID produces `created` with inception `create` when recorded.
@@ -1822,10 +1874,11 @@ first line of a JSONL upload. GET carries arguments in the query. See [bdp-page-
 
 ###### [call-addressed-by-path] Use the operation address
 
-The caller MUST use the operation’s actual path in the target scope. The service MUST support direct invocation without requiring a preceding descriptor read. Where [disclosure is permitted](#s3-8), return 404 for an unknown target and 410 for a retired permanent target.
+The caller MUST use the operation’s actual path in the target scope. The service MUST support direct invocation without requiring a preceding descriptor read. Apply [disclosure checks](#s3-8) before revealing whether the endpoint exists.
 
-After authorization and disclosure checks a known non-callable target
-returns 405 `method-not-allowed` with an empty `Allow` at the Call suffix.
+With Call available, a visible live target without a Call binding has no
+Call endpoint. Return 404 `resource-not-found` for both GET and POST at
+its Call suffix, subject to the disclosure order below.
 This includes the specialized Core members `types`, `operations`,
 `revisions`, `changes`, `export`, `import` and `invoke`. Identify each by
 verified Core authority and exact member name regardless of local address.
@@ -1837,10 +1890,14 @@ Apply [§3.8](#s3-8) before exposing availability, method support or a
 saved result. Challenge missing required credentials with 401. On denial
 return 403 or conceal with 404. Where disclosure permits, an absent Call
 capability gives 501 under [§7.3](#s7-3). With Call available, distinguish
-an unknown target (404), retired permanent target (410) and live
-non-callable target (405 with an empty `Allow`) before checking input
-media or arguments. In particular, GET and POST to the Call suffix of
-Core Invoke itself fail this method check even with a valid inner target.
+a retired permanent target (410 `resource-retired`) from an unknown target
+or a live target without a Call binding (404 `resource-not-found`).
+Only an existing Call endpoint can give 405 `method-not-allowed`.
+List its actual supported methods in a nonempty `Allow`, for example
+`Allow: POST` on a POST-only endpoint. Resolve these cases before checking
+input media or arguments. Even with a valid inner target, GET and POST
+at the Call suffix of Core Invoke itself return 404 when disclosed and live.
+Do not retry these refusals or substitute another method, target or route.
 
 For example, with Invoke installed at `tools/run`, a POST to
 `/blog/actions/rename/-/call` addresses only `actions/rename`. Apply
@@ -3095,7 +3152,7 @@ work. For partial results count only the committed prefix. For `dryRun`
 predict the same counts under the selected conflict policy. These totals
 do not replace conflict positions or the file position in `acceptedThrough`.
 
-###### [import-inception] Separate ordinary writes from faithful restore
+###### [import-inception] Separate ordinary writes from faithful restore <a id="import-inception"></a>
 
 For current state, resolve the destination type before interpreting
 properties. Disregard supplied computed values only where the effective
@@ -3260,8 +3317,8 @@ preserve both observations for resolution. For reusable IDs, require
 independent evidence of identity continuity before updating a pairing.
 
 An omission, 404, access failure or incomplete walk MUST NOT by itself
-cause a corresponding deletion. A 410 for a permanent ID establishes
-retirement there. Propagating it requires separate policy. A scan may
+cause a corresponding deletion. A disclosed 410 `resource-retired` establishes
+retirement of that permanent ID. Propagating it requires separate policy. A scan may
 miss intermediate edits. Never advance a change-log checkpoint from a
 list position, local clock or largest observed modification time.
 
@@ -3296,7 +3353,7 @@ front matter under the rules of [§3.2](#s3-2).
 Render a readable Markdown summary of the visible scope traits, offered
 intrinsics and their declared limits. Preserve explicit values, including
 false. An absent maximum supplies no bound to print. Do not infer limits
-for individual Calls. For example, the [document below](#s7-3) accepts explicit positive List limits through 500
+for individual Calls. For example, the [document below](#s7-3) advertises a List result maximum of 500
 and a revisions maximum of 100, with a separate page ceiling of 100.
 
 ```markdown
@@ -3305,7 +3362,7 @@ and a revisions maximum of 100, with a separate page ceiling of 100.
 Durable storage, versioned revisions, permanent IDs, provenance supported.
 
 - Show
-- List (positive limit up to 500)
+- List (up to 500 matches per result)
 - Revisions (limit up to 100)
 - Changes (SSE supported)
 - Types
@@ -3376,7 +3433,7 @@ changes. It offers no backup transfer capability.
   "pages": { "maxPageSize": 100, "minLifetimeSeconds": 300 },
   "intrinsics": {
     "show": {},
-    "list": { "maxLimit": 500 },
+    "list": { "maxResultSize": 500 },
     "revisions": { "maxLimit": 100 },
     "changes": { "sse": true },
     "types": {},

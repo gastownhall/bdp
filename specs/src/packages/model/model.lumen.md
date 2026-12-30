@@ -27,6 +27,25 @@ The types and operations indexes return whole GraphType and Operation
 representations in JSON and JSONL. Their [Markdown indexes](../../protocol.lumen.md#s4-6)
 link to individual installed members.
 
+A structural contract describes which values an operation accepts and
+returns. A behavioral contract describes what the operation does. For
+example, a transfer moves three units between accounts in one atomic
+change. Both balances can be valid integers even if only the debit took
+effect. A valid string in the account label cannot tell you whether the
+transfer overwrote another writer's edit.
+
+Test both contracts. Start with balances of ten and four. After the
+transfer reads the accounts, let another writer change the first label
+and commit. In this example a successful transfer leaves seven and
+seven, and a refused transfer leaves ten and four. In either case the
+new label survives. Check consistent snapshots during the transfer too.
+A reader seeing seven and four has observed a partial transfer even if
+the final balances are correct.
+
+Write behavioral obligations under [Requirements](distribution.lumen.md#package-requirements-scope-behavioral-obligations-by-heading)
+in the section they govern. Give each obligation a stable ID and use
+that ID to connect its behavioral tests to the declaration.
+
 ## Identity
 
 Names are resolved relative to the installed authority.

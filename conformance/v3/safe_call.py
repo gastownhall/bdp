@@ -132,6 +132,21 @@ def check_string_formats(schema):
             need(dispatched == ([{"link": value}] * 2 if allowed else []), "string dispatch")
 
 
+def call_refusal(access, available, state, methods, method):
+    """Ordered fixture decision before decoding input. None continues to input checks."""
+    if access != "authorized":
+        return {"challenge": 401, "deny": 403, "conceal": 404}[access], ()
+    if not available:
+        return 501, ()
+    if state == "retired":
+        return 410, ()
+    if state == "missing" or not methods:
+        return 404, ()
+    if method not in methods:
+        return 405, methods
+    return None
+
+
 def check_calls(payload, catalog, owners, protocol):
     schema = json.loads(payload["set1.schema.json"])
     check_string_formats(schema)
@@ -148,25 +163,23 @@ def check_calls(payload, catalog, owners, protocol):
 
     def invoke(path, op, method, supplied, allowed=True, replacement=None):
         row = catalog[path]
-        if not allowed:
-            return 403
-        if (row["packageAuthority"], row["memberName"]) in fixed:
-            return 405
         if replacement:
             op = replacement
+        methods = ()
+        if (row["packageAuthority"], row["memberName"]) not in fixed:
+            methods = ("GET", "POST") if permits_get(op) else ("POST",)
+        refusal = call_refusal("authorized" if allowed else "deny", True, "live", methods, method)
+        if refusal:
+            return refusal[0]
         if method == "GET":
-            if not permits_get(op):
-                return 405
             try:
                 args = query(op["parameters"], supplied)
             except ValueError:
                 return 400
-        elif method == "POST":
+        else:
             validate("Request", supplied)
             args = {k: p["default"] for k, p in op["parameters"].items() if "default" in p}
             args.update(supplied["arguments"])
-        else:
-            return 405
         name = row["memberName"]
         try:
             validate(name + ".arguments", args)
@@ -222,7 +235,7 @@ def check_calls(payload, catalog, owners, protocol):
         for method in ("GET", "POST"):
             before = len(calls)
             need(invoke("core/" + member, core[member], method, "", allowed=False) == 403, member)
-            need(invoke("core/" + member, core[member], method, "") == 405, member)
+            need(invoke("core/" + member, core[member], method, "") == 404, member)
             need(len(calls) == before, "specialized member dispatched")
     for param in ["selector", "any"]:
         need(permits_get(dict(show, parameters={"x": {"type": param}})), param)

@@ -304,6 +304,12 @@
       "reason": "Synthetic CLI transfer framing, option and typed value boundaries."
     },
     {
+      "path": "conformance/v3/client/witness/test_cli_attribution.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "CLI writer attribution and pre-dispatch refusal controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_generated.py",
       "runner": "python",
       "lane": "artifact",
@@ -532,10 +538,22 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_disclosure.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Sparse Changes and hidden identity and relationship disclosure controls."
+    },
+    {
       "path": "conformance/v3/service/witness/test_call_refusals.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Current keyed Call refusal and authentication controls with OpenAPI bindings."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_call_retirement.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Call endpoint and retirement contrasts on both mounts."
     },
     {
       "path": "conformance/v3/service/witness/test_caller_provenance.py",

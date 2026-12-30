@@ -68,7 +68,7 @@ function lifecycle(schema) {
   const histories = [[], [live], [old, retired]];
   const conflict = [409, "identity-taken"];
   const missing = [404, "resource-not-found"];
-  const erased = [410, "resource-erased"];
+  const erased = [410, "resource-retired"];
   const invalid = [400, "invalid-parameter"];
 
   // Only Core can pass the current tombstone to the registered creator.
@@ -114,7 +114,7 @@ function lifecycle(schema) {
     }
     if (verb === "create" || verb === "registered.create") return registeredCreate(args);
     if ((!head || head.retired) && !args.upsert)
-      return head ? fault(410, "resource-erased") : fault(404, "resource-not-found");
+      return head ? fault(410, "resource-retired") : fault(404, "resource-not-found");
     if (args.ifRevision !== undefined && !head) return fault(404, "resource-not-found");
     if (args.ifRevision !== undefined && args.ifRevision !== head.id.rev)
       return fault(412, "revision-mismatch");

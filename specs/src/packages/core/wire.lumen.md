@@ -249,11 +249,14 @@ governs its use. Clients can interpret the Problem without the extension.
 ### ProblemCode
 
 This code lets clients recognize a fault without parsing its human-readable detail.
+For a disclosed retired permanent identity use `resource-retired` (410,
+`after-state-change`). A retained pin remains readable. A lost continuation
+uses `cursor-expired` (410, `never`). Neither code asserts version erasure.
 For a 503 refusal, distinguish known non-execution, an uncertain outcome
 and a known commit with a lost result under the [Call retry rules](../../protocol.lumen.md#s5-8).
 
 ```lumen!
-type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "unsupported-version" | "committed-result-unavailable" | "upstream-failure" | "outcome-unknown" | "method-not-allowed"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-retired" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "temporarily-unavailable" | "not-acceptable" | "unsupported-version" | "committed-result-unavailable" | "upstream-failure" | "outcome-unknown" | "method-not-allowed"
 ```
 
 ## Discovery · `GET /`
@@ -1080,12 +1083,23 @@ type ScopeCapabilities {
 
 ### ReadLimits
 
-For Revisions, `maxLimit` bounds a history window. For List it bounds
-explicit positive `limit` inputs only. Omitted and zero limits both ask
-for all matches. Use `pages.maxPageSize` to bound one delivery.
+For Revisions, `maxLimit` bounds a history window.
 
 ```lumen!
 type ReadLimits { maxLimit?: integer }
+```
+
+### IntrinsicListLimits
+
+The optional positive [List](../../protocol.lumen.md#s4-3) result maximum
+applies to explicit positive requests and to requests for all matches.
+It is independent of installed Core List limits and delivery size.
+
+```lumen!
+type IntrinsicListLimits {
+  ---jsonschema: { minimum: 1 }
+  maxResultSize?: integer
+}
 ```
 
 ### PageCapabilities
@@ -1115,7 +1129,7 @@ continuations use only the supplied URLs.
 ```lumen!
 type IntrinsicCapabilities {
   show: { expand?: bool },
-  list: ReadLimits,
+  list: IntrinsicListLimits,
   revisions?: ReadLimits,
   changes?: { sse: bool, tracing?: bool },
   types: {},

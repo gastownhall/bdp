@@ -20,7 +20,7 @@ function declarations(validate, protocol) {
     assert.equal(typeof validate(type), "function");
   }
   const root = {
-    version: "0.2.3-rc.8.1.2",
+    version: "0.2.3-rc.8.1.3",
     scope: "urn:example:news",
     authentication: { methods: [{ scheme: "Bearer", flow: "manual" }] },
   };

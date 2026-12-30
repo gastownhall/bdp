@@ -645,7 +645,7 @@ module.exports = (wire, schema) => {
       const before = called.length;
       const entries = [
         ["accept", "application/json"],
-        ["bdp-version", "0.2.3-rc.8.1.2"],
+        ["bdp-version", "0.2.3-rc.8.1.3"],
         ...Object.entries(h).map(([k, v]) => [k.toLowerCase(), JSON.stringify(v)]),
       ];
       assert.deepEqual(fetchPublic(url, new Map(entries), reusable), result);
@@ -667,7 +667,7 @@ module.exports = (wire, schema) => {
       [["accept", "application/json"]],
       [
         ["accept", "application/json;q=0.9"],
-        ["bdp-version", "0.2.3-rc.8.1.2"],
+        ["bdp-version", "0.2.3-rc.8.1.3"],
       ],
     ]) {
       const before = called.length;

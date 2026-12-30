@@ -27,9 +27,14 @@ module.exports = (schema, root, row, negotiate) => {
     pos.result ??= page(pos.items, pos.size);
     return structuredClone(pos.result);
   }
-  // Model a service with maxLimit 8, maxPageSize 3 and default size 2.
+  // Advertise independent bounds for the two bindings in the bounded cases.
+  let intrinsicMaximum;
+  let installedMaximum;
   function read({
     limit,
+    orderById,
+    afterId,
+    maximum,
     size = 2,
     newest,
     project,
@@ -43,16 +48,20 @@ module.exports = (schema, root, row, negotiate) => {
     if (!enumerate) return 403;
     if (typeof includeSystem !== "boolean") return 400;
     if (Object.keys(extra).length || !Number.isInteger(size) || size < 1) return 400;
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > 8)) return 400;
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > maximum))
+      return 400;
     const rows = data.filter(
       (v) =>
         allowed(v) &&
+        (afterId === undefined || Buffer.compare(Buffer.from(v.id.id), Buffer.from(afterId)) > 0) &&
         !v.retired &&
         (includeSystem || !v.id.id.startsWith("sys/")) &&
         (!identity || (v.type === identity.type && v.authority === identity.authority)) &&
         (published === undefined || v.body.published === published),
     );
+    if (orderById) rows.sort((a, b) => Buffer.compare(Buffer.from(a.id.id), Buffer.from(b.id.id)));
     if (newest) rows.sort((a, b) => b.body.date - a.body.date);
+    if (!limit && rows.length > maximum) return 422;
     const selected = rows
       .slice(0, limit || rows.length)
       .map((v) => (project ? { id: v.id, type: v.type } : v));
@@ -70,6 +79,16 @@ module.exports = (schema, root, row, negotiate) => {
   function intrinsic(query, enumerate = true) {
     const args = {};
     for (const [key, value] of new URLSearchParams(query.replaceAll("+", "%2B"))) {
+      if (key === "orderById") {
+        if (args.orderById || value !== "true") return 400;
+        args.orderById = true;
+        continue;
+      }
+      if (key === "afterId") {
+        if (args.afterId || !value.split("/").every(schema("NameSegment"))) return 400;
+        args.afterId = value;
+        continue;
+      }
       if (key === "includeSystem") {
         if ("includeSystem" in args || !["true", "false"].includes(value)) return 400;
         args.includeSystem = value === "true";
@@ -93,7 +112,8 @@ module.exports = (schema, root, row, negotiate) => {
       if (!name || Object.hasOwn(args, name) || !/^[0-9]+$/.test(value)) return 400;
       args[name] = name === "size" && BigInt(value) > 3n ? 3 : Number(value);
     }
-    return read({ ...args, enumerate });
+    if (args.afterId && !args.orderById) return 400;
+    return read({ ...args, enumerate, maximum: intrinsicMaximum });
   }
   function walk(first) {
     const deliveries = [];
@@ -111,7 +131,20 @@ module.exports = (schema, root, row, negotiate) => {
     }
     return deliveries;
   }
+  intrinsicMaximum = 8;
+  installedMaximum = 8;
   for (const q of [
+    "orderById=false",
+    "orderById=true&orderById=true",
+    "afterId=A",
+    "orderById=true&afterId=A&afterId=B",
+    "orderById=true&afterId=a%2F..",
+    "orderById=true&afterId=notes%2F2%40r7",
+    "orderById=true&afterId=a@",
+    "orderById=true&afterId=",
+    "orderById=true&afterId=a%2F%2Fb",
+    "orderById=true&afterId=a%2F-",
+    "orderById=true&sort=id",
     "after=A",
     "bdp-args=%7B%7D",
     "limit=-1",
@@ -125,9 +158,48 @@ module.exports = (schema, root, row, negotiate) => {
     assert.equal(intrinsic(q), 400);
   assert.equal(read({ enumerate: false }), 403);
   assert.equal(read({ after: "Z" }), 400);
-  assert.equal(read({ limit: 9 }), 400);
+  assert.equal(read({ limit: 9, maximum: installedMaximum }), 400);
   const expected = ["Z", "A", "M", "C", "T", "Q", "U", "R", "F"];
   const ids = (pages) => pages.flat().map((v) => v.id.id);
+  const count = positions.size;
+  for (const query of ["", "limit=0", "body.published=true&bdp-page-size=1"])
+    assert.equal(intrinsic(query), 422);
+  assert.equal(intrinsic("type=Missing&limit=9"), 400);
+  assert.equal(positions.size, count);
+  const scan = "orderById=true&limit=8&bdp-page-size=3";
+  const window = intrinsic(scan);
+  const keys = ["A", "C", "D", "F", "M", "Q", "R", "T"];
+  assert.deepEqual(ids(walk(window)), keys);
+  assert.deepEqual(
+    ids(walk(intrinsic("orderById=true&afterId=D"))),
+    keys.slice(3).concat("U", "Z"),
+  );
+  // Exactly eight matches when B (never assigned) excludes only A
+  // from the nine published rows. A literal %40 is not an at sign.
+  const missing = "orderById=true&body.published=true&afterId=B";
+  const remaining = ["C", "F", "M", "Q", "R", "T", "U", "Z"];
+  assert.deepEqual(ids(walk(intrinsic(missing))), remaining);
+  assert.deepEqual(ids(walk(intrinsic(missing + "%2540"))), remaining);
+  // With no installed operations, derive each boundary from the last
+  // returned Page. Include the empty terminal window at a multiple of five.
+  let boundaryQuery = "";
+  const seen = [];
+  for (const length of [5, 5, 0]) {
+    const result = ids(walk(intrinsic("orderById=true&limit=5" + boundaryQuery)));
+    assert.equal(result.length, length);
+    seen.push(...result);
+    if (length) boundaryQuery = "&afterId=" + encodeURIComponent(result.at(-1));
+  }
+  assert.deepEqual(seen, ["A", "C", "D", "F", "M", "Q", "R", "T", "U", "Z"]);
+  const tail = scan + "&afterId=T";
+  assert.deepEqual(ids(walk(intrinsic(tail))), ["U", "Z"]);
+  const boundary = data.find((v) => v.id.id === "T");
+  boundary.retired = true;
+  assert.deepEqual(ids(walk(window)), keys);
+  assert.equal(intrinsic(tail, false), 403);
+  assert.deepEqual(ids(walk(intrinsic(tail))), ["U", "Z"]);
+  delete boundary.retired;
+  intrinsicMaximum = installedMaximum = undefined;
   assert.equal(read({ capacity: false }), 422);
   const all = walk(intrinsic(""));
   assert.deepEqual(ids(all), ["Z", "A", "M", "D", "C", "T", "Q", "U", "R", "F"]);
@@ -239,9 +311,32 @@ module.exports = (schema, root, row, negotiate) => {
         args.project = true;
       }
     }
-    return read(args);
+    return read({ ...args, maximum: installedMaximum });
   }
   const path = root + "actions/42/-/call";
+  intrinsicMaximum = 2;
+  installedMaximum = 1;
+  assert.deepEqual(ids(walk(intrinsic(""))), ordinaryIds);
+  for (const limit of [undefined, 0, 1, 2]) {
+    const query = limit === undefined ? "" : "?limit=" + limit;
+    const args = limit === undefined ? {} : { limit };
+    const get = call("GET", path + query);
+    assert.deepEqual(get, call("POST", path, { arguments: args }));
+    if (limit === 1) assert.deepEqual(ids(walk(get)), ordinaryIds.slice(0, 1));
+    else assert.equal(get, limit === 2 ? 400 : 422);
+  }
+  intrinsicMaximum = undefined;
+  assert.deepEqual(ids(walk(intrinsic("limit=2"))), ordinaryIds);
+  assert.deepEqual(ids(walk(intrinsic(""))), ordinaryIds);
+  assert.equal(call("GET", path + "?limit=2"), 400);
+  assert.equal(call("GET", path), 422);
+  installedMaximum = undefined;
+  intrinsicMaximum = 1;
+  assert.equal(intrinsic("limit=2"), 400);
+  assert.equal(intrinsic(""), 422);
+  assert.deepEqual(ids(walk(call("GET", path + "?limit=2"))), ordinaryIds);
+  assert.deepEqual(ids(walk(call("POST", path, { arguments: {} }))), ordinaryIds);
+  intrinsicMaximum = undefined;
   for (const option of [{}, { includeSystem: false }, { includeSystem: true }]) {
     const expected = option.includeSystem ? both : ordinaryIds;
     const query = new URLSearchParams(option).toString();

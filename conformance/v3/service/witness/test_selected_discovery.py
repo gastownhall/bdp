@@ -188,6 +188,19 @@ class SelectedDiscovery(unittest.TestCase):
                     with self.assertRaises(ValidationError):
                         check({"version": VERSION})
 
+    def test_list_ceilings(self):
+        from jsonschema import Draft202012Validator
+        for profile, schema in self.schemas.items():
+            for name in ("core.ListLimits", "core.IntrinsicListLimits"):
+                with self.subTest(profile=profile, name=name):
+                    check = Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/" + name})
+                    check.validate({})
+                    check.validate({"maxResultSize": 1})
+                    for value in (0, -1, True, 1.5, "1", None):
+                        self.assertFalse(check.is_valid({"maxResultSize": value}))
+                    self.assertFalse(check.is_valid({"maxLimit": 1}))
+                    self.assertEqual(check.is_valid({"sort": True}), name == "core.ListLimits")
+
     def test_capabilities(self):
         for profile, schema in self.schemas.items():
             for mount in ("/", "/v-bdp/"):

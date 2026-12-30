@@ -166,7 +166,8 @@ def control(
 class Reflection(unittest.TestCase):
     def test_protocol_pin(self):
         spec = Path(__file__).resolve().parents[4] / "specs/src/protocol.lumen.md"
-        self.assertIn("ServiceDescriptor.version` MUST be\n`" + VERSION + "`", spec.read_text())
+        self.assertEqual(VERSION, "0.2.3-rc.8.1.2")  # Frozen inline-schema peer
+        self.assertIn("ServiceDescriptor.version` MUST be\n`0.2.3-rc.8.1.3`", spec.read_text())
 
     def test_round_trip(self):
         for mount in ("/", "/v-bdp/"):

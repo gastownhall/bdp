@@ -112,11 +112,20 @@ function checkWrites(validator) {
   require("./write-transitions.cjs")(schema, callables);
   const limits = schema("ListLimits");
   assert.ok(limits({}));
-  assert.ok(limits({ conditions: [], sort: false, selector: false, maxLimit: 0 }));
+  assert.ok(limits({ conditions: [], sort: false, selector: false, maxResultSize: 1 }));
   assert.ok(limits({ conditions: ["is-type", "contains-any"] }));
   assert.ok(!limits({ conditions: ["isType"] }));
   assert.ok(!limits({ conditions: ["has", "has"] }));
-  assert.ok(!limits({ maxLimit: -1 }));
+  assert.ok(!limits({ maxResultSize: -1 }));
+  const intrinsic = schema("IntrinsicListLimits");
+  for (const accepts of [limits, intrinsic]) {
+    assert.ok(accepts({}));
+    assert.ok(accepts({ maxResultSize: 1 }));
+    assert.ok(!accepts({ maxLimit: 1 }));
+    for (const maxResultSize of [0, -1, 1.5, "1", null]) assert.ok(!accepts({ maxResultSize }));
+  }
+  assert.ok(schema("ReadLimits")({ maxLimit: 1 }));
+  assert.ok(!schema("ReadLimits")({ maxResultSize: 1 }));
   assert.ok(!limits({ select: true }));
   const edit = schema("Edit");
   const example = JSON.parse(
@@ -220,6 +229,10 @@ try {
   assert.ok(!Object.hasOwn(split, "ServiceLinks"));
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
+  assert.ok(original.ProblemCode.enum.includes("resource-erased"));
+  original.ProblemCode.enum = original.ProblemCode.enum.map((code) =>
+    code === "resource-erased" ? "resource-retired" : code,
+  );
   original.ProblemCode.enum.push(
     "committed-result-unavailable",
     "upstream-failure",
@@ -333,6 +346,13 @@ try {
   original.IntrinsicCapabilities = original.BasisCapabilities;
   delete original.BasisCapabilities;
   const positive = { type: "integer", minimum: 1 };
+  assert.deepEqual(original.IntrinsicCapabilities.properties.list, { $ref: "#/$defs/ReadLimits" });
+  original.IntrinsicCapabilities.properties.list = { $ref: "#/$defs/IntrinsicListLimits" };
+  assert.deepEqual(split.IntrinsicListLimits, {
+    type: "object",
+    properties: { maxResultSize: positive },
+    additionalProperties: false,
+  });
   Object.assign(original.IntrinsicCapabilities.properties.import.properties, {
     maxRecords: positive,
     maxBytes: positive,
@@ -473,7 +493,7 @@ try {
     assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3-rc.8.1.2",
+    version: "0.2.3-rc.8.1.3",
   };
   assert.ok(
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),
