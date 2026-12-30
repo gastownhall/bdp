@@ -84,7 +84,7 @@ class Segments(unittest.TestCase):
             for slot in ("name", "title", "body", "show", "list"):
                 prop = {"name": name if slot == "name" or name in GOOD else "safe", "required": True,
                         "type": {"kind": "scalar", "of": "string"}}
-                record = {"kind": "record", "properties": [prop], "open": False}
+                record = {"kind": "record", "properties": [prop]}
                 if slot != "name":
                     record[slot] = [name] if slot in ("show", "list") else name
                 with self.subTest(name=name, slot=slot):

@@ -11,7 +11,6 @@ function unionDefaults(schema) {
   // A record member named settings has a union of closed record types.
   const arm = (value, type = { kind: "any" }) => ({
     kind: "record",
-    open: false,
     properties: [{ name: "priority", required: true, type, default: value }],
   });
   function complete(options, input, fresh) {

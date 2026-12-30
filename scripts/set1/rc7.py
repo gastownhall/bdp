@@ -96,9 +96,12 @@ def build(root, *, memory=False):
         # Go accepts only assertion keywords and standard annotations. The
         # sequence item and transfer offers remain in operations.json.
         for definition in schema["$defs"].values():
+            if isinstance(definition, bool):
+                continue
             definition.pop("x-bdp-sequence", None)
             for slot in definition.get("properties", {}).values():
-                slot.pop("x-bdp-sequence", None)
+                if isinstance(slot, dict):
+                    slot.pop("x-bdp-sequence", None)
     files = {k + ".yaml": yaml.safe_dump(doc, sort_keys=False) for k, doc in docs.items()}
     if memory:
         files["memory.members.json"] = encode(members)

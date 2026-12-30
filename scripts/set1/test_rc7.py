@@ -11,6 +11,41 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class ProviderExamples(unittest.TestCase):
+    def test_tuple_distribution(self):
+        from jsonschema import Draft202012Validator
+        from projection import Projection
+        from memory import installed
+
+        text = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
+        snippet = text.split("A fixed tuple such as", 1)[1].split("```yaml", 1)[1].split("```", 1)[0]
+        node = yaml.safe_load(snippet)
+        types = {"integer": {"type": "number", "multipleOf": 1}, "Triple": node}
+        defs = Projection({"model": {"beadSchemas": types}}).compile()[0]["$defs"]
+        triple = defs["model.Triple"]
+        self.assertEqual(triple["prefixItems"], [{"$ref": "#/$defs/model.integer"},
+                                                {"type": "boolean"}, {"type": "string"}])
+        accepts = Draft202012Validator({"$defs": defs, **triple}).is_valid
+        self.assertTrue(accepts([7, True, "x"]))
+        for invalid in ([True, 7, "x"], [7.5, True, "x"], [7, True], [7, True, "x", None]):
+            self.assertFalse(accepts(invalid))
+        for invalid in (dict(node, elements=[]), dict(node, minItems=1)):
+            with self.assertRaisesRegex(ValueError, "tuple"):
+                Projection({"model": {"beadSchemas": {"Triple": invalid}}}).compile()
+
+        docs = {"model": {"authority": "urn:model", "beadSchemas": {
+                    "BeadSchema": {"arms": {"never": {}, "tuple": {}}}}},
+                "memory": {"authority": "urn:memory", "version": "1", "imports": {}, "$metadata": {},
+                           "beadTypes": {"Probe": {"refines": "model.Bead", "properties": {"x": node}}}}}
+        defs["memory.Probe"] = {"type": "object", "properties": {"x": triple},
+                                "additionalProperties": False}
+        body = installed(docs, defs, {})[1]["body"]["bodySchema"]
+        value = body["properties"][0]["type"]
+        self.assertEqual(value["kind"], "tuple")
+        self.assertEqual([e["of"] for e in value["elements"]], ["integer", "bool", "string"])
+        triple["minItems"] = 2
+        with self.assertRaisesRegex(ValueError, "unsupported tuple"):
+            installed(docs, defs, {})
+
     def test_typed_rest_refinement(self):
         from jsonschema import Draft202012Validator
         from projection import Projection
@@ -454,14 +489,22 @@ class Model(unittest.TestCase):
             _, descriptor = installed(docs, {"memory.Example": schema}, {})
             return descriptor["body"]["bodySchema"]
 
+        docs["model"]["beadSchemas"] = {"BeadSchema": {"arms": {"never": {}, "tuple": {}}}}
         self.assertEqual(reflect(), record)
         fields["translations"] = {"access": "readonly", "$metadata": {"description": "Localized titles."}}
         dictionary = {"type": "object", "additionalProperties": {"type": "string"}}
         schema["properties"]["translations"] = dictionary
         record["properties"].append(extra)
+        self.assertEqual(reflect(), record)
+
+        # The historical profile retains its embedded dictionary and closed flag.
+        del docs["model"]["beadSchemas"]
         result = reflect()
+        legacy = result["properties"][-1]["type"]
+        self.assertEqual(legacy["kind"], "json-type")
+        record["properties"][-1]["type"] = legacy
+        self.assertEqual(result, dict(record, open=False))
         self.assertEqual(json.loads(result["properties"][-1]["type"]["jsonSchema"]["text"]), dictionary)
-        self.assertEqual(result, record)
         dictionary["additionalProperties"] = {"$ref": "#/$defs/external"}
         with self.assertRaisesRegex(ValueError, "reference resolution"):
             reflect()

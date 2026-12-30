@@ -306,7 +306,11 @@ def installed(docs, definitions, operations):
     computed = {key for bead in doc["beadTypes"].values() for key, field in bead["properties"].items()
                 if field.get("access") == "computed"}
 
+    native = "never" in docs["model"].get("beadSchemas", {}).get("BeadSchema", {}).get("arms", {})
+
     def shape(node):
+        if native and node is False:
+            return {"kind": "never"}
         if "$ref" in node:
             key = node["$ref"].split("/")[-1]
             if key.startswith("core.ref__") or key == "model.ResourceRef":
@@ -329,6 +333,13 @@ def installed(docs, definitions, operations):
         kind = node["type"]
         if kind == "null":
             return {"kind": "literal", "value": None}
+        if native and "prefixItems" in node:
+            slots = node["prefixItems"]
+            if (kind != "array" or not isinstance(slots, list) or len(slots) < 2
+                    or node.get("minItems") != len(slots) or node.get("maxItems") != len(slots)
+                    or set(node) - {"type", "prefixItems", "minItems", "maxItems"}):
+                raise ValueError("unsupported tuple projection")
+            return {"kind": "tuple", "elements": [shape(slot) for slot in slots]}
         if kind == "array":
             return {"kind": "set" if node.get("uniqueItems") else "array", "element": shape(node["items"])}
         if kind == "object":
@@ -336,7 +347,7 @@ def installed(docs, definitions, operations):
             # only the dictionary, never the containing record. A local
             # definition reference cannot be moved into a standalone schema.
             additional = node.get("additionalProperties", True)
-            if isinstance(additional, dict) and additional:
+            if not native and isinstance(additional, dict) and additional:
                 pending = [node]
                 while pending:
                     value = pending.pop()
@@ -350,6 +361,11 @@ def installed(docs, definitions, operations):
                 return {"kind": "json-type", "jsonSchema": {"kind": "inline", "text": text}}
             props = [{"name": k, "type": shape(v), "required": k in node.get("required", [])}
                      for k, v in node.get("properties", {}).items()]
+            if native:
+                record = {"kind": "record", "properties": props}
+                if additional is not False:
+                    record["additionalProperties"] = shape({} if additional is True else additional)
+                return record
             return {"kind": "record", "properties": props, "open": additional is not False}
         if kind not in ("integer", "string", "number", "boolean"):
             raise ValueError(f"unsupported signature scalar {kind}")

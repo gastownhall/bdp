@@ -1,0 +1,1543 @@
+package: core
+version: 0.2.3
+authority: urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core
+imports:
+  model:
+    authority: urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model
+    version: 0.2.3
+beadTypes:
+  Alias:
+    refines: model.Bead
+    properties:
+      target:
+        type: ref
+        arguments:
+        - type: any
+beadSchemas:
+  AliasCaps:
+    properties: {}
+  selector:
+    properties:
+      include:
+        type: array
+        items:
+          type: JsonPointer
+        optional: true
+      omit:
+        type: array
+        items:
+          type: JsonPointer
+        optional: true
+      expand:
+        type: array
+        items:
+          type: model.LocalName
+        optional: true
+  JsonPointer:
+    type: string
+  ProjectedResource:
+    $metadata:
+      jsonschema:
+        projected: true
+    properties:
+      id:
+        type: model.ResourceId
+      authority:
+        type: model.Authority
+        optional: true
+      type:
+        type: model.PathString
+      body:
+        type: any
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+      provenance:
+        type: Provenance
+        optional: true
+      createdAt:
+        type: Timestamp
+        optional: true
+      storageClass:
+        type: StorageClass
+        optional: true
+      retired:
+        type: bool
+        optional: true
+  Filter:
+    type: array
+    items:
+      type: listCondition
+  listCondition:
+    arms:
+      compare:
+        properties:
+          field:
+            type: FieldPath
+          op:
+            anyOf:
+            - const: eq
+            - const: ne
+            - const: lt
+            - const: le
+            - const: gt
+            - const: ge
+            - const: in
+          value:
+            type: any
+      matches:
+        properties:
+          field:
+            type: FieldPath
+          pattern:
+            type: string
+          using:
+            anyOf:
+            - const: substring
+            - const: glob
+            - const: regex
+      has:
+        properties:
+          field:
+            type: FieldPath
+      missing:
+        properties:
+          field:
+            type: FieldPath
+      contains:
+        properties:
+          field:
+            type: FieldPath
+          value:
+            type: any
+      contains-any:
+        properties:
+          field:
+            type: FieldPath
+          values:
+            type: array
+            items:
+              type: any
+      excludes:
+        properties:
+          field:
+            type: FieldPath
+          value:
+            type: any
+      is-type:
+        properties:
+          type:
+            type: model.TypeTest
+          match:
+            anyOf:
+            - const: exact
+            - const: is-a
+            optional: true
+            default: is-a
+      not:
+        properties:
+          condition:
+            type: listCondition
+  FieldPath:
+    type: array
+    items:
+      type: string
+  SortKey:
+    properties:
+      field:
+        type: FieldPath
+      direction:
+        anyOf:
+        - const: asc
+        - const: desc
+        optional: true
+  ListLimits:
+    properties:
+      filterFields:
+        type: array
+        items:
+          type: FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      sortFields:
+        type: array
+        items:
+          type: FieldPath
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      conditions:
+        type: array
+        items:
+          type: ConditionKind
+        optional: true
+        $metadata:
+          jsonschema:
+            uniqueItems: true
+        uniqueItems: true
+      sort:
+        type: bool
+        optional: true
+      selector:
+        type: bool
+        optional: true
+      maxLimit:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+  ConditionKind:
+    anyOf:
+    - const: compare
+    - const: matches
+    - const: has
+    - const: missing
+    - const: contains
+    - const: contains-any
+    - const: excludes
+    - const: is-type
+    - const: not
+  RequestedId:
+    properties:
+      kind:
+        anyOf:
+        - const: exact
+        - const: prefix
+      value:
+        type: string
+  Edit:
+    $metadata:
+      jsonschema:
+        open: true
+    typeParameters:
+      T: {}
+    arms:
+      replace:
+        properties:
+          value:
+            type: T
+      merge:
+        properties:
+          value:
+            properties: {}
+            additionalProperties:
+              type: any
+      jsonpatch:
+        properties:
+          operations:
+            type: JsonPatch
+  UpdateLimits:
+    properties:
+      ifAbsent:
+        type: bool
+        optional: true
+      ifRevision:
+        type: bool
+        optional: true
+      precondition:
+        type: bool
+        optional: true
+  DeleteLimits:
+    properties:
+      ifAffected:
+        type: bool
+        optional: true
+      ifRevision:
+        type: bool
+        optional: true
+      precondition:
+        type: bool
+        optional: true
+  DeleteResult:
+    properties:
+      affectedToken:
+        type: string
+        optional: true
+      affected:
+        type: array
+        items:
+          type: ref
+          arguments:
+          - type: any
+      cascadeRequired:
+        type: bool
+      dryRun:
+        type: bool
+  AbsoluteHttpUrl:
+    $metadata:
+      jsonschema:
+        format: uri
+    format: uri
+    type: string
+  ref:
+    typeParameters:
+      T: {}
+    type: model.ResourceRef
+  rep:
+    typeParameters:
+      T: {}
+    properties:
+      id:
+        type: model.ResourceId
+      authority:
+        type: model.Authority
+        optional: true
+      type:
+        type: model.PathString
+      body:
+        type: T
+      metadata:
+        type: model.Metadata
+        optional: true
+      provenance:
+        type: Provenance
+        optional: true
+      createdAt:
+        type: Timestamp
+        optional: true
+      storageClass:
+        type: StorageClass
+        optional: true
+      retired:
+        type: bool
+        optional: true
+      current:
+        type: bool
+        optional: true
+      transaction:
+        type: Transaction
+        optional: true
+  Resource:
+    type: rep
+    arguments:
+    - type: any
+  RevisionModel:
+    anyOf:
+    - const: versioned
+    - const: unversioned
+  IdModel:
+    anyOf:
+    - const: permanent
+    - const: reusable
+  pinned:
+    typeParameters:
+      T: {}
+    refines: ref
+    arguments:
+    - type: T
+    properties:
+      rev:
+        type: model.Rev
+  unpinned:
+    typeParameters:
+      T: {}
+    refines: ref
+    arguments:
+    - type: T
+    properties:
+      rev:
+        type: 'null'
+        optional: true
+  StorageClass:
+    anyOf:
+    - const: durable
+    - const: ephemeral
+    - const: intrinsic
+  Timestamp:
+    $metadata:
+      jsonschema:
+        format: date-time
+    format: date-time
+    type: string
+  Provenance:
+    properties:
+      principals:
+        type: array
+        items:
+          type: Principal
+      inception:
+        anyOf:
+        - const: create
+        - const: import
+        - const: revive
+        - const: unknown
+      committedAt:
+        type: Timestamp
+      previousRevision:
+        type: model.Rev
+        optional: true
+      creation:
+        type: CreationEvidence
+        optional: true
+      message:
+        type: string
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  CreationEvidence:
+    properties:
+      principals:
+        type: array
+        items:
+          type: Principal
+      committedAt:
+        type: Timestamp
+        optional: true
+      message:
+        type: string
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  Principal:
+    properties:
+      id:
+        type: model.AbsoluteUri
+        optional: true
+      displayName:
+        type: string
+        optional: true
+      roles:
+        type: array
+        items:
+          type: string
+        optional: true
+      basis:
+        type: IdentityBasis
+      authority:
+        type: model.AbsoluteUri
+        optional: true
+  IdentityBasis:
+    $metadata:
+      jsonschema:
+        open: true
+    anyOf:
+    - const: writer-supplied
+    - const: channel-authenticated
+    - const: unknown
+  Problem:
+    properties:
+      type:
+        type: model.AbsoluteUri
+      title:
+        type: string
+      status:
+        type: model.integer
+      code:
+        type: ProblemCode
+      retry:
+        anyOf:
+        - const: never
+        - const: after-state-change
+        - const: after-delay
+      detail:
+        type: string
+        optional: true
+      instance:
+        type: model.AbsoluteUri
+        optional: true
+      partialReport:
+        type: ImportReport
+        optional: true
+      offendingRecord:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+    additionalProperties:
+      type: any
+  ProblemCode:
+    anyOf:
+    - const: malformed-request
+    - const: invalid-parameter
+    - const: unauthenticated
+    - const: forbidden
+    - const: resource-not-found
+    - const: resource-erased
+    - const: revision-mismatch
+    - const: precondition-failed
+    - const: identity-taken
+    - const: referential-integrity
+    - const: validation-failed
+    - const: cursor-expired
+    - const: request-too-large
+    - const: unsupported-media-type
+    - const: limit-exceeded
+    - const: rate-limited
+    - const: capability-not-supported
+    - const: temporarily-unavailable
+    - const: not-acceptable
+    - const: unsupported-version
+    - const: committed-result-unavailable
+    - const: upstream-failure
+    - const: outcome-unknown
+    - const: method-not-allowed
+  ServiceDescriptor:
+    properties:
+      version:
+        type: model.SemVer
+      about:
+        type: model.Markdown
+        optional: true
+      revision:
+        type: model.Rev
+        optional: true
+      supportedVersions:
+        type: array
+        items:
+          type: SupportedVersion
+        optional: true
+      scope:
+        type: model.BdpScope
+        optional: true
+      authentication:
+        type: Authentication
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  Authentication:
+    properties:
+      methods:
+        type: array
+        items:
+          anyOf:
+          - type: ManualBearer
+          - type: DeviceBearer
+        $metadata:
+          jsonschema:
+            minItems: 1
+            uniqueItems: true
+        minItems: 1
+        uniqueItems: true
+      browserLogin:
+        type: LoginUrl
+        optional: true
+  ManualBearer:
+    properties:
+      scheme:
+        const: Bearer
+      flow:
+        const: manual
+      instructions:
+        type: LoginUrl
+        optional: true
+  DeviceBearer:
+    properties:
+      scheme:
+        const: Bearer
+      flow:
+        const: oauth-device
+      issuer:
+        type: LoginUrl
+      clientId:
+        type: string
+        $metadata:
+          jsonschema:
+            pattern: '[^ ]'
+        pattern: '[^ ]'
+      scope:
+        type: string
+        optional: true
+        $metadata:
+          jsonschema:
+            pattern: ^[^ ]+( [^ ]+)*$
+        pattern: ^[^ ]+( [^ ]+)*$
+  LoginUrl:
+    $metadata:
+      jsonschema:
+        format: uri
+        pattern: ^https://[^/?#@ ]+(/[^?# ]*)?$
+    format: uri
+    pattern: ^https://[^/?#@ ]+(/[^?# ]*)?$
+    type: string
+  SupportedVersion:
+    properties:
+      version:
+        type: model.SemVer
+      spec:
+        type: AbsoluteHttpUrl
+  Cursor:
+    type: string
+  Ordinal:
+    type: model.integer
+  Epoch:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z0-9_-]{1,128}$
+    pattern: ^[A-Za-z0-9_-]{1,128}$
+    type: string
+  ChangeEvent:
+    anyOf:
+    - type: Created
+    - type: Updated
+    - type: Deleted
+    - type: CallEnter
+    - type: CallLeave
+  ChangeEnvelope:
+    properties:
+      epoch:
+        type: Epoch
+      ordinal:
+        type: Ordinal
+      at:
+        type: Timestamp
+      cause:
+        type: Cause
+        optional: true
+      causedBy:
+        type: Cause
+        optional: true
+      callId:
+        type: CallId
+        optional: true
+      calledBy:
+        type: CallId
+        optional: true
+  ResourceChange:
+    refines: ChangeEnvelope
+    properties:
+      transaction:
+        type: Transaction
+      lastInTransaction:
+        type: bool
+      subject:
+        type: model.ResourceId
+      subjectType:
+        type: model.PathString
+        optional: true
+      subjectAuthority:
+        type: model.Authority
+        optional: true
+  Created:
+    refines: ResourceChange
+    properties:
+      representation:
+        type: Resource
+  Updated:
+    refines: ResourceChange
+    properties:
+      content:
+        type: ChangeContent
+  Deleted:
+    refines: ResourceChange
+    properties:
+      provenance:
+        type: Provenance
+  ChangeContent:
+    arms:
+      full:
+        properties:
+          representation:
+            type: Resource
+      patch:
+        properties:
+          base:
+            type: model.Rev
+          patch:
+            type: JsonPatch
+          provenance:
+            type: Provenance
+  JsonPatchOp:
+    properties:
+      op:
+        anyOf:
+        - const: add
+        - const: remove
+        - const: replace
+        - const: move
+        - const: copy
+        - const: test
+      path:
+        type: string
+      value:
+        type: any
+        optional: true
+      from:
+        type: string
+        optional: true
+  JsonPatch:
+    type: array
+    items:
+      type: JsonPatchOp
+  Request:
+    properties:
+      outputFormat:
+        type: model.TransferFormat
+        optional: true
+      arguments:
+        properties: {}
+        additionalProperties:
+          type: any
+      causedBy:
+        type: Cause
+        optional: true
+      calledBy:
+        type: CallId
+        optional: true
+      provenance:
+        type: CallerProvenance
+        optional: true
+      idempotencyKey:
+        type: IdempotencyKey
+        optional: true
+      metadata:
+        type: RequestMetadata
+        optional: true
+  RequestMetadata:
+    properties: {}
+    additionalProperties:
+      type: any
+  CallerProvenance:
+    properties:
+      principals:
+        type: array
+        items:
+          type: CallerPrincipal
+        optional: true
+      message:
+        type: string
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  CallerPrincipal:
+    properties:
+      id:
+        type: model.AbsoluteUri
+        optional: true
+      displayName:
+        type: string
+        optional: true
+      roles:
+        type: array
+        items:
+          type: string
+        optional: true
+  Result:
+    typeParameters:
+      T: {}
+      E: {}
+    arms:
+      success:
+        properties:
+          value:
+            type: T
+      failure:
+        properties:
+          error:
+            type: E
+  Outcome:
+    $metadata:
+      jsonschema:
+        open: true
+    typeParameters:
+      T: {}
+      E: {}
+    anyOf:
+    - type: Result
+      arguments:
+      - type: T
+      - type: E
+    - properties:
+        kind:
+          const: fault
+        problem:
+          type: Problem
+    - properties:
+        kind:
+          const: canceled
+        reason:
+          type: string
+          optional: true
+  Page:
+    typeParameters:
+      T: {}
+    properties:
+      items:
+        type: array
+        items:
+          type: T
+      next:
+        type: string
+        optional: true
+  Reply:
+    properties:
+      outcome:
+        type: Outcome
+        arguments:
+        - type: any
+        - type: any
+      cause:
+        type: Cause
+      callId:
+        type: CallId
+      transaction:
+        type: Transaction
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  Cause:
+    type: string
+  CallId:
+    type: string
+  Transaction:
+    type: string
+  IdempotencyKey:
+    $metadata:
+      jsonschema:
+        pattern: ^[A-Za-z0-9_-]{1,256}$
+    pattern: ^[A-Za-z0-9_-]{1,256}$
+    type: string
+  CallEnter:
+    refines: ChangeEnvelope
+    properties:
+      outputFormat:
+        type: model.TransferFormat
+      operation:
+        type: ref
+        arguments:
+        - type: model.Operation
+  CallLeave:
+    refines: ChangeEnvelope
+    properties:
+      outputFormat:
+        type: model.TransferFormat
+      streamed:
+        type: bool
+        optional: true
+      outcome:
+        type: Outcome
+        arguments:
+        - type: any
+        - type: any
+  ExportBegin:
+    properties:
+      kind:
+        const: export-begin
+      scope:
+        type: AbsoluteHttpUrl
+      cursor:
+        type: Cursor
+      history:
+        type: bool
+        optional: true
+      changeEpoch:
+        type: Epoch
+        optional: true
+      changeOrdinal:
+        type: Ordinal
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  DataOnlyLimits:
+    properties:
+      maxPackages:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxRecords:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxBytes:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+  DataRequirement:
+    properties:
+      authority:
+        type: model.Authority
+      definitionAuthority:
+        type: model.Authority
+      version:
+        type: model.SemVer
+      documentSha256:
+        type: string
+        $metadata:
+          jsonschema:
+            pattern: ^[0-9a-f]{64}$
+        pattern: ^[0-9a-f]{64}$
+      imports:
+        properties: {}
+        additionalProperties:
+          type: model.Authority
+  DataExportBegin:
+    properties:
+      kind:
+        const: data-export-begin
+      scope:
+        type: AbsoluteHttpUrl
+      cursor:
+        type: Cursor
+      requirements:
+        type: array
+        items:
+          type: DataRequirement
+      changeEpoch:
+        type: Epoch
+        optional: true
+      changeOrdinal:
+        type: Ordinal
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
+  ExportRecord:
+    anyOf:
+    - type: ExportBegin
+    - type: DataExportBegin
+    - type: Resource
+    - type: ExportEnd
+  ExportEnd:
+    properties:
+      kind:
+        const: export-end
+      count:
+        type: model.integer
+      metadata:
+        type: model.Metadata
+        optional: true
+  ImportPolicy:
+    anyOf:
+    - const: fail
+    - const: skip
+    - const: replace
+  ImportConflict:
+    properties:
+      ordinal:
+        type: Ordinal
+      id:
+        type: ref
+        arguments:
+        - type: any
+        optional: true
+      revision:
+        type: model.Rev
+        optional: true
+      reason:
+        type: string
+  ImportProgress:
+    properties:
+      receivedThrough:
+        type: model.integer
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      acceptedThrough:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      next:
+        type: model.AbsoluteUri
+  ImportReport:
+    properties:
+      imported:
+        type: model.integer
+      skipped:
+        type: model.integer
+      conflicts:
+        type: array
+        items:
+          type: ImportConflict
+      created:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      updated:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      unchanged:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      identities:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      revisions:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+      acceptedThrough:
+        type: Ordinal
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 0
+        minimum: 0
+  Capabilities:
+    properties:
+      scope:
+        type: ScopeCapabilities
+      intrinsics:
+        type: IntrinsicCapabilities
+      pages:
+        type: PageCapabilities
+        optional: true
+      requestMetadata:
+        type: array
+        items:
+          type: model.ParameterDeclaration
+        optional: true
+      replyMetadata:
+        type: array
+        items:
+          type: model.ParameterDeclaration
+        optional: true
+  ScopeCapabilities:
+    properties:
+      storageClasses:
+        type: array
+        items:
+          type: StorageClass
+      revisionModel:
+        type: RevisionModel
+      idModel:
+        type: IdModel
+      provenance:
+        type: bool
+      adHoc:
+        type: bool
+        optional: true
+      aliases:
+        type: AliasCaps
+        optional: true
+  ReadLimits:
+    properties:
+      maxLimit:
+        type: model.integer
+        optional: true
+  PageCapabilities:
+    properties:
+      maxPageSize:
+        type: model.integer
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      minLifetimeSeconds:
+        type: model.integer
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+  IntrinsicCapabilities:
+    properties:
+      show:
+        properties:
+          expand:
+            type: bool
+            optional: true
+      list:
+        type: ReadLimits
+      revisions:
+        type: ReadLimits
+        optional: true
+      changes:
+        properties:
+          sse:
+            type: bool
+          tracing:
+            type: bool
+            optional: true
+        optional: true
+      types:
+        properties: {}
+      operations:
+        properties: {}
+      export:
+        properties:
+          history:
+            type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
+          continuation:
+            type: bool
+            optional: true
+        optional: true
+      import:
+        properties:
+          history:
+            type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
+          atomic:
+            type: bool
+            optional: true
+          maxRecords:
+            type: model.integer
+            optional: true
+            $metadata:
+              jsonschema:
+                minimum: 1
+            minimum: 1
+          maxBytes:
+            type: model.integer
+            optional: true
+            $metadata:
+              jsonschema:
+                minimum: 1
+            minimum: 1
+          segmented:
+            properties:
+              minLifetimeSeconds:
+                type: model.integer
+                $metadata:
+                  jsonschema:
+                    minimum: 1
+                minimum: 1
+            optional: true
+        optional: true
+      call:
+        properties: {}
+        optional: true
+operations:
+  show:
+    parameters:
+      target:
+        type: ref
+        arguments:
+        - type: any
+        $metadata:
+          description: Give the ID of the bead to read.
+          extern.cli:
+            flag: target
+            positional: 0
+      select:
+        type: selector
+        optional: true
+        $metadata:
+          description: Choose which fields to return for each matching bead.
+    success:
+      type: ProjectedResource
+    safe: true
+    idempotent: true
+    about: Show one bead or a saved version of it.
+    $metadata:
+      extern.cli:
+        longHelp: Without a revision you get the current bead. For example, bdp show
+          notes/42@r1 reads the version named r1.
+  list:
+    parameters:
+      where:
+        type: Filter
+        optional: true
+        $metadata:
+          description: Keep beads that match all supplied conditions.
+      sort:
+        type: array
+        items:
+          type: SortKey
+        optional: true
+        $metadata:
+          description: Choose which fields determine the order of matching beads.
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: Return the first matching beads in order. Zero or omission
+            requests all matches.
+      select:
+        type: selector
+        optional: true
+        $metadata:
+          description: Choose which fields to return for each matching bead.
+      includeSystem:
+        type: bool
+        optional: true
+        default: false
+        $metadata:
+          description: Include visible system beads alongside ordinary beads.
+          extern.cli:
+            flag: include-system
+    success:
+      type: sequence
+      items:
+        type: ProjectedResource
+    safe: true
+    idempotent: true
+    limits:
+      type: ListLimits
+    about: List the beads you can see.
+    $metadata:
+      extern.cli:
+        longHelp: System beads stay hidden by default. Try bdp list --limit 5 to see
+          the first five matches.
+  types:
+    parameters: {}
+    success:
+      type: sequence
+      items:
+        type: rep
+        arguments:
+        - type: model.GraphType
+    safe: true
+    idempotent: true
+    about: List the bead and relationship types you can see.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp types to find a type before creating a bead.
+  operations:
+    parameters: {}
+    success:
+      type: sequence
+      items:
+        type: rep
+        arguments:
+        - type: model.Operation
+    safe: true
+    idempotent: true
+    about: List the actions you can discover.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp operations to find an action and inspect its inputs before
+          calling it.
+  revisions:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+        $metadata:
+          description: Give the bead ID without a revision to see its history.
+      after:
+        type: Cursor
+        optional: true
+        $metadata:
+          description: Continue after the position returned by an earlier read.
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: Limit how many results to return.
+    success:
+      type: sequence
+      items:
+        type: Resource
+    safe: true
+    idempotent: true
+    about: Show the saved history of a bead, including when it was deleted.
+    $metadata:
+      extern.cli:
+        longHelp: For example, bdp revisions --target notes/42 lists retained versions
+          in commit order.
+  changes:
+    parameters:
+      epoch:
+        type: Epoch
+        optional: true
+        $metadata:
+          description: Identify the change log that supplied the position.
+      after:
+        type: Ordinal
+        optional: true
+        $metadata:
+          description: Continue after the position returned by an earlier read.
+      limit:
+        type: model.integer
+        optional: true
+        $metadata:
+          description: Limit how many results to return.
+    success:
+      type: stream
+      items:
+        type: ChangeEvent
+    safe: true
+    idempotent: true
+    about: List recent changes to beads or watch for new ones.
+    $metadata:
+      extern.cli:
+        longHelp: By default read through the captured head. Try bdp changes --limit
+          10 to bound the result.
+  invoke:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: model.Operation
+        $metadata:
+          description: Give the installed ID of the action to run.
+      request:
+        type: Request
+        $metadata:
+          description: Supply the arguments and controls for the addressed action.
+    success:
+      type: Reply
+    about: Run an action at its installed address.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp call actions/new --arg type=Note to request a new note if
+          that action is installed there.
+  export:
+    parameters:
+      history:
+        type: bool
+        optional: true
+        $metadata:
+          description: Include retained versions and deletions in the backup.
+      dataOnly:
+        type: bool
+        optional: true
+        $metadata:
+          description: Transfer current data without package definitions, installations
+            or derived bindings and descriptors.
+          extern.cli:
+            flag: data-only
+    success:
+      type: sequence
+      items:
+        type: ExportRecord
+    safe: true
+    idempotent: true
+    about: Save a backup of the current state of the store.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp export --history=true > backup.jsonl to include saved versions
+          and deletions on a supporting service. Use bdp export --data-only > data.jsonl
+          for current data without packages. This partial file requires matching installations
+          for declared types. Do not combine with history.
+  import:
+    parameters:
+      records:
+        type: sequence
+        items:
+          type: ExportRecord
+        $metadata:
+          description: Supply the backup records in their original order.
+      dryRun:
+        type: bool
+        optional: true
+        $metadata:
+          description: Set true to check the backup without applying it.
+      conflict:
+        type: ImportPolicy
+        optional: true
+        $metadata:
+          description: Choose how to handle different values already in the store.
+    success:
+      type: ImportReport
+    about: Restore beads from a backup.
+    $metadata:
+      extern.cli:
+        longHelp: By default import applies changes. Review the import report. Try
+          bdp import --dry-run=true < backup.jsonl to check for conflicts without
+          making changes. A data-only file selects its own mode. Check package requirements
+          and ad hoc admission before restoring.
+  create:
+    parameters:
+      type:
+        type: model.PathString
+        $metadata:
+          description: Name the type of bead to create.
+      authority:
+        anyOf:
+        - type: model.Authority
+        - type: 'null'
+        optional: true
+        $metadata:
+          description: Identify the package that defines the type.
+      body:
+        type: any
+        optional: true
+        $metadata:
+          description: Supply the initial content of the bead.
+      metadata:
+        type: model.Metadata
+        optional: true
+        $metadata:
+          description: Supply additional information to store with the bead.
+      requestedId:
+        type: RequestedId
+        optional: true
+        $metadata:
+          description: Supply an exact ID or a literal prefix for an assigned ID.
+    success:
+      type: rep
+      arguments:
+      - type: any
+    about: Create a bead with its initial values.
+    $metadata:
+      extern.cli:
+        longHelp: For example, bdp create --type Note creates a note if that type
+          permits an empty body. Read the assigned ID from the returned bead.
+  update:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+        $metadata:
+          description: Give the ID of the bead to change.
+          extern.cli:
+            flag: target
+            positional: 0
+      type:
+        anyOf:
+        - type: model.PathString
+        - type: 'null'
+        optional: true
+        $metadata:
+          description: Choose a new type for the bead.
+      authority:
+        anyOf:
+        - type: model.Authority
+        - type: 'null'
+        optional: true
+        $metadata:
+          description: Identify the package defining the replacement type.
+      body:
+        type: Edit
+        arguments:
+        - type: any
+        optional: true
+        $metadata:
+          description: Describe the changes to the bead content.
+      metadata:
+        type: Edit
+        arguments:
+        - type: model.Metadata
+        optional: true
+        $metadata:
+          description: Describe changes to the information stored with the bead.
+      ifRevision:
+        type: model.Rev
+        optional: true
+        $metadata:
+          description: Proceed only if the bead still has this revision.
+          extern.cli:
+            flag: if-revision
+      precondition:
+        type: Filter
+        optional: true
+        $metadata:
+          description: Proceed only if the bead matches every condition.
+      upsert:
+        type: bool
+        optional: true
+        $metadata:
+          description: Allow creation or revival if the bead is missing or deleted.
+      ifAbsent:
+        type: bool
+        optional: true
+        $metadata:
+          description: Proceed only if there is no live bead at this ID.
+    success:
+      type: rep
+      arguments:
+      - type: any
+    limits:
+      type: UpdateLimits
+    about: Change a bead while keeping fields you leave alone.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp update notes/42 --if-revision r1 --set-property title=Draft
+          to guard against intervening edits. On success inspect the updated bead.
+  delete:
+    parameters:
+      target:
+        type: unpinned
+        arguments:
+        - type: any
+        $metadata:
+          description: Give the ID of the bead to delete.
+          extern.cli:
+            flag: target
+            positional: 0
+      ifRevision:
+        type: model.Rev
+        optional: true
+        $metadata:
+          description: Proceed only if the bead still has this revision.
+          extern.cli:
+            flag: if-revision
+      precondition:
+        type: Filter
+        optional: true
+        $metadata:
+          description: Proceed only if the bead matches every condition.
+      cascade:
+        type: bool
+        optional: true
+        $metadata:
+          description: Allow deletion of dependents covered by the cascade policy.
+      ifAffected:
+        type: string
+        optional: true
+        $metadata:
+          description: Require the same set of beads as the preview. Copy its affectedToken
+            unchanged.
+      dryRun:
+        type: bool
+        optional: true
+        $metadata:
+          description: Set false to commit a projected preview. Direct Call defaults
+            to execution.
+          extern.cli:
+            default: true
+    success:
+      type: DeleteResult
+    limits:
+      type: DeleteLimits
+    about: Preview which beads would be deleted.
+    $metadata:
+      extern.cli:
+        longHelp: Review bdp delete notes/42 --output-format json first. Nothing changes
+          by default. Check affected beads and cascade requirements. On supporting
+          services copy outcome.value.affectedToken unchanged into token and run bdp
+          delete notes/42 --dry-run=false --if-affected "$token" on the same scope
+          and target. This guards membership only. Preserve --if-revision separately
+          and add --cascade only to consent to required deletions. If membership changes
+          stop and preview again. Without protection no token is issued and membership
+          can change. Only --dry-run=false requests deletion here. Direct Call without
+          dryRun requests deletion.

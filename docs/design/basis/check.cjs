@@ -361,6 +361,10 @@ try {
   for (const name of ["PackageMember", "BeadType", "Operation"]) {
     original[name].properties.definition = { $ref: "#/$defs/ResourceRef" };
   }
+  // The original contract retains the escape hatch for historical replay.
+  assert.ok(Object.hasOwn(original, "JsonSchemaSource"));
+  assert.ok(!Object.hasOwn(split, "JsonSchemaSource"));
+  delete original.JsonSchemaSource;
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -377,7 +381,26 @@ try {
   const named = { kind: "type-ref", id: member };
   const scalar = { kind: "scalar", of: "number" };
   assert.ok(validate("Type")({ memberName: "Inches", refines: scalar, bodySchema: scalar }));
+  for (const type of ["GraphType", "BeadType", "RelationshipType"]) {
+    const accepts = (bodySchema) => validate(type)({ memberName: "Node", bodySchema });
+    assert.ok(accepts({ kind: "record", properties: [] }), type);
+    for (const invalid of [
+      scalar,
+      { kind: "any" },
+      named,
+      { kind: "record" },
+      { kind: "record", properties: [], surprise: true },
+    ]) {
+      assert.ok(!accepts(invalid), type);
+    }
+  }
   const schema = validate("BeadSchema");
+  const pair = { kind: "tuple", elements: [scalar, named] };
+  assert.ok(schema(pair));
+  assert.ok(schema({ kind: "tuple", elements: [pair, pair] }));
+  for (const elements of [[], [scalar], [scalar, member]]) {
+    assert.ok(!schema({ kind: "tuple", elements }));
+  }
   assert.ok(
     schema({
       kind: "rep",
@@ -393,7 +416,7 @@ try {
   const graphChild = (refines) =>
     validate("BeadType")({
       memberName: "Leaf",
-      bodySchema: { kind: "record", properties: [], open: false },
+      bodySchema: { kind: "record", properties: [] },
       refines,
     }) && refines.kind === "type-ref";
   assert.ok(graphChild(named));

@@ -254,7 +254,7 @@ function dispatch(schema, operations) {
       definition: pkg.definition,
       packageAuthority: authority,
       memberName: name,
-      bodySchema: { kind: "record", properties: [], open: true },
+      bodySchema: { kind: "record", properties: [], additionalProperties: { kind: "any" } },
       supertypes: [{ authority: descriptorAuthority, memberName: "Bead" }],
     };
     if (name === "bug") {

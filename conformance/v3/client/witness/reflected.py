@@ -17,7 +17,7 @@ from .process import invocation, unique
 
 VERSION = "0.2.3-rc.8.1.2"
 PATHS = "bdp.cli.paths"
-GENERATED = Path(__file__).resolve().parents[4] / "specs/generated/combined"
+GENERATED = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined"
 AUTHORITIES = json.loads((GENERATED / "manifest.json").read_text())["authorities"]
 MODEL = AUTHORITIES["model"]
 CORE = AUTHORITIES["core"]

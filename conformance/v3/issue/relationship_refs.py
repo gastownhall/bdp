@@ -23,12 +23,17 @@ def links(node, path):
         yield path + "/relationship", node["relationship"]
     elif kind in ("array", "set", "sequence", "stream"):
         yield from links(node["element"], path + "/element")
+    elif kind == "tuple":
+        for i, slot in enumerate(node["elements"]):
+            yield from links(slot, f"{path}/elements/{i}")
     elif kind == "rep":
         yield from links(node["body"], path + "/body")
     elif kind == "type-ref":
         for i, arg in enumerate(node.get("arguments", [])):
             yield from links(arg, f"{path}/arguments/{i}")
     elif kind == "record":
+        if "additionalProperties" in node:
+            yield from links(node["additionalProperties"], path + "/additionalProperties")
         for i, prop in enumerate(node["properties"]):
             yield from links(prop["type"], f"{path}/properties/{i}/type")
     elif kind == "union":
@@ -40,7 +45,7 @@ def links(node, path):
                 yield from links(arm["payload"], f"{path}/arms/{i}/payload")
     else:
         need(
-            kind in ("any", "literal", "scalar", "ref", "json-type"),
+            kind in ("any", "literal", "scalar", "ref", "never", "json-type"),
             f"review {kind} at {path}",
         )
 

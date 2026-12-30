@@ -1,6 +1,6 @@
 package: model
 version: 0.2.3
-authority: urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model
+authority: urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model
 beadSchemas:
   LocalName:
     $metadata:
@@ -78,6 +78,8 @@ beadSchemas:
             optional: true
       any:
         properties: {}
+      never:
+        properties: {}
       literal:
         properties:
           value:
@@ -108,8 +110,9 @@ beadSchemas:
                 metadata:
                   type: Metadata
                   optional: true
-          open:
-            type: bool
+          additionalProperties:
+            type: BeadSchema
+            optional: true
           title:
             type: NameSegment
             optional: true
@@ -159,6 +162,16 @@ beadSchemas:
                 type: bool
                 optional: true
             optional: true
+      tuple:
+        properties:
+          elements:
+            type: array
+            items:
+              type: BeadSchema
+            $metadata:
+              jsonschema:
+                minItems: 2
+            minItems: 2
       sequence:
         properties:
           element:
@@ -200,23 +213,6 @@ beadSchemas:
             type: MemberId
           compact:
             type: bool
-      json-type:
-        properties:
-          jsonSchema:
-            type: JsonSchemaSource
-          id:
-            type: string
-            optional: true
-  JsonSchemaSource:
-    arms:
-      inline:
-        properties:
-          text:
-            type: string
-      url:
-        properties:
-          url:
-            type: string
   Signature:
     properties:
       parameters:
@@ -419,6 +415,12 @@ beadTypes:
   GraphType:
     refines: Type
     properties:
+      bodySchema:
+        properties:
+          kind:
+            const: record
+        additionalProperties:
+          type: any
       abstract:
         type: bool
         optional: true

@@ -179,7 +179,7 @@ class Discovery(unittest.TestCase):
                                     memberName=name, **links, **props))
 
         def record(**fields):
-            return {"kind": "record", "open": False,
+            return {"kind": "record",
                     "properties": [{"name": k, "type": v, "required": True}
                                    for k, v in fields.items()]}
 

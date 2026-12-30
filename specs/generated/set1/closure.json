@@ -19,7 +19,6 @@
   "model.Content": [],
   "model.BeadSchema": [
     "model.BeadSchema",
-    "model.JsonSchemaSource",
     "model.LocalName",
     "model.Markdown",
     "model.MemberId",
@@ -29,7 +28,6 @@
   ],
   "model.integer": [],
   "model.Metadata": [],
-  "model.JsonSchemaSource": [],
   "model.Signature": [
     "model.BeadSchema",
     "model.Markdown",

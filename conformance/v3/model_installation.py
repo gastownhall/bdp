@@ -234,7 +234,7 @@ def check_inherited_link(schema, model):
     for name, metadata in [("Pair", {"extern.bdp.unique": True}),
                            ("Directed", {"extern.bdp.acyclic": True}), ("Parent", {})]:
         body = {"packageAuthority": owner, "memberName": name, "definition": {"id": "defs/tree"},
-                "bodySchema": {"kind": "record", "properties": deepcopy(endpoints), "open": False},
+                "bodySchema": {"kind": "record", "properties": deepcopy(endpoints)},
                 "refines": {"kind": "type-ref", "id": ancestors[0]}, "supertypes": ancestors}
         schema.evolve(schema={"$ref": "#/$defs/model.RelationshipType"}).validate(body)
         rows[addresses[name]] = {"body": body, "metadata": metadata}

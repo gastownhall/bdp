@@ -19,7 +19,6 @@
   "model.Content": [],
   "model.BeadSchema": [
     "model.BeadSchema",
-    "model.JsonSchemaSource",
     "model.LocalName",
     "model.Markdown",
     "model.MemberId",
@@ -29,7 +28,6 @@
   ],
   "model.integer": [],
   "model.Metadata": [],
-  "model.JsonSchemaSource": [],
   "model.Signature": [
     "model.BeadSchema",
     "model.Markdown",
@@ -914,7 +912,6 @@
     "core.rep__model.Operation"
   ],
   "core.unpinned__any": [
-    "model.Rev",
     "model.Scope"
   ],
   "core.revisions.arguments": [
@@ -938,7 +935,6 @@
     "core.ChangeEvent"
   ],
   "core.unpinned__model.Operation": [
-    "model.Rev",
     "model.Scope"
   ],
   "core.invoke.arguments": [
