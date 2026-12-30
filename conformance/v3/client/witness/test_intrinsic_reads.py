@@ -4,14 +4,15 @@ import unittest
 from subprocess import CompletedProcess
 
 from .generated import compact
-from .intrinsic_reads import LAST, NUMBER, VERSION, Reads, verify
+from .intrinsic_reads import LAST, META_NUMBER, NUMBER, VERSION, Reads, verify
 
 
 class IntrinsicReads(unittest.TestCase):
     def setUp(self):
         self.peer = Reads("/v-bdp/", VERSION, 812)
         self.peer.setup("empty", "show")
-        self.inventory = dict(application=False, path="/v-bdp/-/operations")
+        self.inventory = dict(application=False, path="/v-bdp/-/operations",
+                              version=[VERSION], method="GET", status=200)
         self.read = dict(application=True, path="/v-bdp/a/one", method="GET", version=[VERSION],
                          query={}, status=200)
         self.peer.events = [self.inventory, self.read]
@@ -31,6 +32,15 @@ class IntrinsicReads(unittest.TestCase):
         ):
             with self.subTest(new=new), self.assertRaisesRegex(ValueError, "JSON value drift"):
                 self.check(CompletedProcess([], 0, self.ok.stdout.replace(old, new, 1)))
+
+    def test_metadata_and_inventory(self):
+        altered = self.ok.stdout.replace(str(META_NUMBER), str(META_NUMBER - 1))
+        with self.assertRaisesRegex(ValueError, "JSON value drift"):
+            self.check(CompletedProcess([], 0, altered))
+        for bad in (dict(status=403), dict(version=[]), dict(version=["wrong"])):
+            self.peer.events = [dict(self.inventory, **bad), self.read]
+            with self.assertRaisesRegex(ValueError, "invalid inventory"):
+                self.check(self.ok)
 
     def test_order_and_retry(self):
         for events in ([self.read], [self.read, self.inventory],

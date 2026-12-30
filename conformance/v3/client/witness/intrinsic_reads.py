@@ -16,6 +16,7 @@ from .process import invocation
 from .rc8_exits import problem
 
 NUMBER = 900719925474099312345
+META_NUMBER = 18446744073709551617
 LAST = "-/pages/last"
 
 
@@ -44,7 +45,11 @@ class Reads(Core):
         self.row = resource(self.key, {
             "n": NUMBER,
             "nested": [-NUMBER, {"neighbors": [NUMBER - 1, NUMBER + 1, 2**53, 2**53 + 1]}],
-        })
+        }, kind="Value")
+        self.row["metadata"] = {"example.org": {"serial": META_NUMBER}}
+        self.rows = [self.row]
+        if mode == "other":
+            self.rows.append(resource("bdp/2", {"n": 42}, kind="Value"))
         raw = dict(self.row, id=self.key)
         self.case.value = raw if verb == "show" else [raw]
 
@@ -70,7 +75,9 @@ class Reads(Core):
             event["application"] = True
             if mode == "denied":
                 return 403, problem(403, "forbidden", "after-state-change")
-            return 200, self.row if route == self.key else [self.row]
+            if route == self.key:
+                return 200, self.row
+            return 200, self.rows[:1] if event["query"].get("limit") == ["1"] else self.rows
         return super().route(route, event)
 
 
@@ -93,6 +100,11 @@ def verify(peer, result, route, expected):
     paths = [e["path"].split("?")[0] for e in events]
     require(peer.mount + "-/operations" in paths, "no discovery")
     mode = peer.case.name
+    if mode in ("empty", "other", "paged"):
+        for event, path in zip(events, paths):
+            if path in (peer.mount + "-/operations", peer.mount + LAST):
+                require(event["method"] == "GET" and event["version"] == [VERSION]
+                        and event["status"] == 200, "invalid inventory")
     apps = [e for e in events if e["application"]]
     if apps:
         first = events.index(apps[0])
@@ -142,7 +154,8 @@ def run(binary, mount):
                 expected = None
                 if mode in ("empty", "other", "paged"):
                     expected = reference(base, route)
-                    require(expected == ([peer.row] if limit else peer.row), "wrong reference")
+                    wanted = peer.rows if limit == "0" else [peer.row] if limit else peer.row
+                    require(expected == wanted, "wrong reference")
                     peer.events.clear()
                 result = invocation(binary, JSON + [verb, *args], tmp, tmp)
                 try:

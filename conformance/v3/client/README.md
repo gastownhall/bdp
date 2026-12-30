@@ -326,8 +326,9 @@ inventory unchanged.
 Each mount exercises Show and List with limits one and zero. Empty and
 asymmetric inventories expose no matching installed member. A second
 profile supplies the full catalog in pages. Compare CLI output to a direct
-GET, including signed nested integers and adjacent values beyond binary64
-precision. The installed List POST comparison unwraps the successful Reply.
+GET, including a distinct metadata integer, signed nested integers and adjacent
+values beyond binary64 precision. The asymmetric List returns one of two
+rows at limit one and both rows at limit zero. The installed List POST comparison unwraps the successful Reply.
 Check refusal on a duplicate binding in the final page, interrupted discovery,
 an incompatible signature and a denied read. Count application requests
 separately from discovery and reject fallback.
