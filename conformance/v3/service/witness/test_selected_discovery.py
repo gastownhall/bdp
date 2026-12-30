@@ -12,6 +12,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "witness"
 
+from .declared_bodies import observations
 from .selected_discovery import VERSION, bootstrap, selected, selector_refusal
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -220,6 +221,67 @@ class SelectedDiscovery(unittest.TestCase):
                                    {"revisionModel": "unversioned"}):
                         with self.assertRaises(ValueError):
                             check({**caps, "scope": {**caps["scope"], **change}})
+
+
+class DeclaredBodies(unittest.TestCase):
+    def setUp(self):
+        self.bundle = json.loads((ROOT / "specs/generated/set1/set1.schema.json").read_bytes())
+        self.root = ("urn:example:model", "Bead")
+        self.child = ("urn:example:inventory", "Stock")
+        self.text = {"kind": "scalar", "of": "string"}
+        self.count = {"kind": "scalar", "of": "integer"}
+        base = {"authority": self.root[0], "memberName": self.root[1]}
+        label = {"name": "label", "required": True, "type": self.text}
+        pair = {"kind": "tuple", "elements": [self.text, self.count]}
+        slot = {"name": "slot", "required": True, "type": pair}
+        self.record = {"kind": "record", "properties": [label, slot]}
+        self.catalog = {
+            self.root: {"packageAuthority": self.root[0], "memberName": self.root[1],
+                        "supertypes": [], "abstract": True,
+                        "bodySchema": {"kind": "record", "properties": [label]}},
+            self.child: {"packageAuthority": self.child[0], "memberName": self.child[1],
+                         "refines": {"kind": "type-ref", "id": base},
+                         "supertypes": [base], "bodySchema": self.record}}
+        self.body = {"label": "red", "slot": ["A", 3]}
+
+    def check_body(self, body, trusted=None):
+        sample = ("row", self.child, body)
+        result, other = observations(self.bundle, self.root, self.catalog, trusted or {}, [sample])
+        self.assertEqual(other, {"type": self.root, "status": "untested"})
+        self.assertEqual((result["resource"], result["type"]), ("row", self.child))
+        return result
+
+    def test_whole_body(self):
+        result = self.check_body(self.body)
+        self.assertEqual(result["declared"]["status"], "consistent")
+        self.assertEqual(result["package"]["status"], "blocked")
+        for body, path in (({"label": "red"}, "/slot"), ({"slot": ["A", 3]}, "/label"),
+                           (dict(self.body, label=1), "/label"),
+                           (dict(self.body, extra=True), "/extra"),
+                           (dict(self.body, slot=["A"]), "/slot"),
+                           (dict(self.body, slot=["A", True]), "/slot/1"),
+                           (dict(self.body, slot=["A", 3, 4]), "/slot")):
+            with self.subTest(body=body):
+                self.assertEqual(self.check_body(body)["declared"]["path"], path)
+
+    def test_independent_package_and_remainders(self):
+        trusted = json.loads(json.dumps(self.catalog[self.child]))
+        package = {self.root: self.catalog[self.root], self.child: trusted}
+        self.record["additionalProperties"] = self.count
+        result = self.check_body(dict(self.body, other=1), package)
+        self.assertEqual(result["declared"]["status"], "consistent")
+        self.assertEqual(result["package"]["path"], "/other")
+        result = self.check_body({**self.body, "a/b~": False})
+        self.assertEqual(result["declared"]["path"], "/a~1b~0")
+        self.record["additionalProperties"] = {"kind": "never"}
+        self.assertEqual(self.check_body(dict(self.body, other=1))["declared"]["path"], "/other")
+
+    def test_incomplete(self):
+        self.record["properties"].pop(0)
+        self.assertEqual(self.check_body(self.body)["declared"]["status"], "blocked")
+        del self.catalog[self.root]
+        result, = observations(self.bundle, self.root, self.catalog, {}, [("row", self.child, {})])
+        self.assertEqual(result["declared"]["status"], "blocked")
 
 
 if __name__ == "__main__":
