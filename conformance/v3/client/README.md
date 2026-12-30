@@ -314,3 +314,26 @@ to bd on its BDP route and bdp. Neither implementation earns credit here.
   Do not synthesize frames from the request. Missing trace access blocks
   that comparison. Retired option usage produces no application traffic.
   These examples do not grade native presentation or historical compatibility.
+
+## Saved Show and List regression
+
+From this directory run `python3.11 -B -m witness.intrinsic_reads /absolute/path/to/bdp`.
+Use the same Python dependencies and disposable environment as above.
+This separate RC8.1.2 regression checks the ordinary saved client against
+a synthetic HTTP peer on both mounts. It leaves the fixed product CI
+inventory unchanged.
+
+Each mount exercises Show and List with limits one and zero. Empty and
+asymmetric inventories expose no matching installed member. A second
+profile supplies the full catalog in pages. Compare CLI output to a direct
+GET, including a distinct metadata integer, signed nested integers and adjacent
+values beyond binary64 precision. The asymmetric List returns one of two
+rows at limit one and both rows at limit zero. The installed List POST comparison unwraps the successful Reply.
+Check refusal on a duplicate binding in the final page, interrupted discovery,
+an incompatible signature and a denied read. Count application requests
+separately from discovery and reject fallback.
+
+These 42 cases exercise a Page-capable client using direct Show and either
+direct List or installed List POST. They do not qualify alternate route
+choices, RC8.1.3 or a deployed provider. Run the grader controls separately
+with `python3.11 -B -m unittest witness.test_intrinsic_reads`.
