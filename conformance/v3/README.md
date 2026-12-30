@@ -1,5 +1,7 @@
 # V3 conformance
 
+See the [checker inventory](CHECKERS.md) for reusable evidence and outstanding provider checks.
+
 Use the [seeded client harness](client/README.md) to check a single shipping executable without a provider.
 
 ## Choose the contract first
