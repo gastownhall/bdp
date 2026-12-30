@@ -11,7 +11,8 @@ python3 -B -m unittest witness.test_rc8_exits
 python3 -B -m witness.rc8_exits "$BDP" > exits.jsonl
 ```
 
-Each line records one case with the expected response, observed exit,
+The runner emits 15 cases at each of `/` and `/v-bdp/`.
+Each line records one case with its mount and connection reads, the expected response, observed exit,
 stdout, stderr, discovery reads, attempted operations and independent
 verdicts for exit, output and requests. Inspect the captured output
 before sharing it. The runner exits 0 for a pass, 1 for a discrepancy
@@ -44,10 +45,17 @@ execution unknown. It establishes neither cancellation nor rollback.
 
 ## Profile boundaries
 
-The runner invokes `--scope <loopback-url> --output-format json call actions/rename --arg ifRevision=r7`
+The runner first runs `connect <loopback-url>` in a fresh home. It requires
+a successful root read at the exact mount and no application request
+during setup. Failed setup blocks the run even for a usage case.
+It then invokes `--output-format json call actions/rename --arg ifRevision=r7`
 with pipes, no stdin and a 15-second timeout. It serves synthetic
 `0.2.3-rc.8.1.2` discovery, capabilities, inventories and the operation
-descriptor. These optional bootstrap GETs are recorded separately.
+descriptor with the archived combined Model authority. Operations accepts
+array JSON or a single JSON Page. Discovery during Call is recorded
+separately from connection reads. The previous `--scope` invocation
+failed before any HTTP request on Rust. That is a blocked control, never
+evidence of a successful usage refusal.
 The operation is unsafe and non-idempotent with no keyed retry support.
 This small fixture accepts a Content-Length framed request up to 64 KiB,
 a single `Accept: application/json`, `outputFormat: "json"`, the named
@@ -68,4 +76,4 @@ Review prose diagnostics separately for unsupported claims about effects.
 
 This exercise covers the shell behavior in [#1345](https://github.com/gastownhall/bdp/issues/1345).
 It gives no provider, streaming, production client or Protocol-only
-verdict. The [frozen suite](README.md) and its scoring stay separate.
+verdict. The [generated suite](README.md) and its scoring stay separate.

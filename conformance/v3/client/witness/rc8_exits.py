@@ -1,4 +1,4 @@
-"""Exercise CLI §10 against a synthetic RC8 peer. See EXITS.md for the profile."""
+"""Exercise CLI §8 against a synthetic RC8 peer. See EXITS.md for the profile."""
 
 import argparse
 import json
@@ -11,12 +11,16 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 VERSION = "0.2.3-rc.8.1.2"
+MANIFEST = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined/manifest.json"
+MODEL = json.loads(MANIFEST.read_bytes())["authorities"]["model"]
+MOUNTS = ("/", "/v-bdp/")
 MEMBER = "actions/rename"
 CALL = f"/{MEMBER}/-/call"
 STRING = {"kind": "scalar", "of": "string"}
 OPERATION = {
     "id": {"id": MEMBER, "rev": "v1"},
     "type": "Operation",
+    "authority": MODEL,
     "body": {
         "packageAuthority": "urn:example:rc8-exits",
         "definition": {"id": "definitions/example", "rev": "v1"},
@@ -34,6 +38,7 @@ OPERATION = {
 DISCOVERY = {
     "/": {"version": VERSION},
     "/-/capabilities": {
+        "pages": {"maxPageSize": 100, "minLifetimeSeconds": 60},
         "scope": {"storageClasses": ["durable"], "revisionModel": "versioned",
                   "idModel": "permanent", "provenance": True},
         "intrinsics": {"show": {}, "list": {}, "types": {}, "operations": {}, "call": {}},
@@ -150,28 +155,32 @@ class Peer(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send_json(self, status, body):
-        raw = json.dumps(body).encode()
+    def send_json(self, status, body, page=False):
+        raw = json.dumps({"items": body} if page else body).encode()
         self.send_response(status)
         self.send_header("BDP-Version", VERSION)
         self.send_header("Vary", "Accept, BDP-Version")
         self.send_header("Cache-Control", "no-store")
         bare = isinstance(body, dict) and "code" in body
         media = "application/problem+json" if bare else "application/json"
-        self.send_header("Content-Type", media)
+        self.send_header("Content-Type", media + (";bdp=page" if page else ""))
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
     def respond(self):
-        if self.command == "GET" and self.path in DISCOVERY:
+        mount = self.server.mount
+        route = "/" + self.path[len(mount):] if self.path.startswith(mount) else None
+        if self.command == "GET" and route in DISCOVERY:
             self.server.discovery.append(self.path)
-            self.send_json(200, DISCOVERY[self.path])
+            page = (route in ("/-/operations", "/-/types")
+                    and self.headers.get("Accept") == "application/json;bdp=page")
+            self.send_json(200, DISCOVERY[route], page)
             return
         event = {"method": self.command, "path": self.path, "matched": False}
         self.server.events.append(event)
         case = self.server.case
-        if self.command == "POST" and self.path == CALL and case.name != "usage":
+        if self.command == "POST" and route == CALL and case.name != "usage":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length) if 0 < length <= 65536 else b""
@@ -195,21 +204,30 @@ class Peer(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = respond
 
 
-def exercise(command, case):
+def exercise(command, case, mount="/"):
     with HTTPServer(("127.0.0.1", 0), Peer) as server, tempfile.TemporaryDirectory() as home:
+        server.mount = mount
         server.case = case
         server.discovery = []
         server.events = []
-        base = f"http://127.0.0.1:{server.server_port}"
+        base = f"http://127.0.0.1:{server.server_port}{mount}"
         arg = "bad" if case.name == "usage" else "ifRevision=r7"
-        args = ["--scope", base, "--output-format", "json", "call", MEMBER, "--arg", arg]
+        args = ["--output-format", "json", "call", MEMBER, "--arg", arg]
         worker = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         worker.start()
-        try:
-            proc = subprocess.run(
-                [*command, *args], cwd=home, env={"HOME": home, "PATH": "/usr/bin:/bin"},
+        def invoke(argv):
+            return subprocess.run(
+                [*command, *argv], cwd=home, env={"HOME": home, "PATH": "/usr/bin:/bin"},
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
             )
+
+        try:
+            setup = invoke(["connect", base])
+            if setup.returncode or mount not in server.discovery or server.events:
+                raise ValueError("connect failed or did not verify the requested root")
+            bootstrap = server.discovery
+            server.discovery = []
+            proc = invoke(args)
         finally:
             server.shutdown()
             worker.join()
@@ -220,6 +238,7 @@ def exercise(command, case):
         "requests": len(server.events) == sends and all(e["matched"] for e in server.events),
     }
     return {
+        "mount": mount, "bootstrap": bootstrap,
         "case": case.name, "expectedExit": case.exit, "exit": proc.returncode,
         "status": case.status, "expectedBody": case.body,
         "stdout": proc.stdout.decode(errors="backslashreplace"),
@@ -230,17 +249,18 @@ def exercise(command, case):
 
 def run(command):
     passed = True
-    for case in cases():
-        try:
-            row = exercise(command, case)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print(json.dumps({"case": case.name, "error": str(error)}))
-            return 2
-        print(json.dumps(row), flush=True)
-        if not all(row["checks"].values()):
-            if case.name == "success":
+    for mount in MOUNTS:
+        for case in cases():
+            try:
+                row = exercise(command, case, mount)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                print(json.dumps({"mount": mount, "case": case.name, "error": str(error)}))
                 return 2
-            passed = False
+            print(json.dumps(row), flush=True)
+            if not all(row["checks"].values()):
+                if case.name == "success":
+                    return 2
+                passed = False
     return 0 if passed else 1
 
 
