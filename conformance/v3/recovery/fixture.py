@@ -174,8 +174,8 @@ def mounted(stores, supported):
                     {
                         "status": 410,
                         "title": "Retired",
-                        "retry": "never",
-                        "code": "resource-erased",
+                        "retry": "after-state-change",
+                        "code": "resource-retired",
                         "type": "urn:test:retired",
                     },
                 )

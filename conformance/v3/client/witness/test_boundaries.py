@@ -20,7 +20,45 @@ from .generated import generate, TYPES
 from .loopback import serve
 
 
+def scan_cases():
+    # Offline RC8.1.3 spelling controls, separate from the RC8.1.2 product peer.
+    from .generated import Case
+    return [
+        Case("first", ["list", "--scan", "--limit", "500"]),
+        Case("next", ["list", "--scan", "--after-id", "notes/499", "--limit", "500"]),
+        Case("missing-scan", ["list", "--after-id", "notes/499"], exit=1),
+        Case("sort", ["list", "--scan", "--sort", "title"], exit=1),
+        Case("repeat", ["list", "--scan", "--scan"], exit=1),
+        Case("boundary", ["list", "--scan", "--after-id", "x@r"], exit=1),
+    ]
+
+
+def scan_query(argv):
+    from urllib.parse import urlencode
+    if argv.count("--scan") != 1 or "--sort" in argv or argv.count("--after-id") > 1:
+        raise ValueError("invalid scan controls")
+    query = {"orderById": "true"}
+    if "--after-id" in argv:
+        value = argv[argv.index("--after-id") + 1]
+        if "@" in value or any(s in ("", ".", "..", "-") for s in value.split("/")):
+            raise ValueError("invalid boundary")
+        query["afterId"] = value
+    if "--limit" in argv:
+        query["limit"] = argv[argv.index("--limit") + 1]
+    return urlencode(query)
+
+
 class Boundaries(unittest.TestCase):
+    def test_scan(self):
+        first, second = scan_cases()[:2]
+        self.assertEqual(scan_query(first.argv), "orderById=true&limit=500")
+        self.assertEqual(scan_query(second.argv), "orderById=true&afterId=notes%2F499&limit=500")
+
+    def test_scan_refusals(self):
+        for case in scan_cases()[2:]:
+            with self.subTest(case=case.name), self.assertRaises(ValueError):
+                scan_query(case.argv)
+
     def test_spelling_pairs(self):
         from .boundaries import sweep
         from .reflected import PATHS
@@ -119,6 +157,7 @@ class Boundaries(unittest.TestCase):
             + list(lifecycle())
             + list(qualify.connection_cases("base"))
             + [Case("clear", ["connect", "--clear"])]
+            + scan_cases()
         )
         # A spelling occurrence is weaker than proof of the rejection reason.
         flags = {

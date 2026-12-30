@@ -29,7 +29,7 @@ def validate(document, route, rows):
         raise ValueError(f"{route} {error.json_path} violates {error.validator} at {error.schema_path}")
 
 
-VERSION = "0.2.3-rc.8.1.2"
+VERSION = "0.2.3-rc.8.1.3"
 
 
 def verify(document):
@@ -67,12 +67,17 @@ def probe(base, negative, profile):
             f"export const example = {json.dumps(example)};\nexport const windows = {json.dumps(windows)};")
         emit = [
             sys.executable, "-B", HERE.parents[1] / "scripts/run-lumen.py", "openapi", BUNDLE.parent / profile,
-            "--rc812-manifest", pin, "--protocol", HERE.parents[1] / "specs/src/protocol.lumen.md",
+            "--rc813-manifest", pin, "--protocol", HERE.parents[1] / "specs/src/protocol.lumen.md",
             "--bindings", "bindings.json", "--server", base, "-o", "service.json",
         ]
         if negative:
+            prior = emit.copy()
+            prior[prior.index("--rc813-manifest")] = "--rc812-manifest"
+            bad = subprocess.run(prior, cwd=work, capture_output=True, text=True)
+            if not bad.returncode or "unexpected Protocol wire version" not in bad.stderr:
+                raise RuntimeError("expected previous selector to reject current Protocol")
             stale = emit.copy()
-            stale[stale.index("--rc812-manifest") + 1] = "0" * 64
+            stale[stale.index("--rc813-manifest") + 1] = "0" * 64
             bad = subprocess.run(stale, cwd=work, capture_output=True, text=True)
             if not bad.returncode or "digest mismatch" not in bad.stderr:
                 raise RuntimeError("expected stale manifest refusal")
@@ -91,7 +96,7 @@ def probe(base, negative, profile):
             old = json.loads(doc.read_bytes())
             header, = [p for p in old["paths"]["/-/list"]["get"]["parameters"]
                        if p["name"] == "BDP-Version"]
-            header["schema"]["const"] = "0.2.3-rc.8.1.1"
+            header["schema"]["const"] = "0.2.3-rc.8.1.2"
             try:
                 verify(old)
             except ValueError as error:

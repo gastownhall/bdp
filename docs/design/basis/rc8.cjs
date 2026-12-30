@@ -13,7 +13,7 @@ module.exports = (validate) => {
     jsonl: "application/jsonl",
   };
   const scope = "urn:example:archive";
-  const version = "0.2.3-rc.8.1.2";
+  const version = "0.2.3-rc.8.1.3";
   const successor = "0.2.4";
   const root = {
     version,
@@ -475,7 +475,7 @@ module.exports = (validate) => {
     if (!versioned) return [501, "capability-not-supported"];
     executions.push(revision);
     if (head === undefined) return [404, "resource-not-found"];
-    if (pins.get(head) === null && (!upsert || predicate)) return [410, "resource-erased"];
+    if (pins.get(head) === null && (!upsert || predicate)) return [410, "resource-retired"];
     if (revision !== head) return [412, "revision-mismatch"];
     assert.equal(pins.get(head), null);
     const previous = head;
@@ -495,8 +495,8 @@ module.exports = (validate) => {
   refuse({}, [404, "resource-not-found"]);
   pins.set("r5", null);
   head = "r5";
-  refuse({ upsert: false }, [410, "resource-erased"]);
-  refuse({ predicate: true }, [410, "resource-erased"]);
+  refuse({ upsert: false }, [410, "resource-retired"]);
+  refuse({ predicate: true }, [410, "resource-retired"]);
   assert.deepEqual(revive("r5", { title: "one" }), [200, "r6"]);
   const created = [{ kind: "created", rev: "r6", previous: "r5" }];
   const original = [

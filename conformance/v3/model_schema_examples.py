@@ -93,6 +93,45 @@ class SchemaExamples(unittest.TestCase):
             "additionalProperties": {"kind": "scalar", "of": "string"}})
         self.assertEqual(translations["access"], "readonly")
 
+    def test_transfer_observations(self):
+        # The Model overview's example, with one independent label edit.
+        account = Draft202012Validator({
+            "type": "object", "required": ["balance", "label"],
+            "properties": {"balance": {"type": "integer"}, "label": {"type": "string"}},
+        })
+        original = ({"balance": 10, "label": "old"}, {"balance": 4, "label": "B"})
+        edited = (dict(original[0], label="new"), original[1])
+        moved = (dict(edited[0], balance=7), dict(edited[1], balance=7))
+        debit_only = (moved[0], edited[1])
+        credit_only = (edited[0], moved[1])
+        lost_edit = (dict(moved[0], label="old"), moved[1])
+
+        def conforms(success, snapshots):
+            # Each pair is a single consistent read after the editor committed.
+            for pair in snapshots:
+                for value in pair:
+                    account.validate(value)
+            # In this ordered trace the only writer left is the transfer.
+            expected = edited
+            for pair in snapshots:
+                if success and pair == moved:
+                    expected = moved
+                if pair != expected:
+                    return False
+            return snapshots[-1] == (moved if success else edited)
+
+        self.assertFalse(account.is_valid(dict(moved[0], balance="7")))
+        self.assertTrue(conforms(True, [edited, moved]))
+        self.assertTrue(conforms(False, [edited, edited]))
+        for partial in (debit_only, credit_only):
+            self.assertFalse(conforms(True, [edited, partial, moved]))
+            self.assertFalse(conforms(False, [edited, partial, edited]))
+        self.assertFalse(conforms(True, [edited, moved, edited, moved]))
+        self.assertFalse(conforms(True, [edited, lost_edit]))
+        self.assertFalse(conforms(False, [edited, original]))
+        self.assertFalse(conforms(True, [edited, edited]))
+        self.assertFalse(conforms(False, [edited, moved]))
+
     def test_values(self):
         text = {"kind": "scalar", "of": "string"}
         never = {"kind": "never"}

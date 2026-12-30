@@ -10,7 +10,7 @@ an installation path. See [§7](#7-introspection) for discovery and
 descriptors. [Core](packages/core/core.lumen.md) defines the data
 operations and their bindings.
 
-This document describes the CLI for [Protocol 0.2.3-rc.8.1.2](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
+This document describes the CLI for [Protocol 0.2.3-rc.8.1.3](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
 
 ## 1. Connecting to a scope
 
@@ -77,8 +77,15 @@ These are caller assertions. They neither authenticate the caller nor
 grant authority. Only the service assigns the basis. Keep request metadata,
 resource metadata and attribution separate even when their keys coincide.
 
-With no explicit attribution, use the Beads actor default on writes by
-POST Call. Use the first nonempty name from `BEADS_ACTOR`, Git `user.name`
+Use the selected scope’s validated `scope.provenance` capability for
+ordinary and projected commands and literal Calls. Versioned scopes
+still require provenance. When the capability is false, omit implicit
+attribution entirely, regardless of environment or Git configuration.
+Reject explicit `--actor`, `--actor-id` or `--provenance` (including
+`{}`) before application dispatch, even for a safe Call.
+
+When supported and no attribution is explicit, use the Beads actor
+default on writes by POST Call. Use the first nonempty name from `BEADS_ACTOR`, Git `user.name`
 and `USER` as the display name. Omit attribution
 when unknown. Never resolve a default for reads or supplement any explicit
 input, including an ID alone or an empty record.
@@ -88,7 +95,7 @@ with defaults. Reject mixing it with either shortcut, duplicate keys,
 malformed values or service-only facts as usage errors before dispatch.
 Explicit attribution uses POST Call, even for a safe operation. Refuse when
 that binding is unavailable. Never forward assertions on bootstrap reads,
-retry without attribution or fall back to another route. A service refusing
+resend after a refusal (including a stale capability), or fall back to another route. A service refusing
 caller evidence MUST leave application state unchanged. Report the refusal.
 
 Root and POST Call command help MUST show all three options, their
@@ -448,12 +455,21 @@ Core commands on their binding.
 
 ### Collection bounds and ordering
 
-Respect the logical result limit independently of delivery size. Omission and zero request
-all matches on both List bindings. Explicit positive limits bound
-the ordered result. Installed Core List carries `sort` when supported. Resolve the operation and check its
-limits. Never add sort to intrinsic List or sort each page independently
-to emulate ordering of a complete result. Follow returned Protocol Page links, never an ID cursor.
-Ask explicitly for JSON when a whole array is needed.
+Check the selected binding's `maxResultSize` independently of page size.
+Reject a known excessive positive `--limit` before dispatch. Omission and
+zero request all matches. Surface `limit-exceeded` without truncating,
+retrying with a smaller limit or changing routes.
+
+For example, `bdp list --scan --limit 2` requests ascending local
+ID order. Finish all Pages using their supplied links. To start a fresh
+window above the last ID use `bdp list --scan --after-id notes/2 --limit 2`.
+Reject repeated controls, any explicit sort with `--scan` or a boundary without
+`--scan`. On intrinsic List send `orderById=true` and, when supplied,
+`afterId` encoded once. On installed Core List use ascending
+`["id","id"]` sort and, for a boundary, conjoin the strict `gt` comparison
+as in [Core List](packages/core/core.lumen.md#list). Check installed
+restrictions first. Never send a general sort on intrinsic List or
+sort individual pages locally. Ask explicitly for JSON for a whole array.
 
 ### 5.1 Human output
 
@@ -953,7 +969,7 @@ For `bdp scope`, render both discovery results. Read the public root
 and resolve `-/capabilities` under the trusted mount. Request JSON
 explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is the direct Core Capabilities record.
-Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.2` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
+Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.3` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
 does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories

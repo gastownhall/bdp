@@ -2,7 +2,7 @@
   "memory": {
     "Supersession": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -11,7 +11,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Memory"
             }
           },
@@ -23,7 +23,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Memory"
             }
           },
@@ -36,7 +36,7 @@
     },
     "Containment": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -45,7 +45,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Constraint"
             }
           },
@@ -57,7 +57,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Constraint"
             }
           },
@@ -70,7 +70,7 @@
     },
     "Governance": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -79,7 +79,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Memory"
             }
           },
@@ -91,7 +91,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Constraint"
             }
           },
@@ -102,7 +102,7 @@
     },
     "Requires": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -111,7 +111,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Constraint"
             }
           },
@@ -123,7 +123,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
+              "authority": "urn:bdp:rc7:4a9556d4b00d96d3bc9eed97cf3a835bdf67c0a39a9dcc8c810847718cc8a75d:memory",
               "memberName": "Constraint"
             }
           },
@@ -136,7 +136,7 @@
   "annotation": {
     "AnnotationTarget": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -145,7 +145,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
+              "authority": "urn:bdp:rc7:1149fb435984859ec3b175caf6234c2c0c73aa087f2a87127add8596564daa88:annotation",
               "memberName": "Annotation"
             }
           },
@@ -157,7 +157,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+              "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
               "memberName": "Bead"
             }
           },
@@ -172,7 +172,7 @@
   "issue": {
     "Dependency": {
       "refines": {
-        "authority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model",
+        "authority": "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model",
         "memberName": "Relationship"
       },
       "properties": [
@@ -181,7 +181,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -193,7 +193,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -247,7 +247,7 @@
     },
     "SchedulingDependency": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -256,7 +256,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -268,7 +268,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -322,7 +322,7 @@
     },
     "WaitsFor": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -331,7 +331,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -343,7 +343,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -395,7 +395,7 @@
     },
     "Related": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -404,7 +404,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -416,7 +416,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -468,7 +468,7 @@
     },
     "DiscoveredFrom": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -477,7 +477,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -489,7 +489,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -541,7 +541,7 @@
     },
     "RepliesTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -550,7 +550,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -562,7 +562,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -614,7 +614,7 @@
     },
     "RelatesTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -623,7 +623,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -635,7 +635,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -687,7 +687,7 @@
     },
     "Duplicates": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -696,7 +696,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -708,7 +708,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -760,7 +760,7 @@
     },
     "Supersedes": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -769,7 +769,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -781,7 +781,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -833,7 +833,7 @@
     },
     "AuthoredBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -842,7 +842,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -854,7 +854,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -906,7 +906,7 @@
     },
     "AssignedTo": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -915,7 +915,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -927,7 +927,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -979,7 +979,7 @@
     },
     "ApprovedBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -988,7 +988,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1000,7 +1000,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1052,7 +1052,7 @@
     },
     "Attests": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1061,7 +1061,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1073,7 +1073,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1125,7 +1125,7 @@
     },
     "Tracks": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1134,7 +1134,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1146,7 +1146,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1198,7 +1198,7 @@
     },
     "Until": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1207,7 +1207,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1219,7 +1219,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1271,7 +1271,7 @@
     },
     "CausedBy": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1280,7 +1280,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1292,7 +1292,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1344,7 +1344,7 @@
     },
     "Validates": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1353,7 +1353,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1365,7 +1365,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1417,7 +1417,7 @@
     },
     "DelegatedFrom": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "Dependency"
       },
       "properties": [
@@ -1426,7 +1426,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1438,7 +1438,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1490,7 +1490,7 @@
     },
     "Blocks": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "SchedulingDependency"
       },
       "properties": [
@@ -1499,7 +1499,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1511,7 +1511,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1563,7 +1563,7 @@
     },
     "ConditionalBlocks": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "SchedulingDependency"
       },
       "properties": [
@@ -1572,7 +1572,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1584,7 +1584,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1636,7 +1636,7 @@
     },
     "ParentChild": {
       "refines": {
-        "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+        "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
         "memberName": "SchedulingDependency"
       },
       "properties": [
@@ -1645,7 +1645,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },
@@ -1657,7 +1657,7 @@
           "type": {
             "kind": "ref",
             "to": {
-              "authority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
+              "authority": "urn:bdp:rc7:89d18d86f377cdfdedc6c06ee32261d5f4561f8528fb62137076617e4ce92a8f:issue",
               "memberName": "Issue"
             }
           },

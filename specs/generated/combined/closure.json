@@ -381,7 +381,11 @@
   ],
   "core.IntrinsicCapabilities": [
     "core.DataOnlyLimits",
+    "core.IntrinsicListLimits",
     "core.ReadLimits",
+    "model.integer"
+  ],
+  "core.IntrinsicListLimits": [
     "model.integer"
   ],
   "core.ReadLimits": [

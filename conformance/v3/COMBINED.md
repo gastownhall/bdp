@@ -5,7 +5,7 @@ Use a single trusted checkout for the [combined directory](../../specs/generated
 This is an engineering snapshot. It neither installs packages nor qualifies providers.
 
 The consolidated RC8 successor uses the exact Protocol version
-`0.2.3-rc.8.1.2` and uses the mounted `/-/capabilities` route. Model,
+`0.2.3-rc.8.1.3` and uses the mounted `/-/capabilities` route. Model,
 Core and Stdlib are shared with [Set 1](../../scripts/set1/PUBLIC.md).
 Annotation, Issue and Memory add the domain declarations. Beads OSS
 is a separate product distribution outside this build.
@@ -52,7 +52,7 @@ python -B conformance/v3/combined_gate.py
 Copy all 15 files together. Before consumption verify the manifest against
 the digest in the trusted identity index, then each payload against the
 manifest. The candidate manifest SHA-256 is
-`69e638110ea917f46c9e692f0d73c444dbc92863fd5f2893fddc48da2425ae4d`.
+`7bc488d0c084f4b3658027e5c4de85beb14881f9ba12f62b915a809e38359909`.
 Keep the historical qualification index and its original evidence separate.
 
 Use the six YAML declarations and the operation catalog for signatures
@@ -84,13 +84,13 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-Lumen `0ca3667a6b093ea443fc2c6e1dbe7eb2515921d7` produced both native Model
-profiles twice with identical bytes. The wire selector remains RC8.1.2.
+Lumen `00bf5dfc9d3d875123e6a6b5e7a62fcf76c97ac5` produced both native Model
+profiles twice with identical bytes. The wire selector is RC8.1.3.
 The prior RC8.1.2 profiles used `ff7ab921e26d59aeee419043671571974559e9ab`.
 The RC8.1.1 build used
 `27817b71d920fd6740f9f8e9405aa40fe2bb46d6`. The original RC8.1 build used
 `e912b1ed51b13911a18925e62bf26e85b9af2837`.
-The [RC8.1.2 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
+The [RC8.1.3 engineering pin](../../scripts/lumen-toolchain/pin.json) reproduces
 all 23 files in both profiles byte for byte. This snapshot has no release tag.
 
 Regeneration needs Python 3.11, PyYAML 6.0.5, jsonschema 4.25.1 and access to
@@ -102,7 +102,7 @@ An archive needs no Lumen checkout. Maintainers can produce it with
 export LUMEN_ARCHIVE=/tmp/producer.zip
 # Alternatively, set only LUMEN_CHECKOUT to the path of the pinned checkout.
 python3.11 scripts/run-lumen.py check
-python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect 69e638110ea917f46c9e692f0d73c444dbc92863fd5f2893fddc48da2425ae4d
+python3.11 scripts/run-lumen.py packages . OUT --profile combined --expect 7bc488d0c084f4b3658027e5c4de85beb14881f9ba12f62b915a809e38359909
 diff -qr specs/generated/combined OUT
 ```
 

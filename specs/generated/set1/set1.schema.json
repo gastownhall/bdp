@@ -1828,9 +1828,9 @@
         "selector": {
           "type": "boolean"
         },
-        "maxLimit": {
+        "maxResultSize": {
           "$ref": "#/$defs/model.integer",
-          "minimum": 0
+          "minimum": 1
         }
       },
       "additionalProperties": false
@@ -2089,7 +2089,7 @@
           "const": "resource-not-found"
         },
         {
-          "const": "resource-erased"
+          "const": "resource-retired"
         },
         {
           "const": "revision-mismatch"
@@ -3257,7 +3257,7 @@
           "additionalProperties": false
         },
         "list": {
-          "$ref": "#/$defs/core.ReadLimits"
+          "$ref": "#/$defs/core.IntrinsicListLimits"
         },
         "revisions": {
           "$ref": "#/$defs/core.ReadLimits"
@@ -3363,6 +3363,16 @@
         "types",
         "operations"
       ]
+    },
+    "core.IntrinsicListLimits": {
+      "type": "object",
+      "properties": {
+        "maxResultSize": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
     },
     "core.ReadLimits": {
       "type": "object",

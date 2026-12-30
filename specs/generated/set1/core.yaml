@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core
+authority: urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:core
 imports:
   model:
-    authority: urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:model
+    authority: urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -187,13 +187,13 @@ beadSchemas:
       selector:
         type: bool
         optional: true
-      maxLimit:
+      maxResultSize:
         type: model.integer
         optional: true
         $metadata:
           jsonschema:
-            minimum: 0
-        minimum: 0
+            minimum: 1
+        minimum: 1
   ConditionKind:
     anyOf:
     - const: compare
@@ -464,7 +464,7 @@ beadSchemas:
     - const: unauthenticated
     - const: forbidden
     - const: resource-not-found
-    - const: resource-erased
+    - const: resource-retired
     - const: revision-mismatch
     - const: precondition-failed
     - const: identity-taken
@@ -1050,6 +1050,15 @@ beadSchemas:
       maxLimit:
         type: model.integer
         optional: true
+  IntrinsicListLimits:
+    properties:
+      maxResultSize:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
   PageCapabilities:
     properties:
       maxPageSize:
@@ -1072,7 +1081,7 @@ beadSchemas:
             type: bool
             optional: true
       list:
-        type: ReadLimits
+        type: IntrinsicListLimits
       revisions:
         type: ReadLimits
         optional: true

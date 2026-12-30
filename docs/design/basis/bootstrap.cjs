@@ -9,7 +9,7 @@ module.exports = (validate, choose) => {
 };
 
 function checkBootstrap(validate, choose, previous) {
-  const rc = "0.2.3-rc.8.1.2";
+  const rc = "0.2.3-rc.8.1.3";
   const future = "0.2.4";
   const offers = ["text/markdown", "application/json"];
   const contracts = [rc, future].map((version) => ({

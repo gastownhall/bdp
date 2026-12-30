@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-VERSION = "0.2.3-rc.8.1.2"
+VERSION = "0.2.3-rc.8.1.3"
 
 
 def require(condition, detail):

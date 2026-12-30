@@ -62,7 +62,7 @@ class CallRefusals(unittest.TestCase):
     def test_binding(self):
         path = Path(__file__).resolve().parents[1] / "call-refusals.openapi.json"
         document = json.loads(path.read_text())
-        self.assertEqual(document["info"]["version"], "0.2.3-rc.8.1.2")
+        self.assertEqual(document["info"]["version"], "0.2.3-rc.8.1.3")
         post = document["paths"]["/actions/append/-/call"]["post"]
         responses = post["responses"]
         self.assertEqual(set(responses), {"200", "400", "401", "403", "404"})
