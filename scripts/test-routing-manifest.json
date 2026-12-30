@@ -622,6 +622,12 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_guard_revival.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Delete guard precedence and guarded tombstone revival across a service reopen."
+    },
+    {
       "path": "conformance/v3/service/witness/test_provider_catalog.py",
       "runner": "python",
       "lane": "artifact",
