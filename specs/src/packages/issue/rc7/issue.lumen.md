@@ -144,6 +144,15 @@ type Issue is Bead {
   computed labels: set<ref<Label>>,
   computed comments: [ref<Comment>],
 
+  ---: Names of visible Labels on this Issue.
+  computed labelNames: set<text>,
+  ---: Visible outgoing Blocks edges, including edges to closed Issues.
+  computed dependencyCount: integer,
+  ---: Visible incoming Blocks edges, including edges from closed Issues.
+  computed dependentCount: integer,
+  ---: Number of visible Comments, independent of comment body selection.
+  computed commentCount { count value.comments },
+
   ---: |
     The unique creation principal URI when evidenced. Never authored.
   computed createdBy?: text,
@@ -528,6 +537,40 @@ including ordinary parent edits. Reject a cycle across kinds. Exclude
 soft links and `waits-for` gates. Validate against the final graph under
 the same serialization boundary as the write. Two competing opposite
 adds cannot both commit. A refused replacement preserves the old graph.
+
+#### [issue-list-row] Supply caller-visible facts for each Issue
+
+A whole Issue row MUST carry the facts needed for the
+[native List example](../../../bdp-cli.lumen.md#cli-native-issue-parity-preserve-native-issue-and-dependency-commands).
+Compute them for the caller before selection and paging. Filtering the
+result to a child alone does not remove its visible `parent` reference.
+Keep `dependencies` with their types, endpoints and edge metadata, the
+`labels` references and the ordered `comments` references.
+
+Derive `labelNames` from readable names on visible Labels and
+`commentCount` from the visible comment sequence. Count each visible
+`Blocks` edge once at its source in `dependencyCount` and once at its
+target in `dependentCount`. Both endpoints and the edge MUST be visible.
+Include off-page endpoints regardless of status. Exclude all other edge
+types, including `ParentChild`, `Related` and `ConditionalBlocks`.
+Never count a hidden fact or substitute a placeholder for a hidden name.
+
+For example, select only child C of P. C has a Blocks edge to B with
+metadata `{"ticket":7}`, D has a Blocks edge to C, and E relates to C.
+C has labels blue and gold and two comments. Compare the same List
+selection with one application request per observation, without
+follow-up reads. The native JSON row maps the three counts to
+`dependency_count`, `dependent_count` and `comment_count`, respectively.
+
+| Observation | Parent ID | Label names | Outgoing | Incoming | Comments |
+|---|---|---|---|---|---|
+| All visible, B open | P | blue, gold | 1 | 1 | 2 |
+| All visible, B closed | P | blue, gold | 1 | 1 | 2 |
+| D, gold and the second comment hidden | P | blue | 1 | 0 | 1 |
+
+In all three observations the edge to B retains its ticket. Closing B
+removes it from the direct blockers without removing the edge. These
+counts describe one Issue, independent of any aggregate over List results.
 
 #### [issue-blocked-by] Distinguish direct and inherited blocking
 
