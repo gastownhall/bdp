@@ -21,21 +21,52 @@ import json
 import sys
 import urllib.parse
 
-mode, flag, base, fmt, output, verb, member, option, arg = sys.argv[1:]
-assert (flag, fmt, output, verb, member, option) == (
-    "--scope", "--output-format", "json", "call", "actions/rename", "--arg")
+from pathlib import Path
+mode, *args = sys.argv[1:]
+saved = Path("saved")
+if args[0] == "connect":
+    base = args[1]
+    saved.write_text(base)
+else:
+    base = saved.read_text()
+    fmt, output, verb, member, option, arg = args
+    assert (fmt, output, verb, member, option) == (
+        "--output-format", "json", "call", "actions/rename", "--arg")
+prefix = urllib.parse.urlsplit(base).path.rstrip("/")
 authority = urllib.parse.urlsplit(base).netloc
 headers = {"Content-Type": "application/json", "Accept": "application/json", "BDP-Version": "0.2.3-rc.8.1.2"}
 def send(method, path, body=None):
     conn = http.client.HTTPConnection(authority, timeout=3)
-    conn.request(method, path, body, headers)
+    conn.request(method, prefix + path, body, headers)
     reply = conn.getresponse()
     assert reply.getheader("BDP-Version") == "0.2.3-rc.8.1.2"
     return reply.status, reply.getheader("Content-Type"), json.loads(reply.read())
 
+if args[0] == "connect":
+    if mode == "escape":
+        prefix = ""
+    if mode == "skip":
+        sys.exit(0)
+    send("GET", "/")
+    sys.exit(1 if mode == "failed" else 0)
 assert send("GET", "/")[2]["version"] == "0.2.3-rc.8.1.2"
 assert "call" in send("GET", "/-/capabilities")[2]["intrinsics"]
-assert send("GET", "/-/operations")[2][0]["id"]["id"] == member
+if mode == "page":
+    headers["Accept"] = "application/json;bdp=page"
+    status, media, envelope = send("GET", "/-/operations")
+    assert status == 200 and media == headers["Accept"]
+    inventory = envelope["items"]
+    headers["Accept"] = "application/json"
+else:
+    inventory = send("GET", "/-/operations")[2]
+operation, = inventory
+assert operation == send("GET", "/" + member)[2]
+assert operation["id"]["id"] == member
+assert operation["authority"] == "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model"
+if mode == "duplicate-accept":
+    headers["accept"] = "text/plain"
+if mode == "wrong-target":
+    prefix = ""
 if "=" not in arg and mode != "dispatch-usage":
     print("Usage: call [flags] <path>", file=sys.stderr)
     sys.exit(1)
@@ -77,6 +108,7 @@ class ExitMatrix(unittest.TestCase):
             result = run(client())
         rows = [json.loads(line) for line in capture.getvalue().splitlines()]
         self.assertEqual(result, 0, [r for r in rows if not all(r["checks"].values())])
+        self.assertEqual([r["mount"] for r in rows], ["/"] * 15 + ["/v-bdp/"] * 15)
         self.assertEqual([(r["case"], r["status"], r["exit"]) for r in rows], [
             ("success", 200, 0), ("usage", None, 1),
             ("bare-404", 404, 4), ("fault-404", 404, 4),
@@ -85,7 +117,22 @@ class ExitMatrix(unittest.TestCase):
             ("bare-501", 501, 3), ("fault-501", 501, 3),
             ("upstream", 502, 5), ("failure", 409, 4), ("canceled", 200, 0), ("reason", 200, 0),
             ("interrupted", None, 5),
-        ])
+        ] * 2)
+
+    def test_page_and_mount(self):
+        for mount in ("/", "/v-bdp/"):
+            row = exercise(client("page"), CASES["success"], mount)
+            self.assertTrue(all(row["checks"].values()), row)
+            self.assertEqual(row["bootstrap"], [mount])
+            self.assertEqual(row["requests"][0]["path"], mount + "actions/rename/-/call")
+        for mode in ("wrong-target", "duplicate-accept"):
+            row = exercise(client(mode), CASES["success"], "/v-bdp/")
+            self.assertFalse(row["checks"]["requests"], mode)
+
+    def test_connection_required(self):
+        for mode in ("failed", "skip", "escape"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "connect failed"):
+                exercise(client(mode), CASES["usage"], "/v-bdp/")
 
     def test_wrong_exit_does_not_hide_preserved_body(self):
         for name in ("fault-412", "bare-501"):
