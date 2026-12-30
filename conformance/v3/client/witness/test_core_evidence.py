@@ -96,5 +96,51 @@ class CoreEvidence(unittest.TestCase):
                     check(data)
 
 
+class OperandProbe(unittest.TestCase):
+    def test_order_and_misses(self):
+        from copy import deepcopy
+        from .core_evidence import inventory
+        from .operand_probe import ordered, VERSION
+
+        for mount in ("/", "/v-bdp/"):
+            expected = inventory(mount[:-1], example()["paths"], ["r6", "r7"])["show.mixed"]
+            requests = []
+            for request, response in zip(expected["requests"], expected["emitted"]):
+                key, _, rev = request["path"].partition("?revision=")
+                requests.append(dict(request, path=key, application=True, version=[VERSION],
+                                     query={"revision": [rev]} if rev else {}, response=response))
+            obs = dict(exit=4, stdout=json.dumps(expected["emitted"]), requests=requests)
+            self.assertEqual(ordered(obs, mount, VERSION), [])
+            for change in (
+                lambda r: r["requests"].pop(),
+                lambda r: r["requests"][0].update(query={"revision": ["r7"]}),
+                lambda r: r["requests"][4].update(status=404),
+                lambda r: r.update(stdout=json.dumps(expected["emitted"][::-1])),
+            ):
+                bad = deepcopy(obs)
+                change(bad)
+                self.assertTrue(ordered(bad, mount, VERSION))
+
+    def test_operand_pairing(self):
+        from .operand_probe import cases
+
+        rows = {case.name: case for case in cases()}
+        self.assertEqual(len(rows), 26)
+        for verb in ("update", "delete"):
+            for suffix, guards in (("slot", []), ("current", ["r7"]), ("stale", ["r6"]),
+                                   ("same", ["r7", "r7"]), ("old-new", ["r6", "r7"]),
+                                   ("new-old", ["r7", "r6"])):
+                c = rows[verb + "." + suffix]
+                self.assertEqual([c.argv[i + 1] for i, a in enumerate(c.argv) if a == "--if-revision"],
+                                 guards)
+                self.assertEqual(c.arguments.get("ifRevision"), guards[0] if len(guards) == 1 else None)
+                self.assertEqual((bool(c.target), c.status), (len(guards) < 2, 412 if suffix == "stale" else 200))
+                self.assertEqual(c.exit, 1 if len(guards) == 2 else 4 if suffix == "stale" else 0)
+        self.assertIs(rows["delete.slot"].arguments["dryRun"], True)
+        self.assertIs(rows["delete.preview"].arguments["dryRun"], True)
+        self.assertIs(rows["delete.commit"].arguments["dryRun"], False)
+        self.assertEqual(rows["delete.no-consent"].status, 409)
+
+
 if __name__ == "__main__":
     unittest.main()

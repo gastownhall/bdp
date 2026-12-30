@@ -337,3 +337,28 @@ These 42 cases exercise a Page-capable client using direct Show and either
 direct List or installed List POST. They do not qualify alternate route
 choices, RC8.1.3 or a deployed provider. Run the grader controls separately
 with `python3.11 -B -m unittest witness.test_intrinsic_reads`.
+
+## Historical Core operand probe
+
+From this directory run a trusted executable against the matching historical
+inline-schema peer. Pass a fresh output directory per run.
+
+```sh
+python3 -B -m witness.operand_probe /absolute/path/bd 0.2.3-rc.8.1.1 /tmp/bd-operands
+python3 -B -m witness.operand_probe /absolute/path/bdp 0.2.3-rc.8.1.2 /tmp/bdp-operands
+```
+
+Each mount uses a fresh connection. Its report records the executable digest,
+bootstrap and 27 commands. Every command starts with fresh synthetic data.
+Check the named and positional operands, repeated guards in both orders,
+stale refusal, preview, explicit commit and missing cascade consent. Mixed
+Show compares the ordered JSON values and requests, including the repeated
+pin and individual misses. Record the aggregate exit without prescribing a
+specific number. A failed connection blocks the remaining commands. A failing
+positive control prevents claiming the corresponding negative in isolation.
+Any discrepancy fails the run.
+
+The fixtures retain their declared parameter hints and historical 410 code.
+These observations cannot establish hint-free projection, native RC8.1.3
+schemas, provider persistence or the behavior of a real service. This
+opt-in run leaves the product CI inventory unchanged.
