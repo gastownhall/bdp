@@ -1,5 +1,5 @@
 {
-  "sourceSHA256": "4fbe434f1eb3a4783291bb211b675a289decf88f14e453c2a4d285a7a127b618",
+  "sourceSHA256": "7a078c69b0a7117949c8e625ee80098ad665a3bfecd529bb0b019afcc233135a",
   "rules": [
     {
       "id": "cli.saved",
@@ -100,7 +100,7 @@
     {
       "id": "cli.routes",
       "start": 112,
-      "end": 146,
+      "end": 162,
       "kind": "required",
       "clauses": [],
       "flags": [],
@@ -109,12 +109,12 @@
         "core-vector.",
         "reflection."
       ],
-      "scope": "Direct and installed routing. Specialized backup endpoints separate."
+      "scope": "Direct and installed routing. test_scope.py checks installation identities offline. Real-client field diagnostics and specialized backup endpoints require separate evidence."
     },
     {
       "id": "cli.bindings",
-      "start": 147,
-      "end": 212,
+      "start": 163,
+      "end": 228,
       "kind": "conditional",
       "clauses": [],
       "flags": [
@@ -131,8 +131,8 @@
     },
     {
       "id": "cli.call",
-      "start": 213,
-      "end": 292,
+      "start": 229,
+      "end": 308,
       "kind": "required",
       "clauses": [],
       "flags": [
@@ -153,8 +153,8 @@
     },
     {
       "id": "cli.references",
-      "start": 293,
-      "end": 306,
+      "start": 309,
+      "end": 322,
       "kind": "required",
       "clauses": [
         "cli-reference-input"
@@ -171,8 +171,8 @@
     },
     {
       "id": "cli.projection",
-      "start": 307,
-      "end": 374,
+      "start": 323,
+      "end": 390,
       "kind": "conditional",
       "clauses": [
         "cli-read-projection"
@@ -192,8 +192,8 @@
     },
     {
       "id": "cli.population",
-      "start": 375,
-      "end": 389,
+      "start": 391,
+      "end": 405,
       "kind": "conditional",
       "clauses": [],
       "flags": [
@@ -211,8 +211,8 @@
     },
     {
       "id": "cli.predicate",
-      "start": 390,
-      "end": 455,
+      "start": 406,
+      "end": 471,
       "kind": "conditional",
       "clauses": [],
       "flags": [
@@ -232,8 +232,8 @@
     },
     {
       "id": "cli.bounds",
-      "start": 456,
-      "end": 473,
+      "start": 472,
+      "end": 489,
       "kind": "conditional",
       "clauses": [],
       "flags": [
@@ -249,8 +249,8 @@
     },
     {
       "id": "cli.presentation",
-      "start": 474,
-      "end": 549,
+      "start": 490,
+      "end": 565,
       "kind": "deferred",
       "clauses": [
         "cli-human-output",
@@ -269,8 +269,8 @@
     },
     {
       "id": "cli.typed",
-      "start": 550,
-      "end": 653,
+      "start": 566,
+      "end": 669,
       "kind": "required",
       "clauses": [],
       "flags": [
@@ -307,8 +307,8 @@
     },
     {
       "id": "cli.vocabulary",
-      "start": 654,
-      "end": 805,
+      "start": 670,
+      "end": 821,
       "kind": "authoring",
       "clauses": [],
       "flags": [
@@ -324,8 +324,8 @@
     },
     {
       "id": "cli.paths",
-      "start": 806,
-      "end": 887,
+      "start": 822,
+      "end": 903,
       "kind": "conditional",
       "clauses": [],
       "flags": [],
@@ -336,8 +336,8 @@
     },
     {
       "id": "cli.constraints",
-      "start": 888,
-      "end": 908,
+      "start": 904,
+      "end": 924,
       "kind": "authoring",
       "clauses": [
         "cli-hint-closed",
@@ -361,8 +361,8 @@
     },
     {
       "id": "cli.naming",
-      "start": 909,
-      "end": 927,
+      "start": 925,
+      "end": 943,
       "kind": "conditional",
       "clauses": [],
       "flags": [],
@@ -373,8 +373,8 @@
     },
     {
       "id": "cli.help",
-      "start": 928,
-      "end": 950,
+      "start": 944,
+      "end": 966,
       "kind": "conditional",
       "clauses": [],
       "flags": [
@@ -387,8 +387,8 @@
     },
     {
       "id": "cli.arguments",
-      "start": 951,
-      "end": 961,
+      "start": 967,
+      "end": 977,
       "kind": "conditional",
       "clauses": [
         "cli-path-from-modules",
@@ -429,8 +429,8 @@
     },
     {
       "id": "cli.scope",
-      "start": 962,
-      "end": 974,
+      "start": 978,
+      "end": 990,
       "kind": "required",
       "clauses": [
         "cli-scope-discovery"
@@ -444,8 +444,8 @@
     },
     {
       "id": "cli.members",
-      "start": 975,
-      "end": 990,
+      "start": 991,
+      "end": 1006,
       "kind": "required",
       "clauses": [
         "cli-member-discovery"
@@ -460,8 +460,8 @@
     },
     {
       "id": "cli.identity",
-      "start": 991,
-      "end": 1003,
+      "start": 1007,
+      "end": 1019,
       "kind": "required",
       "clauses": [
         "cli-member-address"
@@ -475,8 +475,8 @@
     },
     {
       "id": "cli.dispatch",
-      "start": 1004,
-      "end": 1017,
+      "start": 1020,
+      "end": 1033,
       "kind": "required",
       "clauses": [
         "cli-command-round-trips"
@@ -495,8 +495,8 @@
     },
     {
       "id": "cli.settlement",
-      "start": 1018,
-      "end": 1049,
+      "start": 1034,
+      "end": 1065,
       "kind": "required",
       "clauses": [],
       "flags": [
