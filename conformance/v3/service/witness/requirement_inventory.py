@@ -8,7 +8,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parents[4] / "specs/src"
 BASELINE = Path(__file__).with_name("requirement_baseline.tsv")
-ID = re.compile(r"^\[([a-z0-9.-]+)\]\s+\S")
+ID = re.compile(r"^\[([^\[\]\s]+)\]\s+\S")
 NORM = re.compile(r"\b(?:MUST|SHALL|REQUIRED|SHOULD|MAY)\b")
 
 
@@ -32,6 +32,8 @@ def inventory(source):
                 headings = {k: v for k, v in headings.items() if k < level}
             match = ID.match(text) if heading or "li" in stack else None
             context = list(headings.values())
+            if heading and text.startswith("[") and not match:
+                raise ValueError(f"{path}:{line}: review bracketed heading {text!r}")
             if match:
                 key = match[1]
                 if key in seen:

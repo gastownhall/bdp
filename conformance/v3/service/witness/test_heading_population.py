@@ -39,6 +39,18 @@ class Inventory(unittest.TestCase):
         self.assertIn("cli-flag-clash", {r["id"] for r in required})
         self.assertNotIn("rename-preserves-edges", {r["id"] for r in required})
 
+    def test_bracketed_ids(self):
+        for key in ("foo_bar", "Upper", "a:b"):
+            source = f"### Requirements\n#### [{key}] Retain live state\n"
+            row, = inventory([("scope", source.encode())])
+            self.assertEqual(row["id"], key)
+            with self.assertRaises(ValueError):
+                compare([row], {})
+            self.assertFalse(list(inventory([("scope", f"```markdown\n{source}```".encode())])))
+        for bad in ("[two words] Title", "[] Missing", "[unterminated", "[id]"):
+            with self.assertRaisesRegex(ValueError, "bracketed heading"):
+                list(inventory([("scope", f"### Requirements\n#### {bad}".encode())]))
+
     def test_drift(self):
         text = b"## Scope\n### Requirements\n#### [stable] Title\n"
         records = list(inventory([("a", text), ("b", text)]))
