@@ -8,18 +8,25 @@
 # landing page links to the authority rather than republishing it.
 
 title: Beads Protocol
-description: An HTTP-based protocol for interacting with beads and the links between beads
+description: An open protocol for the work and knowledge that agents and people share
 theme: jekyll-theme-cayman
 
-# Everything below is design context, inherited v0 material or informative
-# correspondence. Serving any of it at the domain would present material from
-# outside specs/ as though it carried protocol authority.
+# Only the pages in `include` are published. The rest of docs/ is design context,
+# inherited v0 material or working notes. Serving any of it at the domain would
+# present material from outside specs/ as though it carried protocol authority.
+# A new top-level page stays private until it is added to `include`. A new
+# directory must be added to `exclude`.
+include:
+  - index.md
+  - conformance-testing.md
 exclude:
+  - "*.md"
   - cli-design/
   - design/
   - history/
+  - plans/
   - releases/
   - research/
+  - reverse-translator/
+  - spec-review/
   - specs/
-  - history-client-demo.md
-  - read-demo.md

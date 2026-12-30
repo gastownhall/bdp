@@ -1,19 +1,22 @@
-# BDP conformance testing
+---
+layout: default
+title: Conformance testing
+---
 
-The [Rust gate](https://github.com/gastownhall/bdp/tree/main/conformance) checks wire behavior against the current reference subject. To reproduce CI, run these commands from the repository root.
+BDP comes with tests for the services, clients and packages that implement it. When an implementation and the specification disagree, the specification and its tests decide.
 
-```sh
-cd conformance
-cargo build --workspace --locked
-cargo test -p bdp-ref --locked
-cargo test -p bdp-gate --locked
-node ../scripts/kit-against-subject.mjs
-```
+**Start with the [conformance guide](https://github.com/gastownhall/bdp/blob/main/conformance/v3/README.md).** It lists the available checks, what a pass on each one proves and how to run it.
 
-For a separate provider, choose the [read-only kit](v02-read-only-provider-kit.md) or the [read/write kit](v02-read-write-provider-kit.md). The latter mutates the selected endpoint. Use a disposable store.
+| If you want to | Go to |
+| --- | --- |
+| Test a service | [Service checks](https://github.com/gastownhall/bdp/blob/main/conformance/v3/service/README.md) |
+| Test a client or CLI | [Client checks](https://github.com/gastownhall/bdp/blob/main/conformance/v3/client/README.md) |
+| Validate payloads against the published schemas | [Offline schema verification](https://github.com/gastownhall/bdp/blob/main/scripts/set1/PUBLIC.md) |
+| Check the older compatibility API | [Rust gate](https://github.com/gastownhall/bdp/blob/main/conformance/README.md) |
+| Report a gap or a wrong result | [GitHub issues](https://github.com/gastownhall/bdp/issues) |
 
-For the current Set 1 [Call refusal profile](../conformance/v3/service/CALL.md), exercise authentication, permission denial and conflicting idempotency-key reuse with an instrumented provider adapter. The profile includes a separate OpenAPI fixture. The compatibility kit and its OpenAPI denominator stay pinned.
+Some checks write to the service they test, so use a disposable store.
 
-Specification checks and endpoint qualification answer different questions. Run `python3 -B scripts/check-generated.py` at the repository root after installing the locked Node dependencies to verify generated schemas and documents. This does not test a running service.
+No single check qualifies a product. When you publish a result, say which implementation, protocol version and features you tested.
 
-The old TypeScript service has retired. Its [test inventory and replay instructions](https://github.com/gastownhall/bdp/tree/main/apps/bdptest) support review of outstanding cases.
+[Back to the Beads Protocol](index.md)
