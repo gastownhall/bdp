@@ -364,6 +364,12 @@
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
     },
     {
+      "path": "conformance/v3/client/witness/test_intrinsic_reads.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Saved read arbitration and exact JSON number controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_reflected.py",
       "runner": "python",
       "lane": "artifact",
@@ -593,6 +599,12 @@
     },
     {
       "path": "conformance/v3/service/witness/test_identity_cases.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Isolated V3 service witness controls and loopback fixtures."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_installation_reads.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Isolated V3 service witness controls and loopback fixtures."
