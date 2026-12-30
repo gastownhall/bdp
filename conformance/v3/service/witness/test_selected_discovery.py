@@ -12,6 +12,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "witness"
 
+from .declared_bodies import observations
 from .selected_discovery import VERSION, bootstrap, selected, selector_refusal
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -56,7 +57,7 @@ class SelectedDiscovery(unittest.TestCase):
                         selected(schema, mount, mount, request, response, body)
 
                     check()
-                    for old in ("0.2.3", "0.2.3-rc.8.1", "rc7-model-experiment"):
+                    for old in ("0.2.3", "0.2.3-rc.8.1", "0.2.3-rc.8.1.1", "rc7-model-experiment"):
                         with self.assertRaisesRegex(ValueError, "root confirmation"):
                             check(body={"version": old})
                         with self.assertRaisesRegex(ValueError, "selected version"):
@@ -158,7 +159,7 @@ class SelectedDiscovery(unittest.TestCase):
                                    {"status": 406, "code": "unsupported-version"}):
                         with self.assertRaisesRegex(ValueError, "selector refusal"):
                             selector_refusal(schema, headers, change.get("status", 400), {**problem, **change})
-            for value in ("0.2.3-rc.8.1", VERSION, "0.2.3-rc.9+build.01"):
+            for value in ("0.2.3-rc.8.1", "0.2.3-rc.8.1.1", VERSION, "0.2.3-rc.9+build.01"):
                 with self.assertRaises(ValueError):
                     selector_refusal(schema, [("BDP-Version", value)], 400, problem)
 
@@ -187,6 +188,19 @@ class SelectedDiscovery(unittest.TestCase):
                         check(problem, 200)
                     with self.assertRaises(ValidationError):
                         check({"version": VERSION})
+
+    def test_list_ceilings(self):
+        from jsonschema import Draft202012Validator
+        for profile, schema in self.schemas.items():
+            for name in ("core.ListLimits", "core.IntrinsicListLimits"):
+                with self.subTest(profile=profile, name=name):
+                    check = Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/" + name})
+                    check.validate({})
+                    check.validate({"maxResultSize": 1})
+                    for value in (0, -1, True, 1.5, "1", None):
+                        self.assertFalse(check.is_valid({"maxResultSize": value}))
+                    self.assertFalse(check.is_valid({"maxLimit": 1}))
+                    self.assertEqual(check.is_valid({"sort": True}), name == "core.ListLimits")
 
     def test_capabilities(self):
         for profile, schema in self.schemas.items():
@@ -220,6 +234,81 @@ class SelectedDiscovery(unittest.TestCase):
                                    {"revisionModel": "unversioned"}):
                         with self.assertRaises(ValueError):
                             check({**caps, "scope": {**caps["scope"], **change}})
+
+
+class DeclaredBodies(unittest.TestCase):
+    def setUp(self):
+        self.bundle = json.loads((ROOT / "specs/generated/set1/set1.schema.json").read_bytes())
+        self.root = ("urn:example:model", "Bead")
+        self.child = ("urn:example:inventory", "Stock")
+        self.text = {"kind": "scalar", "of": "string"}
+        self.count = {"kind": "scalar", "of": "integer"}
+        base = {"authority": self.root[0], "memberName": self.root[1]}
+        label = {"name": "label", "required": True, "type": self.text}
+        pair = {"kind": "tuple", "elements": [self.text, self.count]}
+        slot = {"name": "slot", "required": True, "type": pair}
+        self.record = {"kind": "record", "properties": [label, slot]}
+        self.catalog = {
+            self.root: {"packageAuthority": self.root[0], "memberName": self.root[1],
+                        "supertypes": [], "abstract": True,
+                        "bodySchema": {"kind": "record", "properties": [label]}},
+            self.child: {"packageAuthority": self.child[0], "memberName": self.child[1],
+                         "refines": {"kind": "type-ref", "id": base},
+                         "supertypes": [base], "bodySchema": self.record}}
+        self.body = {"label": "red", "slot": ["A", 3]}
+
+    def check_body(self, body, trusted=None):
+        sample = ("row", self.child, body)
+        result, other = observations(self.bundle, self.root, self.catalog, trusted or {}, [sample])
+        self.assertEqual(other, {"type": self.root, "status": "untested"})
+        self.assertEqual((result["resource"], result["type"]), ("row", self.child))
+        return result
+
+    def test_whole_body(self):
+        result = self.check_body(self.body)
+        self.assertEqual(result["declared"]["status"], "consistent")
+        self.assertEqual(result["package"]["status"], "blocked")
+        for body, path in (({"label": "red"}, "/slot"), ({"slot": ["A", 3]}, "/label"),
+                           (dict(self.body, label=1), "/label"),
+                           (dict(self.body, extra=True), "/extra"),
+                           (dict(self.body, slot=["A"]), "/slot"),
+                           (dict(self.body, slot=["A", True]), "/slot/1"),
+                           (dict(self.body, slot=["A", 3, 4]), "/slot")):
+            with self.subTest(body=body):
+                self.assertEqual(self.check_body(body)["declared"]["path"], path)
+
+    def test_independent_package_and_remainders(self):
+        trusted = json.loads(json.dumps(self.catalog[self.child]))
+        package = {self.root: self.catalog[self.root], self.child: trusted}
+        self.record["additionalProperties"] = self.count
+        result = self.check_body(dict(self.body, other=1), package)
+        self.assertEqual(result["declared"]["status"], "consistent")
+        self.assertEqual(result["package"]["path"], "/other")
+        result = self.check_body({**self.body, "a/b~": False})
+        self.assertEqual(result["declared"]["path"], "/a~1b~0")
+        self.record["additionalProperties"] = {"kind": "never"}
+        self.assertEqual(self.check_body(dict(self.body, other=1))["declared"]["path"], "/other")
+
+    def test_intermediate_omission(self):
+        mid = ("urn:example:inventory", "BaseStock")
+        leaf = self.catalog[self.child]
+        parent = leaf["refines"]["id"]
+        self.catalog[mid] = dict(leaf, memberName=mid[1], bodySchema={"kind": "record", "properties": []})
+        link = {"authority": mid[0], "memberName": mid[1]}
+        leaf.update(refines={"kind": "type-ref", "id": link}, supertypes=[link, parent])
+        sample = ("row", self.child, self.body)
+        def result():
+            return next(observations(self.bundle, self.root, self.catalog, {}, [sample]))["declared"]
+        self.assertEqual(result()["status"], "blocked")
+        self.catalog[mid]["bodySchema"] = self.catalog[self.root]["bodySchema"]
+        self.assertEqual(result()["status"], "consistent")
+
+    def test_incomplete(self):
+        self.record["properties"].pop(0)
+        self.assertEqual(self.check_body(self.body)["declared"]["status"], "blocked")
+        del self.catalog[self.root]
+        result, = observations(self.bundle, self.root, self.catalog, {}, [("row", self.child, {})])
+        self.assertEqual(result["declared"]["status"], "blocked")
 
 
 if __name__ == "__main__":

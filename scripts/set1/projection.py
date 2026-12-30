@@ -144,6 +144,18 @@ class Projection:
         self.active.remove(target)
         return key
 
+    def selects_arm(self, inherited, field):
+        """Recognize a required literal discriminator over a named tagged union."""
+        if not isinstance(inherited, dict) or "$ref" not in inherited:
+            return False
+        tag = field.get("properties", {}).get("kind", {}).get("const")
+        if not isinstance(tag, str) or field != {
+            "properties": {"kind": {"const": tag}}, "additionalProperties": {"type": "any"}
+        }:
+            return False
+        key = inherited["$ref"].removeprefix("#/$defs/")
+        return tag in self.types.get(key, {}).get("arms", {})
+
     def parent(self, key):
         seen = set()
         while key not in seen:
@@ -174,7 +186,8 @@ class Projection:
                 excluded.extend(parent.get("propertyNames", {}).get("not", {}).get("enum", []))
             for name, field in node["properties"].items():
                 if (name in props or name in excluded) and not (
-                        owner.startswith(("core.pinned__", "core.unpinned__")) and name == "rev"):
+                        (owner.startswith(("core.pinned__", "core.unpinned__")) and name == "rev")
+                        or (name not in excluded and self.selects_arm(props.get(name), field))):
                     raise ValueError(f"unsupported refinement {owner}.{name}")
                 managed = self._access is not None and "access" in field
                 if managed:
@@ -187,7 +200,13 @@ class Projection:
                 # A refinement must satisfy the inherited field too. For
                 # unpinned<T>, Rev and null intersect only by omitting rev.
                 if name in props and props[name] != narrowed:
-                    narrowed = {"allOf": [props[name], narrowed]}
+                    native = "never" in self.types.get("model.BeadSchema", {}).get("arms", {})
+                    if (native and name == "rev" and props[name] == ref("model.Rev")
+                            and narrowed == {"type": "null"}
+                            and self.defs["model.Rev"].get("type") == "string"):
+                        narrowed = False
+                    else:
+                        narrowed = {"allOf": [props[name], narrowed]}
                 props[name] = narrowed
                 if not managed and not field.get("optional") and name not in required:
                     required.append(name)
@@ -215,6 +234,21 @@ class Projection:
             result = {"anyOf": [lower(v) for v in node["anyOf"]]}
         elif "const" in node:
             result = {"const": node["const"]}
+        elif node["type"] == "never":
+            if node.get("arguments") or any(k in node for k in FACETS):
+                raise ValueError(f"invalid never schema in {owner}")
+            return False
+        elif node["type"] == "tuple":
+            model = self.types.get("model.BeadSchema")
+            if model is not None and "tuple" not in model.get("arms", {}):
+                raise ValueError(f"{owner}: linked Model lacks tuple")
+            if any(key in node for key in (*FACETS[1:], "maxItems", "arguments")):
+                raise ValueError(f"{owner}: unsupported tuple constraint")
+            slots = node.get("elements")
+            if not isinstance(slots, list) or len(slots) < 2 or "items" in node:
+                raise ValueError(f"{owner}: expected at least two tuple positions")
+            result = {"type": "array", "prefixItems": [lower(e, True) for e in slots],
+                      "minItems": len(slots), "maxItems": len(slots)}
         elif node["type"] == "stream":
             # The slot has an item schema but no complete JSON value.
             result = {"not": {}, "x-bdp-stream": True}

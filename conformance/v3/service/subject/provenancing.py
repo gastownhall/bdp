@@ -97,11 +97,9 @@ def validate(prov):
                 "provenance.principals[%d]: a `CallerPrincipal` carries only `id`, "
                 "`displayName` and `roles`; refused: %s"
                 % (i, ", ".join("`%s`" % k for k in sorted(extra))))
-        if "id" not in p:
-            raise BadProvenance(
-                "provenance.principals[%d]: `id` is REQUIRED — a principal with no "
-                "identity attests nothing" % i)
-        if not isinstance(p["id"], str) or not URI.conforms(p["id"], "uri"):
+        if "id" not in p and not p.get("displayName"):
+            raise BadProvenance("provenance.principals[%d]: expected id or displayName" % i)
+        if "id" in p and (not isinstance(p["id"], str) or not URI.conforms(p["id"], "uri")):
             raise BadProvenance("provenance.principals[%d].id: expected an absolute URI" % i)
         if "displayName" in p and not isinstance(p["displayName"], str):
             raise BadProvenance("provenance.principals[%d].displayName: expected a string" % i)

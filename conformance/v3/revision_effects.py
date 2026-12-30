@@ -98,7 +98,7 @@ def check(case, row):
     else:
         equal(change["properties"], None, "tombstone")
         equal(value, {"affected": [new_id], "cascadeRequired": False, "dryRun": False}, "commit")
-        equal(row["head"], {"status": 410, "code": "resource-erased"}, "retired read")
+        equal(row["head"], {"status": 410, "code": "resource-retired"}, "retired read")
 
 
 def example(case):
@@ -135,7 +135,7 @@ def example(case):
             row["head"] = deepcopy(value)
         else:
             value = {"affected": [identity], "cascadeRequired": False, "dryRun": False}
-            row["head"] = {"status": 410, "code": "resource-erased"}
+            row["head"] = {"status": 410, "code": "resource-retired"}
     return dict(row, status=200, reply={"outcome": {"kind": "success", "value": value}})
 
 

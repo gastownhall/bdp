@@ -14,7 +14,7 @@ bare refusal. The RC6 compatibility OpenAPI and its gate remain unchanged.
 
 This grader checks the pinned Set 1 Request, Reply and Problem shapes.
 It does not negotiate the wire version. Independently confirm
-`0.2.3-rc.8.1.1` at the intended mount and carry that version on each
+`0.2.3-rc.8.1.3` at the intended mount and carry that version on each
 request. Preserve separate evidence of selection and response headers.
 A historical discovery pass cannot establish this prerequisite.
 

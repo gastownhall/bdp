@@ -27,6 +27,25 @@ The types and operations indexes return whole GraphType and Operation
 representations in JSON and JSONL. Their [Markdown indexes](../../protocol.lumen.md#s4-6)
 link to individual installed members.
 
+A structural contract describes which values an operation accepts and
+returns. A behavioral contract describes what the operation does. For
+example, a transfer moves three units between accounts in one atomic
+change. Both balances can be valid integers even if only the debit took
+effect. A valid string in the account label cannot tell you whether the
+transfer overwrote another writer's edit.
+
+Test both contracts. Start with balances of ten and four. After the
+transfer reads the accounts, let another writer change the first label
+and commit. In this example a successful transfer leaves seven and
+seven, and a refused transfer leaves ten and four. In either case the
+new label survives. Check consistent snapshots during the transfer too.
+A reader seeing seven and four has observed a partial transfer even if
+the final balances are correct.
+
+Write behavioral obligations under [Requirements](distribution.lumen.md#package-requirements-scope-behavioral-obligations-by-heading)
+in the section they govern. Give each obligation a stable ID and use
+that ID to connect its behavioral tests to the declaration.
+
 ## Identity
 
 Names are resolved relative to the installed authority.
@@ -255,6 +274,7 @@ The shared descriptor for bead and relationship declarations.
 
 ```lumen!
 abstract type GraphType is Type {
+    bodySchema: { kind: "record", ...: any }
   abstract?: bool
   computed supertypes: [ MemberId ]
 }
@@ -290,14 +310,20 @@ type BeadSchema is union {
                               minLength?: integer, maxLength?: integer,
                               pattern?: string, format?: string } }
     Any {}
+    Never {}
     Literal { value: any }
     Record  { properties: [ { name: NameSegment, type: BeadSchema, required: bool,
                               default?: any, access?: "computed" | "readonly",
-                              about?: Markdown, metadata?: Metadata } ], open: bool,
+                              about?: Markdown, metadata?: Metadata } ],
+              additionalProperties?: BeadSchema,
               title?: NameSegment, body?: NameSegment, show?: [NameSegment], list?: [NameSegment] }
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+    Tuple   {
+      ---jsonschema: { minItems: 2 }
+      elements: [BeadSchema]
+    }
     Sequence { element: BeadSchema }
     Stream   { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
@@ -305,18 +331,6 @@ type BeadSchema is union {
     Rep     { body: BeadSchema }
     Ref     { to?: MemberId }
     Link    { relationship: MemberId, compact: bool }
-    JsonType { jsonSchema: JsonSchemaSource, id?: string }
-}
-```
-
-### JsonSchemaSource
-
-An inline schema or a URL identifying one.
-
-```lumen!
-type JsonSchemaSource is union {
-    Inline { text: string }
-    Url    { url: string }
 }
 ```
 
@@ -346,12 +360,20 @@ A descriptor MUST carry the declared BeadSchema arm, including constraints, elem
 
 #### [bead-schema-native] Prefer native schema arms
 
-Authors and generators SHOULD NOT use the `JsonType` arm unless the type
-cannot be faithfully represented by the other arms of `BeadSchema`. Use
-`JsonType` at the smallest boundary that needs it. Preserve constraints,
-declaration order, requiredness, access and descriptions. Do not widen
-an unrepresentable type to `Any`. Reflection preserves the declared arm
-even when another representation would have been possible.
+Published schemas MUST use this vocabulary throughout. Preserve
+constraints, declaration order, requiredness, access and descriptions.
+Reject unsupported input at its source location before activation.
+Never widen a constraint to Any or require an external schema interpreter
+for discovery, CLI projection or invocation.
+
+Record.additionalProperties applies only to keys outside the effective
+property list. Omit it to close the record. Use Any to admit arbitrary
+JSON or another schema to constrain each extra value. A dictionary has
+an empty property list and a value schema. Dictionary keys are arbitrary
+JSON strings, including empty strings and paths containing slashes.
+For example, Package.imports maps names to ResourceRef values and
+Package.members maps relative paths to records with an id. Those fields
+retain their own semantic key restrictions.
 
 For example, generate this closed record for a required string title and
 an optional integer priority. A client reading the reflected `bodySchema`
@@ -360,7 +382,6 @@ can discover both properties directly.
 ```json
 {
   "kind": "record",
-  "open": false,
   "properties": [
     {"name": "title", "type": {"kind": "scalar", "of": "string"}, "required": true},
     {"name": "priority", "type": {"kind": "scalar", "of": "integer"}, "required": false}
@@ -380,11 +401,9 @@ property to the same reflected record.
   "access": "readonly",
   "about": "Localized titles.",
   "type": {
-    "kind": "json-type",
-    "jsonSchema": {
-      "kind": "inline",
-      "text": "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}"
-    }
+    "kind": "record",
+    "properties": [],
+    "additionalProperties": {"kind": "scalar", "of": "string"}
   }
 }
 ```
@@ -531,7 +550,7 @@ identical occurrence semantics may overlap.
 
 #### [schema-values] Check the declared value
 
-Use an internal `kind` tag. JsonSchemaSource uses `inline` and `url`. The tags below are the wire spellings.
+Use an internal `kind` tag. The tags below are the wire spellings.
 Schema evaluation never coerces a string to a number or inserts a missing
 property. Absence belongs to a record or parameter list. Null is a value.
 
@@ -575,6 +594,7 @@ must preserve that value.
 | `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
 | `union` | A value satisfying at least one option, with no added wrapper |
 | `array` | An ordered array of conforming elements |
+| `tuple` | An array of exactly the length of `elements`. Declare at least two positions. Validate each value against the schema at the same zero-based index. Preserve order and repeated positions. A nullable position still requires a value. |
 | `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
 | `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |
@@ -582,31 +602,33 @@ must preserve that value.
 | `rep` | A resource representation with a body described by the nested schema, subject to the applicable selection and retirement rules |
 | `ref` | A ResourceRef. An explicit target requires [membership on assignment](#relationship-occurrence-traverse-stored-references-once). Checking its identity shape alone cannot establish membership. |
 | `link` | A value of the named relationship schema. Compact links encode only the target reference. |
-| `json-type` | A value satisfying the explicit JSON Schema, supplied as inline JSON text or by URL |
+| `never` | No value, including null. An optional property of this type can only be absent. A required one makes the record uninhabitable. |
 
 Reject duplicate property names, empty unions, empty DUs, duplicate or missing DU tags,
 payloads that redeclare the discriminator and invalid set keys. Numeric,
 string and array constraints use the corresponding JSON Schema 2020-12
 assertions, with format treated as an annotation. Reject inapplicable
 constraints, negative lengths, nonpositive multiples and inverted bounds.
-For an opaque JSON Schema use Draft 2020-12 when `$schema` is omitted.
-Resolve local JSON Pointer fragments within the schema document and
-apply assertions alongside `$ref`. Never fetch a URL implicitly. A URL
-source requires an explicitly trusted resolution path. If a dialect,
-required vocabulary or reference cannot be evaluated, report the
-limitation before relying on the schema.
 
-Before activation verify the immutable content of every external schema
-dependency, including transitive dependencies, against the trusted
-installation closure. A URL alone does not pin content. Reject a missing
-or changed dependency without replacing the previous installation.
-Retain the verified closure for subsequent evaluation. A trusted offline
-copy with the same verified content suffices.
+An effective intersection with no possible value MUST retain that
+restriction. For example, the optional revision on Core's unpinned
+write target intersects a string with null. Reflect it as
+`{"kind":"never"}`. Update and Delete reject a supplied revision even
+with an independent ifRevision guard. Show still permits a pinned read.
 
-A consumer unable to resolve or evaluate an opaque schema MUST report
-that limitation. It MUST NOT silently substitute `any`.
+When translating legacy records, map false openness to omission and
+true to Any. Translate legacy schemas only when lossless. A reader
+unable to interpret a legacy schema MUST report the limitation.
+Never retrieve external schema content implicitly.
 
 #### [type-refinement] Resolve the effective record
+
+Every GraphType descriptor, including abstract BeadType and RelationshipType
+descriptors, MUST publish the Record arm of BeadSchema as its bodySchema.
+The refinement selects the discriminator and preserves all inherited
+constraints. The open remainder in the selector admits the other fields
+of that arm only. It does not open the described body or the arm itself.
+Other Type descriptors may describe non-record values.
 
 A concrete bead body MUST be a record. Inheritance follows declared
 parents. Matching a record's fields alone establishes no ancestry.

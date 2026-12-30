@@ -84,6 +84,7 @@ class Mounted(unittest.TestCase):
                     {"version": "0.2.3-rc.8"},
                     {"version": "0.2.3-rc.8.1"},
                     {"version": "0.2.3-rc.8.1.1"},
+                    {"version": "0.2.3-rc.8.1.2"},
                     {"links": {"serviceMeta": self.url + "/sys/capabilities"}}):
             self.responses["/store/"] = (200, root | bad)
             self.events.clear()
@@ -672,6 +673,19 @@ class Mounted(unittest.TestCase):
         self.assertFalse(any(e[0] == "POST" for e in self.events))
         row["body"]["packageAuthority"] = pins["stdlib"]
         self.assertEqual(self.invoke("--help").strip(), "invoke")
+
+    def test_standard_authorities_require_exact_generated_pin(self):
+        from bdp.cli import standard_package
+
+        manifest = Path(__file__).resolve().parents[1] / "specs/generated/set1/manifest.json"
+        pins = json.loads(manifest.read_text())["authorities"]
+        for name in ("core", "stdlib"):
+            authority = pins[name]
+            self.assertEqual(standard_package({"packageAuthority": authority}), name)
+            prefix, digest, suffix = authority.rsplit(":", 2)
+            changed = ("0" if digest[0] != "0" else "1") + digest[1:]
+            for other in (f"{prefix}:{changed}:{suffix}", authority + ":extra"):
+                self.assertIsNone(standard_package({"packageAuthority": other}))
 
     def test_current_standard_packages(self):
         root = Path(__file__).resolve().parents[1]

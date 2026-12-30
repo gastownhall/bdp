@@ -1,9 +1,9 @@
 package: core
 version: 0.2.3
-authority: urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c:core
+authority: urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:core
 imports:
   model:
-    authority: urn:bdp:rc7:d28d8d43034e0661cd027cb6e4766da89c0d23d4a86029f7464e1760e6e4a47c:model
+    authority: urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model
     version: 0.2.3
 beadTypes:
   Alias:
@@ -187,13 +187,13 @@ beadSchemas:
       selector:
         type: bool
         optional: true
-      maxLimit:
+      maxResultSize:
         type: model.integer
         optional: true
         $metadata:
           jsonschema:
-            minimum: 0
-        minimum: 0
+            minimum: 1
+        minimum: 1
   ConditionKind:
     anyOf:
     - const: compare
@@ -402,6 +402,7 @@ beadSchemas:
     properties:
       id:
         type: model.AbsoluteUri
+        optional: true
       displayName:
         type: string
         optional: true
@@ -463,7 +464,7 @@ beadSchemas:
     - const: unauthenticated
     - const: forbidden
     - const: resource-not-found
-    - const: resource-erased
+    - const: resource-retired
     - const: revision-mismatch
     - const: precondition-failed
     - const: identity-taken
@@ -520,6 +521,9 @@ beadSchemas:
             uniqueItems: true
         minItems: 1
         uniqueItems: true
+      browserLogin:
+        type: LoginUrl
+        optional: true
   ManualBearer:
     properties:
       scheme:
@@ -712,6 +716,7 @@ beadSchemas:
     properties:
       id:
         type: model.AbsoluteUri
+        optional: true
       displayName:
         type: string
         optional: true
@@ -838,9 +843,72 @@ beadSchemas:
       metadata:
         type: model.Metadata
         optional: true
+  DataOnlyLimits:
+    properties:
+      maxPackages:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxRecords:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+      maxBytes:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
+  DataRequirement:
+    properties:
+      authority:
+        type: model.Authority
+      definitionAuthority:
+        type: model.Authority
+      version:
+        type: model.SemVer
+      documentSha256:
+        type: string
+        $metadata:
+          jsonschema:
+            pattern: ^[0-9a-f]{64}$
+        pattern: ^[0-9a-f]{64}$
+      imports:
+        properties: {}
+        additionalProperties:
+          type: model.Authority
+  DataExportBegin:
+    properties:
+      kind:
+        const: data-export-begin
+      scope:
+        type: AbsoluteHttpUrl
+      cursor:
+        type: Cursor
+      requirements:
+        type: array
+        items:
+          type: DataRequirement
+      changeEpoch:
+        type: Epoch
+        optional: true
+      changeOrdinal:
+        type: Ordinal
+        optional: true
+      metadata:
+        type: model.Metadata
+        optional: true
   ExportRecord:
     anyOf:
     - type: ExportBegin
+    - type: DataExportBegin
     - type: Resource
     - type: ExportEnd
   ExportEnd:
@@ -982,6 +1050,15 @@ beadSchemas:
       maxLimit:
         type: model.integer
         optional: true
+  IntrinsicListLimits:
+    properties:
+      maxResultSize:
+        type: model.integer
+        optional: true
+        $metadata:
+          jsonschema:
+            minimum: 1
+        minimum: 1
   PageCapabilities:
     properties:
       maxPageSize:
@@ -1004,7 +1081,7 @@ beadSchemas:
             type: bool
             optional: true
       list:
-        type: ReadLimits
+        type: IntrinsicListLimits
       revisions:
         type: ReadLimits
         optional: true
@@ -1024,6 +1101,12 @@ beadSchemas:
         properties:
           history:
             type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
           continuation:
             type: bool
             optional: true
@@ -1032,6 +1115,12 @@ beadSchemas:
         properties:
           history:
             type: bool
+          dataOnly:
+            type: bool
+            optional: true
+          dataOnlyLimits:
+            type: DataOnlyLimits
+            optional: true
           atomic:
             type: bool
             optional: true
@@ -1070,6 +1159,7 @@ operations:
         arguments:
         - type: any
         $metadata:
+          description: Give the ID of the bead to read.
           extern.cli:
             flag: target
             positional: 0
@@ -1077,37 +1167,47 @@ operations:
         type: selector
         optional: true
         $metadata:
-          extern.cli:
-            flag: select
+          description: Choose which fields to return for each matching bead.
     success:
       type: ProjectedResource
     safe: true
     idempotent: true
+    about: Show one bead or a saved version of it.
+    $metadata:
+      extern.cli:
+        longHelp: Without a revision you get the current bead. For example, bdp show
+          notes/42@r1 reads the version named r1.
   list:
     parameters:
       where:
         type: Filter
         optional: true
+        $metadata:
+          description: Keep beads that match all supplied conditions.
       sort:
         type: array
         items:
           type: SortKey
         optional: true
+        $metadata:
+          description: Choose which fields determine the order of matching beads.
       limit:
         type: model.integer
         optional: true
+        $metadata:
+          description: Return the first matching beads in order. Zero or omission
+            requests all matches.
       select:
         type: selector
         optional: true
         $metadata:
-          extern.cli:
-            flag: select
+          description: Choose which fields to return for each matching bead.
       includeSystem:
         type: bool
         optional: true
         default: false
         $metadata:
-          description: Include visible system resources alongside ordinary resources.
+          description: Include visible system beads alongside ordinary beads.
           extern.cli:
             flag: include-system
     success:
@@ -1118,6 +1218,11 @@ operations:
     idempotent: true
     limits:
       type: ListLimits
+    about: List the beads you can see.
+    $metadata:
+      extern.cli:
+        longHelp: System beads stay hidden by default. Try bdp list --limit 5 to see
+          the first five matches.
   types:
     parameters: {}
     success:
@@ -1128,6 +1233,10 @@ operations:
         - type: model.GraphType
     safe: true
     idempotent: true
+    about: List the bead and relationship types you can see.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp types to find a type before creating a bead.
   operations:
     parameters: {}
     success:
@@ -1138,98 +1247,179 @@ operations:
         - type: model.Operation
     safe: true
     idempotent: true
+    about: List the actions you can discover.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp operations to find an action and inspect its inputs before
+          calling it.
   revisions:
     parameters:
       target:
         type: unpinned
         arguments:
         - type: any
+        $metadata:
+          description: Give the bead ID without a revision to see its history.
       after:
         type: Cursor
         optional: true
+        $metadata:
+          description: Continue after the position returned by an earlier read.
       limit:
         type: model.integer
         optional: true
+        $metadata:
+          description: Limit how many results to return.
     success:
       type: sequence
       items:
         type: Resource
     safe: true
     idempotent: true
+    about: Show the saved history of a bead, including when it was deleted.
+    $metadata:
+      extern.cli:
+        longHelp: For example, bdp revisions --target notes/42 lists retained versions
+          in commit order.
   changes:
     parameters:
       epoch:
         type: Epoch
         optional: true
+        $metadata:
+          description: Identify the change log that supplied the position.
       after:
         type: Ordinal
         optional: true
+        $metadata:
+          description: Continue after the position returned by an earlier read.
       limit:
         type: model.integer
         optional: true
+        $metadata:
+          description: Limit how many results to return.
     success:
       type: stream
       items:
         type: ChangeEvent
     safe: true
     idempotent: true
+    about: List recent changes to beads or watch for new ones.
+    $metadata:
+      extern.cli:
+        longHelp: By default read through the captured head. Try bdp changes --limit
+          10 to bound the result.
   invoke:
     parameters:
       target:
         type: unpinned
         arguments:
         - type: model.Operation
+        $metadata:
+          description: Give the installed ID of the action to run.
       request:
         type: Request
+        $metadata:
+          description: Supply the arguments and controls for the addressed action.
     success:
       type: Reply
+    about: Run an action at its installed address.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp call actions/new --arg type=Note to request a new note if
+          that action is installed there.
   export:
     parameters:
       history:
         type: bool
         optional: true
+        $metadata:
+          description: Include retained versions and deletions in the backup.
+      dataOnly:
+        type: bool
+        optional: true
+        $metadata:
+          description: Transfer current data without package definitions, installations
+            or derived bindings and descriptors.
+          extern.cli:
+            flag: data-only
     success:
       type: sequence
       items:
         type: ExportRecord
     safe: true
     idempotent: true
+    about: Save a backup of the current state of the store.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp export --history=true > backup.jsonl to include saved versions
+          and deletions on a supporting service. Use bdp export --data-only > data.jsonl
+          for current data without packages. This partial file requires matching installations
+          for declared types. Do not combine with history.
   import:
     parameters:
       records:
         type: sequence
         items:
           type: ExportRecord
+        $metadata:
+          description: Supply the backup records in their original order.
       dryRun:
         type: bool
         optional: true
+        $metadata:
+          description: Set true to check the backup without applying it.
       conflict:
         type: ImportPolicy
         optional: true
+        $metadata:
+          description: Choose how to handle different values already in the store.
     success:
       type: ImportReport
+    about: Restore beads from a backup.
+    $metadata:
+      extern.cli:
+        longHelp: By default import applies changes. Review the import report. Try
+          bdp import --dry-run=true < backup.jsonl to check for conflicts without
+          making changes. A data-only file selects its own mode. Check package requirements
+          and ad hoc admission before restoring.
   create:
     parameters:
       type:
         type: model.PathString
+        $metadata:
+          description: Name the type of bead to create.
       authority:
         anyOf:
         - type: model.Authority
         - type: 'null'
         optional: true
+        $metadata:
+          description: Identify the package that defines the type.
       body:
         type: any
         optional: true
+        $metadata:
+          description: Supply the initial content of the bead.
       metadata:
         type: model.Metadata
         optional: true
+        $metadata:
+          description: Supply additional information to store with the bead.
       requestedId:
         type: RequestedId
         optional: true
+        $metadata:
+          description: Supply an exact ID or a literal prefix for an assigned ID.
     success:
       type: rep
       arguments:
       - type: any
+    about: Create a bead with its initial values.
+    $metadata:
+      extern.cli:
+        longHelp: For example, bdp create --type Note creates a note if that type
+          permits an empty body. Read the assigned ID from the returned bead.
   update:
     parameters:
       target:
@@ -1237,6 +1427,7 @@ operations:
         arguments:
         - type: any
         $metadata:
+          description: Give the ID of the bead to change.
           extern.cli:
             flag: target
             positional: 0
@@ -1245,42 +1436,62 @@ operations:
         - type: model.PathString
         - type: 'null'
         optional: true
+        $metadata:
+          description: Choose a new type for the bead.
       authority:
         anyOf:
         - type: model.Authority
         - type: 'null'
         optional: true
+        $metadata:
+          description: Identify the package defining the replacement type.
       body:
         type: Edit
         arguments:
         - type: any
         optional: true
+        $metadata:
+          description: Describe the changes to the bead content.
       metadata:
         type: Edit
         arguments:
         - type: model.Metadata
         optional: true
+        $metadata:
+          description: Describe changes to the information stored with the bead.
       ifRevision:
         type: model.Rev
         optional: true
         $metadata:
+          description: Proceed only if the bead still has this revision.
           extern.cli:
             flag: if-revision
       precondition:
         type: Filter
         optional: true
+        $metadata:
+          description: Proceed only if the bead matches every condition.
       upsert:
         type: bool
         optional: true
+        $metadata:
+          description: Allow creation or revival if the bead is missing or deleted.
       ifAbsent:
         type: bool
         optional: true
+        $metadata:
+          description: Proceed only if there is no live bead at this ID.
     success:
       type: rep
       arguments:
       - type: any
     limits:
       type: UpdateLimits
+    about: Change a bead while keeping fields you leave alone.
+    $metadata:
+      extern.cli:
+        longHelp: Use bdp update notes/42 --if-revision r1 --set-property title=Draft
+          to guard against intervening edits. On success inspect the updated bead.
   delete:
     parameters:
       target:
@@ -1288,6 +1499,7 @@ operations:
         arguments:
         - type: any
         $metadata:
+          description: Give the ID of the bead to delete.
           extern.cli:
             flag: target
             positional: 0
@@ -1295,24 +1507,46 @@ operations:
         type: model.Rev
         optional: true
         $metadata:
+          description: Proceed only if the bead still has this revision.
           extern.cli:
             flag: if-revision
       precondition:
         type: Filter
         optional: true
+        $metadata:
+          description: Proceed only if the bead matches every condition.
       cascade:
         type: bool
         optional: true
+        $metadata:
+          description: Allow deletion of dependents covered by the cascade policy.
       ifAffected:
         type: string
         optional: true
+        $metadata:
+          description: Require the same set of beads as the preview. Copy its affectedToken
+            unchanged.
       dryRun:
         type: bool
         optional: true
         $metadata:
+          description: Set false to commit a projected preview. Direct Call defaults
+            to execution.
           extern.cli:
             default: true
     success:
       type: DeleteResult
     limits:
       type: DeleteLimits
+    about: Preview which beads would be deleted.
+    $metadata:
+      extern.cli:
+        longHelp: Review bdp delete notes/42 --output-format json first. Nothing changes
+          by default. Check affected beads and cascade requirements. On supporting
+          services copy outcome.value.affectedToken unchanged into token and run bdp
+          delete notes/42 --dry-run=false --if-affected "$token" on the same scope
+          and target. This guards membership only. Preserve --if-revision separately
+          and add --cascade only to consent to required deletions. If membership changes
+          stop and preview again. Without protection no token is issued and membership
+          can change. Only --dry-run=false requests deletion here. Direct Call without
+          dryRun requests deletion.

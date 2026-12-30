@@ -239,7 +239,9 @@ class Controls(unittest.TestCase):
         self.assertNotIn("outcome-unknown", PROBLEM_CODES)
         added = {"outcome-unknown", "unsupported-version", "method-not-allowed"}
         self.assertTrue(added.isdisjoint(PROBLEM_CODES))
-        self.assertEqual(codes(current), PROBLEM_CODES | added)
+        self.assertIn("resource-erased", PROBLEM_CODES)
+        self.assertEqual(codes(current), (PROBLEM_CODES - {"resource-erased"}) |
+                         added | {"resource-retired"})
 
     def test_required_problem_fields(self):
         for path in ("bare", "missing", "refuse", "fault"):

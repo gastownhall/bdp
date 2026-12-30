@@ -14,11 +14,12 @@ from identities import PACKAGES, ROOT, expected_members, reviewed_index, source_
 from relationship_refs import audit
 from package_documents import check_documents, negative_controls
 from safe_call import check_calls, permits_get
+from get_windows import check_windows
 from model_installation import check_kernel
 from model_presence_examples import check_list_presence, check_presence
 from public_set1 import check_core_tags, check_revision_targets
 
-INDEX = "5860e51cbfe05e6f14a8c6642f4e0fb6bd6877f1d55ac054ad9632d40ae9f349"
+INDEX = "3c2f54cb6ed3b85266cab284aff27141229ed805541212e080afd793e8142bc3"
 STANDARD = ("model", "core", "stdlib")
 OUTPUTS = ("set1.schema.json", "operations.json", "closure.json", "schema-refs.json")
 
@@ -115,7 +116,9 @@ def check(directory):
     need(len(operations) == 64, "catalog size")
     check_revision_targets(loads(payload["set1.schema.json"]), operations)
     check_core_tags(loads(payload["set1.schema.json"]), operations)
-    check_calls(payload, operations, owners, (ROOT / "specs/src/protocol.lumen.md").read_text())
+    protocol = (ROOT / "specs/src/protocol.lumen.md").read_text()
+    check_calls(payload, operations, owners, protocol)
+    check_windows(payload, protocol, (ROOT / "specs/src/packages/core/core.lumen.md").read_text())
     core = yaml.safe_load(payload["core.yaml"])["operations"]
     for name in ("show", "list"):
         need(core[name]["safe"] is True and core[name]["idempotent"] is True, name)

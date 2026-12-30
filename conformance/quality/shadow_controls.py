@@ -109,6 +109,13 @@ class ReaderTests(unittest.TestCase):
                      steps=[dict(name=s, status="completed", conclusion="success") for s in steps])
                 for index, (name, steps) in enumerate(shadow.STEPS.items(), 1)]
         shadow.inventory(jobs, "candidate")
+        ci = [dict(j, workflow_name="CI", name="evidence / " + j["name"]) for j in jobs]
+        ci.append(dict(jobs[0], workflow_name="CI", name="specification"))
+        shadow.inventory(shadow.evidence_jobs(ci), "candidate")
+        with self.assertRaises(ValueError):
+            shadow.inventory(shadow.evidence_jobs(ci + ci[:1]), "candidate")
+        with self.assertRaises(ValueError):
+            shadow.inventory(shadow.evidence_jobs(ci[1:]), "candidate")
         for field, bad in (("run_attempt", None), ("run_attempt", 0), ("run_attempt", True),
                            ("run_attempt", 1.5), ("id", 2), ("status", "in_progress"),
                            ("run_id", shadow.parse("123.00000000000000000001"))):

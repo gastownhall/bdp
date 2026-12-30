@@ -298,13 +298,25 @@
       "reason": "Offline revision notices distinguish new, inherited and unavailable evidence."
     },
     {
-      "path": "conformance/v3/client/witness/test_cli_package.py",
+      "path": "conformance/v3/client/witness/test_boundaries.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Synthetic CLI transfer framing, option and typed value boundaries."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_cli_attribution.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "CLI writer attribution and pre-dispatch refusal controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_generated.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Offline projected CLI capture and dispatch controls."
     },
     {
-      "path": "conformance/v3/client/witness/test_client_suite.py",
+      "path": "conformance/v3/client/witness/test_qualify.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Offline projected CLI fixture and evidence controls."
@@ -316,16 +328,46 @@
       "reason": "Offline Core CLI request, output and stored state evidence controls."
     },
     {
+      "path": "conformance/v3/client/witness/test_delete_preview.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 delete preview conformance controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_delivery.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Offline delivery, exit, target and Delete evidence checks."
     },
     {
+      "path": "conformance/v3/client/witness/test_playtest_812.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest 812 conformance controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_playtest_cli.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest cli conformance controls."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_playtest_root.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest root conformance controls."
+    },
+    {
       "path": "conformance/v3/client/witness/test_rc8_exits.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "RC8 CLI exit, response preservation and interruption controls on loopback."
+    },
+    {
+      "path": "conformance/v3/client/witness/test_reflected.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Current reflected CLI product gate and loopback harness controls."
     },
     {
       "path": "conformance/v3/client/witness/test_scope.py",
@@ -484,16 +526,40 @@
       "reason": "Offline shadow routing safety controls."
     },
     {
+      "path": "conformance/v3/recovery/test_data_file.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline data-only transfer preflight, dependency and atomicity controls."
+    },
+    {
+      "path": "conformance/v3/recovery/test_data_only.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline data-only export and import observation checks."
+    },
+    {
       "path": "conformance/v3/service/witness/test_blocks.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_disclosure.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Sparse Changes and hidden identity and relationship disclosure controls."
+    },
+    {
       "path": "conformance/v3/service/witness/test_call_refusals.py",
       "runner": "python",
       "lane": "artifact",
       "reason": "Current keyed Call refusal and authentication controls with OpenAPI bindings."
+    },
+    {
+      "path": "conformance/v3/service/witness/test_call_retirement.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Call endpoint and retirement contrasts on both mounts."
     },
     {
       "path": "conformance/v3/service/witness/test_caller_provenance.py",
@@ -544,6 +610,12 @@
       "reason": "Isolated V3 service witness controls and loopback fixtures."
     },
     {
+      "path": "conformance/v3/service/witness/test_playtest_browser.py",
+      "runner": "python",
+      "lane": "artifact",
+      "reason": "Offline RC8.1.2 playtest browser conformance controls."
+    },
+    {
       "path": "conformance/v3/service/witness/test_population.py",
       "runner": "python",
       "lane": "artifact",
@@ -571,7 +643,7 @@
       "path": "conformance/v3/service/witness/test_selected_discovery.py",
       "runner": "python",
       "lane": "artifact",
-      "reason": "Offline RC8.1.1 Protocol discovery examples against both generated profiles."
+      "reason": "Offline RC8.1.2 Protocol discovery examples against both generated profiles."
     },
     {
       "path": "conformance/v3/service/witness/test_sequences.py",

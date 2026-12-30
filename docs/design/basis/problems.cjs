@@ -10,7 +10,7 @@ module.exports = (protocol, codes, validate) => {
     [405, "never", "method-not-allowed"],
     [406, "never", "not-acceptable unsupported-version"],
     [409, "after-state-change", "identity-taken referential-integrity"],
-    [410, "after-state-change", "resource-erased"],
+    [410, "after-state-change", "resource-retired"],
     [410, "never", "cursor-expired"],
     [412, "after-state-change", "precondition-failed revision-mismatch"],
     [413, "never", "request-too-large"],

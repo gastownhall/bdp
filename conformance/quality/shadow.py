@@ -179,6 +179,14 @@ def compare(rows, pins, cases):
             require(e["observations"] == "passed", "shared check incomplete")
 
 
+def evidence_jobs(jobs):
+    # Older standalone runs contain exactly the two original jobs.
+    if any(j["workflow_name"] == "Revision evidence pilot" for j in jobs):
+        return jobs
+    return [dict(j, name=j["name"].removeprefix("evidence / "))
+            for j in jobs if j["workflow_name"] == "CI" and j["name"].startswith("evidence / ")]
+
+
 def inventory(jobs, head):
     require(len(jobs) == len(STEPS) and {j["name"] for j in jobs} == set(STEPS),
             "missing or duplicate job")
@@ -186,7 +194,7 @@ def inventory(jobs, head):
     require(all(type(i) is int and i > 0 for i in identifiers)
             and len(set(identifiers)) == len(jobs), "invalid job identities")
     for job in jobs:
-        require(job["status"] == "completed" and job["workflow_name"] == "Revision evidence pilot",
+        require(job["status"] == "completed" and job["workflow_name"] in ("Revision evidence pilot", "CI"),
                 "wrong workflow or pending job")
         for field in ("run_id", "run_attempt"):
             require(type(job[field]) is int and job[field] > 0, "invalid " + field)
@@ -203,13 +211,14 @@ def hosted(folder, run, pins, cases):
         return parse((folder / f"{run}-{name}.json").read_bytes())
 
     jobs, artifacts = read("jobs"), read("artifacts")
-    require(jobs["total_count"] == 2 and artifacts["total_count"] == 1,
-            "unexpected job or artifact count")
-    inventory(jobs["jobs"], pins["commit"])
-    attempts = {j["run_attempt"] for j in jobs["jobs"]}
-    require(len(attempts) == 1 and all(j["run_id"] == run for j in jobs["jobs"]),
+    require(jobs["total_count"] == len(jobs["jobs"]) and
+            artifacts["total_count"] == len(artifacts["artifacts"]), "incomplete run metadata")
+    selected = evidence_jobs(jobs["jobs"])
+    inventory(selected, pins["commit"])
+    attempts = {j["run_attempt"] for j in selected}
+    require(len(attempts) == 1 and all(j["run_id"] == run for j in selected),
             "mixed runs or attempts")
-    artifact, = artifacts["artifacts"]
+    artifact, = [a for a in artifacts["artifacts"] if a["name"] == "revision-evidence"]
     origin = artifact["workflow_run"]
     require(type(origin["id"]) is int and origin["id"] == run and origin["head_sha"] == pins["commit"]
             and artifact["name"] == "revision-evidence" and artifact["expired"] is False,
@@ -233,6 +242,7 @@ def hosted(folder, run, pins, cases):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("head")
+    parser.add_argument("--report", type=Path)
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--run", type=int, action="append")
     args = parser.parse_args()
@@ -242,5 +252,7 @@ if __name__ == "__main__":
     print(json.dumps(dict(inputs=pins, evaluated=len(cases), mismatches=errors,
                           blocked=BLOCKED)))
     require(not errors, "schema mismatch")
+    if args.report:
+        compare(parse(args.report.read_bytes()), pins, cases)
     for run_id in args.run or []:
         print(json.dumps(hosted(args.folder, run_id, pins, cases)))

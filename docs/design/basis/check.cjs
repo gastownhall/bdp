@@ -47,7 +47,7 @@ function checkWrites(validator) {
     assert.ok(!op.parameters.some(({ name }) => name === "scope"), verb);
   }
   const expected = {
-    export: ["history?:bool"],
+    export: ["history?:bool", "dataOnly?:bool"],
     import: ["records:[ExportRecord]", "dryRun?:bool", "conflict?:ImportPolicy"],
     show: ["target:ref<any>", "select?:selector"],
     list: [
@@ -94,6 +94,10 @@ function checkWrites(validator) {
       list: "[ProjectedResource]",
       delete: "DeleteResult",
     };
+    if (verb === "show" || verb === "list") {
+      const selector = op.parameters.find((p) => p.name === "select");
+      assert.equal(selector.metadata?.extern?.cli?.flag, undefined, "retired --select hint");
+    }
     assert.equal(op.returns, results[verb] ?? "rep<any>");
     assert.deepEqual(
       op.parameters
@@ -108,11 +112,20 @@ function checkWrites(validator) {
   require("./write-transitions.cjs")(schema, callables);
   const limits = schema("ListLimits");
   assert.ok(limits({}));
-  assert.ok(limits({ conditions: [], sort: false, selector: false, maxLimit: 0 }));
+  assert.ok(limits({ conditions: [], sort: false, selector: false, maxResultSize: 1 }));
   assert.ok(limits({ conditions: ["is-type", "contains-any"] }));
   assert.ok(!limits({ conditions: ["isType"] }));
   assert.ok(!limits({ conditions: ["has", "has"] }));
-  assert.ok(!limits({ maxLimit: -1 }));
+  assert.ok(!limits({ maxResultSize: -1 }));
+  const intrinsic = schema("IntrinsicListLimits");
+  for (const accepts of [limits, intrinsic]) {
+    assert.ok(accepts({}));
+    assert.ok(accepts({ maxResultSize: 1 }));
+    assert.ok(!accepts({ maxLimit: 1 }));
+    for (const maxResultSize of [0, -1, 1.5, "1", null]) assert.ok(!accepts({ maxResultSize }));
+  }
+  assert.ok(schema("ReadLimits")({ maxLimit: 1 }));
+  assert.ok(!schema("ReadLimits")({ maxResultSize: 1 }));
   assert.ok(!limits({ select: true }));
   const edit = schema("Edit");
   const example = JSON.parse(
@@ -190,6 +203,8 @@ try {
     assert.ok(anchors.has(anchor), anchor);
   const split = lower(files);
   const original = lower([basis]);
+  original.Principal.required = ["basis"];
+  delete original.CallerPrincipal.required;
   // Compare against the frozen vocabulary after the two exact spelling changes.
   assert.ok(!Object.hasOwn(split, "OutputFormat"));
   assert.ok(!Object.hasOwn(split.Operation.properties, "produces"));
@@ -214,6 +229,10 @@ try {
   assert.ok(!Object.hasOwn(split, "ServiceLinks"));
   original.ServiceDescriptor.properties.metadata = { $ref: "#/$defs/Metadata" };
   original.BasisCapabilities.required.push("types", "operations");
+  assert.ok(original.ProblemCode.enum.includes("resource-erased"));
+  original.ProblemCode.enum = original.ProblemCode.enum.map((code) =>
+    code === "resource-erased" ? "resource-retired" : code,
+  );
   original.ProblemCode.enum.push(
     "committed-result-unavailable",
     "upstream-failure",
@@ -304,6 +323,12 @@ try {
   original.CallLeave.properties.streamed = { type: "boolean" };
   for (const name of ["ExportBegin", "ExportEnd"])
     original[name].properties.metadata = { $ref: "#/$defs/Metadata" };
+  original.ExportRecord.oneOf.splice(1, 0, { $ref: "#/$defs/DataExportBegin" });
+  for (const route of ["export", "import"]) {
+    const fields = original.BasisCapabilities.properties[route].properties;
+    fields.dataOnly = { type: "boolean" };
+    fields.dataOnlyLimits = { $ref: "#/$defs/DataOnlyLimits" };
+  }
   original.ExportBegin.properties.history = { type: "boolean" };
   for (const name of ["created", "updated", "unchanged", "identities", "revisions"])
     original.ImportReport.properties[name] = { type: "integer", minimum: 0 };
@@ -321,6 +346,13 @@ try {
   original.IntrinsicCapabilities = original.BasisCapabilities;
   delete original.BasisCapabilities;
   const positive = { type: "integer", minimum: 1 };
+  assert.deepEqual(original.IntrinsicCapabilities.properties.list, { $ref: "#/$defs/ReadLimits" });
+  original.IntrinsicCapabilities.properties.list = { $ref: "#/$defs/IntrinsicListLimits" };
+  assert.deepEqual(split.IntrinsicListLimits, {
+    type: "object",
+    properties: { maxResultSize: positive },
+    additionalProperties: false,
+  });
   Object.assign(original.IntrinsicCapabilities.properties.import.properties, {
     maxRecords: positive,
     maxBytes: positive,
@@ -349,6 +381,10 @@ try {
   for (const name of ["PackageMember", "BeadType", "Operation"]) {
     original[name].properties.definition = { $ref: "#/$defs/ResourceRef" };
   }
+  // The original contract retains the escape hatch for historical replay.
+  assert.ok(Object.hasOwn(original, "JsonSchemaSource"));
+  assert.ok(!Object.hasOwn(split, "JsonSchemaSource"));
+  delete original.JsonSchemaSource;
   const descriptors = new Set(["BeadType", "BeadSchema"]);
   const changed = [];
   for (const [name, type] of Object.entries(original)) {
@@ -365,7 +401,26 @@ try {
   const named = { kind: "type-ref", id: member };
   const scalar = { kind: "scalar", of: "number" };
   assert.ok(validate("Type")({ memberName: "Inches", refines: scalar, bodySchema: scalar }));
+  for (const type of ["GraphType", "BeadType", "RelationshipType"]) {
+    const accepts = (bodySchema) => validate(type)({ memberName: "Node", bodySchema });
+    assert.ok(accepts({ kind: "record", properties: [] }), type);
+    for (const invalid of [
+      scalar,
+      { kind: "any" },
+      named,
+      { kind: "record" },
+      { kind: "record", properties: [], surprise: true },
+    ]) {
+      assert.ok(!accepts(invalid), type);
+    }
+  }
   const schema = validate("BeadSchema");
+  const pair = { kind: "tuple", elements: [scalar, named] };
+  assert.ok(schema(pair));
+  assert.ok(schema({ kind: "tuple", elements: [pair, pair] }));
+  for (const elements of [[], [scalar], [scalar, member]]) {
+    assert.ok(!schema({ kind: "tuple", elements }));
+  }
   assert.ok(
     schema({
       kind: "rep",
@@ -381,7 +436,7 @@ try {
   const graphChild = (refines) =>
     validate("BeadType")({
       memberName: "Leaf",
-      bodySchema: { kind: "record", properties: [], open: false },
+      bodySchema: { kind: "record", properties: [] },
       refines,
     }) && refines.kind === "type-ref";
   assert.ok(graphChild(named));
@@ -438,7 +493,7 @@ try {
     assert.ok(!validate("IntrinsicCapabilities")(partial));
   }
   const root = {
-    version: "0.2.3-rc.8.1.1",
+    version: "0.2.3-rc.8.1.3",
   };
   assert.ok(
     validate("ServiceDescriptor")({ ...root, metadata: { "example.org": { region: "west" } } }),

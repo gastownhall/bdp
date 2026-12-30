@@ -1,4 +1,52 @@
-# Revision target evidence pilot
+# Required PR evidence
+
+## Before merging
+
+On a PR, `verify` requires the revision checks, closure review and V3
+suites. Opening, reopening, pushing, editing the description or retargeting
+a PR refreshes the checks. A push to main runs the suites without requiring
+PR metadata.
+
+### Map contract changes to tests
+
+For changes to `specs/src/**/*.lumen.md` (including files directly under
+`specs/src`), add lines like this to the PR description. Supply the path
+and inclusive line range in the proposed merge, then a positive test and
+a different negative test. The job prints missing ranges. A deletion uses
+the preceding line, zero at the start of the file.
+
+```text
+Coverage: specs/src/bdp-cli.lumen.md:890-912 | client:witness.test_reflected.Reflection.test_round_trip | client:witness.test_reflected.Reflection.test_bad_help
+```
+
+Cover every changed hunk. Group related edits when the same pair tests
+them. Reuse existing tests for a clarification or land a companion suite
+first. The check treats spec prose as potentially normative, including
+editorial edits. Generated files and unrelated documentation do not
+trigger this requirement. Cite the exact unittest IDs from the passing
+`conformance-v3` run, prefixed by `client:`, `service:`, `issue:`,
+`provider:`, `model-set1:` or `model-combined:`. The job compares names
+against successful cases in that run. It never executes commands in the
+description. A skipped, missing or unsuccessful case cannot count.
+
+Reviewers must still verify that the cited cases test the changed behavior
+and demonstrate both acceptance and refusal. A passing test ID cannot
+establish relevance. Explain other evidence and remaining gaps below.
+
+### Declare automatic closures
+
+If GitHub reports closing references, include one line per issue with
+its exact URL followed by a GitHub proof link. For example:
+
+```text
+Closure evidence: https://github.com/gastownhall/bdp/issues/1329 https://github.com/gastownhall/bdp/pull/1346
+```
+
+No line is needed for a related issue that stays open. Reviewers check
+proof against the full acceptance criteria. CI compares the declared
+set to GitHub and fails on missing, extra or duplicated entries.
+
+## Revision target checks
 
 This read-only report follows [#1329](https://github.com/gastownhall/bdp/issues/1329)
 through [unpinned references](../../specs/src/packages/core/wire.lumen.md#unpinned)
@@ -19,7 +67,8 @@ python3.11 -B conformance/quality/controls.py
 
 The pull request job uses the exact head, read-only repository permissions
 and no persisted checkout credential. It posts a summary and saves the
-JSON as the revision-evidence artifact. It is independent of required CI.
+JSON as the revision-evidence artifact. The required `verify` job waits for
+both evidence jobs on pull requests.
 A green workflow, a missing artifact or a failed setup cannot count as
 proof. Inspect the actual rows and the control step.
 
@@ -70,7 +119,7 @@ destructive contrast, expected observation and actual result. Link the
 artifact for that run. Record missing observations as blocked. Distinguish
 a failure already present on the base from a change introduced by the PR.
 
-Use the four files in the advisory artifact independently. Check the
+Use the four files in the evidence artifact independently. Check the
 outcome of each step before relying on its output. A failed process can
 leave a partial file. The JSON report retains the six blocked rows even
 when every offline example passes.
@@ -92,8 +141,8 @@ stopped. Never transfer a synthetic pass to a live row.
 
 Review the PR description, destination and GitHub's closing references on
 opening, after edits or retargeting, and again immediately before landing.
-The advisory job refreshes the snapshot on PR edits even at an unchanged
-head. Recheck manually if it is missing, incomplete or stale.
+The closure job refreshes the snapshot on PR edits even at an unchanged
+head. An incomplete or stale snapshot blocks the PR. Refresh and rerun.
 
 ```sh
 gh pr view "$PR" --json headRefOid,baseRefName,baseRefOid,body,closingIssuesReferences
@@ -104,10 +153,10 @@ for the actual integrated tree. Inspect closing keywords in the description
 and commit messages even when the list is empty. A change from a stacked
 base to the default branch can activate them. For partial coverage use
 a related issue link and name the remaining work. After landing, verify the
-resulting tree and its checks before crediting the issue. The advisory jobs
+resulting tree and its checks before crediting the issue. These jobs
 cannot edit or close issues.
 
-## Independent advisory replay
+## Independent evidence replay
 
 The pilot reporter and its controls can change together. A reviewer should use
 a separately reviewed, pinned copy of shadow.py from outside the candidate.
@@ -138,7 +187,7 @@ link supplied in a report. Use a fresh private folder. Do not extract the zip.
 api=repos/gastownhall/bdp/actions
 gh api "$api/runs/$RUN/jobs" > "$OUT/$RUN-jobs.json"
 gh api "$api/runs/$RUN/artifacts" > "$OUT/$RUN-artifacts.json"
-artifact=$(jq -er '.artifacts | select(length == 1) | .[0].id' "$OUT/$RUN-artifacts.json")
+artifact=$(jq -er '[.artifacts[] | select(.name == "revision-evidence")] | select(length == 1) | .[0].id' "$OUT/$RUN-artifacts.json")
 gh api "$api/artifacts/$artifact/zip" > "$OUT/$RUN.zip"
 python3.11 -I -B "$REVIEW/shadow.py" "$HEAD_SHA" --folder "$OUT" --run "$RUN"
 ```
@@ -170,11 +219,8 @@ The reader requires distinct completed jobs, completed steps, positive integer r
 
 ### Submitter feedback
 
-On each push, open, reopen or edit, check the latest Revision evidence pilot
-run. New or changed stale inputs and newly failing #1329 cases produce
-file annotations and summary entries. Unavailable comparisons are flagged
-without assigning blame. Identical failures on the event base appear as
-notices. Stale locks prevent schema comparison. For a source-only change,
-link the exact integrated regeneration for review. A corrected head gets
-a fresh result. Old run annotations remain in history. No PR comments,
-notification delivery or merge restrictions are configured here.
+The CI comparison annotates changed stale inputs, new revision mismatches
+and unavailable comparisons as errors. It leaves identical inherited
+findings as notices. Existing absolute checks on the candidate still apply.
+The pilot's six missing live observations stay explicitly blocked.
+A service or client claim requires its own evidence.

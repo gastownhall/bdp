@@ -20,7 +20,7 @@ function declarations(validate, protocol) {
     assert.equal(typeof validate(type), "function");
   }
   const root = {
-    version: "0.2.3-rc.8.1.1",
+    version: "0.2.3-rc.8.1.3",
     scope: "urn:example:news",
     authentication: { methods: [{ scheme: "Bearer", flow: "manual" }] },
   };
@@ -246,7 +246,13 @@ function schemaDialect(validate) {
     kind: "json-type",
     jsonSchema: { kind: "inline", text: JSON.stringify(schema) },
   };
-  assert.ok(validate("BeadSchema")(source));
+  // The standalone validator still understands tuples. Reflection refuses
+  // the legacy wrapper rather than weakening this constraint to Any.
+  assert.ok(!validate("BeadSchema")(source));
+  const record = { kind: "record", properties: [] };
+  assert.ok(validate("BeadSchema")({ ...record, additionalProperties: { kind: "never" } }));
+  assert.ok(!validate("BeadSchema")({ ...record, open: false }));
+  assert.ok(!validate("BeadSchema")({ ...record, additionalProperties: source }));
   assert.ok(!validate("BeadSchema")({ ...source, of: "string" }));
   const ajv = new Ajv({ strict: false });
   const accepts = ajv.compile(JSON.parse(source.jsonSchema.text));

@@ -77,15 +77,21 @@ function getExtras(fields, entries, reviver) {
   return extras ?? {};
 }
 
-function project(caps, argv, get = false, offers, terminal = true) {
+function projectWithSchema(schema, caps, argv, get = false, offers, terminal = true) {
   const fields = caps.requestMetadata ?? [];
   const options = {
     "output-format": { type: "string" },
     "request-metadata": { type: "string" },
+    actor: { type: "string" },
+    "actor-id": { type: "string" },
+    provenance: { type: "string" },
     limit: { type: "string" },
     "include-system": { type: "boolean" },
   };
-  const flags = flagsFor(fields, new Set([...Object.keys(options), "output-mode"]));
+  const flags = flagsFor(
+    fields,
+    new Set([...Object.keys(options), "output-mode", "principal", "principals", "actor-roles"]),
+  );
   for (const flag of flags.keys()) options[flag] = { type: "string" };
   const args = argv.map((arg) =>
     flags.get(arg.slice(2))?.type.of === "bool" && arg.startsWith("--") ? arg + "=true" : arg,
@@ -94,6 +100,8 @@ function project(caps, argv, get = false, offers, terminal = true) {
   const metadata = Object.create(null);
   const inputs = {};
   const seen = new Set();
+  const participant = {};
+  let provenance;
   let mode;
   function supply(key, value) {
     assert.notEqual(key.toLowerCase(), "outputmode", "reserved metadata");
@@ -106,12 +114,30 @@ function project(caps, argv, get = false, offers, terminal = true) {
     if (name === "limit") inputs.limit = Number(value);
     else if (name === "include-system") inputs.includeSystem = true;
     else if (name === "output-format") mode = value;
+    else if (name === "actor") participant.displayName = value;
+    else if (name === "actor-id") participant.id = value;
+    else if (name === "provenance") provenance = objectInput(value);
     else if (name === "request-metadata") {
       const raw = objectInput(value);
       for (const [key, item] of Object.entries(raw)) supply(key, item);
     } else {
       const field = flags.get(name);
       supply(field.name, field.type.of === "string" ? value : JSON.parse(value));
+    }
+  }
+  if (Object.keys(participant).length) {
+    assert.equal(provenance, undefined);
+    provenance = { principals: [participant] };
+  }
+  if (provenance) {
+    assert.ok(!get && schema("CallerProvenance")(provenance));
+    for (const person of provenance.principals ?? []) {
+      assert.ok(person.id || (typeof person.displayName === "string" && person.displayName.length));
+      if (Object.hasOwn(person, "id"))
+        assert.ok(
+          typeof person.id === "string" && !/\s/.test(person.id) && URL.canParse(person.id),
+        );
+      assert.ok(!Object.hasOwn(person, "basis"));
     }
   }
   const effective = bind(fields, metadata);
@@ -149,6 +175,7 @@ function project(caps, argv, get = false, offers, terminal = true) {
       ? undefined
       : {
           arguments: inputs,
+          ...(provenance ? { provenance } : {}),
           metadata: { ...metadata },
           ...(explicit === undefined ? {} : { outputFormat: explicit }),
         },
@@ -169,6 +196,7 @@ function checkMirrors(fields, body, entries) {
 }
 
 module.exports = (wire, schema) => {
+  const project = projectWithSchema.bind(null, schema);
   const section = wire.split("##### [service-metadata]")[1].split("## Scope capabilities")[0];
   const blocks = (lang) =>
     section
@@ -234,7 +262,7 @@ module.exports = (wire, schema) => {
   }
   valid("Reply", reply);
 
-  // [service-actor-hint] Use the advertised key without forging provenance.
+  // [service-actor-hint] Service hints cannot capture caller attribution.
   const actor = {
     name: "attribution",
     type: { kind: "scalar", of: "string" },
@@ -242,15 +270,55 @@ module.exports = (wire, schema) => {
   };
   const advertised = { ...caps, requestMetadata: [actor] };
   valid("Capabilities", advertised);
-  const args = ["--actor", "writer"];
-  const attributed = project(advertised, args).request;
-  valid("Request", attributed);
-  assert.deepEqual(attributed, { arguments: {}, metadata: { attribution: "writer" } });
-  assert.throws(() => project({}, args), /Unknown option/);
-  assert.throws(
-    () => project(advertised, [...args, "--request-metadata", '{"attribution":"writer"}']),
-    /duplicate key/,
-  );
+  const person = { displayName: "Alex", id: "urn:example:alex" };
+  const full = {
+    principals: [person, { displayName: "Sam", roles: ["editor"] }],
+    message: "",
+    metadata: { nested: [0, false, null] },
+  };
+  for (const service of [advertised, {}]) {
+    const metadata = { attribution: "independent" };
+    const raw = ["--request-metadata", JSON.stringify(metadata)];
+    assert.deepEqual(project(service, raw).request, { arguments: {}, metadata });
+    for (const [args, provenance] of [
+      [["--actor", "Alex"], { principals: [{ displayName: "Alex" }] }],
+      [["--actor-id", person.id], { principals: [{ id: person.id }] }],
+      [["--actor", "Alex", "--actor-id", person.id], { principals: [person] }],
+      [["--provenance", JSON.stringify(full)], full],
+      [["--provenance", "{}"], {}],
+    ]) {
+      const request = project(service, args).request;
+      valid("Request", request);
+      assert.deepEqual(request, { arguments: {}, metadata: {}, provenance });
+      assert.deepEqual(project(service, [...args, ...raw]).request, { ...request, metadata });
+      assert.throws(() => project(service, args, true));
+    }
+    for (const args of [
+      ["--actor", "Alex", "--provenance", "{}"],
+      ["--provenance", "{}", "--actor-id", person.id],
+      ["--provenance", '{"principals":[{}]}'],
+      ["--actor", ""],
+      ["--actor-id", "relative"],
+      ["--actor", "a", "--actor", "b"],
+      ["--provenance", '{"principals":[{"id":"urn:a","basis":"writer-supplied"}]}'],
+      ["--provenance", '{"message":"","message":"other"}'],
+      ["--provenance", "[]"],
+      ["--provenance", "{"],
+      ["--actor-roles", "editor"],
+      ["--principal", person.id],
+      ["--principals", "[]"],
+    ])
+      assert.throws(() => project(service, args));
+  }
+
+  for (const invalid of [
+    { committedAt: "2026-09-01T12:00:00Z" },
+    { principals: null },
+    { message: false },
+    { principals: [{ displayName: "Alex", authority: "urn:example" }] },
+    { principals: [{ id: person.id, roles: [1] }] },
+  ])
+    assert.throws(() => project({}, ["--provenance", JSON.stringify(invalid)]));
 
   // [cli-human-output] A single dispatch, including on refusal or lost settlement.
   const sent = [];
@@ -577,7 +645,7 @@ module.exports = (wire, schema) => {
       const before = called.length;
       const entries = [
         ["accept", "application/json"],
-        ["bdp-version", "0.2.3-rc.8.1.1"],
+        ["bdp-version", "0.2.3-rc.8.1.3"],
         ...Object.entries(h).map(([k, v]) => [k.toLowerCase(), JSON.stringify(v)]),
       ];
       assert.deepEqual(fetchPublic(url, new Map(entries), reusable), result);
@@ -599,7 +667,7 @@ module.exports = (wire, schema) => {
       [["accept", "application/json"]],
       [
         ["accept", "application/json;q=0.9"],
-        ["bdp-version", "0.2.3-rc.8.1.1"],
+        ["bdp-version", "0.2.3-rc.8.1.3"],
       ],
     ]) {
       const before = called.length;

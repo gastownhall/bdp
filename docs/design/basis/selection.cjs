@@ -159,6 +159,8 @@ module.exports = (schema) => {
   check({}, visible);
   check({ include: ["/current", "/transaction"] }, identity);
   check({ include: [] }, identity);
+  check({ include: ["/id"] }, identity);
+  check({ include: ["/id"], omit: ["/id", "/type"] }, identity);
   assert.deepEqual(show({ expand: [], include: [] }, false), identity);
   assert.deepEqual(reads, []);
   const tags = { ...identity, body: { tags: ["one"] } };

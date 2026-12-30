@@ -1,0 +1,533 @@
+{
+  "sourceSHA256": "4fbe434f1eb3a4783291bb211b675a289decf88f14e453c2a4d285a7a127b618",
+  "rules": [
+    {
+      "id": "cli.saved",
+      "start": 15,
+      "end": 24,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--clear"
+      ],
+      "cases": [
+        "connect",
+        "saved",
+        "clear",
+        "unchanged",
+        "scope",
+        "core-connect"
+      ],
+      "scope": "Connection forms and malformed replacements. Remote refusal and absence after clear need separate evidence."
+    },
+    {
+      "id": "cli.root",
+      "start": 25,
+      "end": 43,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--help",
+        "--show"
+      ],
+      "cases": [
+        "reflection.",
+        "connect"
+      ],
+      "scope": "Immediate tree and connected help. Built-in prose and all local help pages partial."
+    },
+    {
+      "id": "cli.global",
+      "start": 44,
+      "end": 64,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--actor",
+        "--actor-id",
+        "--output-format",
+        "--provenance",
+        "--request-metadata"
+      ],
+      "cases": [
+        "caller.",
+        "usage.",
+        "text.",
+        "scope",
+        "operations",
+        "types"
+      ],
+      "scope": "JSON placement and caller controls. Per-service flags and all permutations partial."
+    },
+    {
+      "id": "cli.attribution",
+      "start": 65,
+      "end": 106,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--actor",
+        "--actor-id",
+        "--actor-roles",
+        "--principal",
+        "--principals",
+        "--provenance"
+      ],
+      "cases": [
+        "caller."
+      ],
+      "scope": "Anonymous and explicit POST. Disabled provenance and refusal are offline examples only. Authentication and GET attribution separate."
+    },
+    {
+      "id": "cli.narrow",
+      "start": 107,
+      "end": 111,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--expand",
+        "--if-revision",
+        "--include",
+        "--omit"
+      ],
+      "cases": [
+        "core-vector.",
+        "write.",
+        "modifier."
+      ],
+      "scope": "Selector and revision applicability."
+    },
+    {
+      "id": "cli.routes",
+      "start": 112,
+      "end": 146,
+      "kind": "required",
+      "clauses": [],
+      "flags": [],
+      "cases": [
+        "read.",
+        "core-vector.",
+        "reflection."
+      ],
+      "scope": "Direct and installed routing. Specialized backup endpoints separate."
+    },
+    {
+      "id": "cli.bindings",
+      "start": 147,
+      "end": 212,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--data-only",
+        "--target"
+      ],
+      "cases": [
+        "core-vector.",
+        "modifier.",
+        "reflection.",
+        "transfer."
+      ],
+      "scope": "Core command selection, unavailable and changed bindings. Stress covers empty data-only transfers. Journals and segmented transfers remain separate."
+    },
+    {
+      "id": "cli.call",
+      "start": 213,
+      "end": 292,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--arg",
+        "--arg-json",
+        "--output-format"
+      ],
+      "cases": [
+        "address.",
+        "argument.",
+        "array.",
+        "settlement.",
+        "transport.",
+        "reflection.",
+        "core-vector.call."
+      ],
+      "scope": "Raw operand IDs, methods, typed arguments and single dispatch. Sensitive and large URL decisions partial."
+    },
+    {
+      "id": "cli.references",
+      "start": 293,
+      "end": 306,
+      "kind": "required",
+      "clauses": [
+        "cli-reference-input"
+      ],
+      "flags": [
+        "--related"
+      ],
+      "cases": [
+        "reference.",
+        "array.related",
+        "read."
+      ],
+      "scope": "Reference conversion and CSV. Grouped misses and remote scopes separate."
+    },
+    {
+      "id": "cli.projection",
+      "start": 307,
+      "end": 374,
+      "kind": "conditional",
+      "clauses": [
+        "cli-read-projection"
+      ],
+      "flags": [
+        "--arg-json",
+        "--expand",
+        "--include",
+        "--omit",
+        "--select"
+      ],
+      "cases": [
+        "core-vector.",
+        "control."
+      ],
+      "scope": "Read selectors, disabled List and independent Show. Expansion authorization requires a real service."
+    },
+    {
+      "id": "cli.population",
+      "start": 375,
+      "end": 389,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--include",
+        "--include-system",
+        "--limit"
+      ],
+      "cases": [
+        "core-vector.list.",
+        "core-vector.core.list.",
+        "modifier.list.",
+        "modifier.core.list."
+      ],
+      "scope": "Population and limits. Multi-page delivery separate."
+    },
+    {
+      "id": "cli.predicate",
+      "start": 390,
+      "end": 455,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--count",
+        "--exact-type",
+        "--include",
+        "--omit",
+        "--type",
+        "--where"
+      ],
+      "cases": [
+        "core-vector.list.",
+        "core-vector.core.list.",
+        "control."
+      ],
+      "scope": "Filter conditions, suffix resolution, inheritance, typed properties and conflicts."
+    },
+    {
+      "id": "cli.bounds",
+      "start": 456,
+      "end": 473,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--after-id",
+        "--limit",
+        "--scan"
+      ],
+      "cases": [
+        "core-vector.",
+        "modifier."
+      ],
+      "scope": "Single result limits. Scan boundaries, continuation and sorting require additional product coverage."
+    },
+    {
+      "id": "cli.presentation",
+      "start": 474,
+      "end": 549,
+      "kind": "deferred",
+      "clauses": [
+        "cli-human-output",
+        "cli-terminal-presentation"
+      ],
+      "flags": [
+        "--output-format",
+        "--output-mode"
+      ],
+      "cases": [
+        "usage.",
+        "read.",
+        "text."
+      ],
+      "scope": "Explicit JSON checked. Markdown projection, human output and terminal layout deferred."
+    },
+    {
+      "id": "cli.typed",
+      "start": 550,
+      "end": 653,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--authority",
+        "--body",
+        "--cascade",
+        "--dry-run",
+        "--id",
+        "--id-prefix",
+        "--id-root",
+        "--if-affected",
+        "--if-revision",
+        "--kind",
+        "--metadata",
+        "--patch-metadata",
+        "--patch-properties",
+        "--properties",
+        "--replace-metadata",
+        "--replace-properties",
+        "--requested-id",
+        "--set-metadata",
+        "--set-property",
+        "--type",
+        "--unset-metadata",
+        "--unset-property"
+      ],
+      "cases": [
+        "modifier.",
+        "write.",
+        "core-vector.",
+        "control."
+      ],
+      "scope": "Typed modifiers, identity allocation, guard and consent. Human commit suggestion separate."
+    },
+    {
+      "id": "cli.vocabulary",
+      "start": 654,
+      "end": 805,
+      "kind": "authoring",
+      "clauses": [],
+      "flags": [
+        "--body",
+        "--description"
+      ],
+      "cases": [
+        "reflection.",
+        "core-vector.",
+        "array."
+      ],
+      "scope": "Hint definitions and projection examples. Authoring validation belongs to the compiler."
+    },
+    {
+      "id": "cli.paths",
+      "start": 806,
+      "end": 887,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [],
+      "cases": [
+        "reflection."
+      ],
+      "scope": "Placement and rebinding. Predicate checks do not establish real installation."
+    },
+    {
+      "id": "cli.constraints",
+      "start": 888,
+      "end": 908,
+      "kind": "authoring",
+      "clauses": [
+        "cli-hint-closed",
+        "cli-filter-arm",
+        "cli-flag-clash",
+        "cli-universal-bind",
+        "cli-mode-unique",
+        "cli-stdin-once",
+        "cli-selector-checked",
+        "cli-printing-not-here"
+      ],
+      "flags": [
+        "--favorite-color",
+        "--select"
+      ],
+      "cases": [
+        "reflection.",
+        "caller."
+      ],
+      "scope": "Hint consistency is an authoring contract. Observe client behavior on visible collisions separately."
+    },
+    {
+      "id": "cli.naming",
+      "start": 909,
+      "end": 927,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [],
+      "cases": [
+        "reflection."
+      ],
+      "scope": "Tree and derived paths including module case."
+    },
+    {
+      "id": "cli.help",
+      "start": 928,
+      "end": 950,
+      "kind": "conditional",
+      "clauses": [],
+      "flags": [
+        "--help"
+      ],
+      "cases": [
+        "reflection."
+      ],
+      "scope": "Connected listings and flag names. Full prose review separate."
+    },
+    {
+      "id": "cli.arguments",
+      "start": 951,
+      "end": 961,
+      "kind": "conditional",
+      "clauses": [
+        "cli-path-from-modules",
+        "cli-identifier-round-trip",
+        "cli-command-derived",
+        "cli-mode-no-command",
+        "cli-positional-rest",
+        "cli-array-spelling",
+        "cli-own-flags"
+      ],
+      "flags": [
+        "--body-file",
+        "--description",
+        "--labels",
+        "--title"
+      ],
+      "cases": [
+        "reflection.",
+        "array.",
+        "forms",
+        "text.",
+        "integer.",
+        "number.",
+        "bool.",
+        "tags.",
+        "bytes.",
+        "grid.",
+        "union.",
+        "record.",
+        "reference.",
+        "set.",
+        "literal.",
+        "any.",
+        "mix.",
+        "sweep-"
+      ],
+      "scope": "Declared flags and types, positional arrays and help. File and stdin sources and mode flags partial."
+    },
+    {
+      "id": "cli.scope",
+      "start": 962,
+      "end": 974,
+      "kind": "required",
+      "clauses": [
+        "cli-scope-discovery"
+      ],
+      "flags": [],
+      "cases": [
+        "scope",
+        "connect"
+      ],
+      "scope": "Descriptor and capabilities. Challenged discovery separate."
+    },
+    {
+      "id": "cli.members",
+      "start": 975,
+      "end": 990,
+      "kind": "required",
+      "clauses": [
+        "cli-member-discovery"
+      ],
+      "flags": [],
+      "cases": [
+        "operations",
+        "types",
+        "reflection."
+      ],
+      "scope": "Machine indexes. Multi-page and permission changes separate."
+    },
+    {
+      "id": "cli.identity",
+      "start": 991,
+      "end": 1003,
+      "kind": "required",
+      "clauses": [
+        "cli-member-address"
+      ],
+      "flags": [],
+      "cases": [
+        "reflection.",
+        "address."
+      ],
+      "scope": "Preserve installed IDs across rebinding and literal escaping."
+    },
+    {
+      "id": "cli.dispatch",
+      "start": 1004,
+      "end": 1017,
+      "kind": "required",
+      "clauses": [
+        "cli-command-round-trips"
+      ],
+      "flags": [],
+      "cases": [
+        "reflection.",
+        "array.",
+        "forms",
+        "text.",
+        "read.",
+        "write.",
+        "argument."
+      ],
+      "scope": "One application attempt and typed result. Multiple operands partial."
+    },
+    {
+      "id": "cli.settlement",
+      "start": 1018,
+      "end": 1049,
+      "kind": "required",
+      "clauses": [],
+      "flags": [
+        "--arg",
+        "--conflict",
+        "--include",
+        "--output-format",
+        "--type"
+      ],
+      "cases": [
+        "projected.",
+        "settlement.",
+        "transport.",
+        "usage.",
+        "argument.",
+        "core-vector.",
+        "modifier.",
+        "transfer."
+      ],
+      "scope": "Errors, Outcomes, no-dispatch and interrupted settlement. Stress covers zero-count ImportReport. Nonempty import and live streams separate."
+    }
+  ],
+  "refusalOnly": {
+    "--actor-roles": "Forbidden actor alias",
+    "--id-root": "Retired projected ID input",
+    "--kind": "No top-level type alias",
+    "--output-mode": "Retired format spelling",
+    "--principal": "Forbidden actor alias",
+    "--principals": "Forbidden actor alias",
+    "--requested-id": "No projected constructor spelling",
+    "--select": "Projected option retired. Generic Call still uses select as an argument.",
+    "--show": "Local connect has no such switch"
+  }
+}

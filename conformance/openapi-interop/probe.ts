@@ -1,8 +1,9 @@
+import { checkStructured } from "./structured";
 import { checkSegments } from "./segments";
-import { list, operations, types } from "./client";
+import { export_, list, operations, types } from "./client";
 import { base } from "./target";
 
-const version = "0.2.3-rc.8.1.1";
+const version = "0.2.3-rc.8.1.3";
 const headers = { "BDP-Version": version, Accept: "application/json" } as const;
 
 function check(ok: unknown, message: string): asserts ok {
@@ -63,10 +64,45 @@ function challenge() {
   }
 }
 
+// Check query placement without sending a transfer or interpreting a file.
+async function exportQueries() {
+  const seen: string[] = [];
+  for (const dataOnly of [undefined, false, true]) {
+    await export_({
+      headers: { "BDP-Version": version },
+      query: dataOnly === undefined ? {} : { dataOnly },
+      throwOnError: true,
+      fetch: async input => {
+        check(input instanceof Request && input.method === "GET", "expected export GET");
+        seen.push(input.url);
+        return new Response(null, {status: 204});
+      },
+    });
+  }
+  const route = base + "/-/export";
+  check(JSON.stringify(seen) === JSON.stringify([route, route + "?dataOnly=false", route + "?dataOnly=true"]),
+        "export query drift");
+}
+
 async function probe() {
+  await exportQueries();
   challenge();
   await checkSegments();
+  await checkStructured();
   const ordinary = (await list(expected("/-/list"))).data;
+  await list({
+    headers,
+    query: { orderById: true, afterId: "notes/2", limit: 2 },
+    throwOnError: true,
+    fetch: async input => {
+      check(input instanceof Request && input.method === "GET", "expected List GET");
+      check(input.headers.get("BDP-Version") === version, "scan version drift");
+      const url = new URL(input.url);
+      url.searchParams.sort();
+      check(url.href === base + "/-/list?afterId=notes%2F2&limit=2&orderById=true", "scan query drift");
+      return new Response(null, {status: 204});
+    },
+  });
   const inclusive = (await list({
     ...expected("/-/list?includeSystem=true"),
     query: { includeSystem: true },

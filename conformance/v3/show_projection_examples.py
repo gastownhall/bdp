@@ -106,7 +106,7 @@ def equal(expected, actual):
 
 def check_show(target, expected, exchanges):
     # One GET per independent observation, including the two default contrasts.
-    offers = [(JSON, JSON), (MD, MD), (None, MD), ("*/*", JSON)]
+    offers = [(JSON, JSON), (MD, MD), (None, MD), ("*/*", MD)]
     if len(exchanges) != len(offers):
         raise ValueError("missing observation or enrichment")
     for (accept, media), (request, actual, body) in zip(offers, exchanges):
@@ -139,12 +139,12 @@ class Projection(unittest.TestCase):
                 target = path(mount, expected, selector)
                 raw, md = json.dumps(expected), document(front)
                 rows = [(("GET", target, JSON), JSON, raw), (("GET", target, MD), MD, md),
-                        (("GET", target, None), MD, md), (("GET", target, "*/*"), JSON, raw)]
+                        (("GET", target, None), MD, md), (("GET", target, "*/*"), MD, md)]
                 with self.subTest(target=target):
                     check_show(target, expected, rows)
                     for bad in [rows[:-1], rows + [rows[0]], rows[:2] + rows[:2],
                                 rows[:2] + [(rows[2][0], JSON, raw)] + rows[3:],
-                                rows[:3] + [(rows[3][0], MD, md)]]:
+                                rows[:3] + [(rows[3][0], JSON, raw)]]:
                         self.assertRaises(ValueError, check_show, target, expected, bad)
                     if selector is not None:
                         broadened = ("GET", target.split("?")[0], JSON)

@@ -1,4 +1,4 @@
-"""Read-only annotations for the current pull request snapshot."""
+"""Required evidence comparison for the current pull request snapshot."""
 import os
 import sys
 from pathlib import Path
@@ -35,8 +35,8 @@ def inspect(commit):
 def compare(base, head):
     old, prior = base
     current, failed = head
-    if current is None:
-        yield "warning", "", "Comparison incomplete. Check checkout, manifests and schema inputs, then rerun."
+    if current is None or (old is None and not current and not failed):
+        yield "error", "", "Comparison incomplete. Check checkout, manifests and schema inputs, then rerun."
         return
     if current:
         for path in sorted({path for _, path in current}):
@@ -44,8 +44,8 @@ def compare(base, head):
             inherited = old is not None and all(old.get(k) == current[k] for k in keys)
             kind = "Inherited" if inherited else "Unattributed" if old is None else "New or changed"
             profiles = ", ".join(sorted(k[0] for k in keys))
-            yield ("notice" if inherited else "warning", path,
-                   f"{kind} stale inputs ({profiles}). Regenerate the profiles and locks or link the refreshed integration PR. Schema comparison pending.")
+            yield ("notice" if inherited else "error", path,
+                   f"{kind} stale inputs ({profiles}). Regenerate the profiles and locks. Schema comparison pending.")
         return
     if not failed:
         yield "notice", "", "Inputs match and all 56 revision cases agree. No product verdict."
@@ -54,18 +54,21 @@ def compare(base, head):
         inherited = prior is not None and key in prior
         kind = "Inherited" if inherited else "Unattributed" if prior is None else "New"
         profile = key.split("-")[1]
-        yield ("notice" if inherited else "warning", f"specs/generated/{profile}/set1.schema.json",
+        yield ("notice" if inherited else "error", f"specs/generated/{profile}/set1.schema.json",
                f"{kind} mismatch in {key}. Check target.rev and ifRevision against #1329, then regenerate.")
 
 
 def render(base, head, summary):
-    print("### Advisory revision comparison", file=summary)
+    print("### Required revision comparison", file=summary)
+    failed = False
     for level, path, message in compare(base, head):
+        failed |= level == "error"
         location = f"file={path}," if path else ""
         print(f"::{level} {location}title=Revision evidence::{message}")
         print(f"- **{level}** {path} {message}", file=summary)
+    return int(failed)
 
 
 if __name__ == "__main__":
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as out:
-        render(inspect(sys.argv[1]), inspect(sys.argv[2]), out)
+        sys.exit(render(inspect(sys.argv[1]), inspect(sys.argv[2]), out))

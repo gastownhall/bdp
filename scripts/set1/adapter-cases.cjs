@@ -180,15 +180,22 @@ function listExample(schema, operations, packageAuthority) {
   assert.ok(!valid({ filterFields: [computed, computed] }));
   assert.ok(!valid({ sortFields: ["body.ready"] }));
   assert.ok(!valid({ filterFields: [["body", 1]] }));
-  const limits = { conditions: ["compare", "is-type"], sort: false, selector: false, maxLimit: 50 };
-  for (const value of [limits, {}, { conditions: [], maxLimit: 0 }]) assert.ok(valid(value));
+  const limits = {
+    conditions: ["compare", "is-type"],
+    sort: false,
+    selector: false,
+    maxResultSize: 50,
+  };
+  for (const value of [limits, {}, { conditions: [], maxResultSize: 1 }]) assert.ok(valid(value));
   for (const value of [
     { conditions: ["isType"] },
     { conditions: ["has", "has"] },
     { sort: null },
     { selector: 0 },
-    { maxLimit: -1 },
-    { maxLimit: 1.5 },
+    { maxLimit: 1 },
+    { maxResultSize: 0 },
+    { maxResultSize: -1 },
+    { maxResultSize: 1.5 },
     { unknown: true },
   ])
     assert.equal(valid(value), false);
@@ -254,7 +261,7 @@ function dispatch(schema, operations) {
       definition: pkg.definition,
       packageAuthority: authority,
       memberName: name,
-      bodySchema: { kind: "record", properties: [], open: true },
+      bodySchema: { kind: "record", properties: [], additionalProperties: { kind: "any" } },
       supertypes: [{ authority: descriptorAuthority, memberName: "Bead" }],
     };
     if (name === "bug") {

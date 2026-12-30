@@ -153,6 +153,18 @@
         {
           "type": "object",
           "properties": {
+            "kind": {
+              "const": "never"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "value": {},
             "kind": {
               "const": "literal"
@@ -207,8 +219,8 @@
                 ]
               }
             },
-            "open": {
-              "type": "boolean"
+            "additionalProperties": {
+              "$ref": "#/$defs/model.BeadSchema"
             },
             "title": {
               "$ref": "#/$defs/model.NameSegment"
@@ -235,7 +247,6 @@
           "additionalProperties": false,
           "required": [
             "properties",
-            "open",
             "kind"
           ]
         },
@@ -317,6 +328,26 @@
           "additionalProperties": false,
           "required": [
             "element",
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model.BeadSchema"
+              },
+              "minItems": 2
+            },
+            "kind": {
+              "const": "tuple"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "elements",
             "kind"
           ]
         },
@@ -446,25 +477,6 @@
             "compact",
             "kind"
           ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "jsonSchema": {
-              "$ref": "#/$defs/model.JsonSchemaSource"
-            },
-            "id": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "json-type"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "jsonSchema",
-            "kind"
-          ]
         }
       ]
     },
@@ -476,42 +488,6 @@
       "type": "object",
       "properties": {},
       "additionalProperties": {}
-    },
-    "model.JsonSchemaSource": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "text": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "inline"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "text",
-            "kind"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "url"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "url",
-            "kind"
-          ]
-        }
-      ]
     },
     "model.Signature": {
       "type": "object",
@@ -1118,7 +1094,23 @@
           "$ref": "#/$defs/model.BeadSchema"
         },
         "bodySchema": {
-          "$ref": "#/$defs/model.BeadSchema"
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.BeadSchema"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "record"
+                }
+              },
+              "additionalProperties": {},
+              "required": [
+                "kind"
+              ]
+            }
+          ]
         },
         "abstract": {
           "type": "boolean"
@@ -1156,7 +1148,23 @@
           "$ref": "#/$defs/model.BeadSchema"
         },
         "bodySchema": {
-          "$ref": "#/$defs/model.BeadSchema"
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.BeadSchema"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "record"
+                }
+              },
+              "additionalProperties": {},
+              "required": [
+                "kind"
+              ]
+            }
+          ]
         },
         "abstract": {
           "type": "boolean"
@@ -1194,7 +1202,23 @@
           "$ref": "#/$defs/model.BeadSchema"
         },
         "bodySchema": {
-          "$ref": "#/$defs/model.BeadSchema"
+          "allOf": [
+            {
+              "$ref": "#/$defs/model.BeadSchema"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "record"
+                }
+              },
+              "additionalProperties": {},
+              "required": [
+                "kind"
+              ]
+            }
+          ]
         },
         "abstract": {
           "type": "boolean"
@@ -1469,7 +1493,6 @@
       },
       "additionalProperties": false,
       "required": [
-        "id",
         "basis"
       ]
     },
@@ -1805,9 +1828,9 @@
         "selector": {
           "type": "boolean"
         },
-        "maxLimit": {
+        "maxResultSize": {
           "$ref": "#/$defs/model.integer",
-          "minimum": 0
+          "minimum": 1
         }
       },
       "additionalProperties": false
@@ -2066,7 +2089,7 @@
           "const": "resource-not-found"
         },
         {
-          "const": "resource-erased"
+          "const": "resource-retired"
         },
         {
           "const": "revision-mismatch"
@@ -2262,6 +2285,9 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "browserLogin": {
+          "$ref": "#/$defs/core.LoginUrl"
         }
       },
       "additionalProperties": false,
@@ -2929,10 +2955,7 @@
           }
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "id"
-      ]
+      "additionalProperties": false
     },
     "core.IdempotencyKey": {
       "type": "string",
@@ -3001,10 +3024,100 @@
         "cursor"
       ]
     },
+    "core.DataOnlyLimits": {
+      "type": "object",
+      "properties": {
+        "maxPackages": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "maxRecords": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        },
+        "maxBytes": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "core.DataRequirement": {
+      "type": "object",
+      "properties": {
+        "authority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "definitionAuthority": {
+          "$ref": "#/$defs/model.Authority"
+        },
+        "version": {
+          "$ref": "#/$defs/model.SemVer"
+        },
+        "documentSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "imports": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "$ref": "#/$defs/model.Authority"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "authority",
+        "definitionAuthority",
+        "version",
+        "documentSha256",
+        "imports"
+      ]
+    },
+    "core.DataExportBegin": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "data-export-begin"
+        },
+        "scope": {
+          "$ref": "#/$defs/core.AbsoluteHttpUrl"
+        },
+        "cursor": {
+          "$ref": "#/$defs/core.Cursor"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/core.DataRequirement"
+          }
+        },
+        "changeEpoch": {
+          "$ref": "#/$defs/core.Epoch"
+        },
+        "changeOrdinal": {
+          "$ref": "#/$defs/core.Ordinal"
+        },
+        "metadata": {
+          "$ref": "#/$defs/model.Metadata"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scope",
+        "cursor",
+        "requirements"
+      ]
+    },
     "core.ExportRecord": {
       "anyOf": [
         {
           "$ref": "#/$defs/core.ExportBegin"
+        },
+        {
+          "$ref": "#/$defs/core.DataExportBegin"
         },
         {
           "$ref": "#/$defs/core.Resource"
@@ -3144,7 +3257,7 @@
           "additionalProperties": false
         },
         "list": {
-          "$ref": "#/$defs/core.ReadLimits"
+          "$ref": "#/$defs/core.IntrinsicListLimits"
         },
         "revisions": {
           "$ref": "#/$defs/core.ReadLimits"
@@ -3180,6 +3293,12 @@
             "history": {
               "type": "boolean"
             },
+            "dataOnly": {
+              "type": "boolean"
+            },
+            "dataOnlyLimits": {
+              "$ref": "#/$defs/core.DataOnlyLimits"
+            },
             "continuation": {
               "type": "boolean"
             }
@@ -3194,6 +3313,12 @@
           "properties": {
             "history": {
               "type": "boolean"
+            },
+            "dataOnly": {
+              "type": "boolean"
+            },
+            "dataOnlyLimits": {
+              "$ref": "#/$defs/core.DataOnlyLimits"
             },
             "atomic": {
               "type": "boolean"
@@ -3238,6 +3363,16 @@
         "types",
         "operations"
       ]
+    },
+    "core.IntrinsicListLimits": {
+      "type": "object",
+      "properties": {
+        "maxResultSize": {
+          "$ref": "#/$defs/model.integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
     },
     "core.ReadLimits": {
       "type": "object",
@@ -3853,16 +3988,7 @@
         "id": {
           "type": "string"
         },
-        "rev": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/model.Rev"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
+        "rev": false
       },
       "additionalProperties": false,
       "required": [
@@ -3928,16 +4054,7 @@
         "id": {
           "type": "string"
         },
-        "rev": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/model.Rev"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
+        "rev": false
       },
       "additionalProperties": false,
       "required": [
@@ -3967,6 +4084,9 @@
       "type": "object",
       "properties": {
         "history": {
+          "type": "boolean"
+        },
+        "dataOnly": {
           "type": "boolean"
         }
       },

@@ -2,7 +2,7 @@
 
 ## Selected discovery
 
-For `0.2.3-rc.8.1.1`, run the following from the repository root with
+For `0.2.3-rc.8.1.3`, run the following from the repository root with
 Python 3.11 and the [service requirements](requirements.txt) installed.
 
 ```sh
@@ -19,7 +19,7 @@ or repeated selectors, unavailable versions and incorrect scope traits.
 The [offline checks](witness/selected_discovery.py) cover explicit JSON selection
 and a two-GET startup at a stable root. The first GET omits the selector.
 Read only the discovery floor when the default differs. The second GET
-selects RC8.1.1 explicitly and must confirm it in the header and descriptor.
+selects RC8.1.3 explicitly and must confirm it in the header and descriptor.
 This optional two-read path gives no evidence of application dispatch.
 Malformed selectors (including nonempty invalid SemVer) require 400
 `invalid-parameter` with retry `never`. A well-formed unavailable version

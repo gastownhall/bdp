@@ -117,7 +117,7 @@ const create = {
 const example = {
   expectedScope,
   discovery: {
-    version: "0.2.3-rc.8.1.1",
+    version: "0.2.3-rc.8.1.2",
     scope: expectedScope,
   },
   matchRequest: update,

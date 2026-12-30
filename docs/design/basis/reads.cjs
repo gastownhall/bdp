@@ -6,7 +6,7 @@ module.exports = (schema, choose) => {
   const json = "application/json";
   const md = "text/markdown";
   const machine = `${json};bdp=page`;
-  const version = "0.2.3-rc.8.1.1";
+  const version = "0.2.3-rc.8.1.3";
   const row = (id, rev, body) => ({
     id: { id, rev },
     type: "Post",
@@ -66,7 +66,7 @@ module.exports = (schema, choose) => {
       const rev = params.get("revision");
       const resource = path === "x";
       if (resource && rev === null) return { status: 410 };
-      const offers = resource ? [json, md] : offersByPath.get(path);
+      const offers = resource ? [md, json] : offersByPath.get(path);
       if (!offers || (resource && !pins.has(rev))) return { status: 404 };
       const formats = params.getAll("bdp-format");
       if (formats.length > 1 || formats[0] === "") return { status: 400 };
@@ -135,7 +135,8 @@ module.exports = (schema, choose) => {
     }
     for (const [accept, media] of [
       [undefined, md],
-      ["*/*", json],
+      ["*/*", md],
+      [json + ", " + md, md],
       [json, json],
       [md, md],
     ]) {

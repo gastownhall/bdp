@@ -19,7 +19,8 @@ class CliHints(unittest.TestCase):
         return list(collisions(doc, self.flags))
 
     def test_table(self):
-        self.assertEqual(self.flags, {"--request-metadata", "--output-format"})
+        self.assertEqual(self.flags, {"--request-metadata", "--output-format",
+                                      "--actor", "--actor-id", "--provenance"})
         text = CLI.read_text().replace("`--output-format <format>`", "`--future <uri>` / `-F`")
         doc = command(future={}, other=hinted(short="F"))
         self.assertEqual(len(list(collisions(doc, universal_flags(text)))), 2)
@@ -28,15 +29,19 @@ class CliHints(unittest.TestCase):
                 universal_flags(bad)
 
     def test_binding(self):
+        for typ in ("selector", "core.selector"):
+            self.assertEqual(self.errors(command(select={"type": typ})), [])
+            param = {"type": typ, **hinted(flag="select")}
+            self.assertIn("reserved --select", self.errors(command(select=param))[0])
+            self.assertTrue(self.errors(command(select={"type": typ}, x=hinted(aliases=["select"]))))
         self.flags |= {"--select", "--if-revision"}
-        self.assertEqual(self.errors(command(select=hinted(flag="select"))), [])
-        errs = self.errors(command(a=hinted(flag="select"), b=hinted(flag="select")))
-        self.assertIn("both bind --select", errs[0])
+        errs = self.errors(command(a=hinted(flag="if-revision"), b=hinted(flag="if-revision")))
+        self.assertIn("both bind --if-revision", errs[0])
         self.assertEqual(len(self.errors(command(select={}, ifRevision={}))), 2)
         self.assertEqual(self.errors(command(scope=hinted(positional=0),
                                              select=hinted(source={"stdin": True}),
                                              omit=hinted(filters={"from": "issue/Issue"}))), [])
-        for flag in ("output-format", "request-metadata"):
+        for flag in ("output-format", "request-metadata", "actor", "actor-id", "provenance"):
             self.assertTrue(self.errors(command(arg=hinted(flag=flag))))
 
     def test_output_format_is_client_owned(self):

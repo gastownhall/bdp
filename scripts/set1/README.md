@@ -10,7 +10,7 @@ for both profiles. From the repository root run the following command
 twice with distinct empty output directories and compare all bytes.
 
 ```sh
-python3.11 scripts/run-lumen.py packages . OUT --profile set1 --expect 9e169048d9c8da3927895ddead49a1377937371642917033b24cc31fd7e2fe70
+python3.11 scripts/run-lumen.py packages . OUT --profile set1 --expect 8afb780f0dbb31d8daa2818cd04a63ee13dfb5c0df31b933f13a90ba925cdfe2
 diff -qr specs/generated/set1 OUT
 ```
 
@@ -235,7 +235,7 @@ and array cases. To audit a compiled RC7 snapshot, run
 all reserved spellings and exits nonzero on any conflict. It reads the
 universal flag table in the [CLI specification](../../specs/src/bdp-cli.lumen.md).
 
-The auditor is opt-in. Core show/list and Stdlib query bind `--select`
-to the projection. Core update/delete bind `--if-revision` to the Call
+The auditor is opt-in. Projected reads bind the selector through
+`--include`, `--omit` and `--expand`. Reserve `--select` against reuse. Core update/delete bind `--if-revision` to the Call
 argument `ifRevision`. These bindings preserve existing parameter order
 and omission. A matching spelling alone cannot establish equivalent meaning.

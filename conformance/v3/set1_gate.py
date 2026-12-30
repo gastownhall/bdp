@@ -143,14 +143,15 @@ MODES = ("read", "create", "replace", "merge")
 def access_controls(projection):
     # Validate actual body instances. The public full-representation schema
     # and the service duty to report ancestry remain independent checks.
-    supplied = {"memberName": "Task", "bodySchema": {"kind": "any"}}
+    supplied = {"memberName": "Task", "bodySchema": {"kind": "record", "properties": []}}
     for mode in MODES:
         schema = projection.access_schema("model.BeadType", mode)
         Draft202012Validator.check_schema(schema)
         valid = Draft202012Validator(schema, format_checker=FormatChecker()).is_valid
+        require(not valid(dict(supplied, bodySchema={"kind": "any"})), f"non-record admitted on {mode}")
         require(valid(supplied), f"client fields rejected on {mode}")
         require(valid({"memberName": "Task"}) == (mode == "merge"), f"required bodySchema on {mode}")
-        require(valid({"bodySchema": {"kind": "any"}}) == (mode == "merge"),
+        require(valid({"bodySchema": {"kind": "record", "properties": []}}) == (mode == "merge"),
                 f"inherited memberName on {mode}")
         require(valid(dict(supplied, supertypes=[])) == (mode == "read"),
                 f"computed assignment on {mode}")

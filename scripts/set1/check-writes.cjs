@@ -81,7 +81,7 @@ function contracts(dir, downstream) {
   const sources = [...inputs("model"), ...inputs("core")];
   const declarations = new Set();
   // Never stamp this fixture authority onto different contract inputs.
-  const sourceDigest = "83839af5595d8bedfb78addbb9a1fc3cbb1de5f3806146ea15a209a4d7fbe056";
+  const sourceDigest = "4338c35bc8de22a7d9e1effbcb5a66c24b9e96e58e631a8005935a6dc63669a7";
   const packageAuthority = `urn:bdp:rc7:${sourceDigest}:core`;
   const sourceHashes = sources.map((path) => ({ path, sha256: hash(read(path)) }));
   assert.equal(
@@ -242,14 +242,27 @@ function command(verb, args) {
   const string = { type: "string" };
   const boolean = { type: "boolean" };
   const options = {
-    create: { type: string, title: string, id: string, metadata: string, authority: string },
+    create: {
+      type: string,
+      title: string,
+      id: string,
+      "id-prefix": string,
+      metadata: string,
+      authority: string,
+    },
     update: {
       target: string,
       priority: string,
       "unset-metadata": { ...string, multiple: true },
       "if-revision": string,
     },
-    delete: { target: string, "if-revision": string, cascade: boolean, "dry-run": string },
+    delete: {
+      target: string,
+      "if-affected": string,
+      "if-revision": string,
+      cascade: boolean,
+      "dry-run": string,
+    },
   };
   const { values, positionals, tokens } = parseArgs({
     tokens: true,
@@ -276,14 +289,19 @@ function command(verb, args) {
   const ids = values.target === undefined ? positionals : [...positionals, values.target];
   assert.equal(ids.length, verb === "create" ? 0 : 1, "target count");
   if (verb === "create") {
+    const prefix = values["id-prefix"];
+    assert.ok(prefix === undefined || values.id === undefined, "--id conflicts with --id-prefix");
+    assert.notEqual(prefix, "", "empty prefix");
+    let requestedId;
+    if (values.id !== undefined) requestedId = { kind: "exact", value: localId(values.id) };
+    if (prefix !== undefined) requestedId = { kind: "prefix", value: prefix };
     return project(
       verb,
       {
         type: values.type,
         authority: values.authority,
         body: { title: values.title },
-        requestedId:
-          values.id === undefined ? undefined : { kind: "exact", value: localId(values.id) },
+        requestedId,
         metadata: values.metadata && JSON.parse(values.metadata),
       },
       "retry-1",
@@ -293,6 +311,7 @@ function command(verb, args) {
   const change = { target };
   if (values["if-revision"] !== undefined) change.ifRevision = values["if-revision"];
   if (verb === "delete") {
+    if (values["if-affected"] !== undefined) change.ifAffected = values["if-affected"];
     const dryRun = values["dry-run"] ?? "true";
     assert.ok(["true", "false"].includes(dryRun), "invalid preview value");
     return {
@@ -600,6 +619,44 @@ function exercise(schema) {
       check("delete", wire.arguments);
     }
   }
+  const init = ["--type", "Note", "--title", "test"];
+  const allocate = (...args) => command("create", [...init, ...args]).arguments;
+  assert.ok(!Object.hasOwn(allocate(), "requestedId"));
+  for (const value of ["xy_", "parentid.", "notes/", "notes"]) {
+    const args = allocate("--id-prefix", value);
+    assert.deepEqual(args.requestedId, { kind: "prefix", value });
+    check("create", args);
+  }
+  const exact = ["--id", "notes/42"];
+  const prefix = ["--id-prefix", "notes/"];
+  for (const pair of [
+    [...exact, ...prefix],
+    [...prefix, ...exact],
+  ]) {
+    assert.throws(() => allocate(...pair), /--id conflicts with --id-prefix/);
+  }
+  for (const pair of [exact, prefix]) {
+    assert.throws(() => allocate(...pair, ...pair), /repeated option/);
+    assert.throws(() => allocate(pair[0]));
+    assert.throws(() => allocate(pair[0], ""));
+  }
+  const token = "pv_7c9+/=";
+  const guarded = command("delete", [
+    target.id,
+    "--dry-run=false",
+    "--cascade",
+    "--if-affected=" + token,
+    "--if-revision",
+    "007",
+  ]);
+  assert.deepEqual(guarded.arguments, {
+    target,
+    dryRun: false,
+    cascade: true,
+    ifAffected: token,
+    ifRevision: "007",
+  });
+  check("delete", guarded.arguments);
   // Independently bind the two projected commands. Observe dispatch
   // after parsing, including refused attempts with the same arguments.
   for (const verb of ["update", "delete"]) {

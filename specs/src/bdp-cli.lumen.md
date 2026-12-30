@@ -10,7 +10,7 @@ an installation path. See [§7](#7-introspection) for discovery and
 descriptors. [Core](packages/core/core.lumen.md) defines the data
 operations and their bindings.
 
-This document describes the CLI for [Protocol 0.2.3-rc.8.1.1](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
+This document describes the CLI for [Protocol 0.2.3-rc.8.1.3](protocol.lumen.md#discovery-version), Model and Core. Product-specific commands, server administration and remote management are outside this contract.
 
 ## 1. Connecting to a scope
 
@@ -23,14 +23,35 @@ This document describes the CLI for [Protocol 0.2.3-rc.8.1.1](protocol.lumen.md#
 
 A failed connection leaves the previous default intact. A command requiring a destination with no saved URL reports how to connect. Never substitute another service. `bd` uses its own saved target.
 
+List each immediate command or tree once with a one-line description.
+The ordinary `bdp` root commands are `connect`, `scope`, `create`, `show`,
+`list`, `update`, `delete`, `revisions`, `changes`, `types`, `operations`,
+`call` (Invoke), `export` and `import`. Give each its own help page.
+Ordinary connected `--help` also lists each visible top-level command
+or branch from installed bindings once, including `core` when mounted
+there. Apply the same immediate-child rule at every level (§6.2).
+Document exactly the three
+connection forms above in `bdp connect --help`. Reject `--show` and
+mixed or repeated forms before network access or saved-state changes.
+
+Offline help explains conditional availability. Connected help uses
+verified capabilities and current bindings. Distinguish unknown support
+from confirmed unavailability. Keep preview defaults, history options
+and binding requirements consistent across levels. Help MUST NOT
+dispatch an application operation. Preserve native `bd` commands,
+hierarchy, flags, defaults and routing except for agreed additions.
+
 ## 2. Universal flags
 
 | flag | Effect |
 |---|---|
 | `--output-format <format>` | Select the response representation (§5.1). |
 | `--request-metadata <json>` | Supply request metadata for the requested operation. |
+| `--actor <name>` | Set the caller principal’s display name. |
+| `--actor-id <uri>` | Set the same principal’s absolute URI. |
+| `--provenance <json>` | Supply the complete caller provenance record instead of either shortcut. |
 
-These options are client controls. Neither supplies an operation argument. A local command sends nothing to a service.
+These options are client controls. None supplies an operation argument. A local command sends nothing to a service.
 
 Accept `--request-metadata` even when the service declares no keys.
 Apply [Core flag binding](packages/core/wire.lumen.md#service-metadata-cli-project-provider-flags-at-the-selected-scope)
@@ -41,10 +62,51 @@ without dispatching the requested operation or emitting a Problem.
 Internal bootstrap reads omit user values. An empty object adds no
 request metadata headers.
 
+### Caller attribution
+
+Combine the two actor shortcuts into one entry in `Request.provenance.principals`.
+Either field suffices. For multiple principals, roles, a message or attribution
+metadata, pass the complete [CallerProvenance](packages/core/wire.lumen.md#callerprovenance)
+as `--provenance`. For example, to credit two participants, use
+
+```sh
+bdp --provenance '{"principals":[{"displayName":"Alex","roles":["author"]},{"displayName":"Sam"}]}' call actions/reconcile
+```
+
+These are caller assertions. They neither authenticate the caller nor
+grant authority. Only the service assigns the basis. Keep request metadata,
+resource metadata and attribution separate even when their keys coincide.
+
+Use the selected scope’s validated `scope.provenance` capability for
+ordinary and projected commands and literal Calls. Versioned scopes
+still require provenance. When the capability is false, omit implicit
+attribution entirely, regardless of environment or Git configuration.
+Reject explicit `--actor`, `--actor-id` or `--provenance` (including
+`{}`) before application dispatch, even for a safe Call.
+
+When supported and no attribution is explicit, use the Beads actor
+default on writes by POST Call. Use the first nonempty name from `BEADS_ACTOR`, Git `user.name`
+and `USER` as the display name. Omit attribution
+when unknown. Never resolve a default for reads or supplement any explicit
+input, including an ID alone or an empty record.
+
+Preserve explicit empty values and omissions. Never merge a complete record
+with defaults. Reject mixing it with either shortcut, duplicate keys,
+malformed values or service-only facts as usage errors before dispatch.
+Explicit attribution uses POST Call, even for a safe operation. Refuse when
+that binding is unavailable. Never forward assertions on bootstrap reads,
+resend after a refusal (including a stale capability), or fall back to another route. A service refusing
+caller evidence MUST leave application state unchanged. Report the refusal.
+
+Root and POST Call command help MUST show all three options, their
+precedence and an example. Explain that they are assertions, independent
+of service hints and authentication. On other commands mark them unavailable
+or omit them. Reject them on local commands and routes without POST Call.
+Do not accept `--principal`, `--principals` or `--actor-roles` as aliases.
+
 ### Flags with narrower scope
 
-- `--principal <uri>` on a POST Call supplies a caller assertion in `Request.provenance.principals`. It does not authenticate the caller. Do not derive it from a product actor name. The complete [CallerProvenance](packages/core/wire.lumen.md#callerprovenance) input is deferred to [#1428](https://github.com/gastownhall/bdp/issues/1428).
-- `--select`, `--include`, `--omit` and `--expand` require a selector on the selected read (§5). Returning a representation or reference alone grants no selector support.
+- `--include`, `--omit` and `--expand` require a selector on the selected read (§5). Returning a representation or reference alone grants no selector support.
 - `--if-revision` supplies the write precondition on Core Update and Delete (§6). Use a pin on the operand for a historical read.
 
 ## 3. Route selection
@@ -111,7 +173,7 @@ Paths are relative to the selected service root. The nine [Protocol intrinsics](
 | `core/revisions` | GET | `target`, `after`, `limit` | `GET /{id}/-/revisions` |
 | `core/changes` | GET | `epoch`, `after`, `limit` | `GET /-/changes` |
 | `core/invoke` | Dispatch | `target`, `request` | Resolve the addressed operation and dispatch once to its own binding. |
-| `core/export` | GET | `history` | `GET /-/export` |
+| `core/export` | GET | `history`, `dataOnly` | `GET /-/export` |
 | `core/import` | POST | `records`, `dryRun`, `conflict` | `POST /-/import` |
 | `core/create` | Call | `type`, `authority`, `body`, `metadata`, `requestedId` | POST to the installed operation. |
 | `core/update` | Call | `target`, `type`, `authority`, `body`, `metadata`, `ifRevision`, `precondition`, `upsert`, `ifAbsent` | POST to the installed operation. |
@@ -134,6 +196,24 @@ arguments and delivery from the addressed operation alone. Send one
 request to its existing Call URL without inserting an Invoke operand
 or wrapping its arguments. Resolve discovery and capabilities directly
 even on a service with no Core installation.
+
+Document `bdp export --data-only` in export help as a partial transfer
+requiring matching installed packages. Omission keeps whole backup.
+Bind the bare flag or `--data-only=true` to `dataOnly=true` and explicit
+false to `dataOnly=false`. Reject repeated flags or simultaneous true
+history and data-only choices in either order as usage errors before
+dispatch. For true require the export offer before requesting the file.
+Check the opening kind against the request, required fields, emitted
+count and clean completion before reporting success.
+
+Import takes no mode switch. Inspect the first line before upload.
+For `data-export-begin` require the data-only import offer,
+including for preview and segmented upload. Refuse unknown openings,
+unsupported peers and malformed framing. Explain that ad hoc types keep
+their names subject to destination admission. Show reported partial
+progress on failure without claiming completion. Never downgrade, strip fields,
+install dependencies or retry as a whole backup. Identify partial transfers
+in human summaries and keep diagnostics out of JSONL and JSON results.
 
 The current `core/import` binding posts JSONL to
 [`/-/import`](protocol.lumen.md#s6-3) and returns an
@@ -162,7 +242,10 @@ GET URL to decide whether POST is needed. A required marked parameter
 without a default excludes GET. Leave omitted optional or defaulted
 parameters absent. Never switch methods on refusal.
 
-For GET Call use form encoding, including for local reference pins.
+For GET Call use ordinary form parameters (including local reference
+pins) or one `bdp-args` containing the complete JSON arguments object.
+Never mix the two. Choose POST before constructing a URL for oversized
+arguments and for sequence or stream inputs.
 Encode a literal plus as `%2B`. Both `+` and `%20` represent space.
 
 Use GET metadata fields and `Accept` without a
@@ -249,8 +332,36 @@ Neither operation grants access to other data.
 
 Use the [Core selector](packages/core/core.lumen.md#selector).
 Repeated `--include` and `--omit` supply JSON Pointers into the resource
-envelope. Repeated `--expand` supplies local names. `--select` supplies
-the selector object. Preserve explicit empty selections.
+envelope. Repeated `--expand` supplies local names. Each occurrence takes one
+literal argument, even when it contains a comma. Append to the corresponding
+array in input order and omit unused keys. With no selection, omit the
+selector for the whole result. Reject `--select` on projected commands
+before application dispatch, alone or combined. Apply this equally to
+ordinary commands and explicit Core bindings.
+
+Show and List help MUST distinguish choosing fields from matching rows.
+Explain authorized expansion before inclusion before omission, retention
+of id and type even on overlap, and the whole-result default. Show how to
+repeat all three options on supported routes. For example, in Bash:
+
+```bash
+fields=(--expand owner --expand author --include /body/title --include /body/count)
+fields+=(--omit /body/count --omit /body/private)
+bdp show item "${fields[@]}"
+bdp core list "${fields[@]}"
+bdp list --include /id
+```
+
+The last selection retains identity and type just like an empty inclusion
+array. For exact structured input, use generic Call where available.
+For example, with List installed at actions/list:
+
+```bash
+selector='{"include":[]}'
+bdp call actions/list --arg-json "select=$selector"
+```
+
+Preserve explicit empty arrays. An empty selector object requests the whole result.
 
 | Read | Where the selector goes |
 |---|---|
@@ -261,7 +372,7 @@ the selector object. Preserve explicit empty selections.
 | Other reads | Require support on the addressed route or in its own installed signature and limits. Never infer it from another operation. |
 
 Apply the [Show rules](packages/core/core.lumen.md#show) on the service.
-Include first, then omit. Preserve `id` and `type` and expand only
+Expand first, then include, then omit. Preserve `id` and `type` and expand only
 authorized local references. Reject known unsupported flags before
 dispatch. Propagate refusal without retrying the unselected read.
 Never emulate selection by fetching the whole resource and hiding
@@ -292,14 +403,89 @@ selection. Preserve the choice across type filters, output formats,
 terminal layouts and any equivalent lowering. Follow the supplied Page
 URL unchanged. Never filter a delivered page locally or retry without the option.
 
+### List predicates
+
+Use `--where` to choose which beads match. Use `--include` and `--omit`
+to choose which fields appear. Show both purposes in List help, with
+examples for the addressed binding. With Core mounted as core:
+
+```sh
+bdp list --where 'count = 43'
+bdp core list --where 'count = 43'
+bdp list --where 'count >= 43 and metadata.team = "export"' --where 'not active = false'
+bdp list --type Note --count 43
+bdp core list --exact-type Note --where 'body["Case.Key"] = true'
+```
+
+Both of the first two commands bind this [Core Filter](packages/core/core.lumen.md#filter)
+on installed List, without requiring package hints:
+
+```json
+{"where":[{"kind":"compare","field":["body","count"],"op":"eq","value":43}]}
+```
+
+Parse each occurrence as one or more `[not] PATH OP JSON` tests separated
+by lowercase `and`. Separate tokens with whitespace. Read a complete JSON
+value before recognizing a separator. Preserve JSON types and case.
+Use dotted names and bracketed JSON strings for literal segments.
+Start at body unless explicitly qualified at the envelope (for example
+`body.count` or `metadata.team`). A bracketed first key addresses a body
+property literally. Map `=`, `!=`, `<`, `<=`, `>`, `>=` and `in` to
+`eq`, `ne`, `lt`, `le`, `gt`, `ge` and `in` respectively. Require an
+array for `in`. Wrap a negated comparison in `{"kind":"not","condition":…}`.
+Reject malformed input, groups, OR, traversal and trailing text before
+dispatch. Append inline tests, repeated flags and property predicates in
+argument order, including repeats on one field. AND all conditions before
+sorting, limiting or projecting. Leave the default population unchanged.
+
+Use `--type Note` for Note and its refinements or `--exact-type Note`
+for Note alone. Lower to `{"kind":"is-type","type":{"type":"Note"},"match":"is-a"}`
+or the same condition with `"match":"exact"`. Apply §6 type lookup once,
+respecting exact installed IDs and bound prefixes before case-sensitive
+suffix matching. Preserve explicit authority in the type test. Compare
+resolved identities. Follow declared parents transitively even when names
+differ. Only ad hoc descendants use slash boundaries.
+
+Resolve the selected declared type before binding property flags, even
+when they precede it. Show every available spelling in type-specific help.
+Preserve explicit filter hints and reserved options. Generate dashed
+equality flags for every unambiguous effective scalar property including
+inherited ones. Bind the exact body key and parse by declaration (43 for
+a number, "43" for text, true or false for a Boolean). Suppress colliding
+generated names regardless of declaration order. Keep reserved meanings.
+For collisions, ad hoc types and undeclared keys direct users to
+`--where` with the exact path. Never infer flags from observed rows.
+
+In List help, show how to inspect the installed operation’s limits and
+explain how inline `and`, repeated `--where` and property flags combine.
+Distinguish whole intrinsic results from installed selector support. Reject known disabled
+condition kinds before dispatch, checking both `not` and its operand.
+An empty conditions array disables all predicates. Leave out-of-set field
+cost decisions to the service. Send the complete filter by POST Call
+or, when eligible, GET Call with `bdp-args`.
+Intrinsic List can express only equivalent exact type and direct scalar
+body equality predicates under [Protocol](protocol.lumen.md#list-predicates).
+Require installed List otherwise. Never narrow inclusive matching, filter
+locally, retry without a predicate or switch to Stdlib. Keep explicit
+Core commands on their binding.
+
 ### Collection bounds and ordering
 
-Respect the logical result limit independently of delivery size. Omission and zero request
-all matches on both List bindings. Explicit positive limits bound
-the ordered result. Installed Core List carries `sort` when supported. Resolve the operation and check its
-limits. Never add sort to intrinsic List or sort each page independently
-to emulate ordering of a complete result. Follow returned Protocol Page links, never an ID cursor.
-Ask explicitly for JSON when a whole array is needed.
+Check the selected binding's `maxResultSize` independently of page size.
+Reject a known excessive positive `--limit` before dispatch. Omission and
+zero request all matches. Surface `limit-exceeded` without truncating,
+retrying with a smaller limit or changing routes.
+
+For example, `bdp list --scan --limit 2` requests ascending local
+ID order. Finish all Pages using their supplied links. To start a fresh
+window above the last ID use `bdp list --scan --after-id notes/2 --limit 2`.
+Reject repeated controls, any explicit sort with `--scan` or a boundary without
+`--scan`. On intrinsic List send `orderById=true` and, when supplied,
+`afterId` encoded once. On installed Core List use ascending
+`["id","id"]` sort and, for a boundary, conjoin the strict `gt` comparison
+as in [Core List](packages/core/core.lumen.md#list). Check installed
+restrictions first. Never send a general sort on intrinsic List or
+sort individual pages locally. Ask explicitly for JSON for a whole array.
 
 ### 5.1 Human output
 
@@ -385,6 +571,15 @@ Apply the same Core write modifiers when `bdp` or `bd` projects these operations
 
 **Create.** Bind a typed flag to its declared key. Honor explicit property hints and positional slots. Require a concrete type when creating a typed bead. Preserve explicit authority and metadata.
 
+On both ordinary and explicitly bound Core Create, offer `--id notes/42`
+for exactly that ID and `--id-prefix xy_` for allocation with a literal
+prefix. Bind one `requestedId` as `{"kind":"exact","value":"notes/42"}`
+or `{"kind":"prefix","value":"xy_"}` respectively. Omit it when neither
+is given. Preserve decoded text including any trailing slash. Explain
+these alternatives in Create help. Reject missing, empty, repeated or
+conflicting options before dispatch. Name both options on conflict.
+Neither `--id-root` nor a derived `--requested-id` is a projected option.
+
 **Type and authority.** On current Core commands, `--authority` supplies
 the exact authority URI. For example, the flags
 `--authority urn:example:notes:1 --type Note` use the relative member
@@ -450,9 +645,31 @@ See [Core writes](packages/core/core.lumen.md#writes).
 authorization, guards and cascade consent. A direct Call omitting
 `dryRun` still requests execution under the [Core rule](packages/core/core.lumen.md#write-delete-apply-graph-policy-once-per-resource).
 
+For ordinary and explicit Core Delete, explain preview and guarded commit
+in help. Every successful human preview MUST show what would be deleted,
+say nothing changed and tell the user to stay on the same scope. Display
+a complete command to commit that reviewed deletion using the invoked
+binding, original target, prior revision and other applicable guards.
+Include `--dry-run=false` and add `--cascade` only when the reviewed set
+requires consent. With protection, pass the actual returned
+`affectedToken` unchanged as `--if-affected`. For example:
+
+```sh
+bdp delete notes/42 --dry-run=false --cascade --if-affected='pv_7c9'
+```
+
+Construct literal arguments safely quoted for the indicated shell.
+Never echo credentials, execute service text, substitute placeholders,
+require token lookup or JSON extraction, commit automatically or retry.
+Membership protection covers the reviewed incarnations independently
+of revision checks and cascade consent. On stale membership (412),
+require a fresh preview. Without support reject `--if-affected` locally,
+omit it from the command and warn explicitly that no token is available
+and membership may change. Preserve machine results unchanged.
+
 ### 6.1 The `extern.cli` hint vocabulary
 
-These are the CLI hints a package may write, and where each one goes. A client projects its commands from them. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
+These are the CLI hints a package may write, and where each one goes. They customize automatic command projection. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
 
 Packages can declare hints in the following places.
 - the package's own front matter
@@ -461,7 +678,28 @@ Packages can declare hints in the following places.
 - each record property's own `metadata`
 - a type's bead `metadata`.
 
-Authored CLI hints sit under `extern.cli`. Preserve them verbatim. The CLI projection uses them for placement and argument binding. Operation execution does not interpret them as domain semantics. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
+Authored CLI hints sit under `extern.cli`. Preserve them verbatim. The CLI projection uses them for placement and argument binding. Operation execution does not interpret them as domain semantics.
+
+For publication, give every listed operation a concise one-line `about`
+and distinct `extern.cli.longHelp` explaining defaults, consequences,
+results and an example. Each parameter’s `about` tells users what to
+supply. Command help MUST show the same short line first, then extended
+guidance, usage and applicable flags. Resolve examples and features
+against the actual binding. For instance, when Delete lacks affected-set
+protection, explain that membership may change and no token is issued.
+Omit the guarded example and flag there. Never discard a supplied guard.
+
+Read help from the verified [Operation](packages/model/model.lumen.md#operation)
+representation. Use `body.about`, the `longHelp` field of the bead’s
+`metadata["extern.cli"]`, and `about` on each
+`body.signature.parameters` entry. In the compiled Core package
+(`core.yaml`), these come from the operation’s `about`,
+`$metadata["extern.cli"].longHelp` and each parameter’s
+`$metadata.description`. The transport catalog alone lacks this text.
+
+These are publication checks. Continue to accept older installations
+without extended help and use the first sentence of longer legacy
+descriptions for listings.
 
 ```lumen!
 ---: A long flag name, written without the dashes in front.
@@ -480,6 +718,8 @@ type CliPackageHints {
 
 ---: An operation's hints, under its bead's `metadata.extern.cli`.
 type CliOperationHints {
+  ---: Extended command guidance following the listing description.
+  longHelp?: string,
   ---: The command's words under the package mount. Absent means the words derived from the path (§6.2).
   name?:    string,
   ---: Additional command paths, relative to the package root (`save`) or absolute (`/remember`).
@@ -581,8 +821,34 @@ type CliSelector {
 
 #### Installed command paths
 
-By default, the local binding supplies the command prefix. An explicit
-package `mount` replaces that prefix. Only `/` selects the global root.
+Clients MUST automatically mount each visible package binding as a
+top-level command tree. No CLI declaration or service-generated command
+paths are required. Use the local Package's `body.name` as the default
+prefix. An explicit package `mount` replaces that prefix. Only `/`
+selects the global root. An operation with `modeOf` stays on its host.
+
+When the Operation has no `metadata["bdp.cli.paths"]`, both `bdp` and
+`bd` MUST derive placement for help and invocation as follows.
+
+1. Read the caller's visible [Operations](protocol.lumen.md#s4-7) and
+   [Packages](packages/model/model.lumen.md#package-visibility-protect-the-complete-binding-map) at the
+   selected mount. Use ordinary `GET /-/list?includeSystem=true&type=Package`
+   with JSON for the bindings. Complete both inventories, following
+   continuations when paged. This internal read does not change the
+   user's List defaults.
+2. Match the Operation's whole `body.memberName` as one literal key in
+   `Package.body.members`. Its mapped `id` must equal the Operation's
+   `id.id`. Require the same `body.packageAuthority` and the same pinned
+   `body.definition` (both ID and revision) on both descriptors. Require
+   one unambiguous match. Never substitute the envelope authority.
+3. Apply the binding prefix, module and operation words (§6.2) and any
+   authored hints below. Retain the Operation's installed ID as the
+   dispatch target. Recompute placement and collisions on rebinding.
+
+For example, a binding named `corpus` can map `notes/audit/asOf` to
+`actions/42`. With no hints or resolved paths, the command is
+`bdp corpus notes audit as-of`. Renaming the binding to `archive`
+changes the first command word, even if the target stays `actions/42`.
 
 Suppose a package bound as `archive` omits `mount` and declares these
 hints on an operation.
@@ -592,7 +858,7 @@ hints on an operation.
 ---extern.cli.aliases: [save, /store]
 ```
 
-The visible installed Operation carries this metadata fragment:
+The service may supply the resolved paths on the visible Operation:
 
 ```json
 {
@@ -604,12 +870,12 @@ The visible installed Operation carries this metadata fragment:
 }
 ```
 
-Installation MUST resolve the complete spellings for each projected
-command and expose them consistently on the installed Operation in
-discovery and whole reads. Use the literal key `bdp.cli.paths` in the
-Operation's bead metadata. Reserve it for the service. Reject authored
-copies and client attempts to override it. Keep the original hints
-intact. Recompute placement and check collisions on rebinding.
+When present, the literal Operation metadata key `bdp.cli.paths`
+supplies the complete placement, including when the Package is hidden.
+Use these resolved paths without requiring a Package read. Only the
+service may emit this key. Reject authored copies and client overrides.
+Preserve authored hints. The Operations index and whole reads of the
+same revision MUST agree on the presence and value of this key.
 
 Start with the binding name as one word unless the package specifies
 an absolute mount. Split the mount after its leading slash into words
@@ -628,10 +894,12 @@ not a prefix of the spelling, comparing whole words. For example,
 `/archive/save` stays inside `archive`, and `/archives/save` is outside.
 The array contains neither the executable name nor any flags.
 
-The Operation alone MUST suffice for placement, even with a hidden
-Package. Never guess a missing placement from an installed ID, an
-authored name or a catalog alone. Do not project
-an unresolved spelling. An explicit generic Call by ID is unaffected.
+Only absence permits derivation. A present but empty, malformed or
+contradictory path list cannot be repaired by inference. If placement
+cannot be resolved, omit the affected command from listings and refuse
+its projection before dispatch. Never guess from an installed ID, a
+catalog, authored hints alone or a previous binding. Keep independently
+resolved commands available. Explicit generic Call by ID is unaffected.
 
 ##### Requirements
 
@@ -647,7 +915,7 @@ declaration order. An explicit `extern.cli` flag of `preferred-color` on
 the exact declared key. Never reverse a lossy transformation. Structured
 JSON input retains both keys unchanged.
 
-- [cli-universal-bind] Reserve the two universal flags on every command. Reject collisions with applicable built-in options. On a command supporting selection, an explicit `flag: select` binds the argument to `--select` once. A matching derived name is insufficient. Preserve Core precedence for built-in, operation and service flags.
+- [cli-universal-bind] Reserve all five universal flags on every command. Reject collisions with applicable built-in options. On projected reads reserve `--select` against reuse. Bind the supported selector through §5 even on older installations carrying `flag: select`. Preserve Core precedence for built-in, operation and service flags.
 
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
@@ -669,9 +937,32 @@ The local package binding, relative member name, command words and installed res
 
 Here `issue` is a module. Preserve every module segment in the relative name. Lower camelCase segments to dashed words. A relative `name` replaces those words. For example, `name: gate add-waiter` with an explicit global mount `/` gives `bdp gate add-waiter`.
 
-Use the complete paths published on the Operation (§6.1). A binding can instead map this member to `actions/42`. Dispatch at that ID under the selected mount. Never compute an endpoint from the binding or command spelling. See [Model member resolution](packages/model/model.lumen.md#member-target-resolve-the-installed-address).
+Use the paths resolved under §6.1. A binding can instead map this member to `actions/42`. Dispatch at that ID under the selected mount. Never compute an endpoint from the binding or command spelling. See [Model member resolution](packages/model/model.lumen.md#member-target-resolve-the-installed-address).
 
 Apply built-in precedence first. When independently installed packages claim an unresolved spelling, omit that spelling from ordinary help and refuse it before dispatch. Keep unambiguous qualified commands. Never resolve a collision by discovery order.
+
+#### Connected command help
+
+With a saved connection, `bdp` and `bd` MUST use the selected mount’s
+current visible Operations (§7) to resolve reflected
+help, even for an unfamiliar first word. Complete discovery across
+pages before deciding a spelling is unknown or unique. A fresh client
+must be able to start with `--help` or any subtree’s help without a
+prior inventory command. Preserve native command precedence (§1).
+
+For each listed path, include its first word at the root. At each
+proper prefix, `--help` MUST list each distinct next word once with
+a short description. Include aliases at their resolved positions.
+Exclude hidden commands from listings and omit branches with no
+listed descendants. At a command, show its own help and parameter
+descriptions (§6.1). Help performs no application request.
+
+For example, with binding `corpus` and no hints, members `duplicates`
+and `notes/audit/asOf` give one root entry `corpus`. Running
+`bdp corpus --help` lists `duplicates` and `notes`. Only under
+`corpus notes` does `audit` appear, and `corpus notes audit --help`
+lists `as-of`. Changing the default binding prefix changes this tree
+even if the IDs stay the same.
 
 #### Requirements
 
@@ -682,7 +973,7 @@ Apply built-in precedence first. When independently installed packages claim an 
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `inspect a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
 - [cli-array-spelling] For an array parameter or property, read each flag occurrence as a CSV record and append its elements in occurrence order. For example, `--labels a --labels b,c` supplies `["a","b","c"]`. Use CSV double quotes around an element containing a comma, as in `--labels '"a,b",c'`. Each positional argument supplies one whole element, including any commas. This rule applies to package arguments and properties. Core's duplicate-key rule still applies to service request metadata.
-- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. An explicit binding to an applicable built-in option under `cli-universal-bind` supplies the argument without creating another flag. Otherwise a non-positional parameter without a `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
+- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`, a projected selector and Core Create’s `requestedId`. Core List provides the built-in predicate flags in §5. An explicit binding to an applicable built-in option under `cli-universal-bind` supplies the argument without creating another flag. Otherwise a non-positional parameter without a `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection
 
@@ -694,7 +985,7 @@ For `bdp scope`, render both discovery results. Read the public root
 and resolve `-/capabilities` under the trusted mount. Request JSON
 explicitly for machine discovery. The root is a ServiceDescriptor.
 The capabilities response is the direct Core Capabilities record.
-Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.1` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
+Confirm [the selected version](protocol.lumen.md#discovery-version) in the root header and descriptor. If the default differs, first verify that the service advertises the requested version. Then request it explicitly on a new root GET. Send `BDP-Version: 0.2.3-rc.8.1.3` on subsequent requests and verify confirmation before using a result. Preserve the mount path. A challenge on the second read
 does not mean the service has no capabilities.
 
 #### [cli-member-discovery] Read the two inventories
@@ -722,8 +1013,9 @@ can still have visible members. Do not reconstruct its full binding map
 from those members or infer CLI mounts from their resource paths.
 
 Package lifecycle commands remain open. See §6.1 for effective command
-paths. A service need not provide a package inventory to support member
-discovery.
+paths. Member discovery is independent of Package visibility. Deriving
+command words for an Operation without resolved paths requires its
+visible Package binding.
 
 #### [cli-command-round-trips] Dispatch a projected command once
 
@@ -766,8 +1058,8 @@ installed Call, use its declared binding. Preserve input order and individual mi
   invocation. The command does not dispatch the requested operation or emit a Problem.
 - When a built-in, projected or service flag requires a value, a separate
   token recognized as an option leaves the value missing. Treat this as
-  a usage error. For example, `--type --select` lacks a type.
-  Use `--type=--select` to supply the literal string `--select`.
+  a usage error. For example, `--type --include` lacks a type.
+  Use `--type=--include` to supply the literal string `--include`.
   Apply the usual value rules, including CSV parsing for array flags.
 - Other local failures, such as an unterminated import stream, and transport failures, such
   as an unreachable server, exit `5`.

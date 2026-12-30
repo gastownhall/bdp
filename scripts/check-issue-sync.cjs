@@ -223,9 +223,20 @@ for (const op of ops) {
     assert.throws(() => checkRetry(op, { idempotency: true }, {}), assert.AssertionError);
 }
 
+// This RC8.1.2 capture predates native reflection. Keep its Operation
+// validator pinned independently of the current Request and Reply checks.
+const fixtureRoot = "urn:bdp:issue-sync:rc812";
+if (authority === "urn:bdp:issue-sync:fixture:5f099ada") {
+  const path = "conformance/v3/client/fixtures/rc812/specs/generated/combined/set1.schema.json";
+  ajv.addSchema({ $defs: read(path).$defs }, fixtureRoot);
+}
+
 // Only whole installed descriptors require this link. A transient declaration can omit it.
 function installed(op) {
-  check("Operation", op.body);
+  if (authority === "urn:bdp:issue-sync:fixture:5f099ada") {
+    const valid = ajv.getSchema(`${fixtureRoot}#/$defs/model.Operation`);
+    assert.ok(valid(op.body), ajv.errorsText(valid.errors));
+  } else check("Operation", op.body);
   const ref = op.body.definition;
   assert.ok(ref && ref.id && !Object.hasOwn(ref, "scope"));
   assert.equal(Object.hasOwn(ref, "rev"), Object.hasOwn(op.id, "rev"));

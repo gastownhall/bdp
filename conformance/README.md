@@ -1,9 +1,9 @@
 # `conformance/` — the BDP wire-level conformance gate (Rust)
 
-For **RC8.1.1**, start with the [V3 coverage guide](v3/README.md).
+For **RC8.1.2**, start with the [V3 coverage guide](v3/README.md).
 The Rust gate below measures the repository's compatibility OpenAPI
 against a local reference. Its Core source witness comes from frozen RC6.
-It does not exercise the RC8.1.1 discovery contract against your service.
+It does not exercise the RC8.1.2 discovery contract against your service.
 
 **Compatibility checks.** This directory is the Beads Protocol's lockstep merge
 gate: a native-Rust, **wire-level, black-box** conformance suite whose cases run over HTTP against

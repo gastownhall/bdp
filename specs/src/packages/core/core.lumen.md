@@ -148,13 +148,16 @@ A pin does not select a historical snapshot of the surrounding store.
 Read a resource at its current or pinned revision. Supply a [selector](#selector) to retrieve a projection.
 
 ```lumen!
+---: Show one bead or a saved version of it.
+---extern.cli.longHelp: Without a revision you get the current bead. For example, bdp show notes/42@r1 reads the version named r1.
 ---bdp.path: core/show
 readonly operation show(
-                        ---extern.cli.positional: 0
-                        ---extern.cli.flag: target
-                        target: ref<any>,
-                        ---extern.cli.flag: select
-                        select?: selector) -> ProjectedResource
+    ---: Give the ID of the bead to read.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: ref<any>,
+    ---: Choose which fields to return for each matching bead.
+    select?: selector) -> ProjectedResource
 ```
 
 ### selector
@@ -228,7 +231,8 @@ representation. A 304 reuses the matching cached result.
 Installed safe Show also supports ordinary [Call](../../protocol.lumen.md#s5-2).
 For example, with Show installed at `actions/s`, use
 `GET /actions/s/-/call?target=issues%2F42%40r7` for the pin above.
-Send a structured selector by POST Call with a structured target.
+Send a structured selector together with its structured target in
+POST arguments or in the single GET Call `bdp-args` object when eligible.
 Apply the same pin, visibility and selection rules. Whole JSON here
 returns a GET Outcome or a POST Reply. Only the direct resource URL
 returns the bare representation and accepts the special `select` query.
@@ -314,7 +318,8 @@ The reads share no snapshot guarantee.
 Call the installed Core list operation to filter or order resources. Use the same [selector](#selector) as [show](#show) to project the results.
 [Protocol List](../../protocol.lumen.md#s4-3) is the mandatory subset.
 Identify Core by authority and member. Keep GET Call for compatible
-arguments such as `limit` and `includeSystem` and POST Call for the whole signature.
+arguments including `where`, `sort` and `select` via
+[structured GET Call](../../protocol.lumen.md#s5-2). Keep POST Call for the whole signature.
 Lower to the intrinsic only under Protocol's equivalence rule.
 
 All five List inputs (`where`, `sort`, `limit`, `select` and `includeSystem`)
@@ -327,14 +332,21 @@ leave it absent on the wire. The service applies the default. Explicit
 
 ```lumen!
 ---extern.bdp.limits: ListLimits
+---: List the beads you can see.
+---extern.cli.longHelp: System beads stay hidden by default. Try bdp list --limit 5 to see the first five matches.
 ---bdp.path: core/list
-readonly operation list(where?: Filter, sort?: [SortKey],
-                      limit?: integer,
-                        ---extern.cli.flag: select
-                        select?: selector,
-                        ---: Include visible system resources alongside ordinary resources.
-                        ---extern.cli.flag: include-system
-                        includeSystem: bool = false) -> seq<ProjectedResource>
+readonly operation list(
+    ---: Keep beads that match all supplied conditions.
+    where?: Filter,
+    ---: Choose which fields determine the order of matching beads.
+    sort?: [SortKey],
+    ---: Return the first matching beads in order. Zero or omission requests all matches.
+    limit?: integer,
+    ---: Choose which fields to return for each matching bead.
+    select?: selector,
+    ---: Include visible system beads alongside ordinary beads.
+    ---extern.cli.flag: include-system
+    includeSystem: bool = false) -> seq<ProjectedResource>
 ```
 
 ### Filter
@@ -389,7 +401,7 @@ type SortKey {
 
 ### ListLimits
 
-The installed operation can restrict predicates, sorting, projection and explicit positive limit arguments.
+The installed operation can restrict predicates, sorting, projection and logical result size.
 
 ```lumen!
 type ListLimits {
@@ -401,8 +413,8 @@ type ListLimits {
   conditions?: [ConditionKind],
   sort?: bool,
   selector?: bool,
-  ---jsonschema: { minimum: 0 }
-  maxLimit?: integer
+  ---jsonschema: { minimum: 1 }
+  maxResultSize?: integer
 }
 ```
 
@@ -445,10 +457,73 @@ Request.
 {"arguments":{"includeSystem":true,"limit":2}}
 ```
 
-Use one lowercase Boolean on GET and a JSON Boolean in POST arguments.
+Use one lowercase Boolean in ordinary GET parameters and a JSON
+Boolean in `bdp-args` or POST arguments.
 Reject malformed values and duplicate names before dispatch under the
 [Call rules](../../protocol.lumen.md#s5-2). A POST query cannot supply
 an argument.
+
+**Independent ID windows.** Suppose discovery resolves installed Core
+List to `actions/42` at both the root and the `/blog/` mount. Verify
+`compare`, sort and a logical limit of two are supported. Check field
+cost for both uses. Require authorization and the complete request on
+each read. If unavailable, stop without a broader read or fallback.
+For an explicit intrinsic request use [Protocol ID windows](../../protocol.lumen.md#s4-3).
+Both bindings reject `after`.
+
+Start strictly above the decoded local string `notes/0`. Use
+`["id","id"]` for both comparison and ascending order. The outer `id`
+is a ResourceId record. Compare its inner string, without the scope,
+revision or URL escaping. Do not assume a default ID order. Filter the
+authorized population before sorting and limiting. Request whole JSON
+for each window. Each decoded object below is also the exact value of
+`arguments` for a POST to the same path with `Accept: application/json`.
+Compare the GET Outcome with the POST Reply’s outcome under unchanged
+conditions.
+
+```json
+{"where":[{"kind":"compare","field":["id","id"],"op":"gt","value":"notes/0"}],"sort":[{"field":["id","id"],"direction":"asc"}],"limit":2}
+```
+
+```http
+GET /actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F0%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+
+GET /blog/actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F0%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+```
+
+With visible IDs `notes/0` through `notes/4`, the first window returns
+`notes/1` and `notes/2`. Save the last returned local string per scope.
+Even if `notes/2` is now deleted, resume strictly above that value:
+
+```json
+{"where":[{"kind":"compare","field":["id","id"],"op":"gt","value":"notes/2"}],"sort":[{"field":["id","id"],"direction":"asc"}],"limit":2}
+```
+
+```http
+GET /actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F2%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+
+GET /blog/actions/42/-/call?bdp-args=%7B%22where%22%3A%5B%7B%22kind%22%3A%22compare%22%2C%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22op%22%3A%22gt%22%2C%22value%22%3A%22notes%2F2%22%7D%5D%2C%22sort%22%3A%5B%7B%22field%22%3A%5B%22id%22%2C%22id%22%5D%2C%22direction%22%3A%22asc%22%7D%5D%2C%22limit%22%3A2%7D&bdp-format=json HTTP/1.1
+Host: example.org
+```
+
+The second window returns `notes/3` and `notes/4` if nothing else
+changes. These are independent authorized evaluations. Inserts behind
+the boundary can be missed and later membership can change. There is
+no snapshot or completeness guarantee across windows. Where supported,
+save a [Changes](../../protocol.lumen.md#s4-5) checkpoint (epoch and
+ordinal) for the same scope and authorized view before scanning.
+Reconcile subsequent changes including deletions. Establish a new
+baseline if continuity is lost.
+
+Apply [ordinary GET reuse rules](../../protocol.lumen.md#s3-7) subject
+to policy. Shared caching is optional. For protected reads the service
+can send `Cache-Control: private, no-store`. In contrast, every
+[Page](../../protocol.lumen.md#pages) is `no-store`. Follow its supplied
+`next` unchanged within the same result. Reauthorize each read, respect
+the advertised minimum lifetime and retry the same URL without advancing.
 
 #### [core-dynamic-filter] Check the whole predicate before matching rows
 
@@ -553,12 +628,12 @@ The limits on Protocol List do not apply. When present, `conditions`
 lists the allowed wire kinds, including those nested under `not`.
 An empty array allows no conditions. False `sort` or `selector`
 disables the corresponding argument. Reject unsupported arguments,
-negative limits and positive requests above `maxLimit` with
-`invalid-parameter`. Enforce these checks even on an empty collection.
+negative limits and positive requests above the optional positive
+`maxResultSize` with 400 `invalid-parameter`, even on an empty collection.
 
-`maxLimit` bounds only explicit positive inputs. Zero as a maximum
-rules out those inputs. All matches remain reachable when requesting
-all. Use `bdp-page-size` for bounded delivery of the same stable result.
+When zero or omission requests all matches and their count exceeds
+`maxResultSize`, return 422 `limit-exceeded` before delivering any item
+or Page. Use `bdp-page-size` for bounded delivery of the same stable result.
 Follow only Page `next` links. Refuse `after` as an unknown argument.
 Never silently drop a condition, change the requested order or truncate
 a successful result to a service ceiling.
@@ -568,6 +643,8 @@ a successful result to a service ceiling.
 Read visible installed graph type descriptions.
 
 ```lumen!
+---: List the bead and relationship types you can see.
+---extern.cli.longHelp: Use bdp types to find a type before creating a bead.
 ---bdp.path: core/types
 readonly operation types() -> seq<rep<GraphType>>
 ```
@@ -580,6 +657,8 @@ installed BeadType and RelationshipType once, including abstract types.
 Read visible installed operation descriptions.
 
 ```lumen!
+---: List the actions you can discover.
+---extern.cli.longHelp: Use bdp operations to find an action and inspect its inputs before calling it.
 ---bdp.path: core/operations
 readonly operation operations() -> seq<rep<Operation>>
 ```
@@ -595,8 +674,16 @@ Keep page size and format in delivery controls.
 Read retained states of one local resource, including tombstones.
 
 ```lumen!
+---: Show the saved history of a bead, including when it was deleted.
+---extern.cli.longHelp: For example, bdp revisions --target notes/42 lists retained versions in commit order.
 ---bdp.path: core/revisions
-readonly operation revisions(target: unpinned<any>, after?: Cursor, limit?: integer) -> seq<Resource>
+readonly operation revisions(
+    ---: Give the bead ID without a revision to see its history.
+    target: unpinned<any>,
+    ---: Continue after the position returned by an earlier read.
+    after?: Cursor,
+    ---: Limit how many results to return.
+    limit?: integer) -> seq<Resource>
 ```
 
 Use [GET /{id}/-/revisions](../../protocol.lumen.md#s4-4). Encode the
@@ -609,8 +696,16 @@ snapshot. Preserve commit order and tombstones even for a deleted ID.
 Catch up with the scope log or follow it.
 
 ```lumen!
+---: List recent changes to beads or watch for new ones.
+---extern.cli.longHelp: By default read through the captured head. Try bdp changes --limit 10 to bound the result.
 ---bdp.path: core/changes
-readonly operation changes(epoch?: Epoch, after?: Ordinal, limit?: integer) -> stream<ChangeEvent>
+readonly operation changes(
+    ---: Identify the change log that supplied the position.
+    epoch?: Epoch,
+    ---: Continue after the position returned by an earlier read.
+    after?: Ordinal,
+    ---: Limit how many results to return.
+    limit?: integer) -> stream<ChangeEvent>
 ```
 
 Use [GET /-/changes](../../protocol.lumen.md#s4-5). Preserve omission of
@@ -625,8 +720,14 @@ adds a terminal Reply.
 Describe one invocation of the addressed operation.
 
 ```lumen!
+---: Run an action at its installed address.
+---extern.cli.longHelp: Use bdp call actions/new --arg type=Note to request a new note if that action is installed there.
 ---bdp.path: core/invoke
-operation invoke(target: unpinned<Operation>, request: Request) -> Reply
+operation invoke(
+    ---: Give the installed ID of the action to run.
+    target: unpinned<Operation>,
+    ---: Supply the arguments and controls for the addressed action.
+    request: Request) -> Reply
 ```
 
 ### Requirements
@@ -650,11 +751,18 @@ acquire this binding.
 
 ## export
 
-Read a whole-scope backup as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
+Read a whole-scope backup or partial current data transfer as one finite sequence of [ExportRecord](wire.lumen.md#exportrecord) values.
 
 ```lumen!
+---: Save a backup of the current state of the store.
+---extern.cli.longHelp: Use bdp export --history=true > backup.jsonl to include saved versions and deletions on a supporting service. Use bdp export --data-only > data.jsonl for current data without packages. This partial file requires matching installations for declared types. Do not combine with history.
 ---bdp.path: core/export
-readonly operation export(history?: bool) -> seq<ExportRecord>
+readonly operation export(
+    ---: Include retained versions and deletions in the backup.
+    history?: bool,
+    ---: Transfer current data without package definitions, installations or derived bindings and descriptors.
+    ---extern.cli.flag: data-only
+    dataOnly?: bool) -> seq<ExportRecord>
 ```
 
 ### Requirements
@@ -662,7 +770,9 @@ readonly operation export(history?: bool) -> seq<ExportRecord>
 #### [core-export-binding] Preserve the backup file
 
 Bind the installed Core member to [GET /-/export](../../protocol.lumen.md#s6-2).
-Pass an explicit history choice as the `history` query parameter. Use
+Pass explicit `history` and `dataOnly` choices as same-named query
+parameters. Reject two true values. Require the selected offer and
+verify the opening kind against the request. Use
 JSONL for file transfer or [pages](../../protocol.lumen.md#pages) for bounded delivery. If using continuation, keep the same snapshot and present
 one logical file. Verify its closing record and clean end before reporting
 success. Do not add a Call opening or terminal Reply.
@@ -673,8 +783,16 @@ Apply a [backup](../../protocol.lumen.md#s6-1) to this scope and return an
 [ImportReport](wire.lumen.md#importreport).
 
 ```lumen!
+---: Restore beads from a backup.
+---extern.cli.longHelp: By default import applies changes. Review the import report. Try bdp import --dry-run=true < backup.jsonl to check for conflicts without making changes. A data-only file selects its own mode. Check package requirements and ad hoc admission before restoring.
 ---bdp.path: core/import
-operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPolicy) -> ImportReport
+operation import(
+    ---: Supply the backup records in their original order.
+    records: seq<ExportRecord>,
+    ---: Set true to check the backup without applying it.
+    dryRun?: bool,
+    ---: Choose how to handle different values already in the store.
+    conflict?: ImportPolicy) -> ImportReport
 ```
 
 ### Requirements
@@ -682,6 +800,9 @@ operation import(records: seq<ExportRecord>, dryRun?: bool, conflict?: ImportPol
 #### [core-import-binding] Preserve import controls
 
 Bind the installed Core member to [POST /-/import](../../protocol.lumen.md#s6-3).
+Recognize [DataExportBegin](wire.lumen.md#dataexportbegin) from the file.
+Require data-only import support. Apply [Protocol §6.3](../../protocol.lumen.md#s6-3)
+whole-file preflight before any writes, then ordinary import atomicity.
 Send the original JSONL backup with supplied `dryRun` and `conflict`
 as query parameters on the initial request. For an advertised
 [segmented import](../../protocol.lumen.md#segmented-import), follow
@@ -748,7 +869,7 @@ every `precondition` clause to match. Mismatches give `revision-mismatch`
 and `precondition-failed` respectively.
 
 When either guard is supplied, return `resource-not-found` for a missing
-ID and `resource-erased` for a retired ID before comparison, with one
+ID and `resource-retired` for a retired ID before comparison, with one
 exception. A versioned upsert with only a revision guard can compare the
 current tombstone revision. A predicate always requires a live target.
 The guards apply only to the requested target.
@@ -761,9 +882,17 @@ available. Never use these distinctions to reveal a concealed resource.
 | Operation | Available ID | Live ID | Retired permanent ID |
 |---|---|---|---|
 | Create with exact ID | Create | 409 `identity-taken` | 409 `identity-taken` |
-| Update without upsert | 404 `resource-not-found` | Edit | 410 `resource-erased` |
+| Update without upsert | 404 `resource-not-found` | Edit | 410 `resource-retired` |
 | Update with upsert | Create | Edit | Revive |
-| Delete | 404 `resource-not-found` | Retire | 410 `resource-erased` |
+| Delete | 404 `resource-not-found` | Retire | 410 `resource-retired` |
+
+A namespace MAY prohibit caller-selected IDs independently of occupancy.
+Check this permission before disclosing availability. For an otherwise
+valid authorized exact-ID Create, return the same neutral 409
+`identity-taken` for visible, concealed and permanently retired occupants.
+Reveal no occupant facts, including its type, revision or retirement.
+This limited disclosure under [§3.8](../../protocol.lumen.md#s3-8)
+does not authorize reading the occupant.
 
 Follow [Call framing](../../protocol.lumen.md#s5-2). A refusal before
 dispatch is a bare Problem. When the executing operation discovers one
@@ -910,9 +1039,20 @@ internal create path as Core. Internal dispatch requires no extra request.
 Create a resource with the supplied type and initial values. The service returns the resulting representation, including assigned fields. See the [shared write rules](#writes).
 
 ```lumen!
+---: Create a bead with its initial values.
+---extern.cli.longHelp: For example, bdp create --type Note creates a note if that type permits an empty body. Read the assigned ID from the returned bead.
 ---bdp.path: core/create
-operation create(type: PathString, authority?: Authority | null,
-                 body?: any, metadata?: Metadata, requestedId?: RequestedId)
+operation create(
+    ---: Name the type of bead to create.
+    type: PathString,
+    ---: Identify the package that defines the type.
+    authority?: Authority | null,
+    ---: Supply the initial content of the bead.
+    body?: any,
+    ---: Supply additional information to store with the bead.
+    metadata?: Metadata,
+    ---: Supply an exact ID or a literal prefix for an assigned ID.
+    requestedId?: RequestedId)
   -> rep<any>
 ```
 
@@ -932,7 +1072,11 @@ type RequestedId {
 #### [write-create] Allocate the ID and validate the initial state
 
 Omit `requestedId` to delegate allocation. An exact request requires
-that ID. A prefix constrains service allocation. Create MUST fail on an occupied or retired
+that ID without fallback. For a prefix request, append a nonempty suffix
+to the literal nonempty decoded value to form a valid available ID.
+Never insert, trim or normalize a separator. For example, `xy_`,
+`parentid.`, `notes/` and `notes` can yield `xy_42`, `parentid.42`,
+`notes/42` and `notes42` respectively. Create MUST fail on an occupied or retired
 permanent ID. Use upsert for revival. After resolving the type, apply
 its effective [stored property defaults](../model/model.lumen.md#schema-values-check-the-declared-value)
 to absent properties before checking requiredness. For a record body
@@ -949,16 +1093,31 @@ one transformation of its own value. Omitted edits preserve existing values.
 
 ```lumen!
 ---extern.bdp.limits: UpdateLimits
+---: Change a bead while keeping fields you leave alone.
+---extern.cli.longHelp: Use bdp update notes/42 --if-revision r1 --set-property title=Draft to guard against intervening edits. On success inspect the updated bead.
 ---bdp.path: core/update
 operation update(
-                 ---extern.cli.positional: 0
-                 ---extern.cli.flag: target
-                 target: unpinned<any>, type?: PathString | null,
-                 authority?: Authority | null, body?: Edit<any>,
-                 metadata?: Edit<Metadata>,
-                 ---extern.cli.flag: if-revision
-                 ifRevision?: Rev,
-                 precondition?: Filter, upsert?: bool, ifAbsent?: bool)
+    ---: Give the ID of the bead to change.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: unpinned<any>,
+    ---: Choose a new type for the bead.
+    type?: PathString | null,
+    ---: Identify the package defining the replacement type.
+    authority?: Authority | null,
+    ---: Describe the changes to the bead content.
+    body?: Edit<any>,
+    ---: Describe changes to the information stored with the bead.
+    metadata?: Edit<Metadata>,
+    ---: Proceed only if the bead still has this revision.
+    ---extern.cli.flag: if-revision
+    ifRevision?: Rev,
+    ---: Proceed only if the bead matches every condition.
+    precondition?: Filter,
+    ---: Allow creation or revival if the bead is missing or deleted.
+    upsert?: bool,
+    ---: Proceed only if there is no live bead at this ID.
+    ifAbsent?: bool)
   -> rep<any>
 ```
 
@@ -1110,17 +1269,26 @@ Retire one target and handle declared dependents. Use a dry run to inspect the a
 
 ```lumen!
 ---extern.bdp.limits: DeleteLimits
+---: Preview which beads would be deleted.
+---extern.cli.longHelp: Review bdp delete notes/42 --output-format json first. Nothing changes by default. Check affected beads and cascade requirements. On supporting services copy outcome.value.affectedToken unchanged into token and run bdp delete notes/42 --dry-run=false --if-affected "$token" on the same scope and target. This guards membership only. Preserve --if-revision separately and add --cascade only to consent to required deletions. If membership changes stop and preview again. Without protection no token is issued and membership can change. Only --dry-run=false requests deletion here. Direct Call without dryRun requests deletion.
 ---bdp.path: core/delete
 operation delete(
-                 ---extern.cli.positional: 0
-                 ---extern.cli.flag: target
-                 target: unpinned<any>,
-                 ---extern.cli.flag: if-revision
-                 ifRevision?: Rev,
-                 precondition?: Filter, cascade?: bool,
-                 ifAffected?: string,
-                 ---extern.cli.default: true
-                 dryRun?: bool)
+    ---: Give the ID of the bead to delete.
+    ---extern.cli.positional: 0
+    ---extern.cli.flag: target
+    target: unpinned<any>,
+    ---: Proceed only if the bead still has this revision.
+    ---extern.cli.flag: if-revision
+    ifRevision?: Rev,
+    ---: Proceed only if the bead matches every condition.
+    precondition?: Filter,
+    ---: Allow deletion of dependents covered by the cascade policy.
+    cascade?: bool,
+    ---: Require the same set of beads as the preview. Copy its affectedToken unchanged.
+    ifAffected?: string,
+    ---: Set false to commit a projected preview. Direct Call defaults to execution.
+    ---extern.cli.default: true
+    dryRun?: bool)
   -> DeleteResult
 ```
 
@@ -1168,6 +1336,15 @@ the final affected set for both preview and commit. Managed links
 support only restriction. They never add dependents by themselves.
 A surviving restricted link blocks the entire operation even with
 cascade consent.
+
+For an authorized target, a surviving restriction gives the same neutral
+409 `referential-integrity` for visible, concealed or mixed restricting
+links. Do not identify blockers or imply that any are hidden. This holds
+even with consent. For a cascade, if any member cannot be disclosed or
+deleted, return a generic access refusal before revealing the affected
+set, its size, a consent hint or a token. Repeat both permission checks
+at commit, even after a successful preview with a matching token.
+Apply [§3.8](../../protocol.lumen.md#s3-8) to headers and replay as well.
 
 For both preview and commit, `affected` MUST start with the requested
 target, followed by each dependent exactly once in unspecified order.
@@ -1236,8 +1413,9 @@ These examples apply to higher-level adapters that combine several single-resour
   later inputs are skipped for earlier cascade and earlier target,
   respectively. A blocked root claims nothing. Preserve its proposed
   affected set when consent is missing.
-- The CLI sends `dryRun` explicitly, true for preview or in the absence of
-  force. Force alone grants neither cascade nor an orphan policy.
+- The CLI sends `dryRun` explicitly, true unless the user
+  supplies `--dry-run=false`. Follow the [CLI preview workflow](../../bdp-cli.lumen.md#6-typed-commands)
+  before a guarded commit. Confirmation never grants cascade consent.
 
 ### CLI examples
 
@@ -1257,8 +1435,8 @@ arguments independently of request metadata.
 | Change priority and replace metadata | Send a body merge and a separate metadata replacement. Preserve false, zero and null property values. |
 | Assign and remove properties together | Use one ordered JSON Patch relative to the body. Escape each pointer segment. Apply the same rule independently to metadata. |
 | Guard a change | Put the literal revision token in `ifRevision`. Use `precondition` only for predicates with equivalent semantics. |
-| Delete without confirmation or with explicit preview | Send `dryRun: true`, even if force accompanies the preview. |
-| Confirm a delete without cascade | Send `dryRun: false` and `cascade: false`. Force never supplies cascade consent. |
+| Delete without confirmation or with explicit preview | Send `dryRun: true`. |
+| Confirm a delete without cascade | Send `dryRun: false`. Omit `cascade` or send false. |
 
 A raw patch across the envelope or an operation with product-specific
 side effects may have no equivalent Core call. Reject an unsupported

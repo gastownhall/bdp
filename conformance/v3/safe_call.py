@@ -1,12 +1,15 @@
 """Offline RC8 HTTP examples. Exercise generated contracts, not a live service."""
 import json
 import re
+from decimal import Decimal
 from urllib.parse import unquote_plus, urlencode
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from grade import loads, need
+
+TRANSFER_INPUTS = ("sequence", "seq", "stream")
 
 
 def sensitive(parameter):
@@ -23,7 +26,20 @@ def reflected_sensitivity(parameter):
     return present, sensitive(parameter)
 
 
-def query(parameters, raw):
+def arguments_object(text):
+    def unique(pairs):
+        need(len(dict(pairs)) == len(pairs), "duplicate argument key")
+        return dict(pairs)
+
+    def invalid(value):
+        raise ValueError(value)
+
+    value = json.loads(text, object_pairs_hook=unique, parse_float=Decimal, parse_constant=invalid)
+    need(type(value) is dict, "arguments must be an object")
+    return value
+
+
+def query(parameters, raw, controls=None):
     """Decode form components once, then bind the resolved types used here."""
     def scalar(kind, text):
         if kind == "string":
@@ -39,11 +55,30 @@ def query(parameters, raw):
         raise ValueError("not a supported scalar")
 
     need(not re.search(r"%(?![0-9a-fA-F]{2})", raw), "query encoding")
-    args = {}
+    ordinary, options = [], {}
     for pair in raw.split("&") if raw else ():
         name, sep, value = pair.partition("=")
         name, value = unquote_plus(name, errors="strict"), unquote_plus(value, errors="strict")
-        need(sep and name in parameters and not name.startswith("bdp-"), "unexpected argument")
+        need(sep, "missing value")
+        if name.startswith("bdp-"):
+            need(name in ("bdp-args", "bdp-format", "bdp-page-size") and name not in options,
+                 "unknown or repeated control")
+            options[name] = value
+        else:
+            ordinary.append((name, value))
+    args = {}
+    if "bdp-args" in options:
+        need(not ordinary, "mixed forms")
+        args = arguments_object(options.pop("bdp-args"))
+        for name in args:
+            need(name in parameters, "unknown argument")
+            field = parameters[name]
+            need(not sensitive(field) and field["type"] not in TRANSFER_INPUTS,
+                 "input requires POST")
+    if controls is not None:
+        controls.update(options)
+    for name, value in ordinary:
+        need(name in parameters, "unexpected argument")
         param = parameters[name]
         need(not sensitive(param), "input requires POST")
         if param["type"] == "array":
@@ -59,16 +94,13 @@ def query(parameters, raw):
 
 
 def permits_get(op):
-    def compatible(name, field):
+    def compatible(field):
         marked = sensitive(field)
         if "default" in field or field.get("optional"):
             return True
-        if marked:
-            return False
-        item = field["items"] if field["type"] == "array" else field
-        return not name.startswith("bdp-") and item["type"] in ("string", "model.integer", "bool", "ref")
+        return not marked and field["type"] not in TRANSFER_INPUTS
 
-    return op.get("safe") is True and all(compatible(k, v) for k, v in op["parameters"].items())
+    return op.get("safe") is True and all(compatible(v) for v in op["parameters"].values())
 
 
 def check_string_formats(schema):
@@ -100,6 +132,21 @@ def check_string_formats(schema):
             need(dispatched == ([{"link": value}] * 2 if allowed else []), "string dispatch")
 
 
+def call_refusal(access, available, state, methods, method):
+    """Ordered fixture decision before decoding input. None continues to input checks."""
+    if access != "authorized":
+        return {"challenge": 401, "deny": 403, "conceal": 404}[access], ()
+    if not available:
+        return 501, ()
+    if state == "retired":
+        return 410, ()
+    if state == "missing" or not methods:
+        return 404, ()
+    if method not in methods:
+        return 405, methods
+    return None
+
+
 def check_calls(payload, catalog, owners, protocol):
     schema = json.loads(payload["set1.schema.json"])
     check_string_formats(schema)
@@ -116,27 +163,28 @@ def check_calls(payload, catalog, owners, protocol):
 
     def invoke(path, op, method, supplied, allowed=True, replacement=None):
         row = catalog[path]
-        if not allowed:
-            return 403
-        if (row["packageAuthority"], row["memberName"]) in fixed:
-            return 405
         if replacement:
             op = replacement
+        methods = ()
+        if (row["packageAuthority"], row["memberName"]) not in fixed:
+            methods = ("GET", "POST") if permits_get(op) else ("POST",)
+        refusal = call_refusal("authorized" if allowed else "deny", True, "live", methods, method)
+        if refusal:
+            return refusal[0]
         if method == "GET":
-            if not permits_get(op):
-                return 405
             try:
                 args = query(op["parameters"], supplied)
             except ValueError:
                 return 400
-        elif method == "POST":
+        else:
             validate("Request", supplied)
             args = {k: p["default"] for k, p in op["parameters"].items() if "default" in p}
             args.update(supplied["arguments"])
-        else:
-            return 405
         name = row["memberName"]
-        validate(name + ".arguments", args)
+        try:
+            validate(name + ".arguments", args)
+        except ValidationError:
+            return 400
         if name == "show":
             ref = args["target"]
             if ref["id"] != "issues/42" or ref.get("rev") not in (None, "r7", "end"):
@@ -187,12 +235,16 @@ def check_calls(payload, catalog, owners, protocol):
         for method in ("GET", "POST"):
             before = len(calls)
             need(invoke("core/" + member, core[member], method, "", allowed=False) == 403, member)
-            need(invoke("core/" + member, core[member], method, "") == 405, member)
+            need(invoke("core/" + member, core[member], method, "") == 404, member)
             need(len(calls) == before, "specialized member dispatched")
-    for param in ["stream", "sequence", "selector", "any"]:
+    for param in ["selector", "any"]:
+        need(permits_get(dict(show, parameters={"x": {"type": param}})), param)
+    for param in TRANSFER_INPUTS:
         need(not permits_get(dict(show, parameters={"x": {"type": param}})), param)
     reserved = {"bdp-format": {"type": "string"}}
-    need(not permits_get(dict(show, parameters=reserved)), "reserved required")
+    need(permits_get(dict(show, parameters=reserved)), "object can carry a reserved name")
+    need(query(reserved, urlencode({"bdp-args": '{"bdp-format":"data"}'})) ==
+         {"bdp-format": "data"}, "control confused with argument")
     reserved["bdp-format"]["optional"] = True
     need(permits_get(dict(show, parameters=reserved)), "reserved optional")
     for method in ("HEAD", "PUT", "DELETE"):
@@ -204,11 +256,16 @@ def check_calls(payload, catalog, owners, protocol):
     need(invoke("core/show", show, "GET", pin, allowed=False) == 403, "access")
     need(invoke("core/show", show, "GET", pin, replacement=forget) == 405, "rebound writer")
 
-    def client(op, args, private=False):
+    def client(op, args, private=False, oversized=False, **context):
         # Choose before encoding. An attempted GET would expose the value
         # even if the service refused it.
-        if private or not permits_get(op) or any(sensitive(op["parameters"][k]) for k in args):
-            return "POST", "", {"arguments": args}
+        if (private or oversized or context or not permits_get(op)
+                or any(sensitive(op["parameters"][k]) or op["parameters"][k]["type"] in
+                       TRANSFER_INPUTS for k in args)):
+            return "POST", "", {"arguments": args, **context}
+        if any(k.startswith("bdp-") or v is None or isinstance(v, (list, dict))
+               for k, v in args.items()):
+            return "GET", urlencode({"bdp-args": json.dumps(args)}), None
         return "GET", urlencode({k: json.dumps(v) if type(v) is bool else v
                                  for k, v in args.items()}), None
 
@@ -224,7 +281,8 @@ def check_calls(payload, catalog, owners, protocol):
         for raw in ("", "limit="):
             need(invoke("core/list", required, "GET", raw) == 405, "GET unavailable")
         for operation in (optional, defaulted):
-            for raw in ("limit=", "%6Cimit=8", "limit=8&limit=8"):
+            for raw in ("limit=", "%6Cimit=8", "limit=8&limit=8",
+                        urlencode({"bdp-args": '{"limit":8}'})):
                 need(invoke("core/list", operation, "GET", raw) == 400, "marked input in query")
         need(len(calls) == before, "refusal dispatched")
         for operation, effective in [(optional, {}), (defaulted, {"limit": 8})]:
@@ -253,6 +311,36 @@ def check_calls(payload, catalog, owners, protocol):
         need(get == post["outcome"] and calls[-2][2] == args, "binding disagreement")
 
     listing = core["list"]
+    structured = {"where": [], "sort": [], "select": {"include": []}}
+    method, search, body = client(listing, structured)
+    need(method == "GET" and search.startswith("bdp-args=") and body is None, "object client")
+    for options in ({"oversized": True}, {"private": True}, {"provenance": {}},
+                    {"calledBy": "p1"}, {"idempotencyKey": "key"}):
+        need(client(listing, structured, **options)[:2] == ("POST", ""), "URL exposure")
+    for kind in TRANSFER_INPUTS:
+        op = dict(listing, parameters={"x": {"type": kind, "optional": True}})
+        need(client(op, {"x": []})[:2] == ("POST", ""), "transfer input exposed")
+        need(invoke("core/list", op, "GET", urlencode({"bdp-args": '{"x":[]}'})) == 400,
+             "transfer input dispatched")
+    for path, operation, args in [
+        ("core/list", listing, structured),
+        ("core/show", show, {"target": {"id": "issues/42"}, "select": {}}),
+    ]:
+        raw = urlencode({"bdp-args": json.dumps(args)})
+        get = invoke(path, operation, "GET", raw)
+        post = invoke(path, operation, "POST", {"arguments": args})
+        need(get == post["outcome"] and calls[-2][2] == calls[-1][2], "structured parity")
+    before = len(calls)
+    need(invoke("core/list", listing, "GET", "bdp-args=%", allowed=False) == 403, "disclosure")
+    need(invoke("core/list", listing, "GET", search, replacement=forget) == 405, "rebound")
+    hidden = dict(listing, parameters={**listing["parameters"],
+                  "where": {**listing["parameters"]["where"], "metadata": {"sensitive": True}}})
+    need(invoke("core/list", listing, "GET", search, replacement=hidden) == 400, "stale sensitivity")
+    need(invoke("core/list", listing, "GET", search, replacement=show) == 400, "stale signature")
+    for invalid in ({"limit": "2"}, {"includeSystem": None}, {"sort": [{}]}, {"arguments": {}}):
+        need(invoke("core/list", listing, "GET", urlencode({"bdp-args": json.dumps(invalid)}))
+             == invoke("core/list", listing, "POST", {"arguments": invalid}) == 400, "validation")
+    need(len(calls) == before, "invalid structured dispatch")
     for value in (None, False, True):
         args = {"limit": 8}
         raw = "limit=8"

@@ -6,13 +6,13 @@
 const assert = require("node:assert/strict");
 
 const nonempty = (s) => typeof s === "string" && s.length > 0;
-function path(id) {
+function path(id, error = "inventory") {
   if (
     !nonempty(id) ||
     id.includes("@") ||
     id.split("/").some((part) => ["", ".", "..", "-"].includes(part))
   )
-    throw Error("inventory");
+    throw Error(error);
   return id.split("/").map(encodeURIComponent).join("/");
 }
 const core = "urn:example:core";
@@ -103,14 +103,37 @@ module.exports = () => {
       }
       const invoke = () => {
         const route = choose(request, discover);
-        const args = request.args ?? {};
+        const args = { ...request.args };
+        if (request.verb === "list") {
+          const maximum =
+            route === "intrinsic" ? request.intrinsicMaximum : request.installedMaximum;
+          if (args.limit > maximum || (request.afterId !== undefined && !request.scan))
+            throw Error("unsupported");
+          if (request.afterId !== undefined) path(request.afterId, "unsupported");
+          if (request.scan) {
+            if (args.sort) throw Error("unsupported");
+            if (route === "intrinsic") {
+              args.orderById = true;
+              if (request.afterId !== undefined) args.afterId = request.afterId;
+            } else {
+              const field = ["id", "id"];
+              args.sort = [{ field, direction: "asc" }];
+              if (request.afterId !== undefined)
+                args.where = [
+                  ...(args.where ?? []),
+                  { kind: "compare", field, op: "gt", value: request.afterId },
+                ];
+            }
+          }
+        }
         const operand = request.target ?? target;
         if (route === "native") requests.push(["native", request.argv]);
         else if (route === "intrinsic") {
           if (request.verb === "list") {
             const url = new URL("-/list", base);
             for (const [name, value] of Object.entries(args)) {
-              if (!["limit", "includeSystem"].includes(name)) throw Error("unsupported");
+              if (!["limit", "includeSystem", "orderById", "afterId"].includes(name))
+                throw Error("unsupported");
               url.searchParams.set(name, value);
             }
             requests.push(["GET", url.href]);
@@ -161,6 +184,46 @@ module.exports = () => {
       ],
     );
     run(projected, [[list]], ["POST", listCall[1], { arguments: selected }]);
+    const scan = {
+      ...standard,
+      scan: true,
+      args: { limit: 2 },
+      intrinsicMaximum: 2,
+      installedMaximum: 1,
+    };
+    run(scan, [[]], ["GET", listGet[1] + "?limit=2&orderById=true"]);
+    const later = { ...scan, afterId: "notes/2" };
+    const resumed = ["GET", listGet[1] + "?limit=2&orderById=true&afterId=notes%2F2"];
+    run(later, [[]], resumed, { status: 422, code: "limit-exceeded" });
+    run(later, [[list]], "unsupported");
+    run({ ...later, scan: false }, [[]], "unsupported");
+    for (const items of [[], [list]]) {
+      const options = { ...scan, installedMaximum: 2 };
+      for (const afterId of ["", "a/", "a/../b", "a/-", "@", "notes/2@r7"])
+        run({ ...options, afterId }, [items], "unsupported");
+      run({ ...options, scan: false, afterId: "a" }, [items], "unsupported");
+      run({ ...options, args: { sort: [{ field: ["body", "date"] }] } }, [items], "unsupported");
+    }
+    run(
+      { ...scan, afterId: "notes/%40" },
+      [[]],
+      ["GET", listGet[1] + "?limit=2&orderById=true&afterId=notes%2F%2540"],
+    );
+    run(
+      { ...later, installedMaximum: 2 },
+      [[list]],
+      [
+        "POST",
+        listCall[1],
+        {
+          arguments: {
+            limit: 2,
+            sort: [{ field: ["id", "id"], direction: "asc" }],
+            where: [{ kind: "compare", field: ["id", "id"], op: "gt", value: "notes/2" }],
+          },
+        },
+      ],
+    );
     for (const limit of [0, 8]) {
       const request = { ...standard, equivalent: true, args: { limit } };
       for (const items of [[], [list]])

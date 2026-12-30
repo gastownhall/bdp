@@ -10,7 +10,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-VERSION = "0.2.3-rc.8.1.1"
+VERSION = "0.2.3-rc.8.1.2"
 MEMBER = "actions/rename"
 CALL = f"/{MEMBER}/-/call"
 STRING = {"kind": "scalar", "of": "string"}
@@ -96,7 +96,16 @@ def diagnostic(raw):
     """Allow plain diagnostics but no second structured result or embedded object."""
     text = raw.decode(errors="replace")
     decoder = json.JSONDecoder()
+    end = 0
     for i, char in enumerate(text):
+        if i < end:
+            continue
+        if char == '"':
+            try:
+                _, end = decoder.raw_decode(text, i)
+            except ValueError:
+                pass
+            continue
         if char in "{[":
             try:
                 decoder.raw_decode(text, i)

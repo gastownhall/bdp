@@ -47,8 +47,9 @@ function featureLines(intrinsics) {
   return Object.entries(intrinsics).map(([name, options]) => {
     const label = name[0].toUpperCase() + name.slice(1);
     const details = [];
-    if (Object.hasOwn(options, "maxLimit"))
-      details.push(`${name === "list" ? "positive " : ""}limit up to ${options.maxLimit}`);
+    if (Object.hasOwn(options, "maxLimit")) details.push(`limit up to ${options.maxLimit}`);
+    if (Object.hasOwn(options, "maxResultSize"))
+      details.push(`up to ${options.maxResultSize} matches per result`);
     if (Object.hasOwn(options, "sse"))
       details.push(options.sse ? "SSE supported" : "SSE unsupported");
     return `- ${label}${details.length ? ` (${details.join(", ")})` : ""}`;
@@ -128,8 +129,8 @@ module.exports = (protocol) => {
     ]);
   }
   const rule = section("s4-1").split("###### [discovery-version]")[1].split("######")[0];
-  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8.1.1");
-  assert.equal(root.version, "0.2.3-rc.8.1.1");
+  assert.equal(rule.match(/MUST be\s+`([^`]+)`/)[1], "0.2.3-rc.8.1.3");
+  assert.equal(root.version, "0.2.3-rc.8.1.3");
   assert.ok(
     example("s4-1", "http")
       .split("\n")
@@ -222,7 +223,7 @@ module.exports = (protocol) => {
   }
   const size = Math.min(400, caps.pages.maxPageSize);
   const deliveries = [];
-  assert.ok(size > 0 && caps.intrinsics.list.maxLimit >= 250);
+  assert.ok(size > 0 && caps.intrinsics.list.maxResultSize >= 250);
   for (let left = 250; left > 0; left -= size) deliveries.push(Math.min(left, size));
   assert.deepEqual(deliveries, [100, 100, 50]);
   const features = example("s7-1");

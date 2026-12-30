@@ -11,6 +11,41 @@ from rc7 import ROOT, build, selectors, sources
 
 
 class ProviderExamples(unittest.TestCase):
+    def test_tuple_distribution(self):
+        from jsonschema import Draft202012Validator
+        from projection import Projection
+        from memory import installed
+
+        text = (ROOT / "specs/src/packages/model/distribution.lumen.md").read_text()
+        snippet = text.split("A fixed tuple such as", 1)[1].split("```yaml", 1)[1].split("```", 1)[0]
+        node = yaml.safe_load(snippet)
+        types = {"integer": {"type": "number", "multipleOf": 1}, "Triple": node}
+        defs = Projection({"model": {"beadSchemas": types}}).compile()[0]["$defs"]
+        triple = defs["model.Triple"]
+        self.assertEqual(triple["prefixItems"], [{"$ref": "#/$defs/model.integer"},
+                                                {"type": "boolean"}, {"type": "string"}])
+        accepts = Draft202012Validator({"$defs": defs, **triple}).is_valid
+        self.assertTrue(accepts([7, True, "x"]))
+        for invalid in ([True, 7, "x"], [7.5, True, "x"], [7, True], [7, True, "x", None]):
+            self.assertFalse(accepts(invalid))
+        for invalid in (dict(node, elements=[]), dict(node, minItems=1)):
+            with self.assertRaisesRegex(ValueError, "tuple"):
+                Projection({"model": {"beadSchemas": {"Triple": invalid}}}).compile()
+
+        docs = {"model": {"authority": "urn:model", "beadSchemas": {
+                    "BeadSchema": {"arms": {"never": {}, "tuple": {}}}}},
+                "memory": {"authority": "urn:memory", "version": "1", "imports": {}, "$metadata": {},
+                           "beadTypes": {"Probe": {"refines": "model.Bead", "properties": {"x": node}}}}}
+        defs["memory.Probe"] = {"type": "object", "properties": {"x": triple},
+                                "additionalProperties": False}
+        body = installed(docs, defs, {})[1]["body"]["bodySchema"]
+        value = body["properties"][0]["type"]
+        self.assertEqual(value["kind"], "tuple")
+        self.assertEqual([e["of"] for e in value["elements"]], ["integer", "bool", "string"])
+        triple["minItems"] = 2
+        with self.assertRaisesRegex(ValueError, "unsupported tuple"):
+            installed(docs, defs, {})
+
     def test_typed_rest_refinement(self):
         from jsonschema import Draft202012Validator
         from projection import Projection
@@ -454,24 +489,32 @@ class Model(unittest.TestCase):
             _, descriptor = installed(docs, {"memory.Example": schema}, {})
             return descriptor["body"]["bodySchema"]
 
+        docs["model"]["beadSchemas"] = {"BeadSchema": {"arms": {"never": {}, "tuple": {}}}}
         self.assertEqual(reflect(), record)
         fields["translations"] = {"access": "readonly", "$metadata": {"description": "Localized titles."}}
         dictionary = {"type": "object", "additionalProperties": {"type": "string"}}
         schema["properties"]["translations"] = dictionary
         record["properties"].append(extra)
+        self.assertEqual(reflect(), record)
+
+        # The historical profile retains its embedded dictionary and closed flag.
+        del docs["model"]["beadSchemas"]
         result = reflect()
+        legacy = result["properties"][-1]["type"]
+        self.assertEqual(legacy["kind"], "json-type")
+        record["properties"][-1]["type"] = legacy
+        self.assertEqual(result, dict(record, open=False))
         self.assertEqual(json.loads(result["properties"][-1]["type"]["jsonSchema"]["text"]), dictionary)
-        self.assertEqual(result, record)
         dictionary["additionalProperties"] = {"$ref": "#/$defs/external"}
         with self.assertRaisesRegex(ValueError, "reference resolution"):
             reflect()
 
-    def test_explicit_universal_parameters(self):
+    def test_projected_parameter_bindings(self):
         files = build(ROOT)
         for package, operation, order, name, flag, typ in (
-            ("core", "show", "target select", "select", "select", "selector"),
-            ("core", "list", "where sort limit select includeSystem", "select", "select", "selector"),
-            ("stdlib", "query", "where sort select limit", "select", "select", "core.selector"),
+            ("core", "show", "target select", "select", None, "selector"),
+            ("core", "list", "where sort limit select includeSystem", "select", None, "selector"),
+            ("stdlib", "query", "where sort select limit", "select", None, "core.selector"),
             ("core", "update", "target type authority body metadata ifRevision precondition upsert ifAbsent",
              "ifRevision", "if-revision", "model.Rev"),
             ("core", "delete", "target ifRevision precondition cascade ifAffected dryRun",
@@ -482,7 +525,10 @@ class Model(unittest.TestCase):
                 params = doc["operations"][operation]["parameters"]
                 self.assertEqual(list(params), order.split())
                 field = params[name]
-                self.assertEqual(field["$metadata"]["extern.cli"], {"flag": flag})
+                if flag is None:
+                    self.assertNotIn("extern.cli", field.get("$metadata", {}))
+                else:
+                    self.assertEqual(field["$metadata"]["extern.cli"], {"flag": flag})
                 self.assertEqual(field["type"], typ)
                 self.assertIs(field["optional"], True)
                 self.assertNotIn("default", field)
@@ -492,6 +538,98 @@ class Model(unittest.TestCase):
         self.assertIs(system["optional"], True)
         self.assertIs(system["default"], False)
         self.assertEqual(system["$metadata"]["extern.cli"], {"flag": "include-system"})
+
+    def test_core_published_help(self):
+        from copy import deepcopy
+
+        ops = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
+        self.assertEqual(set(ops), set("show list types operations revisions changes invoke "
+                                       "export import create update delete".split()))
+        source = (ROOT / "specs/src/packages/core/core.lumen.md").read_text()
+
+        def check(name, op):
+            short = op.get("about", "")
+            long = op.get("$metadata", {}).get("extern.cli", {}).get("longHelp", "")
+            command = "call" if name == "invoke" else name
+            if not (short.strip() and len(short.splitlines()) == 1 and len(short) < len(long)
+                    and f"bdp {command}" in long):
+                raise ValueError("missing or incomplete command help")
+            for param in op["parameters"].values():
+                if not param.get("$metadata", {}).get("description", "").strip():
+                    raise ValueError("missing parameter help")
+            return short, long
+
+        for name, op in ops.items():
+            short, long = check(name, op)
+            self.assertIn(f"---: {short}\n---extern.cli.longHelp: {long}\n---bdp.path: core/{name}\n", source)
+            for key in ("about", "$metadata"):
+                bad = deepcopy(op)
+                del bad[key]
+                with self.assertRaises(ValueError):
+                    check(name, bad)
+            for param in op["parameters"]:
+                bad = deepcopy(op)
+                del bad["parameters"][param]["$metadata"]["description"]
+                with self.assertRaises(ValueError):
+                    check(name, bad)
+
+        data = ops["export"]["parameters"]["dataOnly"]
+        self.assertTrue(data["optional"])
+        self.assertEqual(data["$metadata"]["extern.cli"], {"flag": "data-only"})
+        self.assertIn("--data-only", check("export", ops["export"])[1])
+        self.assertIn("data-only", check("import", ops["import"])[1])
+        short, long = check("delete", ops["delete"])
+        self.assertIn("Preview", short)
+        for term in ("--output-format json", "outcome.value.affectedToken",
+                     '--dry-run=false --if-affected "$token"', "--if-revision", "--cascade",
+                     "membership changes", "no token is issued", "Direct Call"):
+            self.assertIn(term, long)
+
+        # Normalize only presentation whitespace outside the authored sections.
+        # The fixture offers the same binding at the root and under core.
+        def page(name, listing, sections, path, protected=True):
+            short, detail = check(name, ops[name])
+            if name == "delete" and not protected:
+                detail = ("Nothing changes by default. No token is issued. Membership can change. "
+                          "Only --dry-run=false requests deletion here.")
+            detail = detail.replace("bdp " + ("call" if name == "invoke" else name), path)
+            if listing != short or sections[:3] != [short, detail, "Usage: " + path]:
+                raise ValueError("help text or order")
+            params = ops[name]["parameters"]
+            expected = {k: v["$metadata"]["description"] for k, v in params.items()
+                        if protected or k != "ifAffected"}
+            if sections[3:] != [expected]:
+                raise ValueError("parameter coverage")
+
+        # Exercise the published bytes independently of the fresh source build.
+        for profile in ("set1", "combined"):
+            package = ROOT / "specs/generated" / profile / "core.yaml"
+            compiled = yaml.safe_load(package.read_bytes())["operations"]
+            self.assertEqual(set(compiled), set(ops))
+            self.assertEqual(compiled["show"]["parameters"]["target"]["$metadata"]["description"],
+                             "Give the ID of the bead to read.")
+            for name, op in compiled.items():
+                short, detail = check(name, op)
+                self.assertNotEqual(short, detail)
+                self.assertEqual((short, detail), check(name, ops[name]))
+                command = "call" if name == "invoke" else name
+                for prefix in ("bdp ", "bdp core "):
+                    path = prefix + command
+                    descriptions = {k: v["$metadata"]["description"] for k, v in op["parameters"].items()}
+                    sections = [short, detail.replace("bdp " + command, path), "Usage: " + path, descriptions]
+                    page(name, short, sections, path)
+                    with self.assertRaises(ValueError):
+                        page(name, detail, sections, path)
+                    for i in range(len(sections)):
+                        with self.assertRaises(ValueError):
+                            page(name, short, sections[:i] + sections[i+1:], path)
+                    if name == "delete":
+                        with self.assertRaises(ValueError):
+                            page(name, short, sections, path, False)
+                        del descriptions["ifAffected"]
+                        sections[1] = ("Nothing changes by default. No token is issued. Membership can change. "
+                                       "Only --dry-run=false requests deletion here.")
+                        page(name, short, sections, path, False)
 
     def test_core_cli_operands_and_preview(self):
         operations = yaml.safe_load(build(ROOT)["core.yaml"])["operations"]
@@ -602,6 +740,46 @@ class Model(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual([validator.is_valid({"id": "a", **extra})
                                   for extra in ({}, {"rev": "r7"}, {"rev": None})], expected)
+
+    def test_data_only_binding(self):
+        from jsonschema import Draft202012Validator
+
+        defs = json.loads(build(ROOT)["set1.schema.json"])["$defs"]
+
+        def accepts(name, value):
+            return Draft202012Validator(
+                {"$defs": defs, "$ref": "#/$defs/core." + name}
+            ).is_valid(value)
+
+        self.assertTrue(accepts("export.arguments", {"dataOnly": True}))
+        self.assertFalse(accepts("export.arguments", {"dataOnly": "true"}))
+        offers = defs["core.IntrinsicCapabilities"]["properties"]
+        for direction in ("export", "import"):
+            self.assertEqual(offers[direction]["properties"]["dataOnly"], {"type": "boolean"})
+
+            self.assertEqual(offers[direction]["properties"]["dataOnlyLimits"],
+                             {"$ref": "#/$defs/core.DataOnlyLimits"})
+        for key in ("maxPackages", "maxRecords", "maxBytes"):
+            self.assertTrue(accepts("DataOnlyLimits", {key: 1}))
+            for invalid in (0, -1, True, "1"):
+                self.assertFalse(accepts("DataOnlyLimits", {key: invalid}))
+        self.assertTrue(accepts("DataOnlyLimits", {}))
+        self.assertNotIn("dataOnly", defs["core.import.arguments"]["properties"])
+
+        cut = dict(scope="https://source.example/", cursor="cut")
+        whole = dict(cut, kind="export-begin")
+        partial = dict(cut, kind="data-export-begin")
+        package = dict(authority="urn:a", definitionAuthority="urn:d", version="1.0.0",
+                       documentSha256="a" * 64, imports={})
+        for binding in ("export.responseItem", "import.requestItem"):
+            for good in (whole, dict(whole, history=True), dict(partial, requirements=[]),
+                         dict(partial, requirements=[package])):
+                self.assertTrue(accepts(binding, good), (binding, good))
+            for bad in (partial, dict(partial, metadata={"requirements": []}),
+                        dict(partial, history=False, requirements=[]),
+                        dict(whole, requirements=[]), dict(partial, requirements=[{}]),
+                        dict(partial, requirements=[dict(package, documentSha256="ABC")])):
+                self.assertFalse(accepts(binding, bad), (binding, bad))
 
     def test_active_packages(self):
         files = build(ROOT)

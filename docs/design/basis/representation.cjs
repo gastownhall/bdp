@@ -36,7 +36,6 @@ module.exports = (validate, named) => {
   const value = { id, type: named.id.memberName, authority: named.id.authority, body };
   const record = {
     kind: "record",
-    open: false,
     properties: Object.keys(value).map((name) => ({ name, required: true, type: { kind: "any" } })),
   };
   const documents = [];

@@ -29,7 +29,7 @@ def validate(document, route, rows):
         raise ValueError(f"{route} {error.json_path} violates {error.validator} at {error.schema_path}")
 
 
-VERSION = "0.2.3-rc.8.1.1"
+VERSION = "0.2.3-rc.8.1.3"
 
 
 def verify(document):
@@ -52,29 +52,42 @@ def probe(base, negative, profile):
         raise ValueError("expected a loopback URL with port and root or /v-bdp mount")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        (work / "bindings.json").write_text("{}")
+        authority = json.loads((BUNDLE.parent / profile / "manifest.json").read_bytes())["authorities"]["core"]
+        bindings = json.dumps({"core/list": {"id": "actions/42", "authority": authority}})
+        (work / "bindings.json").write_text(bindings)
         (work / "target.ts").write_text("export const base = " + json.dumps(base) + ";")
         shutil.copy(HERE / "probe.ts", work)
         shutil.copy(HERE / "segments.ts", work)
+        shutil.copy(HERE / "structured.ts", work)
+        src = HERE.parents[1] / "specs/src"
+        example, = re.findall(r"`\?(bdp-args=[^`]+)`", (src / "protocol.lumen.md").read_text())
+        windows = re.findall(r"^GET (/(?:blog/)?actions/42/-/call\?bdp-args=\S+) HTTP",
+                             (src / "packages/core/core.lumen.md").read_text(), re.M)
+        (work / "examples.ts").write_text(
+            f"export const example = {json.dumps(example)};\nexport const windows = {json.dumps(windows)};")
         emit = [
             sys.executable, "-B", HERE.parents[1] / "scripts/run-lumen.py", "openapi", BUNDLE.parent / profile,
-            "--rc811-manifest", pin,
+            "--rc813-manifest", pin, "--protocol", HERE.parents[1] / "specs/src/protocol.lumen.md",
             "--bindings", "bindings.json", "--server", base, "-o", "service.json",
         ]
         if negative:
+            prior = emit.copy()
+            prior[prior.index("--rc813-manifest")] = "--rc812-manifest"
+            bad = subprocess.run(prior, cwd=work, capture_output=True, text=True)
+            if not bad.returncode or "unexpected Protocol wire version" not in bad.stderr:
+                raise RuntimeError("expected previous selector to reject current Protocol")
             stale = emit.copy()
-            stale[stale.index("--rc811-manifest") + 1] = "0" * 64
+            stale[stale.index("--rc813-manifest") + 1] = "0" * 64
             bad = subprocess.run(stale, cwd=work, capture_output=True, text=True)
             if not bad.returncode or "digest mismatch" not in bad.stderr:
                 raise RuntimeError("expected stale manifest refusal")
             for name in ("core/show", "core/invoke"):
-                authority = json.loads((BUNDLE.parent / profile / "manifest.json").read_bytes())["authorities"]["core"]
                 row = {"id": "actions/42", "authority": authority if name == "core/invoke" else "urn:example:stale"}
                 (work / "bindings.json").write_text(json.dumps({name: row}))
                 bad = subprocess.run(emit, cwd=work, capture_output=True, text=True)
                 if not bad.returncode or "wrong transport or authority: " + name not in bad.stderr:
                     raise RuntimeError("expected binding refusal for " + name)
-            (work / "bindings.json").write_text("{}")
+            (work / "bindings.json").write_text(bindings)
         subprocess.run(emit, cwd=work, check=True)
         doc = work / "service.json"
         document = json.loads(doc.read_bytes())
@@ -83,7 +96,7 @@ def probe(base, negative, profile):
             old = json.loads(doc.read_bytes())
             header, = [p for p in old["paths"]["/-/list"]["get"]["parameters"]
                        if p["name"] == "BDP-Version"]
-            header["schema"]["const"] = "0.2.3-rc.8.1"
+            header["schema"]["const"] = "0.2.3-rc.8.1.2"
             try:
                 verify(old)
             except ValueError as error:

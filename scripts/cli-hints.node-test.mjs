@@ -2,7 +2,7 @@
  * Guard for the CLI hints in the generated callables (`scripts/lumen-to-callables.py`, bdp#699).
  *
  * Hints sit where bdp-cli §6.1 puts them (bdp#873, Donna 2026-12-11). An operation's own hints are
- * on its Operation bead's `metadata.extern.cli`: `name`, `aliases`, `hidden`, `modeOf`, and `mount`
+ * on its Operation bead's `metadata.extern.cli`: `name`, `aliases`, `hidden`, `longHelp`, `modeOf`, and `mount`
  * (from the package front matter). A parameter's are on that parameter's own
  * `metadata.extern.cli`, in the catalog entry's `parameters` list.
  *
@@ -233,7 +233,7 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   writeFileSync(
     path.join(dir, "p.lumen"),
     op(
-      '/// extern.cli.name: "dep add"\n/// extern.cli.aliases: [save, refs/add, /p/link, /link]\n',
+      '/// extern.cli.name: "dep add"\n/// extern.cli.longHelp: Run dep add to add a dependency.\n/// extern.cli.aliases: [save, refs/add, /p/link, /link]\n',
       "    /// extern.cli.positional: 0\n    id: string,\n    /// extern.cli.short: p\n    /// extern.cli.default: 2\n    priority?: integer { 0..4 },\n    /// extern.cli.flag: dry-run\n    /// extern.cli.default: false\n    dryRun?: bool",
     ),
   );
@@ -247,7 +247,12 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   const [c] = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")).callables;
   assert.deepEqual(c.metadata, {
     extern: {
-      cli: { name: "dep add", aliases: ["save", "refs/add", "/p/link", "/link"], mount: "/p" },
+      cli: {
+        name: "dep add",
+        longHelp: "Run dep add to add a dependency.",
+        aliases: ["save", "refs/add", "/p/link", "/link"],
+        mount: "/p",
+      },
     },
   });
   assert.deepEqual(paramHints(c), {
@@ -291,6 +296,14 @@ test("the generator refuses a field default that does not type-check", () => {
 });
 
 for (const [label, hints, params, message] of [
+  ["boolean long help", "/// extern.cli.longHelp: true\n", "    id: string", /nonempty string/],
+  ["blank long help", '/// extern.cli.longHelp: " "\n', "    id: string", /nonempty string/],
+  [
+    "parameter long help",
+    "",
+    "    /// extern.cli.longHelp: Wrong\n    id: string",
+    /not a parameter hint/,
+  ],
   [
     "an unknown operation hint",
     "/// extern.cli.mount: /x\n",
@@ -1356,5 +1369,30 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
       if (key === "late") assert.deepEqual(reply.outcome, { kind: "failure", error: "stopped" });
       else if (format !== "json") assert.deepEqual(reply.outcome, { kind: "success", value: null });
     }
+  }
+});
+
+test("Core parameter descriptions preserve the five additional operation signatures", async () => {
+  const { default: finiteCore } = await import("./set1/finite-core.cjs");
+  const source = execFileSync(
+    "python3",
+    [
+      path.join(root, "scripts/lumen-md-extract.py"),
+      "--attrs",
+      "--markers",
+      path.join(root, "specs/src/packages/core/core.lumen.md"),
+    ],
+    { encoding: "utf8" },
+  );
+  const finite = finiteCore(source);
+  assert.doesNotMatch(finite, /^readonly operation revisions\(/m);
+  for (const [before, after] of [
+    ["readonly operation revisions(", "operation revisions("],
+    ["epoch?: Epoch", "epoch: Epoch"],
+    ["request: Request", "request: any"],
+    ["stream<ChangeEvent>", "seq<ChangeEvent>"],
+    ["bdp.path: core/types", "bdp.path: core/other"],
+  ]) {
+    assert.throws(() => finiteCore(source.replaceAll(before, after)), { name: "AssertionError" });
   }
 });
