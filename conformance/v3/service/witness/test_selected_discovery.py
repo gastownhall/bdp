@@ -276,6 +276,20 @@ class DeclaredBodies(unittest.TestCase):
         self.record["additionalProperties"] = {"kind": "never"}
         self.assertEqual(self.check_body(dict(self.body, other=1))["declared"]["path"], "/other")
 
+    def test_intermediate_omission(self):
+        mid = ("urn:example:inventory", "BaseStock")
+        leaf = self.catalog[self.child]
+        parent = leaf["refines"]["id"]
+        self.catalog[mid] = dict(leaf, memberName=mid[1], bodySchema={"kind": "record", "properties": []})
+        link = {"authority": mid[0], "memberName": mid[1]}
+        leaf.update(refines={"kind": "type-ref", "id": link}, supertypes=[link, parent])
+        sample = ("row", self.child, self.body)
+        def result():
+            return next(observations(self.bundle, self.root, self.catalog, {}, [sample]))["declared"]
+        self.assertEqual(result()["status"], "blocked")
+        self.catalog[mid]["bodySchema"] = self.catalog[self.root]["bodySchema"]
+        self.assertEqual(result()["status"], "consistent")
+
     def test_incomplete(self):
         self.record["properties"].pop(0)
         self.assertEqual(self.check_body(self.body)["declared"]["status"], "blocked")

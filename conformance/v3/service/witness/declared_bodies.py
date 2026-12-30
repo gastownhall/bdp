@@ -1,5 +1,7 @@
 """Offline whole-body contrasts for a bounded subset of reflected BeadTypes.
 
+A consistent result covers body shape only. It does not establish the validity
+of defaults, display selectors, access rules or other declaration metadata.
 Inputs are decoded JSON. The caller supplies the independently selected bundle,
 Model root identity and two separate maps keyed by (authority, memberName).
 Samples are (resource ID, resolved member key, whole live body). Never feed
@@ -63,7 +65,7 @@ def effective(catalog, key, root, validator):
     leaf = catalog[chain[0]]
     if leaf.get("abstract"):
         raise Blocked("abstract type")
-    schema = lower(leaf["bodySchema"])
+    original = schema = lower(leaf["bodySchema"])
     for index, member in enumerate(chain):
         declaration = catalog[member]
         if list(map(identity, declaration["supertypes"])) != chain[index + 1:]:
@@ -77,7 +79,9 @@ def effective(catalog, key, root, validator):
         rest = parent["additionalProperties"]
         if rest and schema["additionalProperties"] not in (False, rest):
             raise Blocked("unverified remainder")
-    return schema
+        # A descendant can restore a field missing from an intermediate type.
+        schema = parent
+    return original
 
 
 def assess(schema, body):
