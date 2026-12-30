@@ -1,4 +1,35 @@
 {
-  "scenario": "destination changes during successful authentication",
-  "expected": "conflict, account remains unbound without replay"
+  "scenario": ["add", "race", "list"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": false,
+      "json": [
+        {
+          "name": "work",
+          "error": {
+            "code": "conflict",
+            "message": "$message"
+          },
+          "provider": null,
+          "label": null
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "json": []
+    }
+  ]
 }

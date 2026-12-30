@@ -1,0 +1,28 @@
+{
+  "scenario": ["add", "providers"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": true,
+      "json": [
+        {
+          "id": "bearer",
+          "eligible": true,
+          "reason": "$message",
+          "methods": ["provision", "environment"]
+        }
+      ]
+    }
+  ]
+}

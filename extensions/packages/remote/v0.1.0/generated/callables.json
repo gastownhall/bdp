@@ -7,7 +7,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "add",
-      "about": "Register a destination and optionally make it the default.",
+      "about": "Register a destination offline without selecting it.",
       "parameters": [
         {
           "name": "name",
@@ -34,26 +34,13 @@
               }
             }
           }
-        },
-        {
-          "name": "makeDefault",
-          "type": "Placement",
-          "required": false,
-          "about": "Select user or directory. Omit to leave defaults unchanged.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "flag": "default"
-              }
-            }
-          }
         }
       ],
       "returns": "Remote",
       "errors": [
         "RemoteError"
       ],
-      "returnsAbout": "New registration or invalid, duplicate, conflict, untrusted or unavailable.",
+      "returnsAbout": "Offline registration or invalid, duplicate, conflict, untrusted or unavailable.",
       "metadata": {
         "extern": {
           "cli": {
@@ -69,7 +56,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "list",
-      "about": "List personal registrations and mark defaults offline.",
+      "about": "List personal registrations and mark the user fallback and directory connection offline.",
       "parameters": [],
       "returns": "[Remote]",
       "errors": [
@@ -146,7 +133,7 @@
           "name": "force",
           "type": "bool",
           "required": false,
-          "about": "Also clear every default pointing to this name.",
+          "about": "Also clear the user fallback and directory connections pointing to this name.",
           "metadata": {
             "extern": {
               "cli": {
@@ -177,7 +164,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "default",
-      "about": "Inspect, select or clear one named default.",
+      "about": "Inspect, select or clear the user fallback.",
       "parameters": [
         {
           "name": "name",
@@ -202,20 +189,6 @@
               "cli": {
                 "flag": "clear",
                 "default": false
-              }
-            }
-          }
-        },
-        {
-          "name": "placement",
-          "type": "Placement",
-          "required": false,
-          "about": "Address user or directory default.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "flag": "for",
-                "default": "user"
               }
             }
           }
@@ -247,7 +220,7 @@
           "name": "name",
           "type": "string",
           "required": false,
-          "about": "Registered name to check against public discovery.",
+          "about": "Name to check against local policy and any required public discovery.",
           "metadata": {
             "extern": {
               "cli": {

@@ -1,0 +1,26 @@
+{
+  "scenario": ["add", "preflight"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": false,
+      "json": {
+        "error": {
+          "code": "missing",
+          "message": "$message"
+        }
+      }
+    }
+  ]
+}

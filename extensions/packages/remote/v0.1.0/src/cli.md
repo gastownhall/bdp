@@ -28,7 +28,7 @@ $ bd remote show work
 
 Illustrative output assumes all four are registered and work matches two trusted OAuth providers. Only provider IDs are entered by users. Method flags choose how a provider authenticates.
 
-- Bare providers reads the local catalog offline. With NAME, resolve that registration and consult public discovery for compatible methods. Never load a credential or start a provider for enumeration. Report unavailable discovery separately from an empty match. JSON rows expose id, implementation, methods, eligibility and selection reason. Omit executable arguments and secret values.
+- Bare providers reads the local catalog offline. With NAME, explain local eligibility for explicit bearer provisioning separately from anonymous discovery for methods that need it. A local match cannot verify remote support. Never load a credential or start a provider for enumeration. Report unavailable discovery separately from an empty match. JSON rows expose id, implementation, methods, eligibility and selection reason. Omit executable arguments and secret values.
 - Enumerate approved installation manifests. Rust has no built-in provider implementations. Each entry supplies a unique ID, implementation (trusted launch descriptor, or linked in Go only), supported methods, approved resources and issuers, expected package authority and compatible version. Reserve any Go built-in IDs. Reject duplicate entries. Trust an external program separately from its manifest. Never accept provider registrations from a repository, environment supplied by a workspace, discovery document or ordinary remote registration.
 - The client chooses trusted providers independently of destination selection. An unavailable registry need not prevent offline provider enumeration. Check executable trust, arguments, package authority, revision and interface independently. Match exact canonical resources and issuer identifiers.
 
@@ -44,13 +44,29 @@ Illustrative output assumes all four are registered and work matches two trusted
 
 Both binaries use the verbs below. Substitute bdp for bd and BDP_REMOTE for BD_REMOTE. Unsupported product-specific selectors fail explicitly. Display only sanitized output. Use the client help option for the projected argument descriptions. Output options such as `--json` belong to the client.
 
-For example, `bd remote add work https://beads.example.com/tasks --default directory` selects work here. Inspect with `bd remote default --for directory`, change with `bd remote default office --for directory` and clear with `bd remote default --clear --for directory`. A refused removal lists references before the user decides whether to retry with `--force`.
+### Directory connections
 
-Connect, context, workspace initialization and qualified operands stay outside this package. `bd connect URI` checks workspace conflicts and requires `--force` for replacement. `bd connect --clear` removes only an unnamed connection. `bd context` explains selection. `bd -R NAME list` and `bd show //NAME/ID` address the data service. Authenticated requests use authn/authorize per transmission and optionally authn/feedback. Login uses authn/describe, authn/login and pending authn/continueLogin or authn/cancelLogin. Logout uses authn/logout and whoami uses authn/identity when offered.
+`bd remote add work https://beads.example.com/tasks` registers a name offline without selecting it. Unresolved protocol and pins are omitted until first verified use or login.
+The following client commands sit outside the `remote` mount.
+
+- `bd connect NAME` selects a registered destination for this directory. For example, `bd connect work` uses the registration and its identity pins.
+- `bd connect URL` selects an unnamed destination here. For example, `bd connect https://beads.example.com/tasks` leaves registrations unchanged.
+- `bd disconnect` removes this directory’s connection in either form. It leaves the workspace, registrations and user fallback intact. The underlying selection becomes visible again.
+
+Check workspace conflicts and require `--force` for replacement. Use `bd context` to explain the active selection.
+A refused removal lists references before the user decides whether to retry with `--force`.
+
+### User fallback
+
+`bd remote default work` selects the fallback when no directory connection, workspace or higher-priority selector applies. Inspect it with `bd remote default` and clear it with `bd remote default --clear`. Neither action changes a directory connection.
+
+### Request dispatch
+
+Context, workspace initialization and qualified operands stay outside this package. `bd -R NAME list` addresses the data service. Authenticated requests use authn/authorize per transmission and optionally authn/feedback. Login uses authn/describe, authn/login and pending authn/continueLogin or authn/cancelLogin. Logout uses authn/logout and whoami uses authn/identity when offered.
 
 Init and native database creation stay in the product. Init participates through workspace discovery. It never needs to create a registry entry. Applicable protocol and trust options belong to the client. Accept bdp or v0 overrides only for HTTP endpoints. Preserve Beads project pins separately from BDP scope identity. Require explicit rebinding on missing or changed previously recorded identity. Never forward a credential merely because identities match.
 
-Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory default at the same root wins over its workspace. Never bypass a closer workspace for a parent default. Qualified operands resolve independently. Only relative operands require implicit selection.
+Reserve management verbs including providers against ambiguous projected routes. Reject -R on management verbs. Names are positional. Ignore ambient selection for explicit names. Reject names combined with --all. Login, logout and whoami use ambient selection only with neither. Select explicit -R or an explicit workspace selector first, then caller BD_REMOTE, workspace environment, directory selection or workspace, then user default. Conflicting explicit selectors fail. Walk directory ancestors within workspace boundaries. An explicit directory connection at the same root wins over its workspace. Never bypass a closer workspace for a parent connection. Qualified operands are a future design and resolve independently. Only relative operands require implicit selection.
 
 ### Multiple targets and failures
 
@@ -62,7 +78,7 @@ For whoami report anonymous only with evidence of anonymous access. Report signe
 
 For logout enumerate affected aliases and directory bindings before removal. For example, signing out work also signs out office if they share the same key. A second account at the same URL and the same email at another URL are unaffected by local removal. Issuer revocation can have wider effects. Display that separately. Never silently switch credentials after logout.
 
-If the subject, endpoint, pins or prior binding changed during login, report the saved but unbound account and require explicit reconciliation. Do not automatically delete a potentially shared credential. For multi-target operations keep completed results, report each target in order, stop on cancellation and return nonzero for any failed target. Never imply a cross-service transaction.
+If the subject, endpoint, pins or prior binding changed during login, report a conflict row and require explicit reconciliation. Do not automatically delete a potentially shared credential. For multi-target operations keep completed results, report each target in order, mark interrupted and remaining rows cancelled without further interaction and return nonzero for any failed target. See [JSON failures and row ordering](remote.lumen.md#target-selection). Never imply a cross-service transaction.
 
 ## Go and Rust adapters
 

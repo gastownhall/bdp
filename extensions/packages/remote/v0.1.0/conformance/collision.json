@@ -1,4 +1,32 @@
 {
-  "scenario": "select work with clear",
-  "expected": "invalid, no change"
+  "scenario": ["add", "collision", "inspect"],
+  "expected": [
+    {
+      "ok": true,
+      "json": {
+        "name": "work",
+        "uri": "$url",
+        "protocol": null,
+        "projectId": null,
+        "scope": null,
+        "userDefault": false,
+        "directoryDefault": false
+      }
+    },
+    {
+      "ok": false,
+      "json": {
+        "error": {
+          "code": "invalid",
+          "message": "$message"
+        }
+      }
+    },
+    {
+      "ok": true,
+      "json": {
+        "name": null
+      }
+    }
+  ]
 }

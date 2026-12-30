@@ -46,7 +46,18 @@ def check(file, ids, write):
                 heading in headings, key)
         raw = local(corpus.parent, case["path"]).read_bytes()
         require(hashlib.sha256(raw).hexdigest() == case["sha256"], key)
-        require(set(json.loads(raw)) == {"scenario", "expected"}, key)
+        payload = json.loads(raw)
+        require(set(payload) == {"scenario", "expected"}, key)
+        steps, results = payload["scenario"], payload["expected"]
+        if case["wireProfile"] == "bd-v0-loopback":
+            require(name == "remote" and isinstance(steps, list) and steps and
+                    all(isinstance(step, str) and step.isalpha() for step in steps) and
+                    isinstance(results, list) and len(steps) == len(results), key)
+            for result in results:
+                require(isinstance(result, dict) and set(result) <= {"ok", "json"} and
+                        isinstance(result.get("ok"), bool), key)
+        else:
+            require(isinstance(steps, str) and isinstance(results, str), key)
     if file.is_relative_to(ROOT / "extensions/packages"):
         outputs = project(name, src)
         require(data["generated"] == list(outputs), file)
