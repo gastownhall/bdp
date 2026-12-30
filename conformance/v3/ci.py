@@ -13,7 +13,7 @@ SUITES = {
     "model-combined": (".", "model_*_examples.py", 37),
     "issue": ("issue", "test_*.py", 135),
     "client": ("client", "witness/test*.py", 121),
-    "service": ("service", "witness/test*.py", 138),
+    "service": ("service", "witness/test*.py", 149),
     "provider": ("service", "test_provider.py", 20),
 }
 
