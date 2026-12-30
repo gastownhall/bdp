@@ -34,18 +34,39 @@ def scan_cases():
 
 
 def scan_query(argv):
-    from urllib.parse import urlencode
-    if argv.count("--scan") != 1 or "--sort" in argv or argv.count("--after-id") > 1:
-        raise ValueError("invalid scan controls")
+    """Render only the offline intrinsic List scan example, without form encoding."""
+    from urllib.parse import quote, urlencode
+
+    if argv[:1] != ["list"]:
+        raise ValueError("expected list")
+    controls = {}
+    tokens = iter(argv[1:])
+    for token in tokens:
+        name, inline, value = token.partition("=")
+        if name not in ("--scan", "--after-id", "--limit") or name in controls:
+            raise ValueError("invalid or repeated scan control")
+        if name == "--scan":
+            if inline:
+                raise ValueError("expected bare --scan")
+        elif not inline:
+            value = next(tokens, None)
+            if value is None or value.startswith("--"):
+                raise ValueError("missing scan value")
+        controls[name] = value
+    if "--scan" not in controls:
+        raise ValueError("missing scan")
     query = {"orderById": "true"}
-    if "--after-id" in argv:
-        value = argv[argv.index("--after-id") + 1]
+    if "--after-id" in controls:
+        value = controls["--after-id"]
         if "@" in value or any(s in ("", ".", "..", "-") for s in value.split("/")):
             raise ValueError("invalid boundary")
         query["afterId"] = value
-    if "--limit" in argv:
-        query["limit"] = argv[argv.index("--limit") + 1]
-    return urlencode(query)
+    if "--limit" in controls:
+        limit = controls["--limit"]
+        if not (limit.isascii() and limit.isdecimal()):
+            raise ValueError("invalid limit")
+        query["limit"] = limit
+    return urlencode(query, quote_via=quote)
 
 
 class Boundaries(unittest.TestCase):
@@ -53,6 +74,25 @@ class Boundaries(unittest.TestCase):
         first, second = scan_cases()[:2]
         self.assertEqual(scan_query(first.argv), "orderById=true&limit=500")
         self.assertEqual(scan_query(second.argv), "orderById=true&afterId=notes%2F499&limit=500")
+
+    def test_scan_wire_bytes(self):
+        for value, encoded in (("a b", "a%20b"), ("a+b", "a%2Bb"), ("notes/2", "notes%2F2"),
+                               ("x%2Fy", "x%252Fy"), ("é", "%C3%A9"), ("a=b&c", "a%3Db%26c")):
+            for args in (["--after-id", value, "--limit=0"], ["--limit", "0", "--after-id=" + value]):
+                with self.subTest(args=args):
+                    self.assertEqual(scan_query(["list", "--scan", *args]),
+                                     "orderById=true&afterId=" + encoded + "&limit=0")
+
+    def test_scan_control_forms(self):
+        for name, a, b in (("--limit", "2", "3"), ("--after-id", "a", "b")):
+            for first in ([name, a], [name + "=" + a]):
+                for second in ([name, b], [name + "=" + b], first):
+                    with self.subTest(args=first + second), self.assertRaises(ValueError):
+                        scan_query(["list", "--scan", *first, *second])
+        for args in (["--sort=title"], ["--after-id", "--limit=2"], ["--limit"], ["--limit="],
+                     ["--limit=-1"], ["--after-id="], ["--after-id=a/../b"], ["--scan=true"]):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                scan_query(["list", "--scan", *args])
 
     def test_scan_refusals(self):
         for case in scan_cases()[2:]:
