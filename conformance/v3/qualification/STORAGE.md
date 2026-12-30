@@ -120,3 +120,6 @@ They cannot establish index use, scaling or a performance threshold.
   binding change, and check two aliases of one installed definition.
   Installing a second binary with a different static catalog does not
   demonstrate atomic rebinding.
+
+For the separate RC9 service-only acceptance criteria and offline example,
+see [Beads service-only storage](RC9-SERVICE-ONLY.md).
