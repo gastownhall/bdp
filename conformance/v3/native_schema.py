@@ -20,7 +20,14 @@ def check(folder):
         assert not schema.is_valid(value), value
     scalar = {"kind": "scalar", "of": "string"}
     root.evolve(schema=defs["model.Type"]).validate({"memberName": "Text", "bodySchema": scalar})
-    invalid_bodies = (scalar, {"kind": "any"}, {"kind": "record"}, dict(record, surprise=True))
+    pair = {"kind": "tuple", "elements": [scalar, {"kind": "literal", "value": None}]}
+    schema.validate(pair)
+    schema.validate({"kind": "tuple", "elements": [pair, pair]})
+    root.evolve(schema=defs["model.Type"]).validate({"memberName": "Pair", "bodySchema": pair})
+    for invalid in [dict(pair, elements=slots) for slots in ([], [scalar], [None, scalar])]:
+        assert not schema.is_valid(invalid), invalid
+    assert not schema.is_valid(dict(pair, element=scalar))
+    invalid_bodies = (pair, scalar, {"kind": "any"}, {"kind": "record"}, dict(record, surprise=True))
     for kind in ("GraphType", "BeadType", "RelationshipType"):
         validator = root.evolve(schema=defs["model." + kind])
         for abstract in (True, False):

@@ -333,6 +333,13 @@ def installed(docs, definitions, operations):
         kind = node["type"]
         if kind == "null":
             return {"kind": "literal", "value": None}
+        if native and "prefixItems" in node:
+            slots = node["prefixItems"]
+            if (kind != "array" or not isinstance(slots, list) or len(slots) < 2
+                    or node.get("minItems") != len(slots) or node.get("maxItems") != len(slots)
+                    or set(node) - {"type", "prefixItems", "minItems", "maxItems"}):
+                raise ValueError("unsupported tuple projection")
+            return {"kind": "tuple", "elements": [shape(slot) for slot in slots]}
         if kind == "array":
             return {"kind": "set" if node.get("uniqueItems") else "array", "element": shape(node["items"])}
         if kind == "object":

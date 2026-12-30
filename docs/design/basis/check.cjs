@@ -395,6 +395,12 @@ try {
     }
   }
   const schema = validate("BeadSchema");
+  const pair = { kind: "tuple", elements: [scalar, named] };
+  assert.ok(schema(pair));
+  assert.ok(schema({ kind: "tuple", elements: [pair, pair] }));
+  for (const elements of [[], [scalar], [scalar, member]]) {
+    assert.ok(!schema({ kind: "tuple", elements }));
+  }
   assert.ok(
     schema({
       kind: "rep",

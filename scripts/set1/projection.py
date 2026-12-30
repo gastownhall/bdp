@@ -232,6 +232,17 @@ class Projection:
             if node.get("arguments") or any(k in node for k in FACETS):
                 raise ValueError(f"invalid never schema in {owner}")
             return False
+        elif node["type"] == "tuple":
+            model = self.types.get("model.BeadSchema")
+            if model is not None and "tuple" not in model.get("arms", {}):
+                raise ValueError(f"{owner}: linked Model lacks tuple")
+            if any(key in node for key in (*FACETS[1:], "maxItems", "arguments")):
+                raise ValueError(f"{owner}: unsupported tuple constraint")
+            slots = node.get("elements")
+            if not isinstance(slots, list) or len(slots) < 2 or "items" in node:
+                raise ValueError(f"{owner}: expected at least two tuple positions")
+            result = {"type": "array", "prefixItems": [lower(e, True) for e in slots],
+                      "minItems": len(slots), "maxItems": len(slots)}
         elif node["type"] == "stream":
             # The slot has an item schema but no complete JSON value.
             result = {"not": {}, "x-bdp-stream": True}

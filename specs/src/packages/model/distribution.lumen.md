@@ -398,10 +398,31 @@ it to the JSON Schema Boolean `false`. Preserve named recursive references
 instead of expanding them. Keep JSON Schema and OpenAPI as generated
 artifacts. On import convert only the representable subset of Draft
 2020-12, preserving sibling assertions and local reference semantics.
-Reject an unsupported keyword such as `prefixItems` with its source path.
+Reject unsupported keywords with their source paths.
 Never fetch external content implicitly, embed an opaque `jsonSchema`
 subtree or replace a constraint with Any. This rule concerns schema
 positions. Preserve arbitrary vendor metadata and literal values.
+
+A fixed tuple such as `[integer, bool, string]` has three required
+positions. It accepts `[7, true, "x"]` and rejects `[true, 7, "x"]`.
+The distribution stores the ordered schemas under `elements`.
+
+```yaml
+type: tuple
+elements:
+  - {type: integer}
+  - {type: bool}
+  - {type: string}
+```
+
+Reflect this as `kind: tuple` with an ordered array of at least two
+BeadSchema values. Substitute type arguments position by position.
+Project to JSON Schema 2020-12 and OpenAPI 3.1 using `type: array`,
+ordered `prefixItems`, and `minItems` and `maxItems` both equal to the
+position count. Import this exact form recursively. Reject unsupported
+forms such as optional positions or an open tail instead of widening to
+an array of alternatives. A single element type `[T]` describes a
+homogeneous array. Tuple positions introduce no sequence or stream syntax.
 
 #### [package-bundle] Preserve the assembled contract
 

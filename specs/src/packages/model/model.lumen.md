@@ -301,6 +301,10 @@ type BeadSchema is union {
     DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
     Union   { options: [ BeadSchema ] }
     Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
+    Tuple   {
+      ---jsonschema: { minItems: 2 }
+      elements: [BeadSchema]
+    }
     Sequence { element: BeadSchema }
     Stream   { element: BeadSchema }
     Set     { element: BeadSchema, on?: [ LocalName ] }
@@ -571,6 +575,7 @@ must preserve that value.
 | `d-u` | An object with a matching string `kind`. Check the remaining fields against the arm's record payload. A tag alone suffices for a payloadless arm. |
 | `union` | A value satisfying at least one option, with no added wrapper |
 | `array` | An ordered array of conforming elements |
+| `tuple` | An array of exactly the length of `elements`. Declare at least two positions. Validate each value against the schema at the same zero-based index. Preserve order and repeated positions. A nullable position still requires a value. |
 | `sequence` | An ordered, guaranteed finite succession of elements. Valid only in the signature positions below. |
 | `stream` | An ordered, potentially infinite succession of elements. Valid only in the signature positions below. |
 | `set` | An array with distinct elements, or distinct tuples of the named required element properties when `on` is supplied |

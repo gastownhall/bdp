@@ -23,6 +23,9 @@ def links(node, path):
         yield path + "/relationship", node["relationship"]
     elif kind in ("array", "set", "sequence", "stream"):
         yield from links(node["element"], path + "/element")
+    elif kind == "tuple":
+        for i, slot in enumerate(node["elements"]):
+            yield from links(slot, f"{path}/elements/{i}")
     elif kind == "rep":
         yield from links(node["body"], path + "/body")
     elif kind == "type-ref":
