@@ -63,6 +63,8 @@ operation, = inventory
 assert operation == send("GET", "/" + member)[2]
 assert operation["id"]["id"] == member
 assert operation["authority"] == "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model"
+if mode == "duplicate-accept":
+    headers["accept"] = "text/plain"
 if mode == "wrong-target":
     prefix = ""
 if "=" not in arg and mode != "dispatch-usage":
@@ -123,8 +125,9 @@ class ExitMatrix(unittest.TestCase):
             self.assertTrue(all(row["checks"].values()), row)
             self.assertEqual(row["bootstrap"], [mount])
             self.assertEqual(row["requests"][0]["path"], mount + "actions/rename/-/call")
-        row = exercise(client("wrong-target"), CASES["success"], "/v-bdp/")
-        self.assertFalse(row["checks"]["requests"])
+        for mode in ("wrong-target", "duplicate-accept"):
+            row = exercise(client(mode), CASES["success"], "/v-bdp/")
+            self.assertFalse(row["checks"]["requests"], mode)
 
     def test_connection_required(self):
         for mode in ("failed", "skip", "escape"):

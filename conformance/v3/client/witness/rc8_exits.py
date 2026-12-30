@@ -191,7 +191,8 @@ class Peer(BaseHTTPRequestHandler):
                     and request.get("arguments") == {"ifRevision": "r7"}
                     and request.get("outputFormat") == "json"
                     and "idempotencyKey" not in request
-                    and self.headers.get("Accept", "").lower().strip() == "application/json"):
+                    and [v.lower().strip() for v in self.headers.get_all("Accept", [])]
+                    == ["application/json"]):
                 event["matched"] = True
                 if case.name == "interrupted":
                     # The peer read the write. Close without sending even a status line.
