@@ -1,4 +1,4 @@
-"""Offline controls for #1235, #1236 and #1220. Run this file with Python 3.
+"""Offline controls for #1235, #1236, #1220 and #1240. Run this file with Python 3.
 
 Synthetic installed identities and trusted selections. No producer, network,
 provider, authority allocation algorithm or registration API is under test.
@@ -6,6 +6,7 @@ provider, authority allocation algorithm or registration API is under test.
 from copy import deepcopy
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
@@ -19,8 +20,10 @@ from model_installation import verify_installation
 from package_documents import check_positions, relationships, require
 
 
-BUNDLE = Path(__file__).resolve().parents[2] / "specs/generated/combined"
-DEFS = json.loads((BUNDLE / "set1.schema.json").read_text())["$defs"]
+DEFAULT_SCHEMA = Path(__file__).resolve().parents[2] / "specs/generated/combined/set1.schema.json"
+SCHEMA = Path(os.environ.get("BDP_SCHEMA", DEFAULT_SCHEMA))
+BUNDLE = SCHEMA.parent
+DEFS = json.loads(SCHEMA.read_text())["$defs"]
 MODEL, CORE = (yaml.safe_load((BUNDLE / f"{name}.yaml").read_text())["authority"]
                for name in ("model", "core"))
 LOCAL = "urn:example:installed:tree"
@@ -139,6 +142,82 @@ def index(doc):
 def row(address, kind, **body):
     validate(kind, body)
     return {"id": address, "authority": MODEL, "type": kind, "body": body}
+
+
+class AssignedIdentity(unittest.TestCase):
+    """Offline [package-document] and [package-resolution] contrasts for #1240."""
+
+    document = """---
+package: notes
+version: 1.0.0
+beadTypes:
+  Note:
+    properties: {}
+---
+# Notes
+"""
+
+    def installation(self, place, assigned):
+        # This fixture has no imports. Each assignment already identifies
+        # the exact definition and empty closure, so it can serve both roles.
+        source = yaml.safe_load(self.document.split("---\n")[1])
+        self.assertNotIn("authority", source)
+        name, = source["beadTypes"]
+        pin = {"id": place + "/definition", "rev": "r1"}
+        definition = row(pin, "PackageDefinition", packageAuthority=assigned,
+                         document=self.document)
+        address = {"id": place + "/type"}
+        links = dict(packageAuthority=assigned, definition=pin)
+        package = row({"id": place + "/binding"}, "Package", **links,
+                      name=source["package"], version=source["version"],
+                      imports={}, members={name: address})
+        descriptor = row(address, "BeadType", **links, memberName=name,
+                         bodySchema={"kind": "record", "properties": []},
+                         refines=named("Bead", MODEL), supertypes=[member("Bead", MODEL)])
+        return [package, definition, descriptor]
+
+    def observe(self, expected, exported, trusted):
+        # Exercise a copy of the complete definition and the member inventory
+        # independently. No transfer encoding is assumed.
+        _, definition, descriptor = exported
+        points = {r["id"]["id"]: r for r in exported}
+        verify_installation(expected, [deepcopy(descriptor)], lambda ref: points[ref["id"]],
+                            trusted, (), True)
+        self.assertEqual(definition["body"]["document"], self.document)
+        body = descriptor["body"]
+        return member(body["memberName"], body["packageAuthority"])
+
+    def test_independent_assignments_and_verified_remount(self):
+        first = self.installation("local", LOCAL)
+        second = self.installation("local", REMOTE)
+        moved = self.installation("elsewhere", LOCAL)
+        trust = {LOCAL: (LOCAL, ())}
+        a = self.observe(first, deepcopy(first), trust)
+        b = self.observe(second, deepcopy(second), {REMOTE: (REMOTE, ())})
+        c = self.observe(moved, deepcopy(moved), trust)
+        self.assertEqual(first[2]["id"], second[2]["id"])
+        self.assertNotEqual(a, b)
+        self.assertNotEqual(first[2]["id"], moved[2]["id"])
+        self.assertEqual(a, c)
+        self.assertEqual(c, {"authority": LOCAL, "memberName": "Note"})
+        wrong = deepcopy(first)
+        wrong[2]["body"]["memberName"] = "note"
+        with self.assertRaisesRegex(ValueError, "unexpected member"):
+            self.observe(first, wrong, trust)
+
+    def test_reject_reassignment_and_unverified_copy(self):
+        first = self.installation("local", LOCAL)
+        second = self.installation("local", REMOTE)
+        trust = {LOCAL: (LOCAL, ())}
+        with self.assertRaisesRegex(ValueError, "resolution evidence"):
+            self.observe(second, deepcopy(second), trust)
+        with self.assertRaisesRegex(ValueError, "resolution evidence"):
+            self.observe(first, deepcopy(first), {})
+        for key, changed in [("packageAuthority", REMOTE), ("document", self.document + "!")]:
+            exported = deepcopy(first)
+            exported[1]["body"][key] = changed
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "observed definition"):
+                self.observe(first, exported, trust)
 
 
 class Discovery(unittest.TestCase):
