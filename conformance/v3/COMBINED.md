@@ -117,3 +117,22 @@ the receipt. Public contract checks continue to use committed outputs.
 When inputs change, review the new authority closure, member names,
 schema and relationship targets before updating the index and digest.
 Never carry historical provider scores onto a replacement snapshot.
+
+### Native dictionary compatibility
+
+The dictionary examples in [Model checks](model_schema_examples.py) cover a
+string map, a map of maps and a Boolean field alongside extra string values.
+The public Model suites validate the native descriptors against each profile
+and compare native and JSON Schema decisions on the same values. The
+maintainer `scripts/run-lumen.py check` command also compiles the declarations
+in memory with each bundle's Model, compares both the installed body and
+signature with those descriptors, and runs the producer's native validator.
+These fixtures do not sample a live installation.
+
+A legacy reader that knows only `Record.open` cannot enforce a typed
+remainder. Translating it to open admits invalid values and translating it
+to closed rejects valid keys. Use a reader for the negotiated contract or
+refuse the unsupported schema. When migrating older declarations, closed
+maps to omission and open to `Any`. A legacy `JsonType` needs a lossless
+translation or explicit refusal. Keep RC8.1.2 fixtures on their original
+contract.

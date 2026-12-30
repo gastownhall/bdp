@@ -122,6 +122,22 @@ for this caller and mount. In automatic mode, `bdp` MUST complete
 remaining pages, before deciding that the requested Core member is
 absent. Denied, malformed or incomplete discovery stops selection.
 
+Validate each position before comparing identities. On inventory and
+point reads the returned Package, PackageDefinition, Type and Operation
+representations have a [ResourceId](packages/model/values.lumen.md#resourceid) in
+`id`. Resolve omitted scope, null and the exact selected mount to that
+mount. Compare resolved scope, canonical ID and revision presence and
+value under [reference equality](packages/model/values.lumen.md#value-equality-compare-values-in-their-declared-context).
+Preserve foreign scope where permitted. A different mount on the same
+host is foreign.
+
+Follow the [installed Package rules](packages/model/model.lumen.md#package) inside the body. Omit `scope` even when local
+or null in `definition`. Each `members` placement contains only `id`.
+During local installation verification reject foreign identities,
+unexpected fields and mismatched pins. Report the descriptor, field
+path and reason before application dispatch. Do not strip fields,
+retry or fall back to another route.
+
 Count visible bindings of the requested Core authority and member name,
 including a visible member of a hidden Package. An invisible member is
 indistinguishable from absence. Never probe a guessed ID or infer that

@@ -21,6 +21,8 @@ def accepts(node, value):
         return kind == "any"
     if kind == "scalar" and node["of"] == "string":
         return isinstance(value, str)
+    if kind == "scalar" and node["of"] == "bool":
+        return isinstance(value, bool)
     if kind != "record":
         raise ValueError(kind)
     if not isinstance(value, dict):
@@ -30,6 +32,62 @@ def accepts(node, value):
         return False
     rest = node.get("additionalProperties", {"kind": "never"})
     return all(accepts(fields.get(k, rest), v) for k, v in value.items())
+
+
+def dictionary_examples():
+    # Pinned producer outputs for three small declarations. The public gate
+    # checks both encodings without requiring the external compiler.
+    text = {"type": "string"}
+    scalar = {"kind": "scalar", "of": "string"}
+    simple = {"properties": {}, "additionalProperties": text}
+    record = {"kind": "record", "properties": [], "additionalProperties": scalar}
+    schema = {"type": "object", "properties": {}, "additionalProperties": {"type": "string"}}
+    yield (simple, record, schema,
+           [{}, {"a/b": "x", "": "z", "$x": "y"}],
+           [{"a/b": False}, {"a": None}, []])
+    yield ({"properties": {}, "additionalProperties": simple},
+           dict(record, additionalProperties=record),
+           dict(schema, additionalProperties=schema),
+           [{}, {"a/b": {"x/y": "ok", "~": "v"}}, {"a": {}}],
+           [{"a": "x"}, {"a": {"x": 0}}, {"a": None}])
+    yield (dict(simple, properties={"fixed": {"type": "bool"}}),
+           dict(record, properties=[{"name": "fixed", "required": True,
+                                     "type": {"kind": "scalar", "of": "bool"}}]),
+           dict(schema, properties={"fixed": {"type": "boolean"}}, required=["fixed"]),
+           [{"fixed": False}, {"fixed": True, "a/b": "v"}],
+           [{}, {"fixed": "no"}, {"fixed": True, "a/b": 1}])
+
+
+def check_dictionary_producer(folder):
+    """Maintainer replay from scripts/run-lumen.py with the verified archive."""
+    from lumen.backends.packages.domains import installed, signature_type
+    from lumen.backends.packages.projection import Projection
+    from lumen.bdp.schema import ProtocolError, supported, validate
+
+    for declaration, reflected, generated, valid, invalid in dictionary_examples():
+        docs = {"model": yaml.safe_load((folder / "model.yaml").read_bytes())}
+        docs["model"]["beadSchemas"]["Probe"] = declaration
+        actual = Projection(docs).compile()[0]["$defs"]["model.Probe"]
+        docs["memory"] = {
+            "authority": "urn:test:memory", "version": "0.1.0", "imports": {},
+            "beadTypes": {"Example": dict(declaration, refines="model.Bead")},
+        }
+        _, row = installed(docs, {"memory.Example": actual}, {}, "memory", {})
+        native = row["body"]["bodySchema"]
+        signature = signature_type(docs, "memory", declaration)
+        if actual != generated or native != reflected or native != signature:
+            raise ValueError((folder.name, declaration, actual, native))
+        supported(native)
+        for expected, values in [(True, valid), (False, invalid)]:
+            for value in values:
+                try:
+                    validate(native, value)
+                except ProtocolError:
+                    accepted = False
+                else:
+                    accepted = True
+                if accepted != expected or Draft202012Validator(actual).is_valid(value) != expected:
+                    raise ValueError((folder.name, declaration, value, expected))
 
 
 def verified_registry(pins, copies):
@@ -131,6 +189,17 @@ class SchemaExamples(unittest.TestCase):
         self.assertFalse(conforms(False, [edited, original]))
         self.assertFalse(conforms(True, [edited, edited]))
         self.assertFalse(conforms(False, [edited, moved]))
+
+    def test_dictionary_values(self):
+        for declaration, native, schema, valid, invalid in dictionary_examples():
+            self.contract("BeadSchema").validate(native)
+            Draft202012Validator.check_schema(schema)
+            validator = Draft202012Validator(schema)
+            for expected, values in [(True, valid), (False, invalid)]:
+                for value in values:
+                    with self.subTest(declaration=declaration, value=value):
+                        self.assertEqual(accepts(native, value), expected)
+                        self.assertEqual(validator.is_valid(value), expected)
 
     def test_values(self):
         text = {"kind": "scalar", "of": "string"}

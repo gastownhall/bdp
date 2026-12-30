@@ -6,6 +6,7 @@ provider, authority allocation algorithm or registration API is under test.
 from copy import deepcopy
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
@@ -19,8 +20,10 @@ from model_installation import verify_installation
 from package_documents import check_positions, relationships, require
 
 
-BUNDLE = Path(__file__).resolve().parents[2] / "specs/generated/combined"
-DEFS = json.loads((BUNDLE / "set1.schema.json").read_text())["$defs"]
+DEFAULT_SCHEMA = Path(__file__).resolve().parents[2] / "specs/generated/combined/set1.schema.json"
+SCHEMA = Path(os.environ.get("BDP_SCHEMA", DEFAULT_SCHEMA))
+BUNDLE = SCHEMA.parent
+DEFS = json.loads(SCHEMA.read_text())["$defs"]
 MODEL, CORE = (yaml.safe_load((BUNDLE / f"{name}.yaml").read_text())["authority"]
                for name in ("model", "core"))
 LOCAL = "urn:example:installed:tree"
