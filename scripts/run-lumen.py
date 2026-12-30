@@ -62,6 +62,15 @@ def main():
             if result.returncode:
                 raise SystemExit(result.returncode)
 
+        if command == "check":
+            replay = ("import runpy,sys,pathlib; sys.path.insert(0,sys.argv[1]); "
+                      "check=runpy.run_path(sys.argv[2])['check_dictionary_producer']; "
+                      "check(pathlib.Path(sys.argv[3]))")
+            for profile in ("set1", "combined"):
+                folder = ROOT / "specs/generated" / profile
+                subprocess.run([sys.executable, "-I", "-B", "-c", replay, tmp,
+                                ROOT / "conformance/v3/model_schema_examples.py", folder], check=True)
+
 
 if __name__ == "__main__":
     main()
