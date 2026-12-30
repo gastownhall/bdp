@@ -31,7 +31,7 @@ export async function checkStructured() {
   const origin = new URL(base).origin;
   const captures: string[] = [];
   const options = {
-    headers: {"BDP-Version": "0.2.3-rc.8.1.2"} as const,
+    headers: {"BDP-Version": "0.2.3-rc.8.1.3"} as const,
     throwOnError: true as const,
     fetch: async (input: RequestInfo | URL) => {
       check(input instanceof Request && input.method === "GET", "expected GET Request");

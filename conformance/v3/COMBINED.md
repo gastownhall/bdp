@@ -84,7 +84,7 @@ different delivery contracts. See [Pages](../../specs/src/protocol.lumen.md#page
 
 ## Reproduction by maintainers
 
-Lumen `0ca3667a6b093ea443fc2c6e1dbe7eb2515921d7` produced both native Model
+Lumen `00bf5dfc9d3d875123e6a6b5e7a62fcf76c97ac5` produced both native Model
 profiles twice with identical bytes. The wire selector is RC8.1.3.
 The prior RC8.1.2 profiles used `ff7ab921e26d59aeee419043671571974559e9ab`.
 The RC8.1.1 build used

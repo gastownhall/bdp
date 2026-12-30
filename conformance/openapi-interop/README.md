@@ -24,7 +24,7 @@ The static peer serves one Operation and one BeadType from the public
 combined inventory. Both SDKs read the same data. Each sends four GETs
 using the generated server URL, covering ordinary and inclusive List,
 Operations and Types. The runner checks the exact request sequence,
-RC8.1.2 headers, media, membership and response schemas. The generated
+RC8.1.3 headers, media, membership and response schemas. The generated
 document hashes vary with the port.
 
 For an existing anonymous disposable loopback service, use the combined
@@ -51,7 +51,12 @@ base and leaves the last segment for the SDK. A literal `%2F` becomes
 `%252F`. The shared base stays unchanged. These checks establish assisted
 URL construction only.
 
-The negative run rejects a stale manifest, wrong authority, independent
+An in-memory List request also checks ascending ID order, the exclusive
+boundary `notes/2` encoded as `notes%2F2`, and a limit of two. It verifies
+the generated request only. Testing actual order, window boundaries and
+the advertised result ceiling requires a provider.
+
+The negative run rejects the previous wire selector, a stale manifest, wrong authority, independent
 Invoke endpoint, stale version header, malformed List resource and rebuilt
 SDK with a stale List route.
 
