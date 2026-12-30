@@ -1,6 +1,6 @@
 {
   "core/show": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "show",
     "transport": "GET",
     "memberPointer": "/body/members/show",
@@ -75,7 +75,7 @@
     ]
   },
   "core/list": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "list",
     "transport": "Call",
     "memberPointer": "/body/members/list",
@@ -212,7 +212,7 @@
     ]
   },
   "core/types": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "types",
     "transport": "GET",
     "memberPointer": "/body/members/types",
@@ -244,7 +244,6 @@
       "model.Bead",
       "model.BeadSchema",
       "model.GraphType",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -276,7 +275,6 @@
       "model.Bead",
       "model.BeadSchema",
       "model.GraphType",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -309,7 +307,6 @@
       "model.BdpScope",
       "model.BeadSchema",
       "model.GraphType",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -337,7 +334,6 @@
       "model.BdpScope",
       "model.BeadSchema",
       "model.GraphType",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -352,7 +348,7 @@
     ]
   },
   "core/operations": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "operations",
     "transport": "GET",
     "memberPointer": "/body/members/operations",
@@ -383,7 +379,6 @@
       "model.BdpScope",
       "model.Bead",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -417,7 +412,6 @@
       "model.BdpScope",
       "model.Bead",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -452,7 +446,6 @@
       "model.Authority",
       "model.BdpScope",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -483,7 +476,6 @@
       "model.Authority",
       "model.BdpScope",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -502,7 +494,7 @@
     ]
   },
   "core/revisions": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "revisions",
     "transport": "GET",
     "memberPointer": "/body/members/revisions",
@@ -574,7 +566,6 @@
       "core.unpinned__any",
       "model.AbsoluteUri",
       "model.BdpScope",
-      "model.Rev",
       "model.Scope",
       "model.integer"
     ],
@@ -620,7 +611,7 @@
     ]
   },
   "core/changes": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "changes",
     "transport": "GET",
     "memberPointer": "/body/members/changes",
@@ -681,7 +672,6 @@
       "model.BdpScope",
       "model.Bead",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -755,7 +745,7 @@
     ]
   },
   "core/invoke": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "invoke",
     "transport": "Dispatch",
     "memberPointer": "/body/members/invoke",
@@ -778,7 +768,6 @@
       "model.BdpScope",
       "model.Bead",
       "model.BeadSchema",
-      "model.JsonSchemaSource",
       "model.LocalName",
       "model.Markdown",
       "model.MemberId",
@@ -834,7 +823,6 @@
       "model.AbsoluteUri",
       "model.BdpScope",
       "model.Metadata",
-      "model.Rev",
       "model.Scope",
       "model.TransferFormat"
     ],
@@ -863,7 +851,7 @@
     ]
   },
   "core/export": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "export",
     "transport": "GET",
     "memberPointer": "/body/members/export",
@@ -1007,7 +995,7 @@
     ]
   },
   "core/import": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "import",
     "transport": "POST",
     "memberPointer": "/body/members/import",
@@ -1178,7 +1166,7 @@
     ]
   },
   "core/create": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "create",
     "transport": "Call",
     "memberPointer": "/body/members/create",
@@ -1248,7 +1236,7 @@
     ]
   },
   "core/update": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "update",
     "transport": "Call",
     "memberPointer": "/body/members/update",
@@ -1352,7 +1340,7 @@
     ]
   },
   "core/delete": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:core",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:core",
     "memberName": "delete",
     "transport": "Call",
     "memberPointer": "/body/members/delete",
@@ -1430,7 +1418,7 @@
     ]
   },
   "stdlib/query": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:stdlib",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:stdlib",
     "memberName": "query",
     "transport": "Call",
     "memberPointer": "/body/members/query",
@@ -1569,7 +1557,7 @@
     ]
   },
   "stdlib/search": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:stdlib",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:stdlib",
     "memberName": "search",
     "transport": "Call",
     "memberPointer": "/body/members/search",
@@ -1668,7 +1656,7 @@
     ]
   },
   "stdlib/graph": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:stdlib",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:stdlib",
     "memberName": "graph",
     "transport": "Call",
     "memberPointer": "/body/members/graph",
@@ -1787,7 +1775,7 @@
     ]
   },
   "stdlib/count": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:stdlib",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:stdlib",
     "memberName": "count",
     "transport": "Call",
     "memberPointer": "/body/members/count",
@@ -1846,7 +1834,7 @@
     ]
   },
   "stdlib/groupCount": {
-    "packageAuthority": "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:stdlib",
+    "packageAuthority": "urn:bdp:rc7:e0b849c5841b981349d2a2915f9b89f012b417ef87d9ac4062ea394c4ba657c4:stdlib",
     "memberName": "groupCount",
     "transport": "Call",
     "memberPointer": "/body/members/groupCount",
@@ -1907,7 +1895,7 @@
     ]
   },
   "memory/createReference": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "createReference",
     "transport": "Call",
     "memberPointer": "/body/members/createReference",
@@ -2000,7 +1988,7 @@
     "installedId": "sys/packages/memory/reference"
   },
   "memory/supersedeMemory": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "supersedeMemory",
     "transport": "Call",
     "memberPointer": "/body/members/supersedeMemory",
@@ -2100,7 +2088,7 @@
     "installedId": "sys/packages/memory/supersede"
   },
   "memory/createRequires": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "createRequires",
     "transport": "Call",
     "memberPointer": "/body/members/createRequires",
@@ -2200,7 +2188,7 @@
     "installedId": "sys/packages/memory/requires"
   },
   "memory/createSubrequirement": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "createSubrequirement",
     "transport": "Call",
     "memberPointer": "/body/members/createSubrequirement",
@@ -2300,7 +2288,7 @@
     "installedId": "sys/packages/memory/subrequirement"
   },
   "memory/createSubjectTo": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "createSubjectTo",
     "transport": "Call",
     "memberPointer": "/body/members/createSubjectTo",
@@ -2392,7 +2380,7 @@
     "installedId": "sys/packages/memory/subject-to"
   },
   "memory/listReferences": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listReferences",
     "transport": "Call",
     "memberPointer": "/body/members/listReferences",
@@ -2469,7 +2457,7 @@
     "installedId": "sys/packages/memory/references"
   },
   "memory/listReferencedBy": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listReferencedBy",
     "transport": "Call",
     "memberPointer": "/body/members/listReferencedBy",
@@ -2544,7 +2532,7 @@
     "installedId": "sys/packages/memory/referenced-by"
   },
   "memory/getSuccessorChain": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "getSuccessorChain",
     "transport": "Call",
     "memberPointer": "/body/members/getSuccessorChain",
@@ -2608,7 +2596,7 @@
     "installedId": "sys/packages/memory/successor"
   },
   "memory/listSupersedes": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listSupersedes",
     "transport": "Call",
     "memberPointer": "/body/members/listSupersedes",
@@ -2670,7 +2658,7 @@
     "installedId": "sys/packages/memory/supersedes"
   },
   "memory/listRequirements": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listRequirements",
     "transport": "Call",
     "memberPointer": "/body/members/listRequirements",
@@ -2734,7 +2722,7 @@
     "installedId": "sys/packages/memory/requirements"
   },
   "memory/listRequiredBy": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listRequiredBy",
     "transport": "Call",
     "memberPointer": "/body/members/listRequiredBy",
@@ -2796,7 +2784,7 @@
     "installedId": "sys/packages/memory/required-by"
   },
   "memory/getSubrequirements": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "getSubrequirements",
     "transport": "Call",
     "memberPointer": "/body/members/getSubrequirements",
@@ -2860,7 +2848,7 @@
     "installedId": "sys/packages/memory/subrequirements"
   },
   "memory/getParent": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "getParent",
     "transport": "Call",
     "memberPointer": "/body/members/getParent",
@@ -2922,7 +2910,7 @@
     "installedId": "sys/packages/memory/parent"
   },
   "memory/listConstraints": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listConstraints",
     "transport": "Call",
     "memberPointer": "/body/members/listConstraints",
@@ -2980,7 +2968,7 @@
     "installedId": "sys/packages/memory/constraints"
   },
   "memory/listSubjects": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "listSubjects",
     "transport": "Call",
     "memberPointer": "/body/members/listSubjects",
@@ -3063,7 +3051,7 @@
     "installedId": "sys/packages/memory/subjects"
   },
   "memory/remember": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "remember",
     "transport": "Call",
     "memberPointer": "/body/members/remember",
@@ -3116,7 +3104,7 @@
     "installedId": "sys/packages/memory/remember"
   },
   "memory/recall": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "recall",
     "transport": "Call",
     "memberPointer": "/body/members/recall",
@@ -3168,7 +3156,7 @@
     "installedId": "sys/packages/memory/recall"
   },
   "memory/forget": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "forget",
     "transport": "Call",
     "memberPointer": "/body/members/forget",
@@ -3218,7 +3206,7 @@
     "installedId": "sys/packages/memory/forget"
   },
   "memory/memories": {
-    "packageAuthority": "urn:bdp:rc7:a090e429fcdbb7713b107f6e385228398b5e276e2c104d03d3a940e934e9cd42:memory",
+    "packageAuthority": "urn:bdp:rc7:64f7eadaa0c4f27743f4a9baa2ad73095a00b1616903ff024728cb0631c56957:memory",
     "memberName": "memories",
     "transport": "Call",
     "memberPointer": "/body/members/memories",
@@ -3261,7 +3249,7 @@
     "installedId": "sys/packages/memory/memories"
   },
   "annotation/addComment": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "addComment",
     "transport": "Call",
     "memberPointer": "/body/members/addComment",
@@ -3348,7 +3336,7 @@
     "installedId": "sys/packages/annotation/comment"
   },
   "annotation/listComments": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "listComments",
     "transport": "Call",
     "memberPointer": "/body/members/listComments",
@@ -3435,7 +3423,7 @@
     "installedId": "sys/packages/annotation/comments"
   },
   "annotation/addLabels": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "addLabels",
     "transport": "Call",
     "memberPointer": "/body/members/addLabels",
@@ -3520,7 +3508,7 @@
     "installedId": "sys/packages/annotation/label/add"
   },
   "annotation/removeLabels": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "removeLabels",
     "transport": "Call",
     "memberPointer": "/body/members/removeLabels",
@@ -3582,7 +3570,7 @@
     "installedId": "sys/packages/annotation/label/remove"
   },
   "annotation/renameLabel": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "renameLabel",
     "transport": "Call",
     "memberPointer": "/body/members/renameLabel",
@@ -3632,7 +3620,7 @@
     "installedId": "sys/packages/annotation/label/rename"
   },
   "annotation/propagateLabel": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "propagateLabel",
     "transport": "Call",
     "memberPointer": "/body/members/propagateLabel",
@@ -3717,7 +3705,7 @@
     "installedId": "sys/packages/annotation/label/propagate"
   },
   "annotation/removeLabelsByPrefix": {
-    "packageAuthority": "urn:bdp:rc7:e262288a23a4d95018005ff9180d6d042337b5de2d97cd7964914afe91d6b439:annotation",
+    "packageAuthority": "urn:bdp:rc7:270e73a69590d41c5c64f239be76a0ae1e9a8faedf16d2e8cbd1fd7f6d41c86d:annotation",
     "memberName": "removeLabelsByPrefix",
     "transport": "Call",
     "memberPointer": "/body/members/removeLabelsByPrefix",
@@ -3779,7 +3767,7 @@
     "installedId": "sys/packages/annotation/label/removeByPrefix"
   },
   "issue/listReadyWork": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listReadyWork",
     "transport": "Call",
     "memberPointer": "/body/members/listReadyWork",
@@ -3879,7 +3867,7 @@
     "installedId": "sys/packages/issue/ready"
   },
   "issue/countReadyWork": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "countReadyWork",
     "transport": "Call",
     "memberPointer": "/body/members/countReadyWork",
@@ -3912,7 +3900,7 @@
     "installedId": "sys/packages/issue/ready-count"
   },
   "issue/listBlockedIssues": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listBlockedIssues",
     "transport": "Call",
     "memberPointer": "/body/members/listBlockedIssues",
@@ -4012,7 +4000,7 @@
     "installedId": "sys/packages/issue/blocked"
   },
   "issue/getContext": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "getContext",
     "transport": "Call",
     "memberPointer": "/body/members/getContext",
@@ -4073,7 +4061,7 @@
     "installedId": "sys/packages/issue/context"
   },
   "issue/getStats": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "getStats",
     "transport": "Call",
     "memberPointer": "/body/members/getStats",
@@ -4134,7 +4122,7 @@
     "installedId": "sys/packages/issue/stats"
   },
   "issue/claimIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "claimIssue",
     "transport": "Call",
     "memberPointer": "/body/members/claimIssue",
@@ -4261,7 +4249,7 @@
     "installedId": "sys/packages/issue/claim"
   },
   "issue/claimNextIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "claimNextIssue",
     "transport": "Call",
     "memberPointer": "/body/members/claimNextIssue",
@@ -4366,7 +4354,7 @@
     "installedId": "sys/packages/issue/claim-next"
   },
   "issue/releaseIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "releaseIssue",
     "transport": "Call",
     "memberPointer": "/body/members/releaseIssue",
@@ -4493,7 +4481,7 @@
     "installedId": "sys/packages/issue/unclaim"
   },
   "issue/heartbeatIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "heartbeatIssue",
     "transport": "Call",
     "memberPointer": "/body/members/heartbeatIssue",
@@ -4620,7 +4608,7 @@
     "installedId": "sys/packages/issue/heartbeat"
   },
   "issue/closeIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "closeIssue",
     "transport": "Call",
     "memberPointer": "/body/members/closeIssue",
@@ -4773,7 +4761,7 @@
     "installedId": "sys/packages/issue/close"
   },
   "issue/reopenIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "reopenIssue",
     "transport": "Call",
     "memberPointer": "/body/members/reopenIssue",
@@ -4901,7 +4889,7 @@
     "installedId": "sys/packages/issue/reopen"
   },
   "issue/deferIssue": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "deferIssue",
     "transport": "Call",
     "memberPointer": "/body/members/deferIssue",
@@ -5022,7 +5010,7 @@
     "installedId": "sys/packages/issue/defer"
   },
   "issue/reclaimIssues": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "reclaimIssues",
     "transport": "Call",
     "memberPointer": "/body/members/reclaimIssues",
@@ -5132,7 +5120,7 @@
     "installedId": "sys/packages/issue/reclaim"
   },
   "issue/addDependency": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "addDependency",
     "transport": "Call",
     "memberPointer": "/body/members/addDependency",
@@ -5288,7 +5276,7 @@
     "installedId": "sys/packages/issue/dep/add"
   },
   "issue/removeDependency": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "removeDependency",
     "transport": "Call",
     "memberPointer": "/body/members/removeDependency",
@@ -5408,7 +5396,7 @@
     "installedId": "sys/packages/issue/dep/remove"
   },
   "issue/listDependencies": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listDependencies",
     "transport": "Call",
     "memberPointer": "/body/members/listDependencies",
@@ -5493,7 +5481,7 @@
     "installedId": "sys/packages/issue/dep/edges"
   },
   "issue/countDependencyEdges": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "countDependencyEdges",
     "transport": "Call",
     "memberPointer": "/body/members/countDependencyEdges",
@@ -5549,7 +5537,7 @@
     "installedId": "sys/packages/issue/dep/count"
   },
   "issue/listRelatedIssues": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listRelatedIssues",
     "transport": "Call",
     "memberPointer": "/body/members/listRelatedIssues",
@@ -5670,7 +5658,7 @@
     "installedId": "sys/packages/issue/dep/list"
   },
   "issue/getDependencyTree": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "getDependencyTree",
     "transport": "Call",
     "memberPointer": "/body/members/getDependencyTree",
@@ -5791,7 +5779,7 @@
     "installedId": "sys/packages/issue/dep/tree"
   },
   "issue/listDependencyCycles": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listDependencyCycles",
     "transport": "Call",
     "memberPointer": "/body/members/listDependencyCycles",
@@ -5887,7 +5875,7 @@
     "installedId": "sys/packages/issue/dep/cycles"
   },
   "issue/listBlockingDependencies": {
-    "packageAuthority": "urn:bdp:rc7:39fbb880f33da45eb60d41f1272173a2344759fb9d59c05799a7449c5caa4a89:issue",
+    "packageAuthority": "urn:bdp:rc7:5466a381d17c5fdc378bd2a7be39a00953a40881d69dc33ebccd4b175f983b3a:issue",
     "memberName": "listBlockingDependencies",
     "transport": "Call",
     "memberPointer": "/body/members/listBlockingDependencies",

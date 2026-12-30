@@ -132,6 +132,8 @@ for (const c of cases()) {
 }
 
 // Compare the bounded revision domain directly. Omission is a distinct input.
+// Construct the widened control independently of how unpinned Rev is emitted.
+const nullableRevision = { anyOf: [{ $ref: "#/$defs/model.Rev" }, { type: "null" }] };
 const targetDomain = (schema) => {
   const accepts = ajv.compile({ $defs: localDefs, ...schema });
   return [{ id: "n" }, { id: "n", rev: "r" }, { id: "n", rev: null }, { id: "n", rev: 1 }].map(
@@ -143,11 +145,12 @@ test("Show accepts pins while Update and Delete accept only omission", () => {
   const expected = [true, false, false, false];
   assert.deepEqual(targetDomain(writeTarget), expected);
   const { rev, ...withoutRev } = writeTarget.properties;
+  assert.equal(rev, false);
   assert.deepEqual(targetDomain({ ...writeTarget, properties: withoutRev }), expected);
   for (const [schema, domain] of [
     [{ ...writeTarget, required: ["id", "rev"] }, [false, false, false, false]],
     [
-      { ...writeTarget, properties: { ...withoutRev, rev: { anyOf: rev.allOf } } },
+      { ...writeTarget, properties: { ...withoutRev, rev: nullableRevision } },
       [true, true, true, false],
     ],
     [{ ...writeTarget, properties: { ...withoutRev, rev: {} } }, [true, true, true, true]],
@@ -212,7 +215,7 @@ for (const mount of ["", "/v-bdp"]) {
       invoke(read ? writeTarget : showTarget, argumentsForMember);
       if (!read) {
         invoke({ ...writeTarget, required: ["id", "rev"] }, argumentsForMember);
-        for (const rev of [{}, { type: "null" }, { anyOf: writeTarget.properties.rev.allOf }]) {
+        for (const rev of [{}, { type: "null" }, nullableRevision]) {
           invoke(
             { ...writeTarget, properties: { ...writeTarget.properties, rev } },
             argumentsForMember,

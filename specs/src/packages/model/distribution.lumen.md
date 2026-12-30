@@ -263,7 +263,6 @@ Its reflected record has the following shape.
 ```json
 {
   "kind": "record",
-  "open": false,
   "properties": [
     {"name":"priority","type":{"kind":"scalar","of":"integer"},"required":true,"default":2},
     {"name":"note","type":{"kind":"any"},"required":false,"default":null},
@@ -383,34 +382,47 @@ check each finite child value. Blind expansion would never terminate.
 Reject alias cycles that consume no input, such as A naming B and B naming
 A. Reflect named applications with the [TypeRef arm](model.lumen.md#beadschema) and ordered schema arguments.
 
-Where the native vocabulary cannot preserve a constraint, put the
-complete JSON Schema object or Boolean under `jsonSchema` at the smallest
-lossless schema boundary. Keep declaration attributes such as `optional`
-and `$metadata` outside it. Reject a native schema or validation facet
-beside `jsonSchema` at that position. Inside the subtree interpret all
-keys as JSON Schema, including `type`, `properties` and `$ref`. Do not
-resolve them as package names.
-
-For example, the second element of this pair is a dictionary. Every
-entry must have a string value.
+Use native schema positions throughout the package. A record without
+`additionalProperties` is closed. Use `{type: any}` for arbitrary extra
+values. Use a schema to constrain them, including in nested dictionaries.
 
 ```yaml
 beadSchemas:
-  LocalizedPair:
-    jsonSchema:
-      type: array
-      minItems: 2
-      prefixItems:
-        - {type: string}
-        - {type: object, additionalProperties: {type: string}}
-      items: false
+  Translations:
+    properties: {}
+    additionalProperties: {type: string}
 ```
 
-Preserve this subtree as a JSON value through assembly. Reflect it as
-`kind: json-type` with `jsonSchema.kind: inline` and the serialized subtree
-in `jsonSchema.text`. Use [Model schema rules](model.lumen.md#bead-schema-wire-form-preserve-schema-structure)
-including Draft 2020-12, local pointers and sibling assertions. Reject
-activation if the declared validation semantics cannot be enforced.
+The distribution spelling `{type: never}` accepts no value. Project
+it to the JSON Schema Boolean `false`. Preserve named recursive references
+instead of expanding them. Keep JSON Schema and OpenAPI as generated
+artifacts. On import convert only the representable subset of Draft
+2020-12, preserving sibling assertions and local reference semantics.
+Reject unsupported keywords with their source paths.
+Never fetch external content implicitly, embed an opaque `jsonSchema`
+subtree or replace a constraint with Any. This rule concerns schema
+positions. Preserve arbitrary vendor metadata and literal values.
+
+A fixed tuple such as `[integer, bool, string]` has three required
+positions. It accepts `[7, true, "x"]` and rejects `[true, 7, "x"]`.
+The distribution stores the ordered schemas under `elements`.
+
+```yaml
+type: tuple
+elements:
+  - {type: integer}
+  - {type: bool}
+  - {type: string}
+```
+
+Reflect this as `kind: tuple` with an ordered array of at least two
+BeadSchema values. Substitute type arguments position by position.
+Project to JSON Schema 2020-12 and OpenAPI 3.1 using `type: array`,
+ordered `prefixItems`, and `minItems` and `maxItems` both equal to the
+position count. Import this exact form recursively. Reject unsupported
+forms such as optional positions or an open tail instead of widening to
+an array of alternatives. A single element type `[T]` describes a
+homogeneous array. Tuple positions introduce no sequence or stream syntax.
 
 #### [package-bundle] Preserve the assembled contract
 

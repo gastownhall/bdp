@@ -7,6 +7,14 @@ repository history, login, shell evaluation or permanent configuration is
 required. Use a disposable runner. A private environment is not a sandbox
 for an untrusted executable.
 
+## Contract inputs
+
+The RC8.1.2 peer uses the Model and Core sources, package YAML, combined
+schema and manifest in `fixtures/rc812`, copied from BDP commit
+`9af6d0f3401aaebd2665357107cd6aed889e918d`. Keep these inputs together.
+The peer exercises the original inline schema representation. Its results
+do not establish native tuple or typed remainder support.
+
 ## Run from the repository root
 
 Use Python 3.11 or later. Make sure that the virtual environment provides
