@@ -160,7 +160,6 @@ cargo test -p bdp-gate -- --nocapture    # also print the covered/uncovered surf
 BDP_GATE_STRICT=1 cargo test -p bdp-gate # fail-if-no-coverage (blocking)
 cargo test -p bdp-ref                    # the liveness round-trip
 cargo run  -p bdp-ref                    # serve the reference at 127.0.0.1:8787 (BDP_REF_ADDR)
-node ../scripts/kit-against-subject.mjs  # the provider kit against the subject, as CI runs it
 ```
 
 **Running the suite against an external endpoint is not yet wired.** The point of a conformance

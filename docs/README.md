@@ -4,10 +4,9 @@ The GitHub Pages publishing source for **[beadsprotocol.org](https://beadsprotoc
 
 The sole specification authority is [`../specs/`](../specs/README.md) at the repository root, which is *outside* this publishing source. The landing page links to that authority rather than republishing it, and the Jekyll build never sees the pnpm workspace or `ci.yml`.
 
-- **`index.md`, `conformance-testing.md`** — the only published pages. Keep them evergreen: explain ideas that outlast a release. Versions, status, routes and commands belong in the [repository README](../README.md), which changes with the protocol.
-- **`_config.yml`, `CNAME`** — the site's theme, title, domain and list of published pages.
+- **`index.md`, `_config.yml`, `CNAME`** — the published site (theme, title, domain).
 - **`cli-design/`** — wire-neutral CLI design notes (including `bdp-cli.md`); excluded from the published site.
-- **`design/`, `plans/`, `research/`, `reverse-translator/`, `spec-review/`, `specs/`, `releases/`, `history/`** — design context, planning, and inherited v0 material; excluded from the published site.
-- Other loose `*.md` notes (`reference-service.md`, provider kits, demos, test notes) are informative working documents; excluded from the published site.
+- **`design/`, `plans/`, `research/`, `spec-review/`, `releases/`, `history/`** — design context, planning, and inherited v0 material; excluded from the published site.
+- Loose `*.md` notes (`conformance-testing.md`, `reference-service.md`, demos, test notes) are informative working documents.
 
-To change what the public site serves, edit the published pages here. To publish another page, add it to `include` in `_config.yml`; to change what BDP *is*, edit [`../specs/`](../specs/README.md).
+To change what the public site serves, edit the files here; to change what BDP *is*, edit [`../specs/`](../specs/README.md).
