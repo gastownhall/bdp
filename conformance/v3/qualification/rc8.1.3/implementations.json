@@ -76,27 +76,27 @@
         "roles": [
           "bdp",
           "rust-pg",
-          "bdp-wasm",
-          "rust-memory-wasm",
-          "rust-memory-native"
+          "reference-wasm",
+          "wasm-inmem",
+          "native-inmem"
         ],
         "landed_commit": null,
         "binary_sha256": null,
         "annotated_tag": null,
         "additional_targets": {
-          "bdp-wasm": {
+          "reference-wasm": {
             "role": "client",
             "runtime": "wasm",
             "artifact_sha256": null,
             "adapter_sha256": null
           },
-          "rust-memory-wasm": {
+          "wasm-inmem": {
             "role": "service",
             "runtime": "wasm",
             "artifact_sha256": null,
             "adapter_sha256": null
           },
-          "rust-memory-native": {
+          "native-inmem": {
             "role": "service",
             "runtime": "native",
             "artifact_sha256": null,

@@ -43,12 +43,12 @@ checker changes. Report proposed errata separately until adopted.
 | --- | --- | --- |
 | Client | Beads CLI | `bd` |
 | Client | Native Rust reference CLI | `bdp` |
-| Client | Rust reference client compiled to WebAssembly | `bdp-wasm` |
+| Client | Rust reference client compiled to WebAssembly | `reference-wasm` |
 | Client | Independent Quartz CLI | `quartz` |
 | Service | Beads with Dolt | `beads-dolt` |
 | Service | Rust with PostgreSQL | `rust-pg` |
-| Service | Rust in-memory service compiled to native code | `rust-memory-native` |
-| Service | Rust in-memory service compiled to WebAssembly | `rust-memory-wasm` |
+| Service | Rust in-memory service compiled to native code | `native-inmem` |
+| Service | Rust in-memory service compiled to WebAssembly | `wasm-inmem` |
 | Service | Independent unversioned Cedar | `cedar` |
 | Service | Independent versioned Indigo | `indigo` |
 
