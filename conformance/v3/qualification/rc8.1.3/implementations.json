@@ -1,0 +1,114 @@
+{
+  "suite": {
+    "repository": "gastownhall/bdp",
+    "wire": "0.2.3-rc.8.1.3",
+    "tag": "bdp-core-0.2.3-rc.8.1.3",
+    "tag_object": "d83883aa64c2dce8db123fe917bf87da5642f270",
+    "commit": "abb4eb5466f8e5155543e8ddb989fce7d3bf994f",
+    "tree": "d45c71dd0a5219b925bd04aee81bd7cbb9bead62"
+  },
+  "historical_corrected": {
+    "roles": {
+      "bd": {
+        "repository": "donnabox/beads",
+        "base_commit": "c940b3639da95fef9c97a6d7645fd7289f846522",
+        "patch_sha256": "0b596aee189e6cfae621320d8ffee3cb691582db2f73700924380c474191eb62",
+        "binary_sha256": "bbcd4a422cb3dbdf80fac689caaad126869292b8f25c7acb6c1b7906e36988af",
+        "role": "client"
+      },
+      "beads-dolt": {
+        "repository": "donnabox/beads",
+        "base_commit": "c940b3639da95fef9c97a6d7645fd7289f846522",
+        "patch_sha256": "c72960601a152856dcad3bee944d141ce36b83646592b1604789b905f5ae1ab9",
+        "binary_sha256": "da807a33e847177b20a7ccbdae7f750f5bdfcc14c6ad94c4740cb7b4f621b37b",
+        "role": "service"
+      },
+      "bdp": {
+        "repository": "donnabox/bdp-rs",
+        "local_commit": "d083192a17261dd965aaebe5af15c811990ec471",
+        "binary_sha256": "93dbc8d1df2b978b107ede09db4af8b981cbe34d71491db2faae61190704df14",
+        "role": "client"
+      },
+      "rust-pg": {
+        "repository": "donnabox/bdp-rs",
+        "local_commit": "c80e4b14193304223710569367dfdbe49cba3d04",
+        "binary_sha256": "0569d04354981a2020242e777f2d380d896d037e27d666db21fc15dda2430847",
+        "role": "service"
+      },
+      "quartz": {
+        "binary_sha256": "15334d3fd5c361b254ca0fc67f01dac6e16b9254c70c8b2e0a8afe32519ea318",
+        "role": "client"
+      },
+      "cedar": {
+        "manifest_sha256": "bec4ede0bdb9b6c3ca3e8c28686296aef63d7c4b5c3c4f5ad2de73bf80386f2d",
+        "role": "service"
+      },
+      "indigo": {
+        "version": "v2",
+        "archive_sha256": "d58de884f051094d337b7111e1b93fd814b8f0001c7a5a670978c185def90b60",
+        "role": "service"
+      }
+    },
+    "receipt_sha256": {
+      "standalone_original": "41d25b70a933dafccd5c6c521e964844a75a92c4e2e7d41d9771c3449c75983f",
+      "standalone_successors": "75404c2f863dacc791b6e6856ea396b59b416800c798a3a490117d7b5174141c",
+      "combined_report": "bccf912d70d4aab791c9db7a0de4c87392670af1824f94bdafd049820053c834",
+      "combined_matrix": "3a21ac7f258808c9d3e183656c59c21502a1edda426a01d9ad11ef26e68b35bb",
+      "combined_manifest": "29d09a159850df5f6b14455dd3c549b8fa79b112a28db3eb33d71fc8302f7861",
+      "state_manifest": "617be2ad7453dcaf4530b552082fcc8e4527220b0679fdad6fa21ab475414329",
+      "supplement_go": "1f087ec369d7c745438f2534344e09b6412f6377b6f9f6690d53cffaee0d80e1",
+      "supplement_rust": "b19dcb91bf7922018482a047c1aee046ffcaee3e541e51a225e857dd579c4ac3"
+    }
+  },
+  "unified": {
+    "status": "pending",
+    "products": {
+      "donnabox/beads": {
+        "roles": [
+          "bd",
+          "beads-dolt"
+        ],
+        "landed_commit": null,
+        "binary_sha256": null,
+        "annotated_tag": null
+      },
+      "donnabox/bdp-rs": {
+        "roles": [
+          "bdp",
+          "rust-pg",
+          "bdp-wasm",
+          "rust-memory-wasm",
+          "rust-memory-native"
+        ],
+        "landed_commit": null,
+        "binary_sha256": null,
+        "annotated_tag": null,
+        "additional_targets": {
+          "bdp-wasm": {
+            "role": "client",
+            "runtime": "wasm",
+            "artifact_sha256": null,
+            "adapter_sha256": null
+          },
+          "rust-memory-wasm": {
+            "role": "service",
+            "runtime": "wasm",
+            "artifact_sha256": null,
+            "adapter_sha256": null
+          },
+          "rust-memory-native": {
+            "role": "service",
+            "runtime": "native",
+            "artifact_sha256": null,
+            "adapter_sha256": null
+          }
+        }
+      }
+    },
+    "reference_inputs": {
+      "quartz": null,
+      "cedar": null,
+      "indigo": null
+    }
+  }
+}
