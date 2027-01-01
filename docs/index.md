@@ -1,6 +1,6 @@
 ---
 type: documentation/web
-layout: default
+layout: protocol
 title: Beads Protocol
 ---
 

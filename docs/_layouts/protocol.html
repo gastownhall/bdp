@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% seo %}
+  <link rel="stylesheet" href="{{ '/assets/protocol.css' | relative_url }}">
+</head>
+<body class="home">
+  <header>
+    <nav class="bar" aria-label="Site">
+      <a class="brand" href="{{ '/' | relative_url }}">Beads Protocol</a>
+      <a class="guide" href="{{ '/understanding-bdp.html' | relative_url }}">Guide</a>
+      <a href="https://github.com/gastownhall/bdp">GitHub ↗</a>
+      <a class="action" href="https://donnabox.github.io/bdp-rs/playground/">Playground</a>
+    </nav>
+  </header>
+  <main>
+    <div class="opening">
+      <div>
+        <h1>{{ site.title | escape }}</h1>
+        <p>{{ site.description | escape }}</p>
+      </div>
+      <figure aria-label="An issue links to the policy it changes. The policy links to the decision behind it.">
+        <div><b>Issue</b>Change the branch policy</div>
+        <div><b>Memory</b>Branch from <code>integration</code></div>
+        <div><b>Decision</b>Run checks before merging</div>
+      </figure>
+    </div>
+    <article>{{ content }}</article>
+  </main>
+</body>
+</html>
