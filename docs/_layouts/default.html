@@ -6,7 +6,7 @@
   {% seo %}
   <link rel="stylesheet" href="{{ '/assets/protocol.css' | relative_url }}">
 </head>
-<body class="home">
+<body class="site">
   <header>
     <nav class="bar" aria-label="Site">
       <a class="brand" href="{{ '/' | relative_url }}">Beads Protocol</a>
@@ -16,6 +16,7 @@
     </nav>
   </header>
   <main>
+    {% if page.path == "index.md" %}
     <div class="opening">
       <div>
         <h1>{{ site.title | escape }}</h1>
@@ -27,6 +28,7 @@
         <div><b>Decision</b>Run checks before merging</div>
       </figure>
     </div>
+    {% endif %}
     <article>{{ content }}</article>
   </main>
 </body>

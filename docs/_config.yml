@@ -9,7 +9,17 @@
 
 title: Beads Protocol
 description: An open protocol for the work and knowledge that people, agents, and systems share.
-theme: jekyll-theme-cayman
+plugins:
+  - jekyll-seo-tag
+
+# Keep all rendered pages on the local layout, including Markdown without
+# explicit front matter. The homepage alone adds the opening diagram.
+defaults:
+  - scope:
+      path: ""
+      type: pages
+    values:
+      layout: default
 
 # Everything below is design context, inherited v0 material or informative
 # correspondence. Serving any of it at the domain would present material from
