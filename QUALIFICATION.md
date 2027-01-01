@@ -28,12 +28,20 @@ wire version. For RC8.1.3, verify the checkout against the recorded commit
 before running any commands from the suite.
 
 ```sh
-tag=bdp-core-0.2.3-rc.8.1.3
-git rev-parse "$tag" "$tag^{commit}" "$tag^{tree}"
-test "$(git rev-parse "$tag^{commit}")" = abb4eb5466f8e5155543e8ddb989fce7d3bf994f
+(
+  set -eu
+  ref=refs/tags/bdp-core-0.2.3-rc.8.1.3
+  commit=abb4eb5466f8e5155543e8ddb989fce7d3bf994f
+  changes=$(git status --porcelain --untracked-files=all)
+  test -z "$changes"
+  test "$(git rev-parse --verify HEAD)" = "$commit"
+  test "$(git rev-parse --verify "$ref")" = d83883aa64c2dce8db123fe917bf87da5642f270
+  test "$(git rev-parse --verify "$ref^{commit}")" = "$commit"
+  test "$(git rev-parse --verify "$ref^{tree}")" = d45c71dd0a5219b925bd04aee81bd7cbb9bead62
+)
 ```
 
-Use a clean checkout of that commit. Record separate suite or supplemental
+**Stop on any nonzero exit.** Correct the checkout before running controls. Record separate suite or supplemental
 patch revisions explicitly. Keep the original inventory and results when a
 checker changes. Report proposed errata separately until adopted.
 
@@ -184,14 +192,25 @@ maintainer creates an **annotated tag in each implementation repository**
 on the tested landed SHA. For example, with `LANDED_SHA` set to that full SHA:
 
 ```sh
-tag=bdp-qualified-0.2.3-rc.8.1.3
-git tag -a "$tag" "$LANDED_SHA" -m "Qualified against BDP abb4eb5466f8e5155543e8ddb989fce7d3bf994f"
-git push origin "refs/tags/$tag"
-git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}"
+(
+  set -eu
+  tag=bdp-qualified-0.2.3-rc.8.1.3
+  ref=refs/tags/$tag
+  : "${LANDED_SHA:?Set the full tested commit ID}"
+  test "$(git rev-parse --verify --end-of-options "$LANDED_SHA^{commit}")" = "$LANDED_SHA"
+  git tag -a "$tag" "$LANDED_SHA" -m "Qualified against BDP abb4eb5466f8e5155543e8ddb989fce7d3bf994f"
+  object=$(git rev-parse --verify "$ref^{tag}")
+  test "$(git rev-parse --verify "$object^{commit}")" = "$LANDED_SHA"
+  git push origin "$object:$ref"
+  remote=$(git ls-remote --exit-code origin "$ref" "$ref^{}")
+  expected=$(printf '%s\t%s\n%s\t%s^{}' "$object" "$ref" "$LANDED_SHA" "$ref")
+  test "$remote" = "$expected"
+  printf '%s\n' "$remote"
+)
 ```
 
-Verify the remote tag object and peeled SHA against the local tag and tested
-commit. Never move a qualification tag. Use a new identifier for a later
+Stop on any failure and inspect both refs before proceeding. Record the
+verified remote tag object and peeled commit. Never move a qualification tag. Use a new identifier for a later
 qualification and retain the earlier record. Leave the protocol tag unchanged.
 
 Publish a reviewed record under `conformance/v3/qualification/<version>/`:
