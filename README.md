@@ -1,6 +1,8 @@
 # Beads Protocol (BDP)
 
-**An open HTTP and JSON protocol for the work and knowledge that people, agents, and systems share.**
+**An open protocol for the work and knowledge that people, agents, and systems share.**
+
+BDP gives each bead a URL. A browser can read a project policy as Markdown, and a script can request the same policy as JSON over HTTP.
 
 > **Status:** draft. The working edition is **BDP 0.2.3**, wire version `0.2.3-rc.8.1.3`. Expect breaking changes before 1.0. See [where things stand](#where-things-stand).
 
@@ -20,13 +22,13 @@ With BDP, clients and services communicate through an open protocol, so they can
 
 A BDP service can be backed by a general-purpose database, a versioned repository, a file system directory, or an adapter to an existing work management or information system. The protocol defines how clients interact with the data and leaves storage choices to the service.
 
-Any software that sends BDP requests over HTTP can be a client. To give systems, agents, and people a common command line for working with bead graphs, BDP defines how to map a service’s types and operations to commands, arguments, and flags. The same CLI can adapt to each service it connects to.
+Any software that sends BDP requests over HTTP can be a client. To give people, agents, and systems a common command line for working with bead graphs, BDP defines how to map a service’s types and operations to commands, arguments, and flags. The same CLI can adapt to each service it connects to.
 
 BDP builds on the web. Each bead is an HTTP resource with a URL you can open in a browser, share with a teammate, or pass to an agent. For example, `GET /issues/42` reads a bead, while `GET /-/list` lists beads. The `/-/` in the URL sets protocol actions apart from bead IDs.
 
 Clients use GET for reads and POST for changes or calls that need a request body.
 
-BDP embraces the native languages of systems, agents, and people. Clients and services exchange structured data using JSON, JSON Lines (JSONL), and Server-Sent Events (SSE).
+BDP embraces the native languages of people, agents, and systems. Clients and services exchange structured data using JSON, JSON Lines (JSONL), and Server-Sent Events (SSE).
 
 Markdown is equally fundamental to BDP. People and agents can read the same document, while structured YAML or JSON front matter gives software deterministic access to its contents. Even BDP packages, which define new bead types and operations, are Markdown documents.
 

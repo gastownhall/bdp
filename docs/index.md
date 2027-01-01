@@ -4,7 +4,7 @@ layout: default
 title: Beads Protocol
 ---
 
-People, agents, and systems working on the same project need to share the **work** to be done and the **knowledge** it relies on. The Beads Protocol (BDP) is an open way to store, read and connect both, using ordinary HTTP, JSON, and Markdown.
+With the Beads Protocol (BDP), you can connect the **work** your team needs to do with the **knowledge** behind it. An issue tracker and a coding agent can read the same project policy over HTTP, each choosing Markdown or JSON.
 
 In BDP, an issue, a project policy, and the reason behind a decision are all *beads*. Each bead is a typed record with its own identity and can link to other beads in a graph. Any tool that speaks the protocol can read a bead, check its type and follow its connections, without knowing what database sits behind the server.
 

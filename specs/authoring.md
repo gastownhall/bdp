@@ -170,6 +170,26 @@ Requirements heading.
 | `key` | `string` | Required | Stable catalog key. |
 | `label` | `string` | Required | Text shown to readers. |
 
+## Writing about BDP
+
+Use the same tagline in the [README](../README.md) and the
+[website description](../docs/_config.yml).
+
+> An open protocol for the work and knowledge that people, agents, and systems share.
+
+Use **people, agents, and systems** in that order when describing who BDP
+serves. Introduce HTTP, JSON, and Markdown in the explanation that follows.
+On the website the theme displays the tagline above the page, so start the
+page itself with what readers can do.
+
+When describing a specific activity, name only the participants involved.
+For example, people and agents can read the same Markdown document. Agents
+and systems can parse its front matter. A person can review a proposed edit.
+
+Keep the repository introduction in the root `README.md`. GitHub displays a
+README in `.github/` ahead of it. Use [CI.md](../.github/CI.md) for workflow
+documentation.
+
 ## Keep the introductory guides current
 
 Review [the README](../README.md) and [Understanding BDP](../docs/understanding-bdp.md)
