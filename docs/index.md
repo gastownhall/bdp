@@ -8,7 +8,7 @@ With the Beads Protocol (BDP), you can connect the **work** your team needs to d
 
 In BDP, an issue, a project policy, and the reason behind a decision are all *beads*. Each bead is a typed record with its own identity and can link to other beads in a graph. Any tool that speaks the protocol can read a bead, check its type and follow its connections, without knowing what database sits behind the server.
 
-**[Get started on GitHub](https://github.com/gastownhall/bdp#readme)** · [Read the specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md)
+**[Try the Rust playground](https://donnabox.github.io/bdp-rs/playground/)** · **[Get started on GitHub](https://github.com/gastownhall/bdp#readme)** · [Read the specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md)
 
 ## Work ends. Knowledge stays.
 
