@@ -12,6 +12,7 @@
       "!!docs/reverse-translator/bridge/vendor/**"
     ]
   },
+  "html": { "parser": { "interpolation": true } },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
