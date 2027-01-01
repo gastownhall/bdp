@@ -70,7 +70,7 @@ header {
   outline-offset: 3px;
 }
 
-.home :is(.bar, main) {
+.site :is(.bar, main) {
   width: min(1080px, 90%);
   margin: auto;
 }
@@ -148,54 +148,97 @@ header {
 .opening figure div:nth-child(2) b::before {
   background: #c6922d;
 }
-.home article {
+.site article {
   max-width: 760px;
   margin: 38px auto 80px;
   font-size: 17px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.home article > p:first-of-type {
+.site article h1 {
+  font: 700 clamp(34px, 5vw, 52px) / 1.1 var(--display);
+  letter-spacing: -0.045em;
+}
+article h3 {
+  font: 700 22px / 1.25 var(--display);
+  letter-spacing: -0.025em;
+}
+article pre {
+  overflow-x: auto;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 7px;
+  padding: 16px;
+  font: 14px / 1.6 var(--mono);
+  tab-size: 4;
+}
+article pre .c,
+article pre .c1,
+article pre .cm {
+  color: #afc3d8;
+}
+article pre .k,
+article pre .kd,
+article pre .nt {
+  color: var(--gold);
+}
+article pre .s,
+article pre .s1,
+article pre .s2 {
+  color: #a1e6ce;
+}
+article blockquote {
+  border-left: 3px solid var(--gold);
+  margin-inline: 0;
+  padding-left: 16px;
+}
+.opening + article > p:first-of-type {
   font-size: 19px;
 }
-.home article h2 {
+.site article h2 {
   margin: 1.6em 0 0.6em;
   font: 700 clamp(26px, 3vw, 34px) / 1.15 var(--display);
   letter-spacing: -0.04em;
 }
-.home article a {
+.site article a {
   color: var(--accent);
   text-underline-offset: 3px;
 }
-.home article a:hover {
+.site article a:hover {
   text-decoration-thickness: 2px;
 }
-.home code {
+.site code {
   font: 0.88em var(--mono);
   background: #e6edf6;
   padding: 2px 4px;
   border-radius: 4px;
 }
-.home table {
+.site pre code {
+  background: transparent;
+  padding: 0;
+  font: inherit;
+}
+.site table {
   border-collapse: collapse;
   font-size: 16px;
   width: 100%;
 }
-.home th,
-.home td {
+.site th,
+.site td {
   padding: 11px;
   text-align: left;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
-.home th {
+.site th {
   background: #e7edf5;
 }
-.home hr {
+.site hr {
   margin: 40px 0 0;
   border: none;
   border-top: 1px solid var(--line);
 }
-.home hr + p {
+.site hr + p {
   font-size: 14px;
   color: var(--muted);
 }
@@ -209,7 +252,7 @@ header {
     width: min(100%, 430px);
     margin: auto;
   }
-  .home article {
+  .site article {
     font-size: 16px;
     margin-top: 22px;
   }
@@ -225,18 +268,18 @@ header {
     width: 25px;
     height: 25px;
   }
-  .home .action {
+  .site .action {
     padding: 5px 9px;
   }
 }
 @media (max-width: 540px) {
-  .home .guide {
+  .site .guide {
     display: none;
   }
-  .home .brand {
+  .site .brand {
     margin-right: auto;
   }
-  .home .bar {
+  .site .bar {
     font-size: 12px;
     gap: 9px;
   }
@@ -244,12 +287,14 @@ header {
     font-size: 13px;
     padding: 9px;
   }
-  .home table {
+  .site table {
+    display: block;
+    overflow-x: auto;
     font-size: 14px;
   }
 }
 @media (max-width: 355px) {
-  .home .bar a[href^="https://github.com/"] {
+  .site .bar a[href^="https://github.com/"] {
     display: none;
   }
 }
