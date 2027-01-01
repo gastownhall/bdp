@@ -5,6 +5,7 @@ This checks documents, not implementation conformance or protocol semantics.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -21,7 +22,7 @@ CANONICAL = (
     "specs/src/packages/model/model.lumen.md",
     "specs/src/bdp-cli.lumen.md",
 )
-ENTRY_POINTS = ("README.md", "specs/README.md", "docs/spec-review/README.md")
+ENTRY_POINTS = ("README.md", "docs/understanding-bdp.md", "specs/README.md", "docs/spec-review/README.md")
 AUTHORING_DOCS = (
     "specs/formats/README.md", "specs/formats/markdown-openapi.md",
     "specs/formats/markdown-type-definitions.md",
@@ -272,8 +273,77 @@ def strict_json(text, preserve_numbers=False):
                       parse_constant=invalid_constant, **numbers)
 
 
+def guide_inputs():
+    # Include actual sources, even when checked-in bundles haven't been rebuilt.
+    paths = {"specs/src/bdp-cli.lumen.md"}
+    for profile in ("set1", "combined"):
+        manifest = ROOT / "specs/generated" / profile / "manifest.json"
+        paths.update(strict_json(manifest.read_text())["sources"])
+    return {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in sorted(paths)}
+
+
+def check_guides(readme, guide, protocol, reviewed, current):
+    changed = sorted(k for k in reviewed.keys() | current.keys()
+                     if reviewed.get(k) != current.get(k))
+    if changed:
+        raise ValueError("review README.md and docs/understanding-bdp.md against "
+                         + ", ".join(changed) + " (see specs/authoring.md)")
+    versions = re.findall(r"ServiceDescriptor\.version` MUST be\s+`([^`]+)`", protocol)
+    if len(versions) != 1:
+        raise ValueError("cannot identify the Protocol wire version")
+    for name, text in (("README.md", readme), ("docs/understanding-bdp.md", guide)):
+        if re.findall(r"wire version `([^`]+)`", text) != versions:
+            raise ValueError(f"{name}: expected wire version {versions[0]}")
+        if re.search(r"^///|^TODO:", text, re.M):
+            raise ValueError(f"{name}: unfinished editorial note")
+
+    routes = set(re.findall(r"^\| \[`((?:GET|POST) /[^`]*)`\]", protocol, re.M))
+    shown = set(re.findall(r"`((?:GET|POST) /[^`]*)`", guide))
+    floor = {"GET /", "GET /-/capabilities", "GET /-/types", "GET /-/operations",
+             "GET /-/list", "GET /{id}"}
+    if floor - shown or shown - routes:
+        raise ValueError(f"guide routes missing {sorted(floor - shown)} "
+                         f"or unknown {sorted(shown - routes)}")
+
+    # Check the same policy across both representations, edit and pinned read.
+    example = readme.partition("## An Example")[2].partition("\n## ")[0]
+    resource, request = [strict_json(raw) for raw in re.findall(
+        r"^```json\n(.*?)^```$", example, re.M | re.S)]
+    key = resource["id"]["id"]
+    rev = resource["id"]["rev"]
+    args = request["arguments"]
+    target = f"GET /team/{key}"
+    markdown, = re.findall(r"^```markdown\n(.*?)\n^```$", example, re.M | re.S)
+    front, separator, body = markdown.partition("\n---\n")
+    fields = front.splitlines()
+    if (re.findall(r"^GET /team/.*$", example, re.M) !=
+            [target, target, f"{target}?revision={rev}"]
+            or "POST /team/core/update/-/call" not in example
+            or f"  id: {{id: {key}, rev: {rev}}}" not in fields
+            or f"type: {resource['type']}" not in fields
+            or f"title: {resource['body']['title']}" not in fields
+            or "  bodyProperty: body" not in fields
+            or args["target"] != {"id": key} or args["ifRevision"] != rev
+            or not separator or resource["body"]["body"] != body):
+        raise ValueError("README.md: inconsistent policy example")
+    if ("| revision-mismatch | 412 |" not in protocol
+            or any(not re.search(r"\b412\b[^.\n]*`revision-mismatch`", text)
+                   for text in (example, guide))):
+        raise ValueError("review revision-mismatch in both guides")
+
+
+REVIEW = ROOT / "scripts/guide-sources.json"
+
+
 def check_documents():
     failures = []
+    try:
+        check_guides((ROOT / "README.md").read_text(),
+                     (ROOT / "docs/understanding-bdp.md").read_text(),
+                     (ROOT / CANONICAL[0]).read_text(),
+                     strict_json(REVIEW.read_text()), guide_inputs())
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        failures.append(f"Guide freshness: {error}")
     checked_json = 0
     comments = 0
     documents = (*CANONICAL, *ENTRY_POINTS, *AUTHORING_DOCS)
@@ -302,9 +372,14 @@ def check_documents():
                 failures.append(f"{relative}:{line}: invalid JSON example: {error}")
         for address in addresses:
             url = urlsplit(address)
-            if url.scheme or url.netloc:
+            if address.startswith("https://github.com/gastownhall/bdp/blob/main/"):
+                url = urlsplit(address.split("/blob/main/", 1)[1])
+                target = ROOT / unquote(url.path)
+            elif url.scheme or url.netloc:
                 continue
-            target = (path.parent / unquote(url.path)).resolve() if url.path else path
+            else:
+                target = path.parent / unquote(url.path) if url.path else path
+            target = target.resolve()
             if not target.is_relative_to(ROOT):
                 failures.append(f"{relative}: link escapes repository: {address}")
                 continue
@@ -332,7 +407,11 @@ def check_documents():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--classify", nargs=2, metavar=("BASE", "HEAD"))
+    parser.add_argument("--reviewed-guides", action="store_true",
+                        help="Record source pins after reviewing both introductory documents")
     args = parser.parse_args()
+    if args.reviewed_guides:
+        REVIEW.write_text(json.dumps(guide_inputs(), indent=2) + "\n")
     if args.classify:
         print("true" if editorial_change(*args.classify) else "false")
         return 0

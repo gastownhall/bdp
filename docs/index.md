@@ -1,28 +1,24 @@
 ---
+type: documentation/web
 layout: default
 title: Beads Protocol
 ---
 
-Agents and people working on the same project need to share two things: the **work** to be done and the **knowledge** behind it. The Beads Protocol (BDP) is an open way to store, read and connect both, using ordinary HTTP and JSON.
+People, agents, and systems working on the same project need to share the **work** to be done and the **knowledge** it relies on. The Beads Protocol (BDP) is an open way to store, read and connect both, using ordinary HTTP, JSON, and Markdown.
 
-In BDP, an issue, a project policy and the reason behind a decision are all *beads*: typed records with their own identity, connected in a graph. Any tool that speaks the protocol can read a bead, check its type and follow its connections, without knowing what database sits behind the server.
+In BDP, an issue, a project policy, and the reason behind a decision are all *beads*. Each bead is a typed record with its own identity and can link to other beads in a graph. Any tool that speaks the protocol can read a bead, check its type and follow its connections, without knowing what database sits behind the server.
 
 **[Get started on GitHub](https://github.com/gastownhall/bdp#readme)** · [Read the specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md)
 
 ## Work ends. Knowledge stays.
 
-Take a project's code flow policy: where to branch from, where to send a pull request and which checks must pass.
+Imagine your team decides to start new branches from `integration` instead of `main`. An agent picks up the **issue** to change the team's code flow policy.
 
-Changing that policy is work. Someone claims it, does it and closes it. The policy itself is different. It's never "done", and closing it wouldn't mean anything. It has to stay around, stay findable and change as the project does.
+The issue links to a **memory** that holds the policy. The agent updates the policy, links it to the decision explaining why the team changed course, and closes the issue.
 
-So they are two different beads, and they're connected:
+A week later, another agent starts with an empty conversation. Which branch should it use? It can read the current policy and follow the link to find out why. It never needs to see the original conversation.
 
-- An **issue** tracks the work of changing the policy.
-- A **memory** holds the policy itself.
-- The issue refers to the memory, so whoever picks up the work can find the policy it depends on.
-- The memory can refer to another one that explains *why* the policy exists.
-
-When the conversation ends and the next agent starts fresh, all of it is still there.
+[See how the agent reads and updates the policy using BDP](https://github.com/gastownhall/bdp#an-example).
 
 ## Why a protocol?
 
@@ -30,9 +26,9 @@ A database can store issues and memories. A shared protocol solves the problems 
 
 **Everyone can use the same data.** A viewer, an agent and a script can all work with the same store, whoever built it.
 
-**You can cite exactly what you read.** Knowledge changes while work is in flight. You can refer to a policy as it is now, or to the exact version you followed. An exact citation never quietly turns into something newer.
+**You can cite exactly what you read.** A link to the policy takes you to the current version. On a versioned service, you can also pin a reference to the revision you followed. A pinned reference never silently takes you to a newer version.
 
-**Nobody's work is silently lost.** When two agents edit the same bead, each can say which version it started from. If someone else got there first, the later write can be refused instead of overwriting it.
+**Agents can guard against conflicting edits.** On a versioned service, an agent can ask to update the policy only if the revision it read is still current. If someone else changed it first, the service refuses the edit.
 
 **Projects can point at each other.** A team policy can live in one place and be cited from many, without copying it into every project.
 
@@ -45,6 +41,7 @@ A database can store issues and memories. A shared protocol solves the problems 
 | If you want to | Go to |
 | --- | --- |
 | See the current version, its status and how to try it | [The README](https://github.com/gastownhall/bdp#readme) |
+| Explore the model, HTTP routes and packages | [Understanding BDP](understanding-bdp.md) |
 | Learn exactly how BDP works | [The specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md) |
 | Test a service or client | [Conformance testing](conformance-testing.md) |
 | Track a project's work with Beads | [Beads](https://github.com/gastownhall/beads) |
@@ -52,4 +49,4 @@ A database can store issues and memories. A shared protocol solves the problems 
 
 ---
 
-This page introduces BDP. The [specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md) defines it.
+This page introduces BDP. The [specification](https://github.com/gastownhall/bdp/blob/main/specs/README.md) defines the protocol.

@@ -169,3 +169,15 @@ Requirements heading.
 | --- | --- | --- | --- |
 | `key` | `string` | Required | Stable catalog key. |
 | `label` | `string` | Required | Text shown to readers. |
+
+## Keep the introductory guides current
+
+Review [the README](../README.md) and [Understanding BDP](../docs/understanding-bdp.md)
+when changing the CLI contract or any source in the two generated package profiles.
+Check the examples, package descriptions and capability claims against the change.
+If the text still applies, keep it. After reviewing both documents, run
+`python3 -B scripts/check-spec-editorial.py --reviewed-guides` and include
+`scripts/guide-sources.json` in the same PR. Explain any unchanged guidance in
+the review. CI checks the source fingerprints, links, wire version, route table
+and guarded policy example. A fingerprint records review of a source revision.
+It cannot establish that the prose is accurate.

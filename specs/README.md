@@ -25,6 +25,13 @@ Read [Protocol](src/protocol.lumen.md) and the [Model, Core and Stdlib
 sources](src/packages/README.md) for current 0.2.3 work. See the
 [authoring guide](authoring.md) for declarations and requirements.
 
+## Kernel and optional packages
+
+Protocol, Model, Core and the CLI specification describe the kernel. Stdlib
+is optional. The plan is to version it independently so new query and graph
+operations can ship without a kernel revision. The current distribution table
+below describes the existing build until that split lands.
+
 ## Current machine-readable contracts
 
 Use [Set 1](generated/set1/) for the current Model, Core and Stdlib contracts.

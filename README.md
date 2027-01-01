@@ -1,18 +1,54 @@
 # Beads Protocol (BDP)
 
-**An open HTTP and JSON protocol for the work and knowledge that agents and people share.**
-
-[Beads](https://github.com/gastownhall/beads) gave coding agents a place to keep track of their work. BDP makes that kind of store something any tool can talk to. An issue, a project policy and the reason behind a decision are all *beads*: typed records with stable IDs, connected in a graph. A viewer, an agent or a script can read a bead, check its type and follow its links without knowing what database sits behind the server.
-
-This repository holds the specification, its machine-readable schemas and the conformance tests.
+**An open HTTP and JSON protocol for the work and knowledge that people, agents, and systems share.**
 
 > **Status:** draft. The working edition is **BDP 0.2.3**, wire version `0.2.3-rc.8.1.3`. Expect breaking changes before 1.0. See [where things stand](#where-things-stand).
 
-[Why BDP](#why-bdp) · [A quick look](#a-quick-look) · [Try it](#try-it) · [The model](#the-model) · [The protocol](#the-protocol) · [Packages](#packages) · [From Memory Beads to BDP](#from-memory-beads-to-bdp) · [Read the spec](#read-the-spec) · [Contributing](#contributing)
+This repository holds the specification, its machine-readable schemas and conformance tests.
 
-## Why BDP
+[Beads and BDP](#beads-protocol-bdp-and-beads) · [Example](#an-example) · [Packages](#packages) · [Try it](#try-it) · [Read the spec](#read-the-spec) · [Contributing](#contributing)
 
-Take a project's code flow policy: where to branch from, where to send a PR, which checks must pass. Agents need it while they work, so it's tempting to file it as an issue. But what does it mean to close a policy? And if a task depends on it, is that task blocked forever?
+## Beads Protocol (BDP) and Beads
+
+[Beads](https://github.com/gastownhall/beads) gave coding agents a place to keep track of their work. Work is organized as a graph of beads called *issues* that are interconnected by relationships called *dependencies*. The issue/dependency graph is simple, self-descriptive, and most importantly, effective for driving and monitoring deterministic execution across agents.
+
+People, agents, and systems work with Beads through a common CLI (`bd`), which uses Dolt as its default storage provider. The CLI has proven to be natural for agents to interact with, and the storage system has support for versioning, sync, and federation.
+
+With Beads, the CLI and storage engine work together as a single system.
+
+With BDP, clients and services communicate through an open protocol, so they can evolve independently.
+
+A BDP service can be backed by a general-purpose database, a versioned repository, a file system directory, or an adapter to an existing work management or information system. The protocol defines how clients interact with the data and leaves storage choices to the service.
+
+Any software that sends BDP requests over HTTP can be a client. To give systems, agents, and people a common command line for working with bead graphs, BDP defines how to map a service’s types and operations to commands, arguments, and flags. The same CLI can adapt to each service it connects to.
+
+BDP builds on the web. Each bead is an HTTP resource with a URL you can open in a browser, share with a teammate, or pass to an agent. For example, `GET /issues/42` reads a bead, while `GET /-/list` lists beads. The `/-/` in the URL sets protocol actions apart from bead IDs.
+
+Clients use GET for reads and POST for changes or calls that need a request body.
+
+BDP embraces the native languages of systems, agents, and people. Clients and services exchange structured data using JSON, JSON Lines (JSONL), and Server-Sent Events (SSE).
+
+Markdown is equally fundamental to BDP. People and agents can read the same document, while structured YAML or JSON front matter gives software deterministic access to its contents. Even BDP packages, which define new bead types and operations, are Markdown documents.
+
+BDP returns Markdown by default for common reads. Clients can request other supported formats using the HTTP `Accept` header.
+
+BDP extends the Beads model with seven fundamental capabilities.
+
+1. **Federated Work and Knowledge Graphs**. A bead can refer to a bead on another service. An issue in one team's tracker can point to a design note in another team's repository.
+1. **Storage Neutrality**. A client can use the same commands to read beads from a database, a directory of files, or an existing issue tracker. Each service decides how to store and retrieve its data.
+1. **Data Versioning and Provenance**. On a versioned service, a reference can follow the latest state of a bead or pin a specific revision. Provenance can record who contributed to a change.
+1. **User-Defined Bead Types**. Teams can define the data a bead holds and how it relates to other beads. A team might define a decision with a title, a rationale, and links to the issues it affects.
+1. **User-Defined Operations**. A service can offer actions specific to its domain, such as approving a decision. Clients can discover what each operation does, what arguments it accepts, and what it returns.
+1. **Packages**. A package groups related types and operations so other teams can reuse them. A person who learns those operations or an agent trained to use them can apply that knowledge on any service that installs the package.
+1. **Canonical CLI Projection**. BDP-aware CLIs turn installed packages into commands, using operation descriptions for help and parameters for flags. For example, installing a package as `decisions` can give users a `bdp decisions approve` command without a client update.
+
+Every BDP service supports six basic GET requests. You can open the service root, check its capabilities, discover its types and operations, list beads, and read an individual bead. Try them in a browser, with `curl`, or from a program.
+
+Beyond that common starting point, each service advertises what it supports. A read-only directory of notes and a versioned issue tracker can both speak BDP, even if only the tracker offers revision history and a live change feed.
+
+## An Example
+
+Let's look at a simple example involving beads that represent work and knowledge. Take a project's code flow policy: where to branch from, where to send a PR, which checks must pass. Agents need it while they work, so it's tempting to file it as an issue. But what does it mean to close a policy? And if a task depends on it, is that task blocked forever?
 
 Updating the policy is work you can finish. The policy itself is knowledge that has to stay around. You want an **Issue** for the change, a **Memory** for the policy and a link between them.
 
@@ -23,43 +59,34 @@ graph LR
   C -.->|refers to| D["Memory<br/>Why we use an integration branch"]
 ```
 
-Once work and knowledge share a graph, a few problems show up that a database schema can't solve for you. BDP answers each one:
-
-- **Different tools need the same data.** Every BDP service answers the same reads over plain HTTP, and describes its own types and operations.
-- **Knowledge changes while work is in flight.** A reference can follow the current policy or pin the exact revision a PR was written against. A pin returns that revision or fails. It never quietly returns a newer one.
-- **Two agents edit the same thing.** A write can name the revision it started from. If someone else got there first, the write is refused and nothing is lost.
-- **Knowledge crosses projects.** A reference can name a bead in another store, so a team policy can be cited without copying it into every repo. (The Issue and Memory packages [don't use this yet](#from-memory-beads-to-bdp).)
-
-## A quick look
-
-Suppose a service at `https://beads.example/team/` holds that policy. Every bead has a URL, and a plain `GET` returns Markdown that a person or an agent can read:
+Suppose a versioned BDP service hosts this graph at `https://beads.example/team/`. Every bead has a URL, and a plain `GET` returns Markdown that a person or an agent can read. The examples below show selected fields from the same policy.
 
 ```http
-GET /team/memories/code-flow
+GET /team/policies/code-flow
 ```
 
 ```markdown
 ---
-type: memory/Memory
+type: memory/policy
 title: Code flow policy
 $bdp:
-  id: {id: memories/code-flow, rev: r7}
+  id: {id: policies/code-flow, rev: r7}
   bodyProperty: body
 ---
 Branch from `main`. Merge only after CI passes.
 ```
 
-Ask for JSON to get the full record. Both responses are trimmed here:
+Ask for JSON to see the same data as a record.
 
 ```http
-GET /team/memories/code-flow
+GET /team/policies/code-flow
 Accept: application/json
 ```
 
 ```json
 {
-  "id": { "id": "memories/code-flow", "rev": "r7" },
-  "type": "memory/Memory",
+  "id": { "id": "policies/code-flow", "rev": "r7" },
+  "type": "memory/policy",
   "body": {
     "title": "Code flow policy",
     "body": "Branch from `main`. Merge only after CI passes."
@@ -67,17 +94,17 @@ Accept: application/json
 }
 ```
 
-To change it safely, call the service's `update` operation and say which revision you read. Operations have addresses too, listed at `/-/operations`. This service has `update` at `actions/update`:
+To change it safely, call the service's `update` operation and say which revision you read. Operations have addresses too, listed at `/-/operations`. In this example the service lists Core’s `update` operation at `core/update`.
 
 ```http
-POST /team/actions/update/-/call
+POST /team/core/update/-/call
 Content-Type: application/json
 ```
 
 ```json
 {
   "arguments": {
-    "target": { "id": "memories/code-flow" },
+    "target": { "id": "policies/code-flow" },
     "ifRevision": "r7",
     "body": {
       "kind": "merge",
@@ -90,203 +117,41 @@ Content-Type: application/json
 If `r7` is still current, the policy moves to a new revision. If not, you get a `412` with the code `revision-mismatch`, and the policy is untouched. Either way, work that cited the old policy can still read it for as long as the service retains that revision:
 
 ```http
-GET /team/memories/code-flow?revision=r7
+GET /team/policies/code-flow?revision=r7
 ```
-
-## Try it
-
-[bdp-rs](https://github.com/donnabox/bdp-rs) is the reference implementation, with a `bdp` CLI and a server in one binary. You need Git and a [Rust toolchain](https://rustup.rs). Build it and serve an empty store from a temporary directory:
-
-```sh
-git clone https://github.com/donnabox/bdp-rs.git
-cd bdp-rs
-cargo build --locked -p bdp-cli --bin bdp
-target/debug/bdp serve --store "rust:fs:$(mktemp -d)" --rc7 --bind 127.0.0.1:18787
-```
-
-In a second terminal, from the same directory, record the policy, file an issue and link the two:
-
-```sh
-export PATH="$PWD/target/debug:$PATH"
-export BDP_REMOTE=http://127.0.0.1:18787
-
-bdp remember "Code flow policy" --key memories/code-flow \
-  --body 'Branch from `main`. Merge only after CI passes.'
-
-bdp create --type issue/task \
-  --requested-id '{"kind":"exact","value":"issues/42"}' \
-  --body '{"title":"Adopt the policy","status":"open","priority":2}'
-
-bdp memory reference issues/42 memories/code-flow
-```
-
-Now do what a fresh agent would. Search the memories, see what the issue refers to and read the policy:
-
-```sh
-bdp memories policy
-bdp memory references issues/42
-bdp recall memories/code-flow
-curl -H 'Accept: text/markdown' "$BDP_REMOTE/memories/code-flow"
-```
-
-These commands were tested with bdp-rs [`e78b27f3`](https://github.com/donnabox/bdp-rs/commit/e78b27f3df7b287af47cf5ee6a80968bd60115cb). That build runs an earlier version of the protocol, so use it to get a feel for the model and use the spec for exact wire behavior. [Where things stand](#where-things-stand) lists the differences. The filesystem store keeps current state only, so it can't serve pinned reads or history.
-
-## The model
-
-| Term | What it means |
-| --- | --- |
-| **Scope** | One store, at one base URL. Every ID is unique within its scope. |
-| **Bead** | A record with an ID, a type, a JSON body and open metadata. |
-| **Type** | A named schema for a bead's body. Types can refine other types: `Policy` is a `Constraint`, which is a `Memory`. |
-| **Reference** | A pointer to a bead by ID. It can name another scope. |
-| **Pin** | A reference that includes a revision, so it always means one exact state. |
-| **Relationship** | A typed link with rules, such as "no cycles" or "one per pair". It's stored in the bead that owns it. |
-| **Revision** | An opaque token for one immutable state of one bead. Compare revisions for equality only. |
-| **Provenance** | Who made a change, when and with what message. Caller claims stay separate from authenticated facts. |
-| **Operation** | A named, typed action such as `update` or `remember`. Services list the ones they offer. |
-| **Package** | A versioned set of types and operations that a service installs. |
-
-Two rules do much of the work:
-
-- **Links belong to beads.** If issue A is blocked by issue B, that fact is part of A. On a versioned store, adding or removing it gives A a new revision and leaves B alone. Reading the link backwards, from B to what it blocks, is computed.
-- **Services say what they support.** History, change feeds, calls and backup are optional. A service lists the ones it offers in its capabilities and refuses the rest with a clear error.
-
-## The protocol
-
-The spec requires every service to answer these reads:
-
-| Request | Returns |
-| --- | --- |
-| `GET /` | What this service is and which BDP version it speaks |
-| `GET /-/capabilities` | Its features and limits |
-| `GET /-/types` | Installed types |
-| `GET /-/operations` | Installed operations |
-| `GET /-/list` | Current beads, with simple filters |
-| `GET /{id}` | One bead, or an exact revision with `?revision=` |
-
-That is enough for a useful read-only service. The rest is optional:
-
-| Request | Adds |
-| --- | --- |
-| `POST /{operation}/-/call` | Run an operation, including every ordinary write. Safe operations also accept `GET`. |
-| `GET /{id}/-/revisions` | A bead's history |
-| `GET /-/changes` | A feed of changes as JSON Lines, with optional server-sent events |
-| `GET /-/export`, `POST /-/import` | Backup and restore |
-
-`/-/` separates protocol actions from bead IDs, so the two never collide. The six standard reads default to Markdown and return JSON on request. [Protocol](specs/src/protocol.lumen.md) has the full rules for errors, caching, authentication, retries and streaming.
 
 ## Packages
 
-BDP itself knows nothing about issues or memories. Packages add that meaning on top of the same reads and calls.
+The BDP kernel brings together Protocol, Model, Core and the CLI specification. Model describes types and operations. Core defines common actions on beads. Protocol carries them over HTTP, and the CLI maps them to commands.
 
-| Package | What it adds |
-| --- | --- |
-| [Model](specs/src/packages/model/model.lumen.md) | The type system: beads, relationships, operations and packages |
-| [Core](specs/src/packages/core/core.lumen.md) | `show`, `list`, `create`, `update` and `delete` for any bead, plus the [wire formats](specs/src/packages/core/wire.lumen.md) |
-| [Stdlib](specs/src/packages/stdlib/stdlib.lumen.md) | Query, search, graph traversal and counting |
-| [Issue](specs/src/packages/issue/rc7/issue.lumen.md) | Tasks, bugs and epics, with dependencies, ready work, claims and leases |
-| [Memory](specs/src/packages/memory/rc7/memory.lumen.md) | Durable knowledge, plus policies, requirements and other constraints |
-| [Annotation](specs/src/packages/annotation/rc7/annotation.lumen.md) | Labels and comments |
+Services can add optional packages such as Stdlib for queries and graph traversal, Issue for work tracking, Memory for durable knowledge, and Annotation for labels and comments. You can also define your own. [Understanding BDP](docs/understanding-bdp.md) explains how these pieces fit together.
 
-Model, Core and Stdlib version together with BDP. Issue, Memory and Annotation version on their own. You can define your own types and packages the same way.
+## Try it
 
-## From Memory Beads to BDP
-
-If you came here from [Extending Beads: Memories, Versions and the Wire Protocol](https://blog.gascity.com/posts/extending-beads-memories-versions-and-the-wire-protocol/) or the original [Memory Beads proposal](https://github.com/gastownhall/beads/issues/5877), the goals are the same but some of the design has changed. The old `bd remember` stored a string under a key, with no history, no authorship and no way for a task to cite it. The proposal set out to fix that, and much of it carried over into BDP.
-
-**What carried over**
-
-- A Memory is a peer of an Issue. It is never ready, blocked, claimed or closed.
-- `remember`, `recall`, `memories` and `forget` are still the everyday commands.
-- Finding memories returns short summaries. You read the full body only when you ask for it.
-- A pin means one exact state, and a stale guarded write is refused.
-- On a versioned store, forgetting a memory retires it. Revisions the store retains stay readable.
-
-**What changed**
-
-| | Then | Now |
-| --- | --- | --- |
-| **Memory** | A built-in kind of bead | A type in the Memory package, built on the same model as every other type |
-| **Links** | Separate records with their own IDs | Values stored in the bead that owns them, with no ID or revision of their own |
-| **Owned links** | A Memory's outgoing links are part of its versioned state | The same idea for every type. A Memory also stores a reference made to it by a bead that isn't a Memory. |
-| **Keys** | Extra human names that resolve to an ID | `--key` is the memory's ID. A service can offer aliases for other names. |
-| **History** | Required for every Memory | A capability a service advertises. `forget` returns a revision, so it needs a versioned store. |
-| **Replacing knowledge** | Edit the memory, or forget it | Also `supersede`, which links an old memory to the one that replaced it |
-| **Obligations** | Left to application metadata | `Policy`, `Requirement`, `Scenario` and `Specification` types that can govern other beads |
-
-**What isn't here yet**
-
-- **Pinned and cross-store links between issues and memories.** BDP references support both, but the current Issue and Memory drafts only accept links to the current version of a bead in the same store.
-- **Derivation.** The proposal recorded what a memory was derived from, and whether that record was complete.
-- **Erasure.** There's no operation that permanently removes retained revisions.
+The [bdp-rs project](https://github.com/donnabox/bdp-rs#readme) maintains the reference client and service. Check its setup instructions and supported features before trying the example above. The example assumes a versioned service with Issue, Memory and Core Update installed.
 
 ## Where things stand
 
-**The spec is ahead of the code.** No implementation listed here serves the current wire version, `0.2.3-rc.8.1.3`, yet. Checked December 30, 2026.
-
-| Part | State |
-| --- | --- |
-| Protocol and Core | Candidate: the design is ready for final review |
-| Model and Stdlib | Draft |
-| Issue, Memory and Annotation | Draft |
-| [bdp-rs](https://github.com/donnabox/bdp-rs) | Reference client and server. The server reports `0.2.3`, and the client also knows `0.2.3-rc.8.1.2`. |
-| [Beads](https://github.com/gastownhall/beads) | Experimental support in 1.5.1, through `bd serve --protocol bdp` and `bd connect --protocol bdp`. The server reports `0.2.3`. |
-| [Python client](python/README.md) | Preview client and CLI, using only the standard library. Works with `0.2.3` and `0.2.3-rc.7.0`. |
-
-Here is what the two servers do today with the routes this README describes:
-
-| | bdp-rs `e78b27f3` with `--rc7` | Beads 1.5.1 |
-| --- | --- | --- |
-| **Discovery at `/`** | Yes | Yes |
-| **Capabilities** | At `/sys/capabilities` | At `/sys/capabilities` |
-| **`/-/types` and `/-/operations`** | Yes | No |
-| **`/-/list`** | Yes | No |
-| **Read a bead by ID** | Yes | Not issues. Use operations instead. |
-| **Calls** | `POST` only | `POST` only, with an older argument format |
-| **Changes, export and import** | Only without `--rc7`, in an older form | Changes only, at an older address |
-| **Format with no `Accept` header** | Markdown, except JSON for `/-/list` | JSON |
-
-Implementations are useful guides, but they aren't the standard. When one disagrees with the spec, the spec and its conformance tests win. Please [file an issue](https://github.com/gastownhall/bdp/issues) here either way, because it may be the spec that needs fixing.
+**The specification leads development.** This repository defines BDP and maintains its schemas and conformance tests. [bdp-rs](https://github.com/donnabox/bdp-rs) follows the specification closely. [Beads](https://github.com/gastownhall/beads) brings BDP into the existing Beads ecosystem. Each project documents the features it currently supports.
 
 ## Read the spec
 
-Only [`specs/`](specs/README.md) defines BDP. Everything else in this repository explains it, tests it or records how it got here.
+Start with the [specification guide](specs/README.md). The sources are Markdown with Lumen declarations. You can read them without installing a compiler.
 
-| If you want to | Start with |
+| To | Start with |
 | --- | --- |
-| Understand the whole protocol | [Protocol](specs/src/protocol.lumen.md), then [Core](specs/src/packages/core/core.lumen.md) |
-| Build a service | [Mandatory behavior](specs/src/protocol.lumen.md#s7-1), then [choose your conformance checks](conformance/v3/README.md) |
-| Build a client or CLI | [CLI specification](specs/src/bdp-cli.lumen.md) and the [Python client](python/README.md) |
-| Generate code or validate payloads | [Set 1](specs/generated/set1/), the schemas and operation catalog, which you can [verify offline](scripts/set1/PUBLIC.md) |
-| Define your own beads | [Model](specs/src/packages/model/model.lumen.md) and [ad hoc beads](specs/guidance/ad-hoc-beads.md) |
-| Add an optional transport or login method | [Extensions](extensions/README.md) |
-| Reproduce the previous edition | The frozen [RC6 tag](https://github.com/gastownhall/bdp/tree/bdp-core-0.2.3-rc6) |
+| Understand the model and HTTP routes | [Understanding BDP](docs/understanding-bdp.md) |
+| Build a service | [Protocol](specs/src/protocol.lumen.md) and [Core](specs/src/packages/core/core.lumen.md) |
+| Build a CLI | [CLI specification](specs/src/bdp-cli.lumen.md) |
+| Define types and operations | [Model](specs/src/packages/model/model.lumen.md) |
+| Validate payloads or generate code | [Schemas and operation catalog](specs/generated/set1/) |
+| Test an implementation | [Conformance guide](conformance/v3/README.md) |
 
-The specs are written in literate Lumen: Markdown prose with type declarations in code blocks. You don't need the Lumen compiler to read them or to use the published schemas.
+The first implementation of BDP drew on the [Memory Beads proposal](https://github.com/gastownhall/beads/issues/5877) and the ideas in [Extending Beads](https://blog.gascity.com/posts/extending-beads-memories-versions-and-the-wire-protocol/). This specification supersedes the earlier protocol and describes the contract for new implementations.
 
 ## Contributing
 
-Edit the sources in `specs/src/`, never the output in `specs/generated/`. The [authoring guide](specs/authoring.md) covers style and requirement IDs. You need Python 3.11 or newer, pnpm and the Node version in [`.node-version`](.node-version).
-
-```sh
-pnpm install --frozen-lockfile
-python3 scripts/check-spec-editorial.py   # links, headings and JSON examples
-python3 scripts/check-generated.py        # regenerate and fail on any drift
-pnpm test                                 # provider kit, schema and Markdown tests
-```
-
-These check the specification itself. Testing a running service is a separate job, covered in the [conformance guide](conformance/v3/README.md). The [Rust gate](conformance/README.md) covers the older compatibility API.
-
-| Directory | Contents |
-| --- | --- |
-| [`specs/`](specs/README.md) | The specification, guidance notes and generated schemas |
-| [`conformance/`](conformance/v3/README.md) | Test suites for services, clients and packages |
-| [`extensions/`](extensions/README.md) | Optional, separately versioned contracts |
-| [`python/`](python/README.md) | The Python client preview |
-| [`docs/`](docs/README.md) | The [beadsprotocol.org](https://beadsprotocol.org) site, design notes and history |
-| [`experimental/`](experimental/README.md) | Ideas that aren't part of BDP |
-
-Questions and ideas are welcome in [GitHub issues](https://github.com/gastownhall/bdp/issues) and the [Gas Town Hall Discord](https://discord.gg/xHpUGUzZp2).
+Read the [authoring guide](specs/authoring.md) before changing the specification. Bring questions and ideas to [GitHub issues](https://github.com/gastownhall/bdp/issues) or the [Gas Town Hall Discord](https://discord.gg/xHpUGUzZp2).
 
 ## License
 
