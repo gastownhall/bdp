@@ -166,7 +166,7 @@ def control(
 class Reflection(unittest.TestCase):
     def test_protocol_pin(self):
         spec = Path(__file__).resolve().parents[4] / "specs/src/protocol.lumen.md"
-        self.assertEqual(VERSION, "0.2.3-rc.8.1.2")  # Frozen inline-schema peer
+        self.assertEqual(VERSION, "0.2.3-rc.8.1.3")  # Native profile
         self.assertIn("ServiceDescriptor.version` MUST be\n`0.2.3-rc.8.1.3`", spec.read_text())
 
     def test_round_trip(self):
@@ -193,7 +193,7 @@ class Reflection(unittest.TestCase):
             self.assertTrue(grade(lookup[key], report["observations"]["root"], "/", VERSION, ""))
 
     def test_schema(self):
-        schema = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined/set1.schema.json"
+        schema = Path(__file__).resolve().parents[4] / "specs/generated/combined/set1.schema.json"
         defs = json.loads(schema.read_text())["$defs"]
         for name, value in [
             ("core.rep__model.Operation", search_operation("work", "actions/42")),
@@ -405,7 +405,7 @@ class Reflection(unittest.TestCase):
     def test_ordinary_provider(self):
         rows = inventory("work", "actions/42", "auto-tree")
         pkg = package("work", rows, "auto-default")
-        schema = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined/set1.schema.json"
+        schema = Path(__file__).resolve().parents[4] / "specs/generated/combined/set1.schema.json"
         defs = json.loads(schema.read_text())["$defs"]
         Draft202012Validator({"$defs": defs, "$ref": "#/$defs/model.Package"}).validate(pkg["body"])
         plan = {

@@ -22,27 +22,39 @@ def definitions():
     return json.loads((GENERATED / "set1.schema.json").read_bytes())["$defs"]
 
 
-def inline(schema):
-    defs = {}
-
-    def collect(node):
-        if isinstance(node, dict):
-            if "$ref" in node:
-                name = node["$ref"].split("/")[-1]
-                if name not in defs:
-                    defs[name] = definitions()[name]
-                    collect(defs[name])
-            for x in node.values():
-                collect(x)
-        elif isinstance(node, list):
-            for x in node:
-                collect(x)
-
-    collect(schema)
-    return dict(
-        kind="json-type",
-        jsonSchema=dict(kind="inline", text=canonical(dict(schema, **{"$defs": defs}))),
-    )
+def native(d, authority):
+    if "const" in d:
+        return dict(kind="literal", value=d["const"])
+    if "anyOf" in d:
+        return dict(kind="union", options=[native(v, authority) for v in d["anyOf"]])
+    if "properties" in d:
+        row = dict(kind="record", properties=[])
+        for key, decl in d["properties"].items():
+            item = dict(name=key, type=native(decl, authority), required=not decl.get("optional", False))
+            for attr in ("access", "default"):
+                if attr in decl:
+                    item[attr] = decl[attr]
+            row["properties"].append(item)
+        if "additionalProperties" in d:
+            row["additionalProperties"] = native(d["additionalProperties"], authority)
+        return row
+    k = d["type"]
+    if k == "null":
+        return dict(kind="literal", value=None)
+    if k in ("array", "sequence", "stream"):
+        return dict(kind=k, element=native(d["items"], authority))
+    if k == "any":
+        return dict(kind="any")
+    if k in ("string", "bool", "bytes", "number", "integer"):
+        return dict(kind="scalar", of=k)
+    if k == "rep":
+        return dict(kind="rep", body=native(d["arguments"][0], authority))
+    if k == "ref":
+        return dict(kind="ref")
+    args = [native(x, authority) for x in d.get("arguments", [])]
+    if k.startswith("model."):
+        authority, k = MODEL, k.split(".", 1)[1]
+    return dict(kind="type-ref", id=dict(authority=authority, memberName=k), **({"arguments": args} if args else {}))
 
 
 def pin(x):
@@ -56,27 +68,13 @@ def record(key, kind, body, **extra):
 
 
 def operation(name, source, ref):
-    params = definitions()[f"core.{name}.arguments"]
-    success = definitions()[f"core.{name}.success"]
-
-    def typed(decl, schema):
-        k = decl.get("type")
-        if k in ("sequence", "stream"):
-            return dict(
-                kind=k,
-                element=inline(
-                    {"$ref": "#/$defs/core.ChangeEvent"} if k == "stream" else schema["items"]
-                ),
-            )
-        return inline(schema)
-
     inputs = []
     for key, decl in source["parameters"].items():
         meta = decl.get("$metadata", {})
         param = dict(
             name=key,
             required=not decl.get("optional", False),
-            type=typed(decl, params["properties"][key]),
+            type=native(decl, CORE),
         )
         if "description" in meta:
             param["about"] = meta["description"]
@@ -87,10 +85,11 @@ def operation(name, source, ref):
         inputs.append(param)
     body = dict(
         definition=ref,
+        about=source["about"],
         packageAuthority=CORE,
         memberName=name,
         safe=source.get("safe", False),
-        signature=dict(parameters=inputs, success=typed(source["success"], success)),
+        signature=dict(parameters=inputs, success=native(source["success"], CORE)),
     )
     for key in ("idempotent", "atomic"):
         if source.get(key):
@@ -98,7 +97,7 @@ def operation(name, source, ref):
     if name in ("create", "update", "delete"):
         body["atomic"] = True
     limits = {
-        "list": dict(conditions=[], sort=False, selector=False, maxLimit=1000),
+        "list": dict(conditions=[], sort=False, selector=False),
         "delete": dict(ifRevision=True, ifAffected=False, precondition=False),
         "update": dict(ifRevision=True, ifAbsent=False, precondition=False),
     }
@@ -109,7 +108,7 @@ def operation(name, source, ref):
         "Operation",
         body,
         storageClass="intrinsic",
-        metadata={PATHS: [dict(words=["core", name], outside=False)]},
+        metadata={"extern.cli": source["$metadata"]["extern.cli"], PATHS: [dict(words=["core", name], outside=False)]},
     )
 
 
@@ -155,11 +154,16 @@ def catalog(version=None):
             while parent:
                 parents.append(dict(authority=MODEL, memberName=parent.split(".")[-1]))
                 parent = source["beadTypes"].get(parent, {}).get("refines")
+            effective = {}
+            for ancestor in reversed(parents):
+                if ancestor["memberName"] in source["beadTypes"]:
+                    effective.update(source["beadTypes"][ancestor["memberName"]]["properties"])
+            effective.update(decl["properties"])
             body = dict(
                 memberName=member,
                 packageAuthority=authority,
                 definition=ref,
-                bodySchema=inline(definitions()[name + "." + member]),
+                bodySchema=native(dict(decl, properties=effective), authority),
                 supertypes=parents,
             )
             if parents:

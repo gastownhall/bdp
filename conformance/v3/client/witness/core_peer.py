@@ -176,7 +176,7 @@ def types(profile):
             packageAuthority="urn:example:a",
             bodySchema=dict(
                 kind="record",
-                open=True,
+                additionalProperties=dict(kind="any"),
                 properties=[
                     dict(name=k, type=dict(kind="scalar", of=v), required=False)
                     for k, v in props.items()

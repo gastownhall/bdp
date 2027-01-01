@@ -35,7 +35,15 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(len(rows), 26)
             for row in rows.values():
                 self.assertEqual(row["authority"], paired(reflected.MODEL, version))
-                validator("model." + row["type"]).validate(row["body"])
+                if version == FLOOR:
+                    import json
+                    from jsonschema import Draft202012Validator
+                    from pathlib import Path
+                    path = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined/set1.schema.json"
+                    schema = json.loads(path.read_bytes())
+                    Draft202012Validator(schema).evolve(schema=schema["$defs"]["model." + row["type"]]).validate(row["body"])
+                else:
+                    validator("model." + row["type"]).validate(row["body"])
 
     def test_inventory(self):
         ids = inventory(812, "full")["ids"]

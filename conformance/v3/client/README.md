@@ -9,11 +9,16 @@ for an untrusted executable.
 
 ## Contract inputs
 
-The RC8.1.2 peer uses the Model and Core sources, package YAML, combined
-schema and manifest in `fixtures/rc812`, copied from BDP commit
-`9af6d0f3401aaebd2665357107cd6aed889e918d`. Keep these inputs together.
-The peer exercises the original inline schema representation. Its results
-do not establish native tuple or typed remainder support.
+The RC8.1.3 peer derives its catalog from the current Model and Core
+sources and the combined generated bundle. Run from a complete checkout
+with both specs/src and specs/generated. See the [pinned native
+profiles](../native813/README.md) for full and stress receipts and the
+separate read-only service check.
+
+Keep the historical inline schema inputs in fixtures/rc812 intact.
+To reproduce the previous runner use a separate checkout of
+`9af6d0f3401aaebd2665357107cd6aed889e918d`. Changing the version selector
+alone cannot restore that catalog.
 
 ## Run from the repository root
 
@@ -64,7 +69,7 @@ dataOnly operand, so these cases are explicitly blocked there.
 
 The first selected BDP-Version chooses the wire token for the peer.
 The minimum is `0.2.3-rc.8.1.1`. A request without an initial selection
-gets the default (`--default-version`, initially `0.2.3-rc.8.1.2`).
+gets the default (`--default-version`, initially `0.2.3-rc.8.1.3`).
 The peer confirms the selected version consistently. The suite does not
 inspect the executable's release number. It measures current CLI behavior
 even on an older compatible wire, so newer CLI features can fail there.
@@ -105,7 +110,7 @@ Keep the complete original run for failures dependent on earlier commands.
 python conformance/v3/client/product_ci.py --executable "$CLIENT" --output run-ci
 ```
 
-The shared adoption job deliberately requires the current 8.1.2 wire and
+The shared adoption job deliberately requires the current 8.1.3 wire and
 seed 812. It independently asks for the expected IDs before the run,
 checks both versions, the executable digest before and after, exact
 results and per-command observations. Archive the entire output directory
@@ -319,7 +324,7 @@ to bd on its BDP route and bdp. Neither implementation earns credit here.
 
 From this directory run `python3.11 -B -m witness.intrinsic_reads /absolute/path/to/bdp`.
 Use the same Python dependencies and disposable environment as above.
-This separate RC8.1.2 regression checks the ordinary saved client against
+This separate intrinsic regression checks the ordinary saved client against
 a synthetic HTTP peer on both mounts. It leaves the fixed product CI
 inventory unchanged.
 
