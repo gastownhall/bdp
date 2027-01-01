@@ -10,8 +10,8 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-VERSION = "0.2.3-rc.8.1.2"
-MANIFEST = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined/manifest.json"
+VERSION = "0.2.3-rc.8.1.3"
+MANIFEST = Path(__file__).resolve().parents[4] / "specs/generated/combined/manifest.json"
 MODEL = json.loads(MANIFEST.read_bytes())["authorities"]["model"]
 MOUNTS = ("/", "/v-bdp/")
 MEMBER = "actions/rename"

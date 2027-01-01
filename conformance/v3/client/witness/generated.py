@@ -61,7 +61,6 @@ TYPES = {
     "record": (
         dict(
             kind="record",
-            open=False,
             properties=[
                 dict(name="enabled", type=scalar("bool"), required=True),
                 dict(name="count", type=scalar("integer"), required=True),

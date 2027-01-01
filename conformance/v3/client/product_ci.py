@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-VERSION = "0.2.3-rc.8.1.2"
+VERSION = "0.2.3-rc.8.1.3"
 SEED = 812
 MOUNTS = ("0-root", "0-mounted")
 

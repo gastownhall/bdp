@@ -15,9 +15,9 @@ from uuid import uuid4
 
 from .process import invocation, unique
 
-VERSION = "0.2.3-rc.8.1.2"
+VERSION = "0.2.3-rc.8.1.3"
 PATHS = "bdp.cli.paths"
-GENERATED = Path(__file__).resolve().parents[1] / "fixtures/rc812/specs/generated/combined"
+GENERATED = Path(__file__).resolve().parents[4] / "specs/generated/combined"
 AUTHORITIES = json.loads((GENERATED / "manifest.json").read_text())["authorities"]
 MODEL = AUTHORITIES["model"]
 CORE = AUTHORITIES["core"]
@@ -92,7 +92,6 @@ def fixture(binding, address):
                 kind="array",
                 element=dict(
                     kind="record",
-                    open=False,
                     properties=[
                         dict(
                             name="members",
@@ -128,7 +127,6 @@ def search_operation(binding, address):
     string = dict(kind="scalar", of="string")
     hit = dict(
         kind="record",
-        open=False,
         properties=[
             dict(
                 name="resource",
@@ -136,7 +134,7 @@ def search_operation(binding, address):
                     kind="union",
                     options=[
                         dict(kind="ref"),
-                        dict(kind="record", properties=[], open=True),
+                        dict(kind="record", properties=[], additionalProperties=dict(kind="any")),
                     ],
                 ),
                 required=True,
@@ -182,8 +180,8 @@ def search_operation(binding, address):
                     type=dict(
                         kind="array",
                         element=dict(
-                            kind="json-type",
-                            jsonSchema=dict(kind="inline", text='{"$ref":"#/$defs/core.SortKey"}'),
+                            kind="type-ref",
+                            id=dict(authority=CORE, memberName="SortKey"),
                         ),
                     ),
                     required=False,
@@ -198,7 +196,6 @@ def search_operation(binding, address):
             ],
             success=dict(
                 kind="record",
-                open=False,
                 properties=[
                     dict(name="hits", type=dict(kind="array", element=hit), required=True),
                     dict(name="more", type=dict(kind="scalar", of="bool"), required=True),

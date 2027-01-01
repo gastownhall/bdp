@@ -34,12 +34,12 @@ else:
         "--output-format", "json", "call", "actions/rename", "--arg")
 prefix = urllib.parse.urlsplit(base).path.rstrip("/")
 authority = urllib.parse.urlsplit(base).netloc
-headers = {"Content-Type": "application/json", "Accept": "application/json", "BDP-Version": "0.2.3-rc.8.1.2"}
+headers = {"Content-Type": "application/json", "Accept": "application/json", "BDP-Version": "0.2.3-rc.8.1.3"}
 def send(method, path, body=None):
     conn = http.client.HTTPConnection(authority, timeout=3)
     conn.request(method, prefix + path, body, headers)
     reply = conn.getresponse()
-    assert reply.getheader("BDP-Version") == "0.2.3-rc.8.1.2"
+    assert reply.getheader("BDP-Version") == "0.2.3-rc.8.1.3"
     return reply.status, reply.getheader("Content-Type"), json.loads(reply.read())
 
 if args[0] == "connect":
@@ -49,7 +49,7 @@ if args[0] == "connect":
         sys.exit(0)
     send("GET", "/")
     sys.exit(1 if mode == "failed" else 0)
-assert send("GET", "/")[2]["version"] == "0.2.3-rc.8.1.2"
+assert send("GET", "/")[2]["version"] == "0.2.3-rc.8.1.3"
 assert "call" in send("GET", "/-/capabilities")[2]["intrinsics"]
 if mode == "page":
     headers["Accept"] = "application/json;bdp=page"
@@ -62,7 +62,7 @@ else:
 operation, = inventory
 assert operation == send("GET", "/" + member)[2]
 assert operation["id"]["id"] == member
-assert operation["authority"] == "urn:bdp:rc7:5999b9c0cebb08d29e7e9b880f86b759bc4b0afd0c618e287f5fbe02abd33c39:model"
+assert operation["authority"] == "urn:bdp:rc7:7073a5cac4917afd3ac9159e5b7e446cd20b090255fadf7e09dcd03b17060bf4:model"
 if mode == "duplicate-accept":
     headers["accept"] = "text/plain"
 if mode == "wrong-target":

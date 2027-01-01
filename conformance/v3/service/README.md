@@ -1,5 +1,8 @@
 # Service conformance
 
+Use the [native RC8.1.3 runner](../native813/README.md#service) for a
+read-only capture against an independently launched loopback service.
+
 ## Selected discovery
 
 For `0.2.3-rc.8.1.3`, run the following from the repository root with
