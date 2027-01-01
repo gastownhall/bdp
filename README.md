@@ -8,7 +8,7 @@ BDP gives each bead a URL. A browser can read a project policy as Markdown, and 
 
 This repository holds the specification, its machine-readable schemas and conformance tests.
 
-[Beads and BDP](#beads-protocol-bdp-and-beads) · [Example](#an-example) · [Packages](#packages) · [Try it](#try-it) · [Read the spec](#read-the-spec) · [Contributing](#contributing)
+[Beads and BDP](#beads-protocol-bdp-and-beads) · [Example](#an-example) · [Packages](#packages) · [Try it](#try-it) · [Read the spec](#read-the-spec) · [Qualification](QUALIFICATION.md) · [Contributing](#contributing)
 
 ## Beads Protocol (BDP) and Beads
 
