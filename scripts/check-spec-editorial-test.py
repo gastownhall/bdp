@@ -21,6 +21,37 @@ editorial = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(editorial)
 
 
+class GuideTests(unittest.TestCase):
+    def setUp(self):
+        self.readme, self.guide, self.protocol = [
+            (editorial.ROOT / path).read_text() for path in
+            ("README.md", "docs/understanding-bdp.md", "specs/src/protocol.lumen.md")]
+        self.inputs = editorial.guide_inputs()
+
+    def check(self, readme=None, guide=None, reviewed=None):
+        editorial.check_guides(readme or self.readme, guide or self.guide, self.protocol,
+                               self.inputs if reviewed is None else reviewed, self.inputs)
+
+    def test_reviewed_sources(self):
+        self.check()
+        with self.assertRaisesRegex(ValueError, "review README"):
+            self.check(reviewed={**self.inputs, "specs/src/bdp-cli.lumen.md": "old"})
+
+    def test_stale_examples(self):
+        for name, text, before, after in (
+            ("readme", self.readme, "wire version `", "wire version `old"),
+            ("guide", self.guide, "wire version `", "wire version `old"),
+            ("guide", self.guide, "/-/types", "/sys/types"),
+            ("readme", self.readme, '"ifRevision": "', '"ifRevision": "stale'),
+            ("readme", self.readme, "title: Code flow policy", "title: Other policy"),
+            ("readme", self.readme, "`412`", "`409`"),
+        ):
+            with self.subTest(name=name, before=before):
+                self.assertIn(before, text)
+                with self.assertRaises(ValueError):
+                    self.check(**{name: text.replace(before, after, 1)})
+
+
 class ClassificationTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="bdp-spec-ci-test-")
